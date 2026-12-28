@@ -80,6 +80,8 @@ struct View {
     middle: [f32; 2],
     /// Looking round a little: what is out in front slides over what is behind.
     sway: [f32; 2],
+    /// How far this frame’s wave of light has travelled.
+    wave: f32,
     shiver: f32,
     tint: [f32; 3],
     /// Fewer points are each a little brighter, so the room does not go dark.
@@ -383,19 +385,24 @@ impl RoomApart {
     }
 
     /// How bright a point at home is at `d` pixels from the heart of the round, on this act.
-    fn glow(&self, d: f32, at: f32) -> f32 {
+    fn glow(&self, d: f32, at: f32, wave: f32) -> f32 {
         const STILL: f32 = 0.8;
         const LOW: f32 = 0.22;
         let far = self.size.0 as f32;
         match self.story.act {
             Act::Trace => {
                 let low = if self.story.round == 0 { 0.0 } else { LOW };
-                let r = far * 1.1 * share(at / self.plan.trace).powf(1.3);
-                let crest = (-((d - r) / (far * 0.035)).powi(2)).exp();
+                let r = far * 1.1 * wave;
+                let offset = (d - r).abs() / (far * 0.035);
+                let crest = if offset < 3.0 {
+                    (-offset.powi(2)).exp()
+                } else {
+                    0.0
+                };
                 low + (STILL - low) * share((r - d) / (far * 0.05)) + 1.3 * crest
             }
             Act::Lock => {
-                let r = far * 1.2 * ease_out(at / 1.1);
+                let r = far * 1.2 * wave;
                 let since = share((r - d) / (far * 0.03)) * (-(at * 1.5)).exp();
                 STILL + 2.2 * since
             }
@@ -429,6 +436,11 @@ impl RoomApart {
                 (now * 0.37).sin() * h * 0.07,
                 (now * 0.29).cos() * h * 0.035,
             ],
+            wave: match self.story.act {
+                Act::Trace => share(at / self.plan.trace).powf(1.3),
+                Act::Lock => ease_out(at / 1.1),
+                _ => 0.0,
+            },
             shiver: if self.story.act == Act::Shiver {
                 unit * 1.6 * share(at / self.plan.shiver).powi(2)
             } else {
@@ -476,7 +488,7 @@ impl RoomApart {
     /// The dot of a point on its own place.
     fn at_home(&self, p: &Point, view: &View, wink: f32) -> Dot {
         let d = (p.home[0] - view.heart[0]).hypot(p.home[1] - view.heart[1]);
-        let mut bright = self.glow(d, view.at) * wink + 1.4 * p.spark;
+        let mut bright = self.glow(d, view.at, view.wave) * wink + 1.4 * p.spark;
         let mut at = p.home;
         if view.shiver > 0.0 {
             let fast = view.now * 46.0 + p.dice[0] * 60.0;

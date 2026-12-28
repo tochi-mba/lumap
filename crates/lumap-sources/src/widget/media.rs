@@ -177,15 +177,10 @@ pub(crate) fn oscilloscope(c: &mut Ctx<'_, '_>) {
         band_trace(c, &bands);
         return;
     }
-    let (cx, cy) = (
-        (c.b.body[0] + c.b.body[2]) * 0.5,
-        (c.b.body[1] + c.b.body[3]) * 0.5,
-    );
+    let body = c.body();
+    let (cx, cy) = body.at(0.5, 0.5);
     let size = 0.25 + 0.75 * level(c).clamp(0.0, 1.0);
-    let (ax, ay) = (
-        (c.b.body[2] - c.b.body[0]) * 0.46 * size,
-        (c.b.body[3] - c.b.body[1]) * 0.44 * size,
-    );
+    let (ax, ay) = (body.w * 0.46 * size, body.h * 0.44 * size);
     let bass = c.live.pulse.clamped().bass;
     let s = c.look.stroke;
     let t = c.time.elapsed as f32;
@@ -210,11 +205,10 @@ pub(crate) fn oscilloscope(c: &mut Ctx<'_, '_>) {
 /// shivers; its height the loudness, trailing two fainter copies.
 fn band_trace(c: &mut Ctx<'_, '_>, bands: &Bands) {
     const STEPS: usize = 240;
-    let inset = (c.b.body[2] - c.b.body[0]) * 0.04;
-    let (x0, x1) = (c.b.body[0] + inset, c.b.body[2] - inset);
-    let cy = (c.b.body[1] + c.b.body[3]) * 0.5;
+    let body = c.body();
+    let ((x0, cy), (x1, _)) = (body.at(0.04, 0.5), body.at(0.96, 0.5));
     let size = 0.25 + 0.75 * level(c).clamp(0.0, 1.0);
-    let ay = (c.b.body[3] - c.b.body[1]) * 0.44 * size;
+    let ay = body.h * 0.44 * size;
     // Each band's share, so the waves together never pass the height.
     let total = bands.iter().sum::<f32>().max(1e-3);
     let s = c.look.stroke;

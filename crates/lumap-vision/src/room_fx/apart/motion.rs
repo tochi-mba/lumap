@@ -270,10 +270,10 @@ impl World {
         let mut sum = 0.0;
         for (s, hold) in shares.iter_mut().zip(&self.holds[..self.held]) {
             // Some of the room always stays behind, so a hole is never a black one.
-            if point.dice[2] > 0.66 + 0.2 * hold.pull + hold.blast {
+            if point.dice[2] > 0.5 + 0.32 * hold.pull.max(hold.blast) {
                 continue;
             }
-            let far = self.h * (0.24 + 0.24 * hold.pull.max(hold.blast));
+            let far = self.h * (0.24 + 0.24 * hold.pull + 0.1 * hold.blast);
             let d = (p[0] - hold.at[0]).hypot(p[1] - hold.at[1]) / far;
             // The nearer one has far the most of it, or the strongest would take them all.
             *s = (1.0 - d * d).max(0.0).powi(2);
@@ -396,6 +396,10 @@ impl World {
         let strand = self.flow.at(&self.flow.strand, p.p[0], p.p[1]);
         to[0] += strand[0] * h * 0.16;
         to[1] += strand[1] * h * 0.16;
+        // Each point drifts separately so the strands stay visible.
+        let own = tick.now * 0.9 + p.dice[1] * 50.0;
+        to[0] += own.sin() * h * 0.045;
+        to[1] += (own * 0.8).cos() * h * 0.045;
         // All of it turns slowly round the middle, the near ones faster.
         let (dx, dy) = (p.p[0] - self.w * 0.5, p.p[1] - self.h * 0.5);
         let wheel = story.turn * (0.05 + 0.13 * tick.wild) * (0.5 + front);
