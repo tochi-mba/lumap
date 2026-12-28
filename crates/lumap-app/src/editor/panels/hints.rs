@@ -42,6 +42,3 @@ pub(in crate::editor::panels) fn midi_learn_button(
         editor.arm_midi_learn(address, mode);
     }
 }
-
-pub mod assistant;
-pub mod camera_pill;

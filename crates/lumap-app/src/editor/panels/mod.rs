@@ -29,8 +29,6 @@ pub struct Actions {
     pub open: bool,
     /// Open this path.
     pub open_path: Option<PathBuf>,
-    /// What was chosen on the card about a show that did not open.
-    pub not_opened: Option<crate::editor::opening::Choice>,
     /// New project.
     pub new: bool,
     /// New project while keeping current projectors, scans, and windows.
@@ -929,6 +927,8 @@ pub(in crate::editor::panels) fn studio_section(
 mod hints;
 pub(in crate::editor::panels) use hints::{hint_on_hover, midi_learn_button};
 
+pub mod assistant;
+pub mod camera_pill;
 pub mod command_palette;
 pub mod first_light;
 pub mod follow_wizard;
