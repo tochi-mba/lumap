@@ -6,8 +6,9 @@
 
 use super::Editor;
 use lumap_core::geom::Vec2;
+use lumap_core::project::fit::FOCUS;
 use lumap_core::project::{
-    BlendMode, Crop, Fit, FitMode, Playback, Project, Source, SourceKind, Surface, FOCUS,
+    BlendMode, Crop, Fit, FitMode, Playback, Project, Source, SourceKind, Surface,
 };
 use lumap_core::story_pack::{
     assign_roles_to_surfaces, AssignmentStatus, RoomSurfaceInfo, StoryFit, StoryLayer, StoryPack,
