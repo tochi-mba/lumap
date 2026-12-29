@@ -3,7 +3,6 @@ use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
-
 #[test]
 fn demo_project_is_valid_and_round_trips() {
     let p = demo_project();
