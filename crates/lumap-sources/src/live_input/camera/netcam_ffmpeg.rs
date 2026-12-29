@@ -94,6 +94,8 @@ pub fn build_ffmpeg_args(url: &str, rtsp_transport: Option<&str>, fps: Option<u3
             transport.into(),
             "-timeout".into(),
             FFMPEG_TIMEOUT_US.into(),
+            "-protocol_whitelist".into(),
+            "rtp,rtsp,rtsps,tcp,udp,crypto,tls".into(),
         ]);
     } else {
         args.extend(["-rw_timeout".into(), FFMPEG_TIMEOUT_US.into()]);
@@ -472,9 +474,12 @@ mod tests {
             );
             assert!(after(&web, "-format_whitelist").is_some());
         }
-        // RTSP picks its own ways of carrying the picture.
+        // RTSP restricts protocols so a 302 redirect cannot pivot to HTTP or local files.
         let rtsp = build_ffmpeg_args("rtsp://192.0.2.7/live", Some("tcp"), None);
-        assert_eq!(after(&rtsp, "-protocol_whitelist"), None);
+        assert_eq!(
+            after(&rtsp, "-protocol_whitelist"),
+            Some("rtp,rtsp,rtsps,tcp,udp,crypto,tls")
+        );
     }
 
     #[test]

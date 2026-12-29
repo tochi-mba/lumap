@@ -48,6 +48,7 @@ impl KinectModel {
     }
 
     /// Value passed to `--sensor` when launching the bridge sidecar.
+    #[cfg(test)]
     #[must_use]
     pub const fn sensor_flag(self) -> &'static str {
         match self {
@@ -114,6 +115,7 @@ impl KinectHardwareProbe {
     }
 
     /// Primary detected model, preferring v1 when present, otherwise v2.
+    #[cfg(test)]
     #[must_use]
     pub fn primary_model(&self) -> Option<KinectModel> {
         if self.has_model(KinectModel::V1) {
@@ -259,17 +261,35 @@ pub fn evaluate_readiness(probe: &KinectHardwareProbe, bridge_installed: bool) -
     }
     let has_v1 = probe.has_model(KinectModel::V1);
     let has_v2 = probe.has_model(KinectModel::V2);
+    if has_v1 && probe.needs_restart(KinectModel::V1) {
+        return KinectReadiness::NeedsRestart {
+            model: KinectModel::V1,
+        };
+    }
+    if has_v2 && probe.needs_restart(KinectModel::V2) {
+        return KinectReadiness::NeedsRestart {
+            model: KinectModel::V2,
+        };
+    }
     if has_v1 && has_v2 && probe.runtime_v1 && probe.runtime_v2 {
+        if !bridge_installed {
+            return KinectReadiness::NeedsBridgeBinary {
+                model: KinectModel::V1,
+            };
+        }
         return KinectReadiness::MultipleDetected;
     }
-    let model = if has_v1 {
+    let model = if has_v1 && has_v2 {
+        if probe.runtime_v2 && !probe.runtime_v1 {
+            KinectModel::V2
+        } else {
+            KinectModel::V1
+        }
+    } else if has_v1 {
         KinectModel::V1
     } else {
         KinectModel::V2
     };
-    if probe.needs_restart(model) {
-        return KinectReadiness::NeedsRestart { model };
-    }
     let runtime_installed = match model {
         KinectModel::V1 => probe.runtime_v1,
         KinectModel::V2 => probe.runtime_v2,
@@ -320,15 +340,7 @@ fn parse_probe_script_output(text: &str) -> KinectHardwareProbe {
 /// Opens the official Microsoft driver download page for `model` in the default browser without
 /// blocking the caller.
 pub fn open_kinect_driver_page(model: KinectModel) {
-    let url = model.driver_url();
-    #[cfg(target_os = "windows")]
-    let _ = super::background("cmd")
-        .args(["/C", "start", "", url])
-        .spawn();
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    super::os::open_url(model.driver_url());
 }
 
 /// Probes connected Kinect USB devices and installed SDK runtimes.
@@ -352,13 +364,21 @@ pub fn probe_kinect_hardware() -> KinectHardwareProbe {
             Get-PnpDevice -ErrorAction SilentlyContinue | \
                 Where-Object { $_.InstanceId -like '*VID_045E*' } | \
                 ForEach-Object { \"$($_.Status)|$($_.Problem)|$($_.FriendlyName)|$($_.InstanceId)\" }";
-        super::background("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
-            .map(|out| parse_probe_script_output(&String::from_utf8_lossy(&out.stdout)))
-            .unwrap_or_default()
+        let mut cmd = super::background("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(std::process::Stdio::null());
+        match crate::video::probe::run_with_timeout(
+            &mut cmd,
+            std::time::Duration::from_secs(6),
+            std::path::Path::new(""),
+            std::path::Path::new("powershell"),
+        ) {
+            Ok(out) => parse_probe_script_output(&String::from_utf8_lossy(&out.stdout)),
+            Err(e) => {
+                log::warn!("Kinect hardware probe failed: {e}");
+                KinectHardwareProbe::default()
+            }
+        }
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -544,6 +564,39 @@ OK|CM_PROB_NONE|Kinect v2 Sensor|USB\\VID_045E&PID_02D8\\2
         assert_eq!(
             evaluate_readiness(&both_probe, true),
             KinectReadiness::MultipleDetected
+        );
+        assert_eq!(
+            evaluate_readiness(&both_probe, false),
+            KinectReadiness::NeedsBridgeBinary {
+                model: KinectModel::V1,
+            }
+        );
+
+        let only_v2_runtime = KinectHardwareProbe {
+            runtime_v1: false,
+            runtime_v2: true,
+            ..both_probe.clone()
+        };
+        assert_eq!(
+            evaluate_readiness(&only_v2_runtime, true),
+            KinectReadiness::Ready {
+                model: KinectModel::V2,
+            }
+        );
+
+        let both_v2_restart = KinectHardwareProbe {
+            devices: parse_kinect_pnp_output(
+                "OK|CM_PROB_NONE|Xbox NUI Camera|USB\\VID_045E&PID_02AE\\1\n\
+                 Error|CM_PROB_NEED_RESTART|Kinect v2 Sensor|USB\\VID_045E&PID_02D8\\2\n",
+            ),
+            runtime_v1: true,
+            runtime_v2: true,
+        };
+        assert_eq!(
+            evaluate_readiness(&both_v2_restart, true),
+            KinectReadiness::NeedsRestart {
+                model: KinectModel::V2,
+            }
         );
     }
 

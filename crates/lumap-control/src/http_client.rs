@@ -89,6 +89,10 @@ fn bad(msg: impl Into<String>) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, msg.into())
 }
 
+fn has_control(s: &str) -> bool {
+    s.chars().any(|c| c.is_ascii_control())
+}
+
 /// POSTs `body` as JSON to `http://<host_port><path>` with an optional bearer token. `timeout`
 /// bounds the connection and then the whole exchange (sending and the full answer) once.
 pub fn post_json(
@@ -98,6 +102,9 @@ pub fn post_json(
     token: Option<&str>,
     timeout: Duration,
 ) -> std::io::Result<HttpResponse> {
+    if has_control(host_port) || has_control(path) || token.is_some_and(has_control) {
+        return Err(bad("HTTP request contains control characters"));
+    }
     let addr = host_port
         .to_socket_addrs()?
         .next()
@@ -298,5 +305,14 @@ mod tests {
             Duration::from_secs(2),
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn rejects_control_characters_in_header_or_path() {
+        let t = Duration::from_secs(1);
+        assert!(post_json("127.0.0.1:1\r\nX: y", "/x", "{}", None, t).is_err());
+        assert!(post_json("127.0.0.1:1", "/x HTTP/1.1\r\n", "{}", None, t).is_err());
+        assert!(post_json("127.0.0.1:1", "/x", "{}", Some("tok\nen"), t).is_err());
+        assert!(post_json("127.0.0.1:1", "/x\0", "{}", None, t).is_err());
     }
 }

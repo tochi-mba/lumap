@@ -27,9 +27,13 @@ These parts are other people's work and keep their own licences:
 - The hand-tracking models (Apache-2.0): [models/NOTICE.txt](models/NOTICE.txt) and
   [models/LICENSE-APACHE.txt](models/LICENSE-APACHE.txt).
 - The Inter typeface (SIL Open Font License 1.1): [assets/fonts/LICENSE-Inter.txt](assets/fonts/LICENSE-Inter.txt).
+- Default UI fallback fonts bundled via `epaint_default_fonts` (Ubuntu Light under the Ubuntu Font Licence 1.0, and Noto Emoji under the SIL Open Font License 1.1): their licence texts are included in `THIRD-PARTY-LICENCES.txt`.
 - Spout2, built into lumap by `spout2-rs` (BSD-2-Clause).
 - Python, as a separate program that runs the assistant (PSF License). Python's own licence text
   lies beside it as `python\LICENSE.txt`, and where it was downloaded from is in `python\VERSION.txt`.
-- The Rust crates named in `Cargo.lock`, under the permissive licences listed in `deny.toml`:
-  their copyright notices and licence texts are in
-  [THIRD-PARTY-LICENCES.txt](THIRD-PARTY-LICENCES.txt).
+- The Rust crates named in `Cargo.lock`, under the licences listed in `deny.toml`. Their
+  copyright notices and licence texts are generated into `THIRD-PARTY-LICENCES.txt` and packaged
+  inside release archives.
+- `option-ext` 0.2.0 (MPL-2.0): used unmodified as a transitive dependency. Under MPL-2.0 section
+  3.2(a), its source code is available from crates.io and its upstream repository at
+  https://github.com/soc/option-ext.

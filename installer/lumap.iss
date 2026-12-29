@@ -126,17 +126,58 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
-; Optional Private-network firewall rule when ticked by the installer user.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""Start-Process netsh -ArgumentList 'advfirewall firewall add rule name=\""lumap Phone Remote\"" dir=in action=allow program=\""{app}\{#AppExe}\"" profile=private enable=yes' -Verb RunAs -WindowStyle Hidden -Wait"""; Flags: waituntilterminated runhidden; Tasks: firewall
 ; An update started from inside lumap installs silently, then opens it again.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchAfterUpdate
-
-[UninstallRun]
-RunOnceId: "RemoveFirewallRule"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command ""if (Get-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue) {{ Start-Process netsh -ArgumentList 'advfirewall firewall delete rule name=\""lumap Phone Remote\""' -Verb RunAs -WindowStyle Hidden -Wait }"""; Flags: runhidden
 
 [Code]
 const
   EnvironmentKey = 'Environment';
+  FirewallRuleName = 'lumap Phone Remote';
+  FirewallRulesKey = 'SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules';
+
+function HasFirewallRule: Boolean;
+var
+  Names: TArrayOfString;
+  Value: String;
+  I: Integer;
+begin
+  Result := False;
+  if not RegGetValueNames(HKLM, FirewallRulesKey, Names) then
+    exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    if RegQueryStringValue(HKLM, FirewallRulesKey, Names[I], Value) and
+      (Pos('|Name=' + FirewallRuleName + '|', '|' + Value + '|') > 0) then
+    begin
+      Result := True;
+      exit;
+    end;
+  end;
+end;
+
+procedure AddFirewallRule;
+var
+  ErrorCode: Integer;
+  Params: String;
+begin
+  Params := 'advfirewall firewall add rule name="' + FirewallRuleName +
+    '" dir=in action=allow program="' + ExpandConstant('{app}\{#AppExe}') +
+    '" profile=private enable=yes';
+  ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE,
+    ewWaitUntilTerminated, ErrorCode);
+end;
+
+procedure RemoveFirewallRule;
+var
+  ErrorCode: Integer;
+  Params: String;
+begin
+  if not HasFirewallRule then
+    exit;
+  Params := 'advfirewall firewall delete rule name="' + FirewallRuleName + '"';
+  ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE,
+    ewWaitUntilTerminated, ErrorCode);
+end;
 
 // lumap passes /relaunch=1 when it installs an update of itself.
 function RelaunchAfterUpdate: Boolean;
@@ -214,8 +255,13 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
-    EnvAddPath(ExpandConstant('{app}'));
+  if CurStep = ssPostInstall then
+  begin
+    if WizardIsTaskSelected('addtopath') then
+      EnvAddPath(ExpandConstant('{app}'));
+    if WizardIsTaskSelected('firewall') then
+      AddFirewallRule;
+  end;
 end;
 
 // Settings and recent files outlive the app on purpose, so removing them is asked for rather
@@ -228,6 +274,7 @@ begin
     exit;
 
   EnvRemovePath(ExpandConstant('{app}'));
+  RemoveFirewallRule;
   SettingsDirectory := ExpandConstant('{userappdata}\{#AppName}');
   if not DirExists(SettingsDirectory) then
     exit;

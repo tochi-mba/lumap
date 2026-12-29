@@ -451,10 +451,12 @@ fn apply(
             } else {
                 RecordingAction::Stop
             };
-            let _ = name;
             let now_s = e.sources.time();
             if let Err(reason) = e.ask_recording_as(RecordingAsker::Lab, action, now_s) {
                 return Err(reason.to_string());
+            }
+            if *on {
+                rig::name_recording(app, name.as_deref());
             }
         }
         Action::SaveMapping {

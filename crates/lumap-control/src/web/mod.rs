@@ -123,6 +123,30 @@ fn send_http_text(
     send_http_text_opt(request, status, mime, text, set_cookie, false);
 }
 
+fn respond_sec<R: std::io::Read>(
+    request: tiny_http::Request,
+    mut r: tiny_http::Response<R>,
+    mime: &str,
+    cache: &str,
+    cookie: Option<String>,
+    close: bool,
+) {
+    for (k, v) in [
+        ("Content-Type", Some(mime)),
+        ("Cache-Control", Some(cache)),
+        ("Referrer-Policy", Some("no-referrer")),
+        ("X-Content-Type-Options", Some("nosniff")),
+        ("X-Frame-Options", Some("DENY")),
+        ("Connection", close.then_some("close")),
+        ("Set-Cookie", cookie.as_deref()),
+    ] {
+        if let Some(Ok(h)) = v.map(|val| tiny_http::Header::from_bytes(k, val.as_bytes())) {
+            r = r.with_header(h);
+        }
+    }
+    let _ = request.respond(r);
+}
+
 fn send_http_text_opt(
     request: tiny_http::Request,
     status: u16,
@@ -131,42 +155,19 @@ fn send_http_text_opt(
     set_cookie: Option<String>,
     close: bool,
 ) {
-    let mut response = tiny_http::Response::from_string(text).with_status_code(status);
-    if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
-        response = response.with_header(h);
-    }
-    if close {
-        if let Ok(h) = tiny_http::Header::from_bytes("Connection", "close") {
-            response = response.with_header(h);
-        }
-    }
-    if let Some(cookie) = set_cookie {
-        if let Ok(h) = tiny_http::Header::from_bytes("Set-Cookie", cookie.as_bytes()) {
-            response = response.with_header(h);
-        }
-    }
-    let _ = request.respond(response);
+    let r = tiny_http::Response::from_string(text).with_status_code(status);
+    respond_sec(request, r, mime, "no-store", set_cookie, close);
 }
 
-/// Sends one of the page's own files. `no-cache` makes the browser ask again each time, so a
-/// newer lumap is never driven by an older copy of its page.
+/// Sends one of the page's own files with `no-cache` so browsers always revalidate.
 fn send_static(
     request: tiny_http::Request,
     mime: &str,
     text: &'static str,
-    set_cookie: Option<String>,
+    cookie: Option<String>,
 ) {
-    let mut response = tiny_http::Response::from_string(text).with_status_code(200);
-    for (name, value) in [
-        ("Content-Type", Some(mime.to_string())),
-        ("Cache-Control", Some("no-cache".to_string())),
-        ("Set-Cookie", set_cookie),
-    ] {
-        if let Some(Ok(header)) = value.map(|v| tiny_http::Header::from_bytes(name, v.as_bytes())) {
-            response = response.with_header(header);
-        }
-    }
-    let _ = request.respond(response);
+    let r = tiny_http::Response::from_string(text).with_status_code(200);
+    respond_sec(request, r, mime, "no-cache", cookie, false);
 }
 
 /// The running server.
@@ -460,6 +461,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             served.photos_in,
             &meta,
             role,
+            phone,
         );
         return;
     }
@@ -764,7 +766,6 @@ impl RemoteServer {
             photos_in,
             rx,
             stop,
-
             secure: None,
             keeper: None,
         })
@@ -776,14 +777,8 @@ impl RemoteServer {
         Arc::clone(&self.phones)
     }
 
-    /// Opens the secure door: the same page and API over https on `port` (`0` picks a free
-    /// one), with the certificate kept in `dir` (made there for this machine's addresses when
-    /// it is missing, out of date, or lacks one of them). Phones get *Hold to talk*, the Wake
-    /// Lock and the light sensor there. The addresses are the ones known now ([`lan_ip`] and
-    /// [`lan_interfaces`], which are listed in the background at first): open it again once
-    /// they are listed, or after a rescan, and the certificate is made again if one is new.
-    /// Returns the address and whether the certificate is new (phones warn about a new one
-    /// once).
+    /// Opens the HTTPS door on `port` (`0` picks a free one) with the cert in `dir`, returning
+    /// `(addr, cert_created)`. Re-call after LAN rescan to pick up newly discovered addresses.
     pub fn serve_secure(
         &mut self,
         dir: &std::path::Path,
@@ -830,10 +825,7 @@ impl RemoteServer {
         self.keeper = Some(tls::keeper::DoorKeeper::new(dir, port));
     }
 
-    /// Opens the door of [`Self::keep_secure`] once its certificate is ready, and has one made
-    /// again when `picked` or an address this machine is now known to have is not in it. The
-    /// door then keeps its port. Never waits, so it can be called every frame. True when the
-    /// door has just opened.
+    /// Polls [`Self::keep_secure`] without blocking; returns true when the door just opened.
     pub fn poll_secure(&mut self, picked: Option<std::net::IpAddr>) -> bool {
         let Some(keeper) = &mut self.keeper else {
             return false;

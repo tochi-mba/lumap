@@ -124,22 +124,36 @@ impl Drop for HttpAuthProxy {
 }
 
 pub(super) fn fresh_token() -> String {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let mut seed = Vec::with_capacity(64);
-    seed.extend_from_slice(&SEQ.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    seed.extend_from_slice(&std::process::id().to_le_bytes());
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default();
-    seed.extend_from_slice(&now.as_nanos().to_le_bytes());
-    for _ in 0..2 {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write(&seed);
-        seed.extend_from_slice(&hasher.finish().to_le_bytes());
-    }
-    let digest = sha256(&seed);
+    let mut raw = [0u8; 16];
+    #[allow(deprecated)]
+    let filled = rustls::crypto::ring::default_provider()
+        .secure_random
+        .fill(&mut raw);
+    let bytes = match filled {
+        Ok(()) => raw,
+        Err(e) => {
+            log::warn!("OS random source unavailable for camera proxy token: {e:?}");
+            static SEQ: AtomicU64 = AtomicU64::new(0);
+            let mut seed = Vec::with_capacity(64);
+            seed.extend_from_slice(&SEQ.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+            seed.extend_from_slice(&std::process::id().to_le_bytes());
+            let now = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default();
+            seed.extend_from_slice(&now.as_nanos().to_le_bytes());
+            for _ in 0..2 {
+                let mut hasher = RandomState::new().build_hasher();
+                hasher.write(&seed);
+                seed.extend_from_slice(&hasher.finish().to_le_bytes());
+            }
+            let digest = sha256(&seed);
+            let mut fallback = [0u8; 16];
+            fallback.copy_from_slice(&digest[..16]);
+            fallback
+        }
+    };
     let mut out = String::with_capacity(32);
-    for b in &digest[..16] {
+    for b in &bytes {
         let _ = write!(out, "{b:02x}");
     }
     out

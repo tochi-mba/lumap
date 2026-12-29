@@ -88,6 +88,8 @@ impl SecureDoor {
         config: Arc<ServerConfig>,
         relay_port: u16,
     ) -> Result<Self, String> {
+        let relay_secret = super::intake::relay_secret_for(relay_port)
+            .ok_or_else(|| "missing TLS relay secret for relay port".to_string())?;
         let config: LiveConfig = Arc::new(Mutex::new(config));
         let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -97,7 +99,7 @@ impl SecureDoor {
         let (stop_t, config_t) = (Arc::clone(&stop), Arc::clone(&config));
         let thread = std::thread::Builder::new()
             .name("lumap-remote-tls".into())
-            .spawn(move || accept_loop(&listener, &config_t, plain, &stop_t))
+            .spawn(move || accept_loop(&listener, &config_t, plain, relay_secret, &stop_t))
             .map_err(|e| e.to_string())?;
         log::info!("phone remote also on https://{addr}");
         Ok(Self {
@@ -135,7 +137,13 @@ impl Drop for SecureDoor {
     }
 }
 
-fn accept_loop(listener: &TcpListener, config: &LiveConfig, plain: SocketAddr, stop: &AtomicBool) {
+fn accept_loop(
+    listener: &TcpListener,
+    config: &LiveConfig,
+    plain: SocketAddr,
+    relay_secret: [u8; super::intake::RELAY_SECRET_LEN],
+    stop: &AtomicBool,
+) {
     let open = Arc::new(AtomicUsize::new(0));
     while !stop.load(Ordering::Relaxed) {
         let phone = match listener.accept() {
@@ -159,7 +167,7 @@ fn accept_loop(listener: &TcpListener, config: &LiveConfig, plain: SocketAddr, s
         let spawned = std::thread::Builder::new()
             .name("lumap-remote-tls-in".into())
             .spawn(move || {
-                if let Err(e) = relay(phone, config, plain) {
+                if let Err(e) = relay(phone, config, plain, &relay_secret) {
                     log::debug!("phone remote https connection ended: {e}");
                 }
                 count.fetch_sub(1, Ordering::SeqCst);
@@ -199,7 +207,12 @@ fn take_plaintext(conn: &mut ServerConnection) -> std::io::Result<Option<Vec<u8>
 }
 
 /// One phone's connection: the handshake, then the bytes both ways until either side closes.
-fn relay(phone: TcpStream, config: Arc<ServerConfig>, plain: SocketAddr) -> std::io::Result<()> {
+fn relay(
+    phone: TcpStream,
+    config: Arc<ServerConfig>,
+    plain: SocketAddr,
+    relay_secret: &[u8; super::intake::RELAY_SECRET_LEN],
+) -> std::io::Result<()> {
     let mut phone_in = phone;
     phone_in.set_nonblocking(false)?;
     phone_in.set_nodelay(true)?;
@@ -217,8 +230,9 @@ fn relay(phone: TcpStream, config: Arc<ServerConfig>, plain: SocketAddr) -> std:
     server_in.set_nodelay(true)?;
     let mut server_out = server_in.try_clone()?;
     let mut phone_out = phone_in.try_clone()?;
-    // Only the relay knows the real peer: send the 21-byte prefix header before any HTTP bytes.
-    let header = super::intake::encode_relay_header(phone_in.peer_addr()?.ip());
+    // Only the relay knows the real peer: send the prefix header and per-run secret before HTTP.
+    let header =
+        super::intake::encode_relay_header_with_secret(phone_in.peer_addr()?.ip(), relay_secret);
     server_out.write_all(&header)?;
     // What came with the handshake's last flight (often the first request) goes first.
     let early = take_plaintext(&mut conn)?;

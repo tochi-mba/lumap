@@ -6,6 +6,7 @@
 //!     --scans <dir-with-scan-folders> --out <output-dir>
 //! ```
 #![forbid(unsafe_code)]
+#![allow(clippy::print_stdout)]
 
 use anyhow::{bail, Context, Result};
 use image::{Rgba as ImgRgba, RgbaImage};
@@ -43,9 +44,9 @@ const BEFORE_AFTER_FILES: &[&str] = &[
 ];
 
 struct Cli {
-    scans_dir: PathBuf,
-    out_dir: PathBuf,
-    before_dir: Option<PathBuf>,
+    scans: PathBuf,
+    out: PathBuf,
+    before: Option<PathBuf>,
 }
 
 struct FxMetric {
@@ -56,24 +57,24 @@ struct FxMetric {
 }
 
 fn parse_args() -> Result<Cli> {
-    let mut scans_dir = None;
-    let mut out_dir = None;
-    let mut before_dir = None;
+    let mut scans = None;
+    let mut out = None;
+    let mut before = None;
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--scans" => {
-                scans_dir = Some(PathBuf::from(
+                scans = Some(PathBuf::from(
                     args.next().context("--scans requires a directory path")?,
                 ));
             }
             "--out" => {
-                out_dir = Some(PathBuf::from(
+                out = Some(PathBuf::from(
                     args.next().context("--out requires a directory path")?,
                 ));
             }
             "--before" => {
-                before_dir = Some(PathBuf::from(
+                before = Some(PathBuf::from(
                     args.next().context("--before requires a directory path")?,
                 ));
             }
@@ -81,9 +82,9 @@ fn parse_args() -> Result<Cli> {
         }
     }
     Ok(Cli {
-        scans_dir: scans_dir.context("missing --scans <dir>")?,
-        out_dir: out_dir.context("missing --out <dir>")?,
-        before_dir,
+        scans: scans.context("missing --scans <dir>")?,
+        out: out.context("missing --out <dir>")?,
+        before,
     })
 }
 
@@ -257,7 +258,7 @@ fn make_light_drive(frame: usize, dt: f64, trigger_at: Option<usize>) -> LightDr
         audio: 0.25,
         raw_beat: if frame % 20 == 10 { 0.8 } else { 0.0 },
         respect_clutter: true,
-        lamps: Default::default(),
+        lamps: lumap_vision::room_fx::Lamps::default(),
         trigger: if trigger_at == Some(frame) { 1.0 } else { 0.0 },
         people: None,
         t: frame as f64 * dt,
@@ -603,8 +604,7 @@ fn audit_peekaboos(fields: &RoomFields, peek: &Peekaboo) {
 fn process_scan(scan_dir: &Path, out_dir: &Path, before_dir: Option<&Path>) -> Result<()> {
     let name = scan_dir
         .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "scan".to_string());
+        .map_or_else(|| "scan".to_string(), |s| s.to_string_lossy().into_owned());
     let scan = ScanData::load("projector-1", scan_dir)
         .map_err(|e| anyhow::anyhow!("loading {}: {e}", scan_dir.display()))?;
     let raw_fields = Arc::new(compute_room_fields(&scan, (FRAME_W, FRAME_H)));
@@ -701,17 +701,16 @@ fn panel_order(label: &str) -> u8 {
 
 fn main() -> Result<()> {
     let cli = parse_args()?;
-    fs::create_dir_all(&cli.out_dir)
-        .with_context(|| format!("creating {}", cli.out_dir.display()))?;
-    let scans = list_scan_dirs(&cli.scans_dir)?;
+    fs::create_dir_all(&cli.out).with_context(|| format!("creating {}", cli.out.display()))?;
+    let scans = list_scan_dirs(&cli.scans)?;
     if scans.is_empty() {
         bail!(
             "no scan folders containing scan.toml found in {}",
-            cli.scans_dir.display()
+            cli.scans.display()
         );
     }
     for dir in &scans {
-        process_scan(dir, &cli.out_dir, cli.before_dir.as_deref())?;
+        process_scan(dir, &cli.out, cli.before.as_deref())?;
     }
     Ok(())
 }

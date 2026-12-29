@@ -677,7 +677,13 @@ mod tests {
             };
             [v, v, v, 255]
         });
+        let unblown_strip = [
+            Vec2::new(10.0, 10.0),
+            Vec2::new(38.0, 10.0),
+            Vec2::new(38.0, 70.0),
+            Vec2::new(10.0, 70.0),
+        ];
         assert!(has_clipped_face(&blown_photo, &areas[1].poly, 250));
-        assert!(!has_clipped_face(&blown_photo, &areas[0].poly, 250));
+        assert!(!has_clipped_face(&blown_photo, &unblown_strip, 250));
     }
 }

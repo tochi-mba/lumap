@@ -23,6 +23,8 @@ namespace LumapKinectBridge
         private const int JointHandLeft = 7;
         private const int JointHandRight = 11;
         private const int AvailabilityTimeoutMs = 2500;
+        private const int MaxConsecutiveReadErrors = 30;
+        private const long HealthCheckIntervalMs = 250;
 
         private const string AssemblyStrongName =
             "Microsoft.Kinect, Version=2.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35";
@@ -49,6 +51,7 @@ namespace LumapKinectBridge
         private MethodInfo _bodyGetAndRefresh;
         private MethodInfo _mapCameraToDepth;
 
+        private PropertyInfo _isAvailableProp;
         private PropertyInfo _bodyIsTrackedProp;
         private PropertyInfo _bodyJointsProp;
         private PropertyInfo _handLeftStateProp;
@@ -163,6 +166,7 @@ namespace LumapKinectBridge
                 }
 
                 _sensor = sensor;
+                _isAvailableProp = isAvailableProp;
                 Diagnostic = "Kinect v2 sensor connected (512x424).";
                 return true;
             }
@@ -175,15 +179,15 @@ namespace LumapKinectBridge
             }
         }
 
-        public void Run(WireProtocol wire, CancellationToken ct)
+        public bool Run(WireProtocol wire, CancellationToken ct)
         {
             if (_sensor == null || _sdkAssembly == null)
             {
-                return;
+                return false;
             }
             if (!OpenReaders())
             {
-                return;
+                return false;
             }
 
             int px = DepthWidth * DepthHeight;
@@ -199,30 +203,88 @@ namespace LumapKinectBridge
 
             Stopwatch clock = Stopwatch.StartNew();
             long lastPingMs = -500;
+            long lastHealthMs = 0;
+            int consecutiveErrors = 0;
 
             while (!ct.IsCancellationRequested)
             {
+                long nowMs = clock.ElapsedMilliseconds;
+                if (nowMs - lastHealthMs >= HealthCheckIntervalMs || consecutiveErrors > 0)
+                {
+                    lastHealthMs = nowMs;
+                    if (!IsSensorAvailable())
+                    {
+                        Console.Error.WriteLine("Kinect v2 sensor is no longer available.");
+                        return false;
+                    }
+                }
+
                 bool didWork = false;
-                if (ProcessBodyIndexFrame(bodyIndexRaw, silhouette))
+                bool biError;
+                if (ProcessBodyIndexFrame(bodyIndexRaw, silhouette, out biError))
                 {
                     didWork = true;
+                    consecutiveErrors = 0;
                 }
-                if (ProcessDepthFrame(wire, clock, depthMm, silhouette))
+                else if (biError)
+                {
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= MaxConsecutiveReadErrors)
+                    {
+                        Console.Error.WriteLine(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Kinect v2 stopped after {0} consecutive read errors.",
+                            consecutiveErrors));
+                        return false;
+                    }
+                }
+
+                bool depthError;
+                if (ProcessDepthFrame(wire, clock, depthMm, silhouette, out depthError))
                 {
                     didWork = true;
+                    consecutiveErrors = 0;
                 }
+                else if (depthError)
+                {
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= MaxConsecutiveReadErrors)
+                    {
+                        Console.Error.WriteLine(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Kinect v2 stopped after {0} consecutive read errors.",
+                            consecutiveErrors));
+                        return false;
+                    }
+                }
+
+                bool bodyError;
                 if (ProcessBodyFrame(
                     wire,
                     bodies,
                     ref prevJoints,
                     ref prevHands,
                     ref prevTouches,
-                    ref hadViewer))
+                    ref hadViewer,
+                    out bodyError))
                 {
                     didWork = true;
+                    consecutiveErrors = 0;
+                }
+                else if (bodyError)
+                {
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= MaxConsecutiveReadErrors)
+                    {
+                        Console.Error.WriteLine(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Kinect v2 stopped after {0} consecutive read errors.",
+                            consecutiveErrors));
+                        return false;
+                    }
                 }
 
-                long nowMs = clock.ElapsedMilliseconds;
+                nowMs = clock.ElapsedMilliseconds;
                 if (nowMs - lastPingMs >= 500)
                 {
                     wire.SendOscFloats("/lumap/bridge/ping", 1.0f);
@@ -233,6 +295,27 @@ namespace LumapKinectBridge
                 {
                     Thread.Sleep(10);
                 }
+            }
+
+            return true;
+        }
+
+        private bool IsSensorAvailable()
+        {
+            if (_sensor == null || _isAvailableProp == null)
+            {
+                return false;
+            }
+            try
+            {
+                object availObj = _isAvailableProp.GetValue(_sensor, null);
+                return availObj is bool && (bool)availObj;
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v2 availability check failed: " + inner.Message);
+                return false;
             }
         }
 
@@ -302,8 +385,9 @@ namespace LumapKinectBridge
             }
         }
 
-        private bool ProcessBodyIndexFrame(byte[] bodyIndexRaw, byte[] silhouette)
+        private bool ProcessBodyIndexFrame(byte[] bodyIndexRaw, byte[] silhouette, out bool hadError)
         {
+            hadError = false;
             object frame = null;
             try
             {
@@ -324,8 +408,11 @@ namespace LumapKinectBridge
                 }
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                hadError = true;
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v2 body-index frame error: " + inner.Message);
                 return false;
             }
             finally
@@ -334,8 +421,9 @@ namespace LumapKinectBridge
             }
         }
 
-        private bool ProcessDepthFrame(WireProtocol wire, Stopwatch clock, ushort[] depthMm, byte[] silhouette)
+        private bool ProcessDepthFrame(WireProtocol wire, Stopwatch clock, ushort[] depthMm, byte[] silhouette, out bool hadError)
         {
+            hadError = false;
             object frame = null;
             try
             {
@@ -353,8 +441,11 @@ namespace LumapKinectBridge
                 wire.SendDepthFrame(SensorKind.KinectV2, DepthWidth, DepthHeight, tsMs, silhouette, depthMm);
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                hadError = true;
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v2 depth frame error: " + inner.Message);
                 return false;
             }
             finally
@@ -369,8 +460,10 @@ namespace LumapKinectBridge
             ref HashSet<string> prevJoints,
             ref HashSet<string> prevHands,
             ref Dictionary<string, TouchRecord> prevTouches,
-            ref bool hadViewer)
+            ref bool hadViewer,
+            out bool hadError)
         {
+            hadError = false;
             object frame = null;
             try
             {
@@ -421,8 +514,11 @@ namespace LumapKinectBridge
                 hadViewer = hasViewer;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                hadError = true;
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v2 body frame error: " + inner.Message);
                 return false;
             }
             finally
@@ -466,7 +562,12 @@ namespace LumapKinectBridge
                     continue;
                 }
 
-                string trackState = _jointTrackingStateProp.GetValue(joint, null).ToString();
+                object trackStateObj = _jointTrackingStateProp.GetValue(joint, null);
+                if (trackStateObj == null)
+                {
+                    continue;
+                }
+                string trackState = trackStateObj.ToString();
                 if (trackState == "NotTracked")
                 {
                     continue;

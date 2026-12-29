@@ -11,14 +11,12 @@ use std::sync::Arc;
 
 /// Watchdog timeout before falling back to RGB webcam tracking (seconds).
 pub const WATCHDOG_TIMEOUT_SECS: f64 = 1.5;
-
 /// Wire magic for binary depth/silhouette frames (`"LMDP"`).
 pub const FRAME_MAGIC: [u8; 4] = *b"LMDP";
 /// Current wire protocol version.
 pub const PROTOCOL_VERSION: u16 = 1;
 /// Fixed binary header size in bytes.
 pub const HEADER_BYTES: usize = 32;
-
 /// Maximum accepted frame width in pixels.
 pub const MAX_FRAME_WIDTH: u32 = 1920;
 /// Maximum accepted frame height in pixels.
@@ -27,7 +25,6 @@ pub const MAX_FRAME_HEIGHT: u32 = 1080;
 pub const MAX_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
 /// Maximum OSC bridge packet size in bytes.
 pub const MAX_OSC_PACKET_BYTES: usize = 4096;
-
 /// Maximum tracked bodies/skeletons accepted from an external bridge.
 pub const MAX_BRIDGE_BODIES: usize = 6;
 /// Maximum joints per body (Kinect v1 has 20, Kinect v2 has 25).
@@ -36,12 +33,10 @@ pub const MAX_JOINTS_PER_BODY: usize = 25;
 pub const MAX_BRIDGE_HANDS: usize = 12;
 /// Maximum simultaneous wall-touch points tracked.
 pub const MAX_BRIDGE_TOUCHES: usize = 16;
-
 /// Standard Kinect v1 (Xbox 360 / SDK v1.8) depth frame dimensions.
 pub const KINECT_V1_SIZE: (u32, u32) = (640, 480);
 /// Standard Kinect v2 (Xbox One / SDK v2.0) depth frame dimensions.
 pub const KINECT_V2_SIZE: (u32, u32) = (512, 424);
-
 const FLAG_SILHOUETTE: u8 = 1 << 0;
 const FLAG_DEPTH_MM: u8 = 1 << 1;
 const KNOWN_FLAGS: u8 = FLAG_SILHOUETTE | FLAG_DEPTH_MM;
@@ -145,11 +140,14 @@ impl DepthMaskFrame {
     #[must_use]
     pub fn to_beam_dimming_mask(&self, out_w: u32, out_h: u32, grow_px: usize) -> Vec<u8> {
         let (ow, oh) = (out_w as usize, out_h as usize);
-        if ow == 0 || oh == 0 || !self.is_valid() {
+        let Some(total) = ow.checked_mul(oh).filter(|&n| n > 0 && n <= 4096 * 4096) else {
+            return Vec::new();
+        };
+        if !self.is_valid() {
             return Vec::new();
         }
         let (sw, sh) = (self.width as usize, self.height as usize);
-        let mut out = vec![0u8; ow * oh];
+        let mut out = vec![0u8; total];
         for oy in 0..oh {
             let sy = (oy * sh) / oh;
             for ox in 0..ow {
@@ -157,9 +155,8 @@ impl DepthMaskFrame {
                     continue;
                 }
                 for yy in oy.saturating_sub(grow_px)..=(oy + grow_px).min(oh - 1) {
-                    let row = yy * ow;
-                    out[row + ox.saturating_sub(grow_px)..=row + (ox + grow_px).min(ow - 1)]
-                        .fill(255);
+                    let r = yy * ow;
+                    out[r + ox.saturating_sub(grow_px)..=r + (ox + grow_px).min(ow - 1)].fill(255);
                 }
             }
         }
@@ -989,8 +986,12 @@ impl DepthReport {
     /// Dilated beam-dimming bytes (`255` = dim, `0` = clear) when depth is active.
     #[must_use]
     pub fn beam_dimming_bytes(&self, w: u32, h: u32) -> Option<Vec<u8>> {
-        let mask = self.mask.as_deref().filter(|_| self.active)?;
-        Some(mask.to_beam_dimming_mask(w, h, 3))
+        let bytes = self
+            .mask
+            .as_deref()
+            .filter(|_| self.active)?
+            .to_beam_dimming_mask(w, h, 3);
+        (!bytes.is_empty()).then_some(bytes)
     }
 }
 

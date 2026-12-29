@@ -44,9 +44,42 @@ pub fn unhurried(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command 
     quiet_command(program, true)
 }
 
+#[cfg(target_os = "windows")]
+fn system_tool_relpath(name: &str) -> Option<&'static str> {
+    if name.eq_ignore_ascii_case("powershell") || name.eq_ignore_ascii_case("powershell.exe") {
+        Some(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    } else if name.eq_ignore_ascii_case("netsh") || name.eq_ignore_ascii_case("netsh.exe") {
+        Some(r"System32\netsh.exe")
+    } else if name.eq_ignore_ascii_case("curl") || name.eq_ignore_ascii_case("curl.exe") {
+        Some(r"System32\curl.exe")
+    } else if name.eq_ignore_ascii_case("tar") || name.eq_ignore_ascii_case("tar.exe") {
+        Some(r"System32\tar.exe")
+    } else if name.eq_ignore_ascii_case("cmd") || name.eq_ignore_ascii_case("cmd.exe") {
+        Some(r"System32\cmd.exe")
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn resolve_system_program(program: &std::ffi::OsStr) -> std::ffi::OsString {
+    if let Some(rel) = program.to_str().and_then(system_tool_relpath) {
+        let root = std::env::var_os("SystemRoot")
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| std::ffi::OsString::from(r"C:\Windows"));
+        let candidate = std::path::PathBuf::from(root).join(rel);
+        if candidate.is_file() {
+            return candidate.into_os_string();
+        }
+    }
+    program.to_os_string()
+}
+
 #[cfg_attr(not(windows), allow(unused_variables))]
 fn quiet_command(program: impl AsRef<std::ffi::OsStr>, unhurried: bool) -> std::process::Command {
-    #[cfg_attr(not(windows), allow(unused_mut))]
+    #[cfg(target_os = "windows")]
+    let mut command = std::process::Command::new(resolve_system_program(program.as_ref()));
+    #[cfg(not(target_os = "windows"))]
     let mut command = std::process::Command::new(program);
     #[cfg(windows)]
     {

@@ -281,8 +281,6 @@ impl LumapApp {
         p.report = k.latest_report.clone();
         p.settings = clamped;
         p.has_scan = !self.editor.scans.ready().is_empty();
-        // Scans measure angles without metric scale (see `scan::room3d::Room3d::Known`).
-        p.scan_median_depth_m = None;
     }
 
     /// Handles a user action emitted by the Kinect controls in the Camera card.
@@ -346,11 +344,6 @@ impl LumapApp {
                 self.panels.kinect.settings = self.settings.kinect.clone();
                 if self.live.kinect.controller.send_tilt(clamped_deg) {
                     self.live.kinect.last_sent_tilt = Some(clamped_deg);
-                }
-            }
-            KinectAction::UseScanDistance => {
-                if let Some(m) = self.panels.kinect.scan_median_depth_m {
-                    self.handle_kinect_action(KinectAction::SetWallDistance(m), now);
                 }
             }
         }
@@ -509,11 +502,6 @@ mod tests {
 
         app.handle_kinect_action(KinectAction::SetTilt(-45), now);
         assert_eq!(app.settings.kinect.tilt_degrees, -27);
-
-        app.panels.kinect.scan_median_depth_m = Some(3.4);
-        app.handle_kinect_action(KinectAction::UseScanDistance, now);
-        assert!((app.settings.kinect.wall_distance_m - 3.4).abs() < 1e-5);
-        assert!((app.panels.kinect.settings.wall_distance_m - 3.4).abs() < 1e-5);
     }
 
     fn send_wall_touch_udp(udp_addr: std::net::SocketAddr) {
@@ -563,6 +551,9 @@ mod tests {
         app.editor.project.game.stream_vision = true;
         app.editor.project.game.osc_host = "127.0.0.1".into();
         app.editor.project.game.osc_port = osc_rx.local_addr().unwrap().port();
+        let asked = app.editor.asked_game().unwrap();
+        app.editor.allow_address(&asked);
+        assert!(app.editor.game_messages_may_go());
         send_wall_touch_udp(udp_addr);
 
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -588,6 +579,7 @@ mod tests {
         let reading = app
             .watch_vision(now, true)
             .expect("standalone Kinect presence");
+        assert!(!reading.is_cannot_see());
         assert!(reading.motion > 0.1);
 
         let mut buf = [0u8; 2048];

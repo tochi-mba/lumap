@@ -9,6 +9,7 @@
 //! pale walls, an `8x6` block rise limiter caps rises to [`MAX_RISE_PER_SEC`], the effect fades in
 //! and out over [`FADE_S`] (2 s), and [`RoomBends::cut_black`] zeroes output immediately.
 
+use super::block_limiter::BlockRiseLimiter;
 use crate::image::{Gray, Rgba};
 use crate::room_fields::RoomFields;
 use std::f32::consts::TAU;
@@ -22,7 +23,7 @@ pub const DEFAULT_PERIOD_S: f32 = 12.0;
 /// Fade-in and fade-out duration (seconds).
 pub const FADE_S: f32 = 2.0;
 /// Maximum allowed brightness rise per second inside any `8x6` limiter block.
-pub const MAX_RISE_PER_SEC: f32 = 0.25;
+pub const MAX_RISE_PER_SEC: f32 = super::block_limiter::MAX_RISE_PER_SEC;
 /// Maximum shaded brightness allowed on dark walls (`albedo_luma == 0`).
 pub const DARK_CAP: f32 = 2.0 / 3.0;
 /// Maximum shaded brightness allowed on pale walls (`albedo_luma == 1`).
@@ -32,9 +33,9 @@ pub const MIN_RELIEF_SPAN: f32 = 0.08;
 /// Margin fraction along the projector border that always stays strictly black.
 pub const BORDER_FRACTION: f32 = 0.04;
 /// Horizontal block count for the per-block rise limiter.
-pub const BLOCK_COLS: usize = 8;
+pub const BLOCK_COLS: usize = super::block_limiter::BLOCK_COLS;
 /// Vertical block count for the per-block rise limiter.
-pub const BLOCK_ROWS: usize = 6;
+pub const BLOCK_ROWS: usize = super::block_limiter::BLOCK_ROWS;
 /// Minimum gap between accepted beat pulses (seconds): at most 3 per second.
 pub const MIN_BEAT_GAP_S: f32 = 1.0 / 3.0;
 
@@ -138,9 +139,7 @@ pub struct RoomBends {
     shade_grid: Vec<f32>,
     /// Pre-allocated `8x6` block rise-limiter state (zero per-frame heap allocation).
     pub limited: Vec<f32>,
-    block_sum: Vec<f32>,
-    block_count: Vec<u32>,
-    block_scale: Vec<f32>,
+    limiter: BlockRiseLimiter,
     fade: f32,
     time_s: f32,
     beat_env: f32,
@@ -295,7 +294,6 @@ impl RoomBends {
             1
         };
         let sampled = sample_grids(fields, grid_w, grid_h, has_relief);
-        let blocks = BLOCK_COLS * BLOCK_ROWS;
         Self {
             width: w,
             height: h,
@@ -308,10 +306,8 @@ impl RoomBends {
             albedo_grid: sampled.albedo_grid,
             keep_grid: sampled.keep_grid,
             shade_grid: vec![0.0; grid_w * grid_h],
-            limited: vec![0.0; blocks],
-            block_sum: vec![0.0; blocks],
-            block_count: vec![0; blocks],
-            block_scale: vec![1.0; blocks],
+            limited: vec![0.0; BLOCK_COLS * BLOCK_ROWS],
+            limiter: BlockRiseLimiter::new(),
             fade: 0.0,
             time_s: 0.0,
             beat_env: 0.0,
@@ -361,6 +357,7 @@ impl RoomBends {
         self.beat_env = 0.0;
         self.shade_grid.fill(0.0);
         self.limited.fill(0.0);
+        self.limiter.reset();
     }
 
     /// Registers a music beat pulse, capped at 3 accepted pulses per second.
@@ -406,8 +403,7 @@ impl RoomBends {
         let strength = self.config.depth * self.fade * (0.85 + 0.15 * self.beat_env);
         let gw = self.grid_w;
         let gh = self.grid_h;
-        self.block_sum.fill(0.0);
-        self.block_count.fill(0);
+        self.limiter.begin();
 
         for gy in 0..gh {
             let v = (gy as f32 + 0.5) / gh as f32;
@@ -442,33 +438,12 @@ impl RoomBends {
                 let cap = DARK_CAP + (PALE_CAP - DARK_CAP) * albedo;
                 let val = (wave * strength * keep).clamp(0.0, cap);
                 self.shade_grid[idx] = val;
-                let b = by * BLOCK_COLS + bx;
-                self.block_sum[b] += val;
-                self.block_count[b] += 1;
+                self.limiter.add(by * BLOCK_COLS + bx, val);
             }
         }
 
-        let max_step = MAX_RISE_PER_SEC * dt.max(0.0);
-        for b in 0..(BLOCK_COLS * BLOCK_ROWS) {
-            let count = self.block_count[b];
-            let raw = if count > 0 {
-                self.block_sum[b] / count as f32
-            } else {
-                0.0
-            };
-            let prev = self.limited[b];
-            let allowed = if raw > prev {
-                (prev + max_step).min(raw)
-            } else {
-                raw
-            };
-            self.limited[b] = allowed;
-            self.block_scale[b] = if raw > 1e-6 {
-                (allowed / raw).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-        }
+        self.limiter.finish(dt, true);
+        self.limited.copy_from_slice(self.limiter.prev());
     }
 
     /// Renders one frame into `frame` with zero heap allocations.
@@ -528,8 +503,9 @@ impl RoomBends {
                     frame.data[o + 3] = 0;
                     continue;
                 }
-                let val = (self.shade_grid[gy * gw + gx] * self.block_scale[by * BLOCK_COLS + bx])
-                    .clamp(0.0, 1.0);
+                let val = (self.shade_grid[gy * gw + gx]
+                    * self.limiter.scale_at(by * BLOCK_COLS + bx))
+                .clamp(0.0, 1.0);
                 let byte = (val * 255.0).round() as u8;
                 frame.data[o] = byte;
                 frame.data[o + 1] = byte;

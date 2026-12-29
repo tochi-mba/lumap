@@ -57,6 +57,8 @@ jobs:
       RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
@@ -81,6 +83,7 @@ jobs:
           ./target/debug/xtask check-secrets
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev lld
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --workspace --bins --lib --all-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
@@ -98,6 +101,8 @@ jobs:
       RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
@@ -191,6 +196,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
@@ -248,6 +255,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: Cargo.toml
@@ -263,6 +272,8 @@ jobs:
         os: ${{ fromJSON((startsWith(github.ref, 'refs/heads/todos/') && !startsWith(github.ref, 'refs/heads/todos/all/') && !(github.event_name == 'workflow_dispatch' && inputs.systems == 'all')) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
@@ -490,6 +501,8 @@ jobs:
       RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
@@ -652,6 +665,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Read rust-version from the workspace manifest
         id: msrv
         run: echo "version=$(grep -m1 '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
@@ -674,12 +689,14 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: build-windows
+          shared-key: build-windows-${{ github.event_name == 'pull_request' && 'pr' || 'release' }}
           cache-on-failure: true
       - name: Compute installer download cache paths
         id: cache-dirs
@@ -710,15 +727,24 @@ jobs:
         run: |
           echo "CARGO_PROFILE_RELEASE_LTO=thin" >> "$GITHUB_ENV"
           echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4" >> "$GITHUB_ENV"
+      - name: Assert full release LTO settings for non-PR builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          if [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
+            echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
+            exit 1
+          fi
       - name: Read the version from the workspace manifest
         id: version
         shell: bash
         run: echo "version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
       - name: Build the installer and the portable zip
         shell: pwsh
-        run: ./installer/build.ps1 -Version "${{ steps.version.outputs.version }}"
+        run: ./installer/build.ps1 -Version "$env:LUMAP_VERSION"
         env:
-          LUMAP_FINISH_TILE: ${{ secrets.LUMAP_FINISH_TILE }}
+          LUMAP_VERSION: ${{ steps.version.outputs.version }}
+          LUMAP_FINISH_TILE: ${{ github.event_name != 'pull_request' && secrets.LUMAP_FINISH_TILE || '' }}
       - name: Install silently, run the installed app, uninstall
         shell: pwsh
         timeout-minutes: 10
@@ -759,13 +785,15 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: macos-${{ matrix.target }}
+          shared-key: macos-${{ matrix.target }}-${{ github.event_name == 'pull_request' && 'pr' || 'release' }}
           cache-on-failure: true
           key: ${{ matrix.target }}
       - name: Use fast release LTO settings for pull requests
@@ -774,6 +802,14 @@ jobs:
         run: |
           echo "CARGO_PROFILE_RELEASE_LTO=thin" >> "$GITHUB_ENV"
           echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4" >> "$GITHUB_ENV"
+      - name: Assert full release LTO settings for non-PR builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          if [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
+            echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
+            exit 1
+          fi
       - run: cargo build --release -p lumap-app --target ${{ matrix.target }} --locked
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -790,6 +826,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: slice-*

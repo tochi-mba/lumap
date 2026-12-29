@@ -65,11 +65,21 @@ pub(super) fn scrub_secrets(text: &str, creds: Option<&CameraCredentials>) -> St
             out.push_str(part);
         }
     }
-    if let Some(pass) = creds.map(|c| c.password.as_str()).filter(|p| !p.is_empty()) {
+    if let Some(c) = creds.filter(|c| !c.password.is_empty()) {
+        let pass = c.password.as_str();
         out = out.replace(pass, "***");
         let encoded = super::super::netcam::encode_userinfo(pass);
         if encoded != pass {
             out = out.replace(&encoded, "***");
+            let lower = encoded.to_ascii_lowercase();
+            if lower != encoded {
+                out = out.replace(&lower, "***");
+            }
+        }
+        let basic =
+            super::super::netcam_wakeup::base64_encode(format!("{}:{pass}", c.username).as_bytes());
+        if !basic.is_empty() {
+            out = out.replace(&basic, "***");
         }
     }
     out
@@ -423,6 +433,8 @@ fn try_ffmpeg_rtsp_preview(
             "tcp",
             "-timeout",
             &timeout_us,
+            "-protocol_whitelist",
+            "rtp,rtsp,rtsps,tcp,udp,crypto,tls",
             "-i",
             &launch_url,
             "-an",

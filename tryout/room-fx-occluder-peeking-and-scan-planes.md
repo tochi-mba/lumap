@@ -20,8 +20,8 @@ actually tested. Keep your back to the projector lens.
 - A projector aimed at a real wall from an angle (not dead centre), with at least one protruding
   object such as a shelf, curtain, cupboard, or window frame.
 - A webcam (or phone camera) that sees the entire projected area, connected in **Rig** -> **Camera**.
-- A fresh room scan run with **Keep photos** enabled so you can compare the scan photo against the
-  live wall.
+- A fresh room scan run with **Keep this scan's photos** enabled so you can compare the scan
+  photo against the live wall.
 - The **Library** open in **Design** with filter *Room FX*.
 
 ## Steps to try
@@ -46,12 +46,12 @@ actually tested. Keep your back to the projector lens.
    - **Perching fireflies** gather near ledges/corners and stay off keep-dark clutter and unreached cutouts.
    - **Cascade and pool** flows cleanly between real ledges without pooling deep inside unreached voids.
    - **Snow that settles** piles on real ledges and masks light out of solid unreached occluders.
-5. Try one of the 160-wide granular Room FX (such as **Slime Roads** or **Coral Edge**).
-   *See:* edges look smoothly interpolated (bilinear upsampling) rather than blocky stair-steps,
-   and stay cleanly inside the reachable border.
-6. Walk past the beam with *Live camera reaction* enabled on **Peekaboo** and **Snow that settles**.
-   *See:* creatures duck away cleanly and snow responds to your shoulders without bleeding into the
-   cutout border.
+5. Developer note: the 160-wide granular effects (`Slime Roads`, `Coral Edge`, `Eyes in the
+   Gaps`, `Your things go for a walk`, and `Wind Tunnel`) are lower-layer `lumap-vision`
+   dev-example groundwork and are not yet listed in the app **Library**. Skip them during a normal
+   UI try-out, or inspect them in the `real_scan_room_fx` developer example.
+6. Walk past the beam with *Live camera reaction* enabled on **Peekaboo**.
+   *See:* creatures duck away cleanly as you pass in front of the occluder edge.
 
 ## What good looks like
 
@@ -61,7 +61,6 @@ actually tested. Keep your back to the projector lens.
   space, never inward onto the curtain or floating mid-wall.
 - **Cobwebs**, **Lanterns**, **Fireflies**, **Waterfall**, and **Snow** respect real unreached
   occluders, cast shadows, and keep-dark clutter consistently.
-- Smooth bilinear upsampling prevents coarse pixel blocks on 160-wide granular Room FX.
 - Every effect fades cleanly to black before the projector's scanned border so no lit rectangle
   shows on a dark wall.
 

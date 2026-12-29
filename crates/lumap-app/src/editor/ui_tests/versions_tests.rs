@@ -89,7 +89,9 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     h.hover_at(undo_pos);
     settle(&mut h);
     h.drag_at(undo_pos);
-    settle(&mut h);
+    // Advance a single frame to record the press (`step_dt` is 0.25 s, `max_click_duration` is
+    // 0.8 s), leaving headroom for the render step below and the release step in `drop_at`.
+    h.step();
     hold.store(false, Ordering::SeqCst);
     // Drain background reader news without advancing egui's frame clock while waiting, so slow
     // CI runners never exceed egui's 0.8 s click duration before `drop_at`.

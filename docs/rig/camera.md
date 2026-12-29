@@ -367,18 +367,19 @@ and 3D body tracking, lumap supports plug-and-play Kinect depth sensors on Windo
 - **Kinect v2 (Xbox One):** needs a USB 3.0 controller/adapter and the **Kinect for Windows SDK v2.0**.
 
 lumap detects a connected Kinect and starts the helper automatically. If something is missing, the **Camera** card shows
-direct guidance for missing drivers, 12V power, or restarting the sensor, along with a **Try again** button after
-retries. If the helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times
-with growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press **Try again**, naming unknown sensors
+direct guidance for missing drivers, 12V power, or restarting the sensor, along with a **Check again** button. If the
+helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with four growing
+waits between tries (2, 4, 8, and 16 seconds), and then stops until you press **Check again**, naming unknown sensors
 (*This depth sensor is not one lumap knows.*) and version mismatches directly.
 
-Once connected, the Camera card shows a live depth preview and the sensor feeds:
+Once connected, toggle **Show depth view** on the Camera card to see the live depth preview. The sensor feeds:
 
-- **Wall touch distance** for reaching toward or touching mapped surfaces.
+- **Wall distance** calibration for detecting hand touches near mapped surfaces (`/lumap/stage/touch/<id>`).
 - **Dark-room presence and beam dimming** in total darkness without room lights.
-- **Kinect v1 tilt motor** adjustments from the Camera card when a v1 sensor is attached.
+- **Tilt** and **Level** controls on the Camera card when a Kinect v1 sensor is attached.
 - **Game Mode OSC** for skeleton joints (`/lumap/stage/body/<id>/joint/<idx>`), viewer eye position and head aim
-  (`/lumap/stage/viewer/0`), and depth hands (`/lumap/stage/hand/<6..11>`).
+  (`/lumap/stage/viewer/0`), depth hands (`/lumap/stage/hand/<6..11>`), and wall-plane touches
+  (`/lumap/stage/touch/<id>`).
 
 ## Use my phone
 

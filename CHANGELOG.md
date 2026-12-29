@@ -10,7 +10,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
-- Plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) depth sensor support on Windows, with automatic detection and helper startup, missing-driver and power guidance on the Camera card, live depth preview, wall touch distance, Kinect v1 tilt motor, dark-room presence and beam dimming, and Game Mode OSC for skeleton joints, viewer eye pose, and depth hands.
+- Plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) depth sensor support on Windows, with automatic detection and helper startup, missing-driver and power guidance on the Camera card, **Show depth view** toggle, **Wall distance** calibration, Kinect v1 **Tilt** / **Level** controls, dark-room presence and beam dimming, and Game Mode OSC for skeleton joints, viewer eye pose, depth hands, and wall-plane touches (`/lumap/stage/touch/<id>`).
 - A kept camera sighting is tied to the display it saw, so another display of the same size at the same desktop place cannot inherit exact beam-mask trust until checked again.
 - Turning every camera off persists across restarts until you press **Turn the camera on**.
 - The camera pill tells the truth about recording and kept scan photos, with **Do not keep photos**, **Show the photo**, and **Delete kept photos**.
@@ -24,8 +24,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A hand on the controls wakes a dimmed room, a camera gap at night is never treated as a still empty room, Focus asks how long (**For an hour**, **Until morning**, **Until I turn it off**), and leaving a bumped re-align gives the pieces back cleanly.
 - Game Mode follows hands by itself, and restarting a game in the editor is a hold.
 - Films cut short or missing expected streams say clearly what was lost.
-- Room FX (`Peekaboo`, `Frost`, `Blueprint`, `Cobwebs`, `Lanterns`) orient outward from real occluders, cast shadows, and curtains instead of peeking into them or floating on flat walls, with foreground relief clipping and rim-safe paws on `Peekaboo`.
-- Granular 160-wide Room FX (`Eyes in the Gaps`, `Your things go for a walk`, `Coral Edge`, `Slime Roads`, and `Wind Tunnel`) use smooth zero-allocation bilinear upsampling and respect unreached/reach masks.
+- Room FX (`Peekaboo`, **Creeping frost**, `Blueprint`, **Corner cobwebs**, **Hanging lanterns**) orient outward from real occluders, cast shadows, and curtains instead of peeking into them or floating on flat walls, with foreground relief clipping and rim-safe paws on `Peekaboo`.
+- For developers: lower-layer `lumap-vision` Room FX groundwork (`Eyes in the Gaps`, `Your things go for a walk` / `ThingsWalk`, `Coral Edge`, `Slime Roads`, and `Wind Tunnel`) uses smooth zero-allocation bilinear upsampling and respects unreached/reach masks. These effects are not yet exposed in the app **Library**.
 - Added the `real_scan_room_fx` diagnostic example in `lumap-session` for rendering geometry/normal/occluder overlays and live Room FX composites onto real scans.
 - *New here? Follow the first show* on the welcome screen, the README and the website all lead a new person to the guide's page about **Light up my wall**, and the guide says what `F1` and `?` do today.
 - `lumap validate` says where a show that cannot be read is wrong, as `show.lumap.toml:14:9: why`, and names the file on every line it prints. The guide and the examples say the current schema version.

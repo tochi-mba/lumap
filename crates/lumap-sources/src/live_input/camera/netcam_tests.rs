@@ -265,7 +265,8 @@ fn loopback_http_snapshot_server_polls_and_reports_401_auth_error() {
 
 /// A one-request HTTP listener standing in for some host: answers `response` and hands back
 /// exactly what it was sent. Gives up after 6 seconds if nothing connects so a test cannot hang.
-fn one_shot_listener(response: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+fn one_shot_listener(response: impl Into<String>) -> (u16, std::thread::JoinHandle<String>) {
+    let response = response.into();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -422,11 +423,8 @@ fn a_wakeup_on_the_camera_carries_the_password_and_a_stream_elsewhere_is_ignored
 fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password() {
     let other = TcpListener::bind("127.0.0.1:0").unwrap();
     let other_port = other.local_addr().unwrap().port();
-    let redirect: &'static str = Box::leak(
-        format!(
-            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/shot.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )
-        .into_boxed_str(),
+    let redirect = format!(
+        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/shot.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
     let (cam_port, cam) = one_shot_listener(redirect);
     let url = format!("http://127.0.0.1:{cam_port}/shot.jpg");
@@ -726,11 +724,8 @@ fn ffmpeg_loopback_http_redirect_drops_credentials() {
     let port2 = listener2.local_addr().unwrap().port();
     listener2.set_nonblocking(true).unwrap();
 
-    let redirect: &'static str = Box::leak(
-        format!(
-            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port2}/live\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )
-        .into_boxed_str(),
+    let redirect = format!(
+        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port2}/live\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
     let (port1, cam1) = one_shot_listener(redirect);
 
@@ -752,7 +747,10 @@ fn ffmpeg_loopback_http_redirect_drops_credentials() {
     }
     let _ = child.kill();
     let _ = child.wait();
-    let _ = cam1.join();
+    assert!(
+        !cam1.join().unwrap().is_empty(),
+        "ffmpeg never contacted loopback server"
+    );
 
     match listener2.accept() {
         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}

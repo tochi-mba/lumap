@@ -8,6 +8,9 @@
 //! unreached cutouts, and keep-dark clutter, fades to exact black before the border of the
 //! light, and caps beat pulses and per-block brightness rises strictly within 3 Hz.
 
+use super::block_limiter::BlockRiseLimiter;
+#[cfg(test)]
+use super::block_limiter::{block_cell, BLOCK_COLS, BLOCK_ROWS};
 use super::nature::Drive;
 use crate::image::Rgba;
 use crate::room_fields::RoomFields;
@@ -18,9 +21,6 @@ const MAX_FOOD: usize = 16;
 const FADE_SECS: f32 = 2.0;
 const MIN_PULSE_GAP_SECS: f32 = 0.45;
 const REDRAW_SECS: f32 = 180.0;
-const BLOCK_COLS: usize = 8;
-const BLOCK_ROWS: usize = 6;
-const MAX_RISE_PER_SEC: f32 = 0.25;
 /// Peak channel cap on dark/mid walls (two thirds of full light).
 pub const MAX_PEAK_DARK: f32 = 2.0 / 3.0;
 /// Peak channel cap on pale walls (one third of full light).
@@ -73,63 +73,6 @@ impl Rng {
     }
 }
 
-#[derive(Debug, Clone)]
-struct BlockCap {
-    prev: [f32; BLOCK_COLS * BLOCK_ROWS],
-    cur: [f32; BLOCK_COLS * BLOCK_ROWS],
-    counts: [u32; BLOCK_COLS * BLOCK_ROWS],
-}
-
-impl BlockCap {
-    fn new() -> Self {
-        Self {
-            prev: [0.0; BLOCK_COLS * BLOCK_ROWS],
-            cur: [0.0; BLOCK_COLS * BLOCK_ROWS],
-            counts: [0; BLOCK_COLS * BLOCK_ROWS],
-        }
-    }
-    fn reset(&mut self) {
-        self.prev = [0.0; BLOCK_COLS * BLOCK_ROWS];
-    }
-    fn apply(&mut self, buf: &mut [f32], w: usize, h: usize, cap: f32, real_dt: f32) {
-        if w == 0 || h == 0 || buf.is_empty() {
-            return;
-        }
-        let max_step = MAX_RISE_PER_SEC * real_dt.clamp(0.0, 0.25);
-        self.cur = [0.0; BLOCK_COLS * BLOCK_ROWS];
-        self.counts = [0; BLOCK_COLS * BLOCK_ROWS];
-        for (i, v) in buf.iter_mut().enumerate() {
-            *v = v.clamp(0.0, cap);
-            let cell = block_cell(i, w, h);
-            self.cur[cell] += *v;
-            self.counts[cell] += 1;
-        }
-        let mut scales = [1.0f32; BLOCK_COLS * BLOCK_ROWS];
-        for (c, scale) in scales.iter_mut().enumerate() {
-            if self.counts[c] == 0 {
-                continue;
-            }
-            let mean = self.cur[c] / self.counts[c] as f32;
-            let allowed = self.prev[c] + max_step;
-            let s = if mean > allowed && mean > 1e-6 {
-                (allowed / mean).clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            *scale = s;
-            self.prev[c] = mean * s;
-        }
-        for (i, v) in buf.iter_mut().enumerate() {
-            *v *= scales[block_cell(i, w, h)];
-        }
-    }
-}
-
-fn block_cell(idx: usize, w: usize, h: usize) -> usize {
-    (idx / w * BLOCK_ROWS / h).min(BLOCK_ROWS - 1) * BLOCK_COLS
-        + (idx % w * BLOCK_COLS / w).min(BLOCK_COLS - 1)
-}
-
 /// Pure-Rust generative Slime Roads simulation on a ~160-wide grid.
 #[derive(Debug, Clone)]
 pub struct SlimeRoads {
@@ -153,7 +96,7 @@ pub struct SlimeRoads {
     next_trail: Vec<f32>,
     limited: Vec<f32>,
     agents: Vec<Agent>,
-    cap: BlockCap,
+    cap: BlockRiseLimiter,
 }
 
 impl SlimeRoads {
@@ -211,7 +154,7 @@ impl SlimeRoads {
             next_trail: vec![0.0; n],
             limited: vec![0.0; n],
             agents,
-            cap: BlockCap::new(),
+            cap: BlockRiseLimiter::new(),
         }
     }
 
@@ -290,7 +233,7 @@ impl SlimeRoads {
             *v *= gain;
         }
         self.cap
-            .apply(&mut self.limited, self.gw, self.gh, cap, real_dt);
+            .apply_scalar(&mut self.limited, self.gw, self.gh, cap, real_dt);
         upsample_rgba(out, (w, h), (self.gw, self.gh), &self.limited, look, drive);
     }
 

@@ -273,16 +273,6 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "Comes on between shows by itself",
         "/ambient/enabled 1",
     ),
-    value(
-        "/ambient/part_cross_minutes",
-        "Minutes a change between parts of the day fades over",
-        "/ambient/part_cross_minutes 10",
-    ),
-    value(
-        "/ambient/check_position",
-        "Check whether a projector moved before showing the ambient scene",
-        "/ambient/check_position 1",
-    ),
     value("/ambient/level", "Its brightness", "/ambient/level 0.6"),
     value("/ambient/sound", "Its sounds heard", "/ambient/sound 0"),
     value(
@@ -655,36 +645,6 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     value("/game/enabled", "Game Mode on", "/game/enabled 1"),
     value(
-        "/game/stream_vision",
-        "Stream camera vision OSC events to the game",
-        "/game/stream_vision 1",
-    ),
-    value(
-        "/game/fallback_to_ambient",
-        "Show the ambient scene when no game runs",
-        "/game/fallback_to_ambient 1",
-    ),
-    value(
-        "/game/keep_game_focus",
-        "Keep keyboard focus on the game window",
-        "/game/keep_game_focus 1",
-    ),
-    value(
-        "/game/tilt",
-        "Steer by tilting the controller",
-        "/game/tilt 0",
-    ),
-    value(
-        "/game/spout_sender",
-        "Name of the Spout/Syphon sender Game Mode receives",
-        "/game/spout_sender LumapGame",
-    ),
-    value(
-        "/game/osc_port",
-        "UDP port lumap sends Game Mode Vision OSC to",
-        "/game/osc_port 9001",
-    ),
-    value(
         "/game/difficulty",
         "How hard Room Breaker is: chill, normal or arcade",
         "/game/difficulty chill",
@@ -864,12 +824,6 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/camera/hands",
         "Hand signs on or off",
         "/camera/hands 1",
-    ),
-    command(
-        "/screens/cover",
-        "Cover every computer screen on the wall (1 covers; 0 is refused over OSC)",
-        "1",
-        "/screens/cover 1",
     ),
     command(
         "/notify",

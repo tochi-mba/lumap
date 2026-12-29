@@ -25,6 +25,8 @@ namespace LumapKinectBridge
         private const int MinTiltDegrees = -27;
         private const int MaxTiltDegrees = 27;
         private const long TiltCooldownMs = 1200;
+        private const int MaxConsecutiveReadErrors = 30;
+        private const long HealthCheckIntervalMs = 250;
 
         private const string AssemblyStrongName =
             "Microsoft.Kinect, Version=1.8.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35";
@@ -34,6 +36,8 @@ namespace LumapKinectBridge
         private readonly float _touchMaxM;
         private readonly Stopwatch _tiltClock;
         private bool _tiltSentOnce;
+        private bool _hasPendingTilt;
+        private int _pendingTilt;
         private float _wallPlaneZM;
 
         private Assembly _sdkAssembly;
@@ -49,6 +53,7 @@ namespace LumapKinectBridge
         private MethodInfo _skelOpenNextFrame;
         private MethodInfo _skelCopyData;
         private MethodInfo _mapSkeletonToDepth;
+        private PropertyInfo _statusProp;
         private PropertyInfo _skelArrayLengthProp;
         private PropertyInfo _skelTrackingStateProp;
         private PropertyInfo _skelJointsProp;
@@ -106,23 +111,47 @@ namespace LumapKinectBridge
                 }
                 if (_tiltSentOnce && _tiltClock.ElapsedMilliseconds < TiltCooldownMs)
                 {
+                    _pendingTilt = clamped;
+                    _hasPendingTilt = true;
                     return;
                 }
-                try
+                ApplyTiltLocked(clamped);
+            }
+        }
+
+        private void FlushPendingTilt()
+        {
+            lock (_controlLock)
+            {
+                if (!_hasPendingTilt || _sensor == null || _elevationAngleProp == null)
                 {
-                    _elevationAngleProp.SetValue(_sensor, clamped, null);
-                    _tiltSentOnce = true;
-                    _tiltClock.Restart();
+                    return;
                 }
-                catch (Exception ex)
+                if (_tiltSentOnce && _tiltClock.ElapsedMilliseconds < TiltCooldownMs)
                 {
-                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
-                    Console.Error.WriteLine(string.Format(
-                        CultureInfo.InvariantCulture,
-                        "Kinect v1 tilt to {0} deg ignored: {1}",
-                        clamped,
-                        inner.Message));
+                    return;
                 }
+                ApplyTiltLocked(_pendingTilt);
+            }
+        }
+
+        private void ApplyTiltLocked(int clamped)
+        {
+            _hasPendingTilt = false;
+            try
+            {
+                _elevationAngleProp.SetValue(_sensor, clamped, null);
+                _tiltSentOnce = true;
+                _tiltClock.Restart();
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Kinect v1 tilt to {0} deg ignored: {1}",
+                    clamped,
+                    inner.Message));
             }
         }
 
@@ -181,6 +210,7 @@ namespace LumapKinectBridge
                     lock (_controlLock)
                     {
                         _sensor = candidate;
+                        _statusProp = statusProp;
                         _elevationAngleProp = candidate.GetType().GetProperty("ElevationAngle");
                     }
                     Diagnostic = "Kinect v1 sensor connected (640x480).";
@@ -200,15 +230,15 @@ namespace LumapKinectBridge
             return false;
         }
 
-        public void Run(WireProtocol wire, CancellationToken ct)
+        public bool Run(WireProtocol wire, CancellationToken ct)
         {
             if (_sensor == null || _sdkAssembly == null)
             {
-                return;
+                return false;
             }
             if (!StartStreams())
             {
-                return;
+                return false;
             }
 
             int px = DepthWidth * DepthHeight;
@@ -224,27 +254,72 @@ namespace LumapKinectBridge
 
             Stopwatch clock = Stopwatch.StartNew();
             long lastPingMs = -500;
+            long lastHealthMs = 0;
+            int consecutiveErrors = 0;
 
             while (!ct.IsCancellationRequested)
             {
-                bool didWork = false;
-                if (ProcessDepthFrame(wire, clock, rawDepth, silhouette, depthMm))
+                FlushPendingTilt();
+
+                long nowMs = clock.ElapsedMilliseconds;
+                if (nowMs - lastHealthMs >= HealthCheckIntervalMs || consecutiveErrors > 0)
                 {
-                    didWork = true;
+                    lastHealthMs = nowMs;
+                    string statusText = ReadSensorStatus();
+                    if (statusText != "Connected")
+                    {
+                        Console.Error.WriteLine("Kinect v1 disconnected or unhealthy: " + ExplainStatus(statusText));
+                        return false;
+                    }
                 }
 
+                bool didWork = false;
+                bool depthError;
+                if (ProcessDepthFrame(wire, clock, rawDepth, silhouette, depthMm, out depthError))
+                {
+                    didWork = true;
+                    consecutiveErrors = 0;
+                }
+                else if (depthError)
+                {
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= MaxConsecutiveReadErrors)
+                    {
+                        Console.Error.WriteLine(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Kinect v1 stopped after {0} consecutive read errors.",
+                            consecutiveErrors));
+                        return false;
+                    }
+                }
+
+                bool skelError;
                 if (ProcessSkeletonFrame(
                     wire,
                     ref skeletons,
                     ref prevJoints,
                     ref prevHands,
                     ref prevTouches,
-                    ref hadViewer))
+                    ref hadViewer,
+                    out skelError))
                 {
                     didWork = true;
+                    consecutiveErrors = 0;
+                }
+                else if (skelError)
+                {
+                    consecutiveErrors++;
+                    if (consecutiveErrors >= MaxConsecutiveReadErrors)
+                    {
+                        Console.Error.WriteLine(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Kinect v1 stopped after {0} consecutive read errors.",
+                            consecutiveErrors));
+                        return false;
+                    }
                 }
 
-                long nowMs = clock.ElapsedMilliseconds;
+                nowMs = clock.ElapsedMilliseconds;
                 if (nowMs - lastPingMs >= 500)
                 {
                     wire.SendOscFloats("/lumap/bridge/ping", 1.0f);
@@ -255,6 +330,34 @@ namespace LumapKinectBridge
                 {
                     Thread.Sleep(5);
                 }
+            }
+
+            return true;
+        }
+
+        private string ReadSensorStatus()
+        {
+            object sensor;
+            PropertyInfo statusProp;
+            lock (_controlLock)
+            {
+                sensor = _sensor;
+                statusProp = _statusProp;
+            }
+            if (sensor == null || statusProp == null)
+            {
+                return "Disconnected";
+            }
+            try
+            {
+                object statusObj = statusProp.GetValue(sensor, null);
+                return statusObj != null ? statusObj.ToString() : "Unknown";
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v1 status check failed: " + inner.Message);
+                return "Error";
             }
         }
 
@@ -349,8 +452,10 @@ namespace LumapKinectBridge
             Stopwatch clock,
             short[] rawDepth,
             byte[] silhouette,
-            ushort[] depthMm)
+            ushort[] depthMm,
+            out bool hadError)
         {
+            hadError = false;
             object frame = null;
             try
             {
@@ -378,8 +483,11 @@ namespace LumapKinectBridge
                 wire.SendDepthFrame(SensorKind.KinectV1, DepthWidth, DepthHeight, tsMs, silhouette, depthMm);
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                hadError = true;
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v1 depth frame error: " + inner.Message);
                 return false;
             }
             finally
@@ -398,8 +506,10 @@ namespace LumapKinectBridge
             ref HashSet<string> prevJoints,
             ref HashSet<string> prevHands,
             ref Dictionary<string, TouchRecord> prevTouches,
-            ref bool hadViewer)
+            ref bool hadViewer,
+            out bool hadError)
         {
+            hadError = false;
             object frame = null;
             try
             {
@@ -415,6 +525,14 @@ namespace LumapKinectBridge
                 int len = (int)_skelArrayLengthProp.GetValue(frame, null);
                 if (len <= 0)
                 {
+                    HashSet<string> emptyJoints = new HashSet<string>();
+                    HashSet<string> emptyHands = new HashSet<string>();
+                    Dictionary<string, TouchRecord> emptyTouches = new Dictionary<string, TouchRecord>();
+                    BridgeHelpers.EmitTrackingReleases(wire, prevJoints, emptyJoints, prevHands, emptyHands, prevTouches, emptyTouches, hadViewer, false);
+                    prevJoints = emptyJoints;
+                    prevHands = emptyHands;
+                    prevTouches = emptyTouches;
+                    hadViewer = false;
                     return true;
                 }
                 if (skeletons == null || skeletons.Length != len)
@@ -462,8 +580,11 @@ namespace LumapKinectBridge
                 hadViewer = hasViewer;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                hadError = true;
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v1 skeleton frame error: " + inner.Message);
                 return false;
             }
             finally
@@ -498,7 +619,12 @@ namespace LumapKinectBridge
                 {
                     continue;
                 }
-                string trackState = _jointTrackingStateProp.GetValue(joint, null).ToString();
+                object trackStateObj = _jointTrackingStateProp.GetValue(joint, null);
+                if (trackStateObj == null)
+                {
+                    continue;
+                }
+                string trackState = trackStateObj.ToString();
                 if (trackState == "NotTracked")
                 {
                     continue;

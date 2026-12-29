@@ -38,6 +38,10 @@ impl DeskWindowFlags {
 }
 
 /// Pixel crop rectangle inside one projector's captured desktop (`[x, y, width, height]`).
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeskCropRect {
     /// Left pixel coordinate on the projector display.
@@ -61,12 +65,20 @@ pub struct DeskBehindState {
 
 impl DeskBehindState {
     /// Creates the default disabled state.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+    )]
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Marks or unmarks `surface_id` as a *Desk* surface on projector `output_id`.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+    )]
     pub fn set_surface_desk(&mut self, output_id: &str, surface_id: &str, on: bool) {
         if on {
             self.desks
@@ -88,16 +100,28 @@ impl DeskBehindState {
     }
 
     /// Keyboard-only escape hatch turning the trial off immediately across every projector.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+    )]
     pub fn disable_from_keyboard(&mut self) {
         self.enabled = false;
     }
 
     /// Keyboard-only toggle for the trial.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+    )]
     pub fn toggle_from_keyboard(&mut self) {
         self.enabled = !self.enabled;
     }
 
     /// Returns the window flags expected on shutdown, crash recovery, or ordinary mode.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+    )]
     #[must_use]
     pub const fn restore_normal_window() -> DeskWindowFlags {
         DeskWindowFlags::NORMAL
@@ -125,6 +149,10 @@ pub fn viewport_flags(
 
 /// Computes the captured desktop pixel crop for one *Desk* surface: the surface outline's
 /// bounding box in projector pixels intersected with `crop`.
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "off-by-default screens-behind-the-picture trial")
+)]
 #[must_use]
 pub fn surface_desk_crop(
     quad: [Vec2; 4],

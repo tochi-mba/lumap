@@ -11,6 +11,7 @@
 //! and keep-dark clutter strictly `[0, 0, 0, 0]`, and runs an `8x6` block rise limiter using a
 //! pre-allocated buffer (zero per-frame heap allocations during [`BringToLife::render`]).
 
+use super::block_limiter::{block_cell_xy, BlockRiseLimiter};
 use crate::image::Rgba;
 use crate::room_fields::RoomFields;
 
@@ -33,11 +34,11 @@ pub const MAX_PEAK_BRIGHTNESS: f32 = 0.72;
 /// Minimum seconds between accepted beat pulses (at most 3 Hz).
 pub const MIN_BEAT_GAP_S: f32 = 1.0 / 3.0;
 /// Horizontal block count for the per-block rise limiter.
-pub const BLOCK_COLS: usize = 8;
+pub const BLOCK_COLS: usize = super::block_limiter::BLOCK_COLS;
 /// Vertical block count for the per-block rise limiter.
-pub const BLOCK_ROWS: usize = 6;
+pub const BLOCK_ROWS: usize = super::block_limiter::BLOCK_ROWS;
 /// Maximum brightness rise per second inside any `8x6` limiter block.
-pub const MAX_RISE_PER_SEC: f32 = 0.25;
+pub const MAX_RISE_PER_SEC: f32 = super::block_limiter::MAX_RISE_PER_SEC;
 /// Depth-step threshold in `RoomFields::steps_proj`.
 const STEP_THRESHOLD: f32 = 0.5;
 /// Minimum upright edge height (pixels) to qualify as a furniture hiding edge.
@@ -230,9 +231,7 @@ pub struct BringToLife {
     subject: Rgba,
     /// Pre-allocated `8x6` block rise-limiter state (zero per-frame allocations).
     pub limited: Vec<f32>,
-    block_sum: Vec<f32>,
-    block_count: Vec<u32>,
-    block_scale: Vec<f32>,
+    limiter: BlockRiseLimiter,
     phase: PeekPhase,
     active_edge: usize,
     target_edge: usize,
@@ -277,17 +276,14 @@ impl BringToLife {
         } else {
             (config.seed as usize) % edges.len()
         };
-        let blocks = BLOCK_COLS * BLOCK_ROWS;
         Self {
             width: w,
             height: h,
             edges,
             keep_mask,
             subject,
-            limited: vec![0.0; blocks],
-            block_sum: vec![0.0; blocks],
-            block_count: vec![0; blocks],
-            block_scale: vec![1.0; blocks],
+            limited: vec![0.0; BLOCK_COLS * BLOCK_ROWS],
+            limiter: BlockRiseLimiter::new(),
             phase: PeekPhase::Hiding,
             active_edge: start,
             target_edge: start,
@@ -350,6 +346,7 @@ impl BringToLife {
         self.beat_env = 0.0;
         self.phase = PeekPhase::Hiding;
         self.limited.fill(0.0);
+        self.limiter.reset();
     }
 
     /// Reports camera motion (`0.0..=1.0`). High enough motion makes the picture duck within
@@ -515,15 +512,8 @@ impl BringToLife {
         };
         let y_min = base_cy - draw_h * 0.5;
         let y_max = base_cy + draw_h * 0.5;
-        let max_rise = MAX_RISE_PER_SEC
-            * if dt.is_finite() {
-                dt.clamp(0.0, 0.25)
-            } else {
-                0.0
-            };
 
-        self.block_sum.fill(0.0);
-        self.block_count.fill(0);
+        self.limiter.begin();
         let ix0 = (x_min.floor() as i64).clamp(0, i64::from(w)) as u32;
         let ix1 = (x_max.ceil() as i64).clamp(0, i64::from(w)) as u32;
         let iy0 = (y_min.floor() as i64).clamp(0, i64::from(h)) as u32;
@@ -534,8 +524,6 @@ impl BringToLife {
             let fy = y as f32 + 0.5;
             let sy =
                 (((fy - y_min) / draw_h).clamp(0.0, 0.9999) * self.subject.height as f32) as usize;
-            let by = ((y as f32 / h as f32) * BLOCK_ROWS as f32) as usize;
-            let by = by.min(BLOCK_ROWS - 1);
             for x in ix0..ix1 {
                 let wall_ok = match edge.furniture_side {
                     HideSide::Left => x >= edge.x,
@@ -576,42 +564,19 @@ impl BringToLife {
                 frame.data[o + 1] = (g * 255.0).round() as u8;
                 frame.data[o + 2] = (b * 255.0).round() as u8;
                 frame.data[o + 3] = (a * 255.0).round() as u8;
-                let bx = ((x as f32 / w as f32) * BLOCK_COLS as f32) as usize;
-                let bidx = by * BLOCK_COLS + bx.min(BLOCK_COLS - 1);
-                self.block_sum[bidx] += r.max(g).max(b);
-                self.block_count[bidx] += 1;
+                self.limiter.add(block_cell_xy(x, y, w, h), r.max(g).max(b));
             }
         }
-        for b in 0..(BLOCK_COLS * BLOCK_ROWS) {
-            let raw = if self.block_count[b] > 0 {
-                self.block_sum[b] / self.block_count[b] as f32
-            } else {
-                0.0
-            };
-            let prev = self.limited[b];
-            let allowed = if raw > prev {
-                (prev + max_rise).min(raw)
-            } else {
-                raw
-            };
-            self.limited[b] = allowed;
-            self.block_scale[b] = if raw > 1e-6 {
-                (allowed / raw).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-        }
+        self.limiter.finish(dt, true);
+        self.limited.copy_from_slice(self.limiter.prev());
         self.apply_block_scales(frame, ix0, ix1, iy0, iy1);
     }
 
     fn apply_block_scales(&self, frame: &mut Rgba, ix0: u32, ix1: u32, iy0: u32, iy1: u32) {
         let (w, h) = (frame.width, frame.height);
         for y in iy0..iy1 {
-            let by = ((y as f32 / h as f32) * BLOCK_ROWS as f32) as usize;
-            let by = by.min(BLOCK_ROWS - 1);
             for x in ix0..ix1 {
-                let bx = ((x as f32 / w as f32) * BLOCK_COLS as f32) as usize;
-                let scale = self.block_scale[by * BLOCK_COLS + bx.min(BLOCK_COLS - 1)];
+                let scale = self.limiter.scale_at(block_cell_xy(x, y, w, h));
                 if scale >= 0.9999 {
                     continue;
                 }

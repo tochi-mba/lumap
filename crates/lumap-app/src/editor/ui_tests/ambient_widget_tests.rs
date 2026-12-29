@@ -513,6 +513,7 @@ fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one(
         &Rgba::new(16, 16),
         &ScanStats::default(),
     );
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.display().to_string());
     h.state_mut().editor.scans.put(scan);
     h.state_mut()
         .editor

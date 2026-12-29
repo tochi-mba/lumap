@@ -684,7 +684,12 @@ mod tests {
 
         hb.beat();
         assert!(
-            until(Duration::from_secs(5), || told.lock().unwrap().len() >= 2),
+            until(Duration::from_secs(5), || {
+                // Keep beating like a recovered frame loop so slow CI schedulers cannot exceed `limit`
+                // before the watchdog thread wakes to observe the recovery.
+                hb.beat();
+                told.lock().unwrap().len() >= 2
+            }),
             "recovery from hang between frames was never reported"
         );
         let ended = told.lock().unwrap()[1];

@@ -514,16 +514,6 @@ impl Treatments {
             self.attached.insert(id, shared);
         }
     }
-
-    #[allow(dead_code)]
-    pub(super) fn has(&self, id: &str) -> bool {
-        self.attached.contains_key(id)
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn is_empty(&self) -> bool {
-        self.attached.is_empty()
-    }
 }
 
 #[cfg(test)]

@@ -159,7 +159,7 @@ fn external_depth_bridge_feeds_safemap_beam_dimming_and_vision_osc() {
     let deadline = Instant::now() + Duration::from_secs(4);
     let seen = loop {
         let s = v.seen();
-        if s.depth.active && !s.depth.touches.is_empty() {
+        if s.depth.active && !s.depth.touches.is_empty() && s.presence.is_some() {
             break s;
         }
         assert!(

@@ -202,15 +202,6 @@ pub struct LiveState {
     camera_off_withdrew: bool,
 }
 
-/// Every UI panel that can show a live camera picture, used to keep camera-off clearing aligned.
-#[allow(dead_code)]
-pub(crate) const CAMERA_PICTURE_PANELS: &[&str] = &[
-    "camera-card",
-    "companion-view",
-    "scan-sheet",
-    "borrow-colour",
-];
-
 fn local_machine_id() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))

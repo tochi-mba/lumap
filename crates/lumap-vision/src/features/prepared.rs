@@ -141,7 +141,7 @@ impl Prepared {
 
     /// Builds a gradient field from linear 16-bit RGB triples (`0..=65_535`), scaled onto
     /// `0..=255` so existing Sobel/Canny thresholds apply directly, zeroing clipped pixels.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn from_rgb16(w: usize, h: usize, rgb16: &[u16], clipped: &[u16]) -> Self {
         let n = w.saturating_mul(h);
         if w == 0 || h == 0 || rgb16.len() != n.saturating_mul(3) {
@@ -166,17 +166,6 @@ impl Prepared {
         }
         let (luma, clipped) = response.linearize_luma_f32(photo);
         Self::from_linear_f32(photo.width as usize, photo.height as usize, &luma, &clipped)
-    }
-
-    /// Builds a linear-light `f32` gradient field from a grayscale photo via `response`, never
-    /// rounding back to 8-bit and zeroing gradients at clipped pixels (`> 245`).
-    #[allow(dead_code)]
-    pub(crate) fn linear_gray(gray: &Gray, response: &CameraResponse) -> Self {
-        if !gray.is_consistent() || gray.width == 0 || gray.height == 0 {
-            return Self::empty();
-        }
-        let (luma, clipped) = response.linearize_gray_f32(gray);
-        Self::from_linear_f32(gray.width as usize, gray.height as usize, &luma, &clipped)
     }
 
     #[cfg(not(test))]

@@ -215,7 +215,7 @@ impl PresenceReading {
 
     /// True when the camera picture was too dark to judge.
     #[must_use]
-    pub fn is_cannot_see(&self) -> bool {
+    pub const fn is_cannot_see(&self) -> bool {
         self.motion < 0.0
     }
 }

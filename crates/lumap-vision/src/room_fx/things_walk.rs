@@ -17,6 +17,9 @@ pub use cutout::{
     INSET_PX, MIN_AREA_FRACTION, MIN_SCORE,
 };
 
+use super::block_limiter::BlockRiseLimiter;
+#[cfg(test)]
+use super::block_limiter::{block_cell, BLOCK_COLS, BLOCK_ROWS};
 use super::nature::Drive;
 use crate::find::Suggestion;
 use crate::image::Rgba;
@@ -30,11 +33,6 @@ const MAX_WALKERS: usize = 6;
 const FADE_SECS: f32 = 2.0;
 /// Minimum real-second spacing between beat hops (strictly under 3 Hz).
 const MIN_HOP_GAP_SECS: f32 = 0.45;
-/// Coarse block grid for the real-time brightness-rise limiter.
-const BLOCK_COLS: usize = 8;
-const BLOCK_ROWS: usize = 6;
-/// Maximum allowed block mean luminance rise per real second.
-const MAX_RISE_PER_SEC: f32 = 0.25;
 /// Peak channel cap on dark/mid walls (two thirds of full light).
 pub const MAX_PEAK_DARK: f32 = 2.0 / 3.0;
 /// Peak channel cap on pale walls (one third of full light).
@@ -114,80 +112,6 @@ impl Rng {
     }
 }
 
-#[derive(Debug, Clone)]
-struct BlockCap {
-    prev: [f32; BLOCK_COLS * BLOCK_ROWS],
-    cur: [f32; BLOCK_COLS * BLOCK_ROWS],
-    counts: [u32; BLOCK_COLS * BLOCK_ROWS],
-    scales: [f32; BLOCK_COLS * BLOCK_ROWS],
-}
-
-impl BlockCap {
-    fn new() -> Self {
-        Self {
-            prev: [0.0; BLOCK_COLS * BLOCK_ROWS],
-            cur: [0.0; BLOCK_COLS * BLOCK_ROWS],
-            counts: [0; BLOCK_COLS * BLOCK_ROWS],
-            scales: [1.0; BLOCK_COLS * BLOCK_ROWS],
-        }
-    }
-
-    fn reset(&mut self) {
-        self.prev = [0.0; BLOCK_COLS * BLOCK_ROWS];
-    }
-
-    fn apply_rgb(
-        &mut self,
-        (r, g, b): (&mut [f32], &mut [f32], &mut [f32]),
-        (w, h): (usize, usize),
-        cap: f32,
-        real_dt: f32,
-    ) {
-        if w == 0 || h == 0 || r.is_empty() {
-            return;
-        }
-        let max_step = MAX_RISE_PER_SEC * real_dt.clamp(0.0, 0.25);
-        self.cur = [0.0; BLOCK_COLS * BLOCK_ROWS];
-        self.counts = [0; BLOCK_COLS * BLOCK_ROWS];
-        for i in 0..r.len() {
-            r[i] = r[i].clamp(0.0, cap);
-            g[i] = g[i].clamp(0.0, cap);
-            b[i] = b[i].clamp(0.0, cap);
-            let lum = 0.2126 * r[i] + 0.7152 * g[i] + 0.0722 * b[i];
-            let cell = block_cell(i, w, h);
-            self.cur[cell] += lum;
-            self.counts[cell] += 1;
-        }
-        for c in 0..(BLOCK_COLS * BLOCK_ROWS) {
-            if self.counts[c] == 0 {
-                self.scales[c] = 1.0;
-                continue;
-            }
-            let mean = self.cur[c] / self.counts[c] as f32;
-            let allowed = self.prev[c] + max_step;
-            let s = if mean > allowed && mean > 1e-6 {
-                (allowed / mean).clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            self.scales[c] = s;
-            self.prev[c] = mean * s;
-        }
-        for i in 0..r.len() {
-            let s = self.scales[block_cell(i, w, h)];
-            r[i] *= s;
-            g[i] *= s;
-            b[i] *= s;
-        }
-    }
-}
-
-fn block_cell(idx: usize, w: usize, h: usize) -> usize {
-    let row = (idx / w * BLOCK_ROWS / h).min(BLOCK_ROWS - 1);
-    let col = (idx % w * BLOCK_COLS / w).min(BLOCK_COLS - 1);
-    row * BLOCK_COLS + col
-}
-
 /// Pure-Rust generative **Your things go for a walk** simulation on a ~160-wide grid.
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)] // Independent simulation and input flags.
@@ -212,7 +136,7 @@ pub struct ThingsWalk {
     buf_r: Vec<f32>,
     buf_g: Vec<f32>,
     buf_b: Vec<f32>,
-    cap: BlockCap,
+    cap: BlockRiseLimiter,
 }
 
 impl ThingsWalk {
@@ -315,7 +239,7 @@ impl ThingsWalk {
             buf_r: vec![0.0; n],
             buf_g: vec![0.0; n],
             buf_b: vec![0.0; n],
-            cap: BlockCap::new(),
+            cap: BlockRiseLimiter::new(),
         }
     }
 
@@ -431,7 +355,7 @@ impl ThingsWalk {
             self.buf_g[i] *= gain;
             self.buf_b[i] *= gain;
         }
-        self.cap.apply_rgb(
+        self.cap.apply_planar_rgb(
             (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
             (self.gw, self.gh),
             cap,

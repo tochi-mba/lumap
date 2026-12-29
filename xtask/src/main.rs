@@ -33,8 +33,8 @@ const MADE_LONG: &[&str] = &[
     "site/docs/reference/glossary.html",
 ];
 
-/// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, CSS, Python, PowerShell, Inno,
-/// JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
+/// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, MJS, CSS, Python, PowerShell,
+/// Inno, C#, JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
 pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -61,10 +61,12 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
                         | "yml"
                         | "yaml"
                         | "js"
+                        | "mjs"
                         | "css"
                         | "py"
                         | "ps1"
                         | "iss"
+                        | "cs"
                         | "json"
                 )
             ) && name != "Cargo.lock"
@@ -144,6 +146,17 @@ fn ci() -> anyhow::Result<()> {
             "--workspace",
             "--all-targets",
             "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ]),
+    )?;
+    run(
+        "clippy (default features)",
+        cargo(&[
+            "clippy",
+            "--workspace",
+            "--all-targets",
             "--",
             "-D",
             "warnings",
@@ -264,6 +277,11 @@ fn todo_list(python: &str) -> anyhow::Result<()> {
     let mut check = Command::new(python);
     check.args(["scripts/todo.py", "check"]).current_dir(root());
     run("todo list", check)?;
+    let mut tryout = Command::new(python);
+    tryout
+        .args(["scripts/tryout.py", "check"])
+        .current_dir(root());
+    run("tryout list", tryout)?;
     let mut tests = Command::new(python);
     tests
         .args([

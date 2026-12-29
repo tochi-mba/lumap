@@ -8,6 +8,7 @@
 //! `2 s` fade in/out, immediate [`TuringSkin::cut_black`], and exact `[0, 0, 0, 0]` on borders,
 //! clutter, and people.
 
+use super::block_limiter::BlockRiseLimiter;
 use super::light_kit::Drive as LightDrive;
 use crate::image::Rgba;
 use crate::room_fields::RoomFields;
@@ -17,7 +18,7 @@ pub const SIM_WIDTH: u32 = 160;
 /// Seconds for smooth fade in and fade out.
 pub const FADE_SECS: f32 = 2.0;
 /// Maximum allowed upward rise in any `8x6` block's mean luminance per real second.
-pub const MAX_RISE_PER_SEC: f32 = 0.25;
+pub const MAX_RISE_PER_SEC: f32 = super::block_limiter::MAX_RISE_PER_SEC;
 /// Maximum accepted beat-pulse rate in hertz.
 pub const MAX_BEAT_HZ: f64 = 3.0;
 /// Minimum seconds between two accepted beat pulses (`1 / 3` s).
@@ -29,9 +30,9 @@ pub const MAX_PEAK_PALE: f32 = 1.0 / 3.0;
 /// Mean wall albedo above which the pale-wall ceiling applies.
 const PALE_WALL_LUMA: f32 = 0.62;
 /// Grid columns for coarse block luminance limiting.
-pub const BLOCK_COLS: usize = 8;
+pub const BLOCK_COLS: usize = super::block_limiter::BLOCK_COLS;
 /// Grid rows for coarse block luminance limiting.
-pub const BLOCK_ROWS: usize = 6;
+pub const BLOCK_ROWS: usize = super::block_limiter::BLOCK_ROWS;
 /// Number of Gray-Scott substeps run per call to [`TuringSkin::step_sim`].
 const SUBSTEPS_PER_FRAME: usize = 2;
 /// Gray-Scott diffusion rates (`Du`, `Dv`).
@@ -54,8 +55,7 @@ pub struct TuringSkin {
     wall: Vec<bool>,
     feed_bias: Vec<f32>,
     linear: Vec<[f32; 3]>,
-    prev_mean: [f32; BLOCK_COLS * BLOCK_ROWS],
-    limiter_init: bool,
+    limiter: BlockRiseLimiter,
     active: bool,
     fade: f32,
     beat_env: f32,
@@ -102,8 +102,7 @@ impl TuringSkin {
             wall,
             feed_bias,
             linear: vec![[0.0; 3]; frame_n],
-            prev_mean: [0.0; BLOCK_COLS * BLOCK_ROWS],
-            limiter_init: false,
+            limiter: BlockRiseLimiter::new(),
             active: true,
             fade: 0.0,
             beat_env: 0.0,
@@ -157,8 +156,7 @@ impl TuringSkin {
         self.active = false;
         self.fade = 0.0;
         self.beat_env = 0.0;
-        self.prev_mean = [0.0; BLOCK_COLS * BLOCK_ROWS];
-        self.limiter_init = false;
+        self.limiter.reset();
     }
 
     /// Reads reaction concentration `v` at grid cell `(gx, gy)`.
@@ -289,53 +287,9 @@ impl TuringSkin {
                 ];
             }
         }
-        self.limit_blocks(w, h, cap, real_dt);
+        self.limiter
+            .apply_interleaved_rgb(&mut self.linear, w, h, cap, real_dt);
         write_rgba(&self.linear, cap, out);
-    }
-
-    fn limit_blocks(&mut self, w: u32, h: u32, cap: f32, real_dt: f32) {
-        let mut cur_mean = [0.0_f32; BLOCK_COLS * BLOCK_ROWS];
-        let mut counts = [0_u32; BLOCK_COLS * BLOCK_ROWS];
-        let mut scales = [1.0_f32; BLOCK_COLS * BLOCK_ROWS];
-        let (wu, hu) = (w as usize, h as usize);
-        let max_step = MAX_RISE_PER_SEC * real_dt.clamp(0.0, 0.25);
-        for (idx, rgb) in self.linear.iter_mut().enumerate() {
-            rgb[0] = rgb[0].clamp(0.0, cap);
-            rgb[1] = rgb[1].clamp(0.0, cap);
-            rgb[2] = rgb[2].clamp(0.0, cap);
-            let lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-            let bx = ((idx % wu) * BLOCK_COLS / wu).min(BLOCK_COLS - 1);
-            let by = ((idx / wu) * BLOCK_ROWS / hu).min(BLOCK_ROWS - 1);
-            let cell = by * BLOCK_COLS + bx;
-            cur_mean[cell] += lum;
-            counts[cell] += 1;
-        }
-        for cell in 0..(BLOCK_COLS * BLOCK_ROWS) {
-            if counts[cell] == 0 {
-                continue;
-            }
-            let mean = cur_mean[cell] / counts[cell] as f32;
-            let allowed = if self.limiter_init {
-                self.prev_mean[cell] + max_step
-            } else {
-                max_step
-            };
-            if mean > allowed && mean > 1e-6 {
-                scales[cell] = (allowed / mean).clamp(0.0, 1.0);
-                self.prev_mean[cell] = allowed;
-            } else {
-                self.prev_mean[cell] = mean;
-            }
-        }
-        self.limiter_init = true;
-        for (idx, rgb) in self.linear.iter_mut().enumerate() {
-            let bx = ((idx % wu) * BLOCK_COLS / wu).min(BLOCK_COLS - 1);
-            let by = ((idx / wu) * BLOCK_ROWS / hu).min(BLOCK_ROWS - 1);
-            let s = scales[by * BLOCK_COLS + bx];
-            rgb[0] *= s;
-            rgb[1] *= s;
-            rgb[2] *= s;
-        }
     }
 }
 

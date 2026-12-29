@@ -18,7 +18,7 @@
 //! One connection is served at a time, each for at most [`READ_WAIT`] plus [`ANSWER_WAIT`];
 //! the thread never touches the editor, so the frame never waits on it.
 
-use crate::web::auth::{ct_eq, fresh_secret};
+use crate::web::auth::{ct_eq, try_fresh_secret};
 use crate::InputWake;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -133,8 +133,8 @@ impl Listener {
         let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let addr = socket.local_addr()?;
         let keys = Keys {
-            server: fresh_secret(),
-            client: fresh_secret(),
+            server: try_fresh_secret().map_err(std::io::Error::other)?,
+            client: try_fresh_secret().map_err(std::io::Error::other)?,
         };
         let written = format!("{} {} {}\n", addr.port(), keys.server, keys.client);
         let file = dir.join(FILE);

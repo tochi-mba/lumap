@@ -66,6 +66,10 @@ class TodoError(Exception):
     """A problem to tell the user about, exit status 1."""
 
 
+class ClaimTakenError(TodoError):
+    """Another agent already holds a live claim on the requested task."""
+
+
 # --- git ------------------------------------------------------------------------------
 
 
@@ -235,17 +239,24 @@ def tasks_on_main(root: Path) -> dict[str, Task]:
     if not names:
         return {}
     # One git for every file: `cat-file --batch` answers each name with a header and its text.
-    done = subprocess.run(
-        ["git", "cat-file", "--batch"],
-        cwd=root,
-        input="".join(f"{base}:{n}\n" for n in names).encode(),
-        capture_output=True,
-        check=True,
-    )
+    try:
+        done = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            cwd=root,
+            input="".join(f"{base}:{n}\n" for n in names).encode(),
+            capture_output=True,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        stderr = exc.stderr.decode("utf-8", errors="replace").strip() if exc.stderr else str(exc)
+        raise TodoError(f"git cat-file --batch: {stderr}") from exc
     data, out = done.stdout, {}
     for name in names:
         head, _, data = data.partition(b"\n")
-        size = int(head.split()[-1])
+        try:
+            size = int(head.split()[-1])
+        except (ValueError, IndexError) as exc:
+            raise TodoError(f"git cat-file returned an unexpected header for {base}:{name}") from exc
         text, data = data[:size].decode("utf-8"), data[size + 1 :]
         task = parse(text, name)
         task.source = "main"
@@ -342,6 +353,11 @@ def stale(claim: dict, now: dt.datetime, root: Path | None = None) -> bool:
     return stale_why(claim, now, root) is not None
 
 
+def _as_aware(ts: dt.datetime) -> dt.datetime:
+    """Attach UTC to naive timestamps so ISO comparisons never raise TypeError."""
+    return ts if ts.tzinfo is not None else ts.replace(tzinfo=dt.timezone.utc)
+
+
 def stale_why(
     claim: dict,
     now: dt.datetime,
@@ -357,10 +373,10 @@ def stale_why(
     if worktree and not Path(worktree).exists():
         return "its worktree is gone"
     try:
-        at = dt.datetime.fromisoformat(claim["at"])
+        at = _as_aware(dt.datetime.fromisoformat(claim["at"]))
     except (KeyError, ValueError, TypeError):
         return "it has no time"
-    if now - at > dt.timedelta(days=STALE_DAYS):
+    if _as_aware(now) - at > dt.timedelta(days=STALE_DAYS):
         return f"older than {STALE_DAYS} days"
     branch = claim.get("branch")
     if root is None or not branch or branch == MAIN:
@@ -381,7 +397,10 @@ def moved(root: Path, claim: dict, tip: str, at: dt.datetime) -> bool:
         return tip != head
     # A claim from before `head` was written down: go by the time of the branch's last commit.
     try:
-        return dt.datetime.fromisoformat(git(root, "show", "-s", "--format=%cI", tip).strip()) > at
+        commit_at = _as_aware(
+            dt.datetime.fromisoformat(git(root, "show", "-s", "--format=%cI", tip).strip())
+        )
+        return commit_at > _as_aware(at)
     except (TodoError, ValueError):
         return False
 
@@ -423,7 +442,7 @@ def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
         if stale(held, now, root) and take_over(root, task_id, path, mine, now):
             return record
         held = read_claim(root, task_id) or {}
-        raise TodoError(
+        raise ClaimTakenError(
             f"{task_id} is taken by {held.get('owner', '?')} "
             f"(branch {held.get('branch', '?')}, since {held.get('at', '?')})"
         )
@@ -448,25 +467,39 @@ def take_over(root: Path, task_id: str, path: Path, mine: Path, now: dt.datetime
     """Replaces a stale claim with `mine`, one agent at a time: two agents that both found it
     stale cannot both win, as the second finds the first's fresh claim once it has the lock."""
     lock = path.parent / f".{task_id}.lock"
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
+    acquired = False
+    for _ in range(3):
         try:
-            age = dt.datetime.now().timestamp() - lock.stat().st_mtime
-        except OSError:
-            return False
-        if age < LOCK_SECONDS:
-            return False
-        lock.unlink(missing_ok=True)
-        return take_over(root, task_id, path, mine, now)
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            acquired = True
+            break
+        except FileExistsError:
+            try:
+                age = dt.datetime.now().timestamp() - lock.stat().st_mtime
+            except OSError:
+                return False
+            if age < LOCK_SECONDS:
+                return False
+            try:
+                lock.unlink(missing_ok=True)
+            except OSError:
+                return False
+    if not acquired:
+        return False
     try:
         held = read_claim_at(path)
         if held is not None and not stale(held, now, root):
             return False
-        path.unlink(missing_ok=True)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            return False
         return place(mine, path)
     finally:
-        lock.unlink(missing_ok=True)
+        try:
+            lock.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def give_back(root: Path, task_id: str, owner: str | None, force: bool) -> None:
@@ -624,7 +657,7 @@ def cmd_next(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
         if args.claim:
             try:
                 take(root, t.id, args.owner or default_owner(root), now)
-            except TodoError:
+            except ClaimTakenError:
                 continue  # Someone took it a moment ago: the next one.
             print(f"claimed {t.id}")
         print(render(t), end="")
@@ -648,7 +681,11 @@ def cmd_done(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     for other in task_files(root):
         text = other.read_text(encoding="utf-8")
         lines = text.split("\n")
-        for i, line in enumerate(lines):
+        if not lines or lines[0] != "---" or "---" not in lines[1:]:
+            continue
+        end = lines.index("---", 1)
+        for i in range(1, end):
+            line = lines[i]
             if line.startswith("depends:") and args.id in line:
                 kept = [d.strip() for d in line[len("depends:"):].strip(" []").split(",")]
                 kept = [d for d in kept if d and d != args.id]

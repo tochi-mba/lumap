@@ -22,6 +22,7 @@ struct CardHarnessState {
     hub: CameraHub,
     panels: PanelState,
     actions: Actions,
+    themed: bool,
 }
 
 fn card_harness(cameras: Arc<dyn CameraBackend>) -> Harness<'static, CardHarnessState> {
@@ -31,11 +32,16 @@ fn card_harness(cameras: Arc<dyn CameraBackend>) -> Harness<'static, CardHarness
         hub,
         panels: PanelState::default(),
         actions: Actions::default(),
+        themed: false,
     };
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(420.0, 900.0))
         .build_ui_state(
             |ui, st: &mut CardHarnessState| {
+                if !st.themed {
+                    crate::theme::apply(ui.ctx());
+                    st.themed = true;
+                }
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     camera::card(
                         ui,
@@ -48,7 +54,6 @@ fn card_harness(cameras: Arc<dyn CameraBackend>) -> Harness<'static, CardHarness
             },
             state,
         );
-    crate::theme::apply(&h.ctx);
     h.run_steps(3);
     h
 }
@@ -153,7 +158,6 @@ fn active_kinect_v1_without_scan_shows_controls_and_depth_preview() {
         model: KinectModel::V1,
     };
     k.has_scan = false;
-    k.scan_median_depth_m = Some(2.6);
     k.settings.tilt_degrees = 8;
     k.report.active = true;
     k.report.status = "Kinect v1 depth sensor active (dark-room tracking)".into();
@@ -174,7 +178,6 @@ fn active_kinect_v1_without_scan_shows_controls_and_depth_preview() {
         .is_some());
     assert!(h.query_by_label("Show depth view").is_some());
     assert!(h.query_by_label("Wall distance").is_some());
-    assert!(h.query_by_label("Use scan distance").is_some());
     assert!(h.query_by_label("Tilt").is_some());
     assert!(h.query_by_label("Level").is_some());
 
@@ -185,13 +188,6 @@ fn active_kinect_v1_without_scan_shows_controls_and_depth_preview() {
 
     click_card(&mut h, "Level");
     assert_eq!(h.state().actions.kinect, Some(KinectAction::SetTilt(0)));
-
-    h.state_mut().actions.kinect = None;
-    click_card(&mut h, "Use scan distance");
-    assert_eq!(
-        h.state().actions.kinect,
-        Some(KinectAction::UseScanDistance)
-    );
 }
 
 #[test]

@@ -212,21 +212,30 @@ pub enum OscRecv {
     },
 }
 
+const MAX_OSC_QUEUE: usize = 4096;
+const MAX_MSGS_PER_DATAGRAM: usize = 256;
+const MAX_INVALID_ADDR_CHARS: usize = 128;
+
 fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut Vec<OscRecv>) {
-    if depth > MAX_BUNDLE_DEPTH {
+    if depth > MAX_BUNDLE_DEPTH || out.len() >= MAX_MSGS_PER_DATAGRAM {
         return;
     }
     match packet {
-        OscPacket::Bundle(b) => b
-            .content
-            .iter()
-            .for_each(|p| collect_checked(p, depth + 1, from, out)),
+        OscPacket::Bundle(b) => {
+            for p in &b.content {
+                if out.len() >= MAX_MSGS_PER_DATAGRAM {
+                    break;
+                }
+                collect_checked(p, depth + 1, from, out);
+            }
+        }
         OscPacket::Message(m) => {
             let Ok(address) = ParamAddress::parse(&m.addr) else {
-                log::debug!("ignoring OSC message with unusable address {:?}", m.addr);
+                let short_addr: String = m.addr.chars().take(MAX_INVALID_ADDR_CHARS).collect();
+                log::debug!("ignoring OSC message with unusable address {short_addr:?}");
                 out.push(OscRecv::Invalid {
                     from,
-                    reason: format!("{} is not an address lumap knows", m.addr),
+                    reason: format!("{short_addr} is not an address lumap knows"),
                 });
                 return;
             };
@@ -302,7 +311,7 @@ impl OscServer {
         let send_socket = socket
             .try_clone()
             .map_err(|e| ControlError::Bind(shown, e))?;
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::sync_channel(MAX_OSC_QUEUE);
         let stop = Arc::new(AtomicBool::new(false));
         let wake = InputWake::default();
         let signal = wake.clone();
@@ -315,11 +324,17 @@ impl OscServer {
                     match socket.recv_from(&mut buf) {
                         Ok((len, from)) => match recv_from_datagram(&buf[..len], from) {
                             Ok(items) => {
-                                for item in items {
-                                    if tx.send(item).is_err() {
-                                        return;
+                                for item in items.into_iter().take(MAX_MSGS_PER_DATAGRAM) {
+                                    match tx.try_send(item) {
+                                        Ok(()) => signal.notify(),
+                                        Err(mpsc::TrySendError::Full(_)) => {
+                                            log::debug!(
+                                                "OSC queue full ({MAX_OSC_QUEUE}); dropping message from {from}"
+                                            );
+                                            break;
+                                        }
+                                        Err(mpsc::TrySendError::Disconnected(_)) => return,
                                     }
-                                    signal.notify();
                                 }
                             }
                             Err(e) => log::debug!("bad OSC packet from {from}: {e}"),

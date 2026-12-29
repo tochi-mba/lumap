@@ -4,10 +4,43 @@
 //! `--wall-z`, pipes stdin for live `TILT` and `WALL_Z` control, drains stderr on a dedicated
 //! thread keeping only the last non-empty line, and applies a 5-try exponential backoff cap.
 
-pub use super::os::{
-    kinect_bridge_path, BridgeSupervisorState, KINECT_BRIDGE_EXE, KINECT_GAVE_UP_STATUS,
-    KINECT_MAX_RETRIES,
-};
+/// Default executable name for the optional Kinect dark-room bridge sidecar.
+#[cfg(target_os = "windows")]
+pub const KINECT_BRIDGE_EXE: &str = "lumap-kinect-bridge.exe";
+/// Default executable name for the optional Kinect dark-room bridge sidecar.
+#[cfg(not(target_os = "windows"))]
+pub const KINECT_BRIDGE_EXE: &str = "lumap-kinect-bridge";
+
+/// Finds `lumap-kinect-bridge` beside the running `lumap` executable when installed.
+#[must_use]
+pub fn kinect_bridge_path() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let path = exe.parent()?.join(KINECT_BRIDGE_EXE);
+    path.is_file().then_some(path)
+}
+
+/// Maximum consecutive launch/exit attempts before stopping until the user presses Try again.
+pub const KINECT_MAX_RETRIES: u32 = 5;
+/// Plain-English status after [`KINECT_MAX_RETRIES`] failed tries.
+pub const KINECT_GAVE_UP_STATUS: &str =
+    "The Kinect helper would not start. lumap will not try again until you press Try again.";
+
+/// Current lifecycle state of the optional Kinect bridge sidecar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BridgeSupervisorState {
+    /// Disabled by user setting (using standard webcam tracking).
+    Disabled,
+    /// Enabled, but `lumap-kinect-bridge` is not installed beside `lumap`.
+    Missing,
+    /// Sidecar process is running.
+    Running,
+    /// Sidecar exited on its own (e.g. no Kinect runtime or sensor connected).
+    Exited,
+    /// Launch or wait failed with an error note.
+    Unavailable(String),
+    /// Stopped retrying after [`KINECT_MAX_RETRIES`] failures until the user presses Try again.
+    GaveUp,
+}
 
 use std::io::Write as _;
 
@@ -122,17 +155,14 @@ pub fn kinect_controller_command(
 
 struct StderrCapture {
     last: std::sync::Arc<std::sync::Mutex<Option<String>>>,
-    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl StderrCapture {
     fn attach(stderr: Option<std::process::ChildStderr>) -> Self {
         let last = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(stderr.is_none()));
         if let Some(stream) = stderr {
             let last_ref = std::sync::Arc::clone(&last);
-            let done_ref = std::sync::Arc::clone(&done);
-            let spawned = std::thread::Builder::new()
+            let _ = std::thread::Builder::new()
                 .name("lumap-kinect-err".into())
                 .spawn(move || {
                     use std::io::BufRead as _;
@@ -149,22 +179,12 @@ impl StderrCapture {
                             }
                         }
                     }
-                    done_ref.store(true, std::sync::atomic::Ordering::Release);
                 });
-            if spawned.is_err() {
-                done.store(true, std::sync::atomic::Ordering::Release);
-            }
         }
-        Self { last, done }
+        Self { last }
     }
 
     fn take_last(&self) -> Option<String> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(120);
-        while !self.done.load(std::sync::atomic::Ordering::Acquire)
-            && std::time::Instant::now() < deadline
-        {
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
         self.last
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -483,14 +503,6 @@ impl Drop for KinectBridgeController {
 mod tests {
     use super::*;
 
-    fn temp_script_dir(tag: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("lumap-kinect-ctrl-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     fn write_fake_script(
         dir: &std::path::Path,
         name: &str,
@@ -565,9 +577,9 @@ mod tests {
 
     #[test]
     fn controller_keeps_last_stderr_caps_at_five_tries_and_resets_on_try_again() {
-        let dir = temp_script_dir("retry");
+        let dir = tempfile::tempdir().unwrap();
         let script = write_fake_script(
-            &dir,
+            dir.path(),
             "fake-bridge",
             "@echo off\r\necho first line 1>&2\r\necho last args %* 1>&2\r\nexit /b 2\r\n",
             "#!/bin/sh\necho 'first line' >&2\necho \"last args $*\" >&2\nexit 2\n",
@@ -629,6 +641,53 @@ mod tests {
             9601,
         );
         assert_eq!(ctrl.attempts(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn controller_round_trips_tilt_and_wall_z_over_stdin() {
+        let dir = tempfile::tempdir().unwrap();
+        let log_path = dir.path().join("stdin.log");
+        let script = write_fake_script(
+            dir.path(),
+            "stdin-echo",
+            "@echo off\r\nfindstr \"^\" > \"%~dp0stdin.log\"\r\n",
+            "#!/bin/sh\ncat > \"$(dirname \"$0\")/stdin.log\"\n",
+        );
+
+        let mut ctrl = KinectBridgeController::new(9470, 9471);
+        ctrl.set_config(KinectBridgeConfig {
+            sensor: KinectSensorArg::V1,
+            wall_z_m: 2.0,
+            override_exe: Some(script),
+        });
+        ctrl.set_enabled(true);
+        ctrl.tick(std::time::Instant::now());
+        assert!(ctrl.is_running());
+
+        assert!(ctrl.send_tilt(12));
+        assert!(ctrl.send_wall_z(3.25));
+        // Close stdin so `findstr` / `cat` flushes and exits cleanly before checking the log.
+        ctrl.stdin = None;
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let content = loop {
+            if let Ok(text) = std::fs::read_to_string(&log_path) {
+                if text.contains("WALL_Z 3.250") {
+                    break text;
+                }
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for stdin log"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        ctrl.stop();
+        let lines: Vec<&str> = content
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        assert_eq!(lines, ["TILT 12", "WALL_Z 3.250"]);
     }
 }

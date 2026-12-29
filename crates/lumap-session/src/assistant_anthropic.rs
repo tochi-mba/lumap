@@ -173,6 +173,11 @@ impl CurlTransport {
     #[must_use]
     pub fn args(&self) -> Vec<String> {
         vec![
+            "-q".into(),
+            "--proto".into(),
+            "=https".into(),
+            "--proto-redir".into(),
+            "=https".into(),
             "--silent".into(),
             "--show-error".into(),
             "--no-buffer".into(),
@@ -254,6 +259,11 @@ impl SseTransport for CurlTransport {
     ) -> Result<(), String> {
         if is_set(self.cancel.as_ref()) {
             return Err(STOPPED.into());
+        }
+        if self.api_key.chars().any(|c| c.is_ascii_control())
+            || beta.is_some_and(|b| b.chars().any(|c| c.is_ascii_control()))
+        {
+            return Err("API key or beta header contains invalid control characters.".into());
         }
         let mut child = lumap_sources::live_input::background("curl")
             .args(self.args())

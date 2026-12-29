@@ -8,7 +8,7 @@ use super::hash;
 use crate::Frame;
 use lumap_core::project::GeneratorKind;
 use std::f64::consts::TAU;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// A painted pixel dimmer than this is thrown as nothing at all: the dark of a photograph is
 /// never quite black, and a projector shows that as a grey haze over the whole surface.
@@ -190,33 +190,6 @@ pub(super) struct EmbeddedTex {
     rgb: Vec<[f32; 3]>,
 }
 
-/// A photograph cut to the part a scene shows, ready to be read at every pixel of one canvas.
-#[derive(Clone, Copy)]
-#[allow(dead_code)]
-pub(super) struct Still {
-    tex: &'static EmbeddedTex,
-    /// The cut sampled once for all at the canvas's size, when that is the scene's own size.
-    grid: Option<&'static [[f32; 3]]>,
-    /// `[u0, u_span, v0, v_span]` of the cut in the photograph.
-    bounds: [f64; 4],
-    wide: usize,
-}
-
-#[allow(dead_code)]
-impl Still {
-    /// The photograph at pixel `px` of the canvas, whose middle is at `uv`.
-    pub(super) fn at(&self, px: (u32, u32), uv: (f64, f64)) -> [f64; 3] {
-        if let Some(grid) = self.grid {
-            let c = grid[px.1 as usize * self.wide + px.0 as usize];
-            [f64::from(c[0]), f64::from(c[1]), f64::from(c[2])]
-        } else {
-            let [u0, u_span, v0, v_span] = self.bounds;
-            self.tex
-                .sample(u0 + u_span * uv.0, v0 + v_span * uv.1, false)
-        }
-    }
-}
-
 impl EmbeddedTex {
     pub(super) fn from_jpeg(bytes: &[u8], gamma: f32) -> Self {
         let img = image::load_from_memory(bytes).map_or_else(
@@ -231,42 +204,6 @@ impl EmbeddedTex {
             .map(|p| [lut[p[0] as usize], lut[p[1] as usize], lut[p[2] as usize]])
             .collect();
         Self { width, height, rgb }
-    }
-
-    /// The part of the photograph inside `bounds` (`[u0, u_span, v0, v_span]`), for the canvas
-    /// `c`. When the canvas is the size `kind` is shown at, the cut is sampled once for all
-    /// into `cache` and read back from it on every later frame; a canvas of any other size
-    /// samples the photograph itself.
-    #[allow(dead_code)]
-    pub(super) fn still(
-        &'static self,
-        cache: &'static OnceLock<Vec<[f32; 3]>>,
-        bounds: [f64; 4],
-        c: &Canvas,
-        kind: GeneratorKind,
-    ) -> Still {
-        let grid = ((c.w, c.h) == super::native_size(kind)).then(|| {
-            cache
-                .get_or_init(|| {
-                    let [u0, u_span, v0, v_span] = bounds;
-                    let mut out = Vec::with_capacity(c.w as usize * c.h as usize);
-                    for y in 0..c.h {
-                        for x in 0..c.w {
-                            let (u, v) = c.uv(x, y);
-                            let rgb = self.sample(u0 + u_span * u, v0 + v_span * v, false);
-                            out.push([rgb[0] as f32, rgb[1] as f32, rgb[2] as f32]);
-                        }
-                    }
-                    out
-                })
-                .as_slice()
-        });
-        Still {
-            tex: self,
-            grid,
-            bounds,
-            wide: c.w as usize,
-        }
     }
 
     pub(super) fn sample(&self, u: f64, v: f64, wrap_u: bool) -> [f64; 3] {

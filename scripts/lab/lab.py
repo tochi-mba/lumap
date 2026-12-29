@@ -6,8 +6,10 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import urllib.error
+from urllib.parse import urlparse
 import urllib.request
 
 
@@ -37,10 +39,20 @@ class Lab:
         path = session_path()
         try:
             session = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as error:
+            url = session["url"].rstrip("/")
+            token = session["token"]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             raise SystemExit(f"Cannot read {path}; start lumap --lab first: {error}")
-        self.url = session["url"].rstrip("/")
-        self.token = session["token"]
+        parsed = urlparse(url)
+        if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
+            raise SystemExit(
+                f"Refusing non-loopback lab URL in {path}: {url!r} "
+                "(expected http://127.0.0.1 or http://localhost)"
+            )
+        if not isinstance(token, str) or not token:
+            raise SystemExit(f"Invalid lab session token in {path}; start lumap --lab first.")
+        self.url = url
+        self.token = token
 
     def request(self, path, body=None):
         data = None if body is None else json.dumps(body).encode("utf-8")
@@ -58,7 +70,8 @@ class Lab:
                 self.framing = response.headers.get("X-Lumap-Framing")
                 return response.read(), response.headers.get_content_type()
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")
+            with error:
+                detail = error.read().decode("utf-8", "replace")
             raise SystemExit(f"lab answered {error.code}: {detail}")
         except urllib.error.URLError as error:
             raise SystemExit(
@@ -118,9 +131,10 @@ def command_get(lab, args):
 
 def command_experiment(lab, args):
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    run = Path(args.output) / f"{stamp}-{args.name}"
-    run.mkdir(parents=True)
-    metrics = {"experiment": args.name, "started": dt.datetime.now().isoformat()}
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", args.name).strip(".-") or "experiment"
+    run = Path(args.output) / f"{stamp}-{safe_name}"
+    run.mkdir(parents=True, exist_ok=True)
+    metrics = {"experiment": safe_name, "started": dt.datetime.now().isoformat()}
     for path, name in [
         ("/lab/state", "state.json"),
         ("/lab/camera.json", "camera.json"),

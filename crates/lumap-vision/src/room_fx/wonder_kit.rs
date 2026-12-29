@@ -452,7 +452,7 @@ pub(crate) fn finish_glowing(
 }
 
 /// Finishes a wonder's frame with a hue-preserving RGB ceiling and [`FadeEnvelope`] easing.
-#[allow(dead_code, reason = "called by room wonders migrating to FadeEnvelope")]
+#[cfg(test)]
 pub(crate) fn finish_faded(
     out: &mut Rgba,
     fields: &RoomFields,

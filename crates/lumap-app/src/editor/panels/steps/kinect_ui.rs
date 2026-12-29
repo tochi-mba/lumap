@@ -48,8 +48,6 @@ pub enum KinectAction {
     SetWallDistance(f32),
     /// Update the Kinect v1 motor tilt angle in degrees (`-27..=27`).
     SetTilt(i8),
-    /// Set wall distance from the current room scan's median depth.
-    UseScanDistance,
 }
 
 /// Transient UI and mirrored status state for the Kinect section of the Camera card.
@@ -70,8 +68,6 @@ pub struct KinectPanelState {
     pub settings: KinectSettings,
     /// True when the active show has a room scan to map Kinect hands into room space.
     pub has_scan: bool,
-    /// Median depth distance in metres derived from the current room scan, if available.
-    pub scan_median_depth_m: Option<f32>,
     /// Whether the inline depth heatmap preview is expanded.
     pub show_depth_preview: bool,
     /// Cached egui texture paired with the `DepthMaskFrame::timestamp_ms` it came from.
@@ -89,7 +85,6 @@ impl Default for KinectPanelState {
             report: DepthReport::default(),
             settings: KinectSettings::default(),
             has_scan: false,
-            scan_median_depth_m: None,
             show_depth_preview: false,
             depth_tex: None,
         }
@@ -182,7 +177,7 @@ fn section_body(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut A
             needs_restart_body(ui, model, actions);
         }
         KinectReadiness::NeedsBridgeBinary { model } => {
-            needs_bridge_body(ui, model, actions);
+            needs_bridge_body(ui, Some(model), actions);
         }
         KinectReadiness::MultipleDetected if state.settings.sensor == KinectSensorChoice::Auto => {
             multiple_detected_body(ui, actions);
@@ -269,19 +264,19 @@ fn needs_restart_body(ui: &mut egui::Ui, model: KinectModel, actions: &mut Actio
     }
 }
 
-fn needs_bridge_body(ui: &mut egui::Ui, model: KinectModel, actions: &mut Actions) {
+fn needs_bridge_body(ui: &mut egui::Ui, model: Option<KinectModel>, actions: &mut Actions) {
     status_header(ui, "Helper missing", PillTone::Live);
-    ui.add(
-        egui::Label::new(
-            RichText::new(format!(
-                "{} is ready, but lumap-kinect-bridge.exe is missing beside lumap.exe. Install \
-                 lumap again.",
-                model.label()
-            ))
-            .small(),
-        )
-        .wrap(),
-    );
+    let msg = match model {
+        Some(m) => format!(
+            "{} is ready, but lumap-kinect-bridge.exe is missing beside lumap.exe. Install \
+             lumap again.",
+            m.label()
+        ),
+        None => "The Kinect depth helper (lumap-kinect-bridge.exe) is missing beside lumap.exe. \
+             Install lumap again."
+            .to_string(),
+    };
+    ui.add(egui::Label::new(RichText::new(msg).small()).wrap());
     if ui.button("Check again").clicked() {
         actions.kinect = Some(KinectAction::CheckAgain);
     }
@@ -327,8 +322,8 @@ fn bridge_status_body(ui: &mut egui::Ui, state: &KinectPanelState, actions: &mut
         );
     } else if state.supervisor_state == BridgeSupervisorState::Missing {
         let model = match state.readiness {
-            KinectReadiness::Ready { model } => model,
-            _ => KinectModel::V1,
+            KinectReadiness::Ready { model } => Some(model),
+            _ => None,
         };
         needs_bridge_body(ui, model, actions);
     } else if let KinectReadiness::Ready { model } = state.readiness {
@@ -453,17 +448,6 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
         if wall_resp.changed() {
             state.settings.wall_distance_m = wall;
             actions.kinect = Some(KinectAction::SetWallDistance(wall));
-        }
-        if let Some(median) = state.scan_median_depth_m {
-            if ui
-                .small_button("Use scan distance")
-                .on_hover_text(format!(
-                    "Set wall distance to {median:.2} m from the room scan"
-                ))
-                .clicked()
-            {
-                actions.kinect = Some(KinectAction::UseScanDistance);
-            }
         }
     });
     let is_v1 = matches!(

@@ -52,10 +52,18 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "version $name, tag $tag, prerelease=$prerelease"
 
+      - name: Assert full release LTO settings
+        run: |
+          if [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
+            echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
+            exit 1
+          fi
+
       - name: Build the installer and the portable zip
         shell: pwsh
-        run: ./installer/build.ps1 -Version "${{ steps.version.outputs.name }}"
+        run: ./installer/build.ps1 -Version "$env:LUMAP_VERSION"
         env:
+          LUMAP_VERSION: ${{ steps.version.outputs.name }}
           LUMAP_FINISH_TILE: ${{ secrets.LUMAP_FINISH_TILE }}
 
       - name: Install silently, run the installed app, uninstall
@@ -63,7 +71,9 @@ jobs:
         run: ./installer/smoke-test.ps1 -Installer (Get-Item dist/lumap-Setup-*.exe).FullName
 
       - name: Fixed-name copy of the installer
-        run: cp "dist/lumap-Setup-${{ steps.version.outputs.name }}.exe" dist/lumap-Setup.exe
+        env:
+          LUMAP_VERSION: ${{ steps.version.outputs.name }}
+        run: cp "dist/lumap-Setup-${LUMAP_VERSION}.exe" dist/lumap-Setup.exe
 
       - name: Upload built artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -81,6 +91,7 @@ jobs:
   publish:
     name: Publish pre-release
     needs: build
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -550,6 +550,7 @@ pub(super) fn handle_http(
     inbox: &PhotoUploadInbox,
     meta: &RequestMeta,
     role: Option<RemoteRole>,
+    phone: std::net::IpAddr,
 ) {
     let peer_addr = request.remote_addr().copied();
     let Some(role) = role else {
@@ -588,7 +589,7 @@ pub(super) fn handle_http(
         );
         return;
     }
-    let sender = peer_addr.map_or_else(|| "unknown".to_string(), |a| a.ip().to_string());
+    let sender = phone.to_string();
     if !inbox.allow_upload(&sender, unix_secs()) {
         gate.close_upload(peer_addr);
         send_http_text_opt(

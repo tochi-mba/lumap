@@ -6,7 +6,6 @@
 //! [`Drive`] each frame, keeps every buffer it needs from one frame to the next, and draws
 //! light on true black: a pixel it does not light is transparent black.
 
-#![allow(dead_code)]
 use super::fx_kit::CALLED;
 use super::Lamps;
 use crate::image::Gray;
@@ -85,6 +84,7 @@ impl Drive<'_> {
     /// The seconds a limit for the eye is counted in: real ones where the effect runs fast,
     /// its own where it runs slow. The shorter of the two, and 0 when either is not a number,
     /// so a clock that is wrong holds a flash back and never brings one.
+    #[cfg(test)]
     pub(crate) fn real_step(&self) -> f32 {
         let real = self.real_dt.unwrap_or(self.dt);
         if real.is_finite() {

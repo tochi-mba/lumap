@@ -25,6 +25,19 @@ fn says_held(platform: HostPlatform, code: Option<i32>) -> bool {
     platform == HostPlatform::Windows && matches!(code, Some(SHARING_VIOLATION | LOCK_VIOLATION))
 }
 
+fn percent_encode_url_part(out: &mut String, input: &str) {
+    for byte in input.bytes() {
+        let keep =
+            byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.' | b'~');
+        if keep {
+            out.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+}
+
 /// Formats `path` (and an optional `#fragment`) as a `file://` URL suitable for opening in a
 /// web browser across Windows, macOS, and Linux.
 #[must_use]
@@ -37,21 +50,36 @@ pub fn local_file_url(path: &std::path::Path, fragment: Option<&str>) -> String 
     } else {
         String::from("file:///")
     };
-    for byte in slashed.bytes() {
-        let keep =
-            byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.' | b'~');
-        if keep {
-            out.push(char::from(byte));
-        } else {
-            use std::fmt::Write as _;
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
+    percent_encode_url_part(&mut out, &slashed);
     if let Some(frag) = fragment.map(str::trim).filter(|f| !f.is_empty()) {
         out.push('#');
-        out.push_str(frag.trim_start_matches('#'));
+        percent_encode_url_part(&mut out, frag.trim_start_matches('#'));
     }
     out
+}
+
+/// Opens a URL or local file path in the platform's default browser/handler without blocking
+/// the caller. Never invokes `cmd.exe /C start` on Windows.
+pub fn open_url(url: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let root = std::env::var_os("SystemRoot")
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| std::ffi::OsString::from(r"C:\Windows"));
+        let rundll = std::path::PathBuf::from(root).join(r"System32\rundll32.exe");
+        let exe = if rundll.is_file() {
+            rundll.into_os_string()
+        } else {
+            std::ffi::OsString::from("rundll32.exe")
+        };
+        let _ = super::background(exe)
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
 
 /// Opens a local HTML documentation file in the platform's default browser without blocking the
@@ -67,14 +95,7 @@ pub fn open_local_docs_at(path: &std::path::Path, fragment: Option<&str>) {
         Some(frag) => local_file_url(path, Some(frag)),
         None => path.to_string_lossy().into_owned(),
     };
-    #[cfg(target_os = "windows")]
-    let _ = super::background("cmd")
-        .args(["/C", "start", "", &target])
-        .spawn();
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(&target).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(&target).spawn();
+    open_url(&target);
 }
 
 /// Fixed `PowerShell` loop used by the persistent Windows speech worker: reads `<id>|<wav_b64>|<text_b64>`
@@ -394,355 +415,6 @@ pub fn open_mobile_hotspot_settings() {
     }
 }
 
-/// Default executable name for the optional Kinect dark-room bridge sidecar.
-#[cfg(target_os = "windows")]
-pub const KINECT_BRIDGE_EXE: &str = "lumap-kinect-bridge.exe";
-/// Default executable name for the optional Kinect dark-room bridge sidecar.
-#[cfg(not(target_os = "windows"))]
-pub const KINECT_BRIDGE_EXE: &str = "lumap-kinect-bridge";
-
-/// Finds `lumap-kinect-bridge` beside the running `lumap` executable when installed.
-#[must_use]
-pub fn kinect_bridge_path() -> Option<std::path::PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let path = exe.parent()?.join(KINECT_BRIDGE_EXE);
-    path.is_file().then_some(path)
-}
-
-/// Maximum consecutive launch/exit attempts before stopping until the user presses Try again.
-pub const KINECT_MAX_RETRIES: u32 = 5;
-/// Plain-English status after [`KINECT_MAX_RETRIES`] failed tries.
-pub const KINECT_GAVE_UP_STATUS: &str =
-    "The Kinect helper would not start. lumap will not try again until you press Try again.";
-/// Maximum characters kept from the helper's last stderr line.
-const MAX_STDERR_LINE_CHARS: usize = 240;
-
-/// Builds the hidden background command launching `lumap-kinect-bridge` with lumap's PID so the
-/// sidecar self-terminates immediately if lumap exits or crashes (never leaving USB devices locked).
-#[must_use]
-pub fn kinect_bridge_command(
-    exe_path: &std::path::Path,
-    parent_pid: u32,
-    tcp_port: u16,
-    udp_port: u16,
-) -> std::process::Command {
-    let mut cmd = super::background(exe_path);
-    cmd.args([
-        "--parent-pid",
-        &parent_pid.to_string(),
-        "--depth-port",
-        &tcp_port.to_string(),
-        "--osc-port",
-        &udp_port.to_string(),
-    ])
-    .stdin(std::process::Stdio::null())
-    .stdout(std::process::Stdio::null())
-    .stderr(std::process::Stdio::piped());
-    cmd
-}
-
-/// Current lifecycle state of the optional Kinect bridge sidecar.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BridgeSupervisorState {
-    /// Disabled by user setting (using standard webcam tracking).
-    Disabled,
-    /// Enabled, but `lumap-kinect-bridge` is not installed beside `lumap`.
-    Missing,
-    /// Sidecar process is running.
-    Running,
-    /// Sidecar exited on its own (e.g. no Kinect runtime or sensor connected).
-    Exited,
-    /// Launch or wait failed with an error note.
-    Unavailable(String),
-    /// Stopped retrying after [`KINECT_MAX_RETRIES`] failures until the user presses Try again.
-    GaveUp,
-}
-
-/// Background stderr drain that keeps only the last non-empty line (bounded length) so a chatty
-/// helper never blocks on a full pipe and its reason survives exit.
-struct StderrCapture {
-    last: std::sync::Arc<std::sync::Mutex<Option<String>>>,
-    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-
-impl StderrCapture {
-    fn attach(stderr: Option<std::process::ChildStderr>) -> Self {
-        let last = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(stderr.is_none()));
-        if let Some(stream) = stderr {
-            let last_ref = std::sync::Arc::clone(&last);
-            let done_ref = std::sync::Arc::clone(&done);
-            let spawned = std::thread::Builder::new()
-                .name("lumap-kinect-err".into())
-                .spawn(move || {
-                    use std::io::BufRead as _;
-                    for line in std::io::BufReader::new(stream)
-                        .lines()
-                        .map_while(Result::ok)
-                    {
-                        let trimmed = line.trim();
-                        if !trimmed.is_empty() {
-                            let kept: String =
-                                trimmed.chars().take(MAX_STDERR_LINE_CHARS).collect();
-                            if let Ok(mut guard) = last_ref.lock() {
-                                *guard = Some(kept);
-                            }
-                        }
-                    }
-                    done_ref.store(true, std::sync::atomic::Ordering::Release);
-                });
-            if spawned.is_err() {
-                done.store(true, std::sync::atomic::Ordering::Release);
-            }
-        }
-        Self { last, done }
-    }
-
-    fn take_last(&self) -> Option<String> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(120);
-        while !self.done.load(std::sync::atomic::Ordering::Acquire)
-            && std::time::Instant::now() < deadline
-        {
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-        self.last
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
-}
-
-fn retry_delay(failures: u32) -> std::time::Duration {
-    let shift = failures.saturating_sub(1).min(4);
-    std::time::Duration::from_secs(2u64 << shift)
-}
-
-fn format_stopped_status(detail: &str) -> String {
-    format!(
-        "The Kinect helper stopped: {detail}. Check that the Kinect is plugged into a blue USB 3 port and has power, then Try again."
-    )
-}
-
-fn spawn_error_reason(e: &std::io::Error) -> String {
-    match e.kind() {
-        std::io::ErrorKind::PermissionDenied => {
-            "permission denied (check app permissions)".to_string()
-        }
-        std::io::ErrorKind::NotFound => "helper program not found".to_string(),
-        _ => e.to_string(),
-    }
-}
-
-/// Supervises the optional `lumap-kinect-bridge` child process and ensures clean shutdown.
-pub struct KinectBridgeSupervisor {
-    enabled: bool,
-    override_exe: Option<std::path::PathBuf>,
-    child: Option<std::process::Child>,
-    stderr: Option<StderrCapture>,
-    tcp_port: u16,
-    udp_port: u16,
-    retry_after: Option<std::time::Instant>,
-    attempts: u32,
-    gave_up: bool,
-    last_error: Option<String>,
-    status: String,
-    state: BridgeSupervisorState,
-}
-
-impl KinectBridgeSupervisor {
-    /// Creates a supervisor targeting `tcp_port` and `udp_port`, looking beside `lumap.exe`.
-    #[must_use]
-    pub fn new(tcp_port: u16, udp_port: u16) -> Self {
-        Self {
-            enabled: false,
-            override_exe: None,
-            child: None,
-            stderr: None,
-            tcp_port,
-            udp_port,
-            retry_after: None,
-            attempts: 0,
-            gave_up: false,
-            last_error: None,
-            status: "Using standard webcam tracking".to_string(),
-            state: BridgeSupervisorState::Disabled,
-        }
-    }
-
-    /// Creates a supervisor pointing at an explicit sidecar path (for testing or custom paths).
-    #[must_use]
-    pub fn with_exe(exe_path: std::path::PathBuf, tcp_port: u16, udp_port: u16) -> Self {
-        let mut s = Self::new(tcp_port, udp_port);
-        s.override_exe = Some(exe_path);
-        s
-    }
-
-    /// Enables or disables the optional Kinect bridge, stopping any running child immediately when
-    /// disabled.
-    pub fn set_enabled(&mut self, enabled: bool) {
-        let turning_on = enabled && !self.enabled;
-        self.enabled = enabled;
-        if !enabled {
-            self.stop();
-            self.attempts = 0;
-            self.gave_up = false;
-            self.retry_after = None;
-            self.state = BridgeSupervisorState::Disabled;
-            self.status = "Using standard webcam tracking".to_string();
-        } else if turning_on {
-            self.attempts = 0;
-            self.gave_up = false;
-            self.retry_after = None;
-        }
-    }
-
-    /// Clears the retry cap and backoff so the next [`Self::tick`] tries starting the helper again.
-    pub fn try_again(&mut self) {
-        self.attempts = 0;
-        self.gave_up = false;
-        self.retry_after = None;
-        self.last_error = None;
-        if self.enabled && self.child.is_none() {
-            self.state = BridgeSupervisorState::Exited;
-        }
-    }
-
-    /// Number of launch attempts made since the last enable or [`Self::try_again`].
-    #[must_use]
-    pub const fn attempts(&self) -> u32 {
-        self.attempts
-    }
-
-    /// Last line printed to stderr by the helper (or the spawn error reason), when known.
-    #[must_use]
-    pub fn last_error(&self) -> Option<&str> {
-        self.last_error.as_deref()
-    }
-
-    /// Current plain-English supervisor status.
-    #[must_use]
-    pub fn status(&self) -> &str {
-        &self.status
-    }
-
-    /// Latest supervisor state.
-    #[must_use]
-    pub fn state(&self) -> &BridgeSupervisorState {
-        &self.state
-    }
-
-    fn record_failure(&mut self, now: std::time::Instant, detail: String, unavailable: bool) {
-        log::warn!(
-            "Kinect helper try {}/{} stopped: {}",
-            self.attempts,
-            KINECT_MAX_RETRIES,
-            detail
-        );
-        self.last_error = Some(detail.clone());
-        if self.attempts >= KINECT_MAX_RETRIES {
-            self.gave_up = true;
-            self.retry_after = None;
-            self.status = KINECT_GAVE_UP_STATUS.to_string();
-            self.state = BridgeSupervisorState::GaveUp;
-        } else {
-            self.retry_after = Some(now + retry_delay(self.attempts));
-            self.status = format_stopped_status(&detail);
-            self.state = if unavailable {
-                BridgeSupervisorState::Unavailable(detail)
-            } else {
-                BridgeSupervisorState::Exited
-            };
-        }
-    }
-
-    /// Advances supervisor state: checks running child, spawns with growing waits up to
-    /// [`KINECT_MAX_RETRIES`] times, or falls back calmly if the helper or sensor is absent.
-    pub fn tick(&mut self, now: std::time::Instant) -> &BridgeSupervisorState {
-        if !self.enabled {
-            self.stop();
-            self.state = BridgeSupervisorState::Disabled;
-            return &self.state;
-        }
-        if let Some(child) = &mut self.child {
-            match child.try_wait() {
-                Ok(None) => {
-                    self.state = BridgeSupervisorState::Running;
-                    return &self.state;
-                }
-                Ok(Some(code)) => {
-                    self.child = None;
-                    let captured = self.stderr.take().and_then(|s| s.take_last());
-                    let detail = captured.unwrap_or_else(|| {
-                        let c = code
-                            .code()
-                            .map_or_else(|| "unknown".to_string(), |n| n.to_string());
-                        format!("exit code {c}")
-                    });
-                    self.record_failure(now, detail, false);
-                    return &self.state;
-                }
-                Err(e) => {
-                    self.child = None;
-                    self.stderr = None;
-                    self.record_failure(now, e.to_string(), true);
-                    return &self.state;
-                }
-            }
-        }
-        if self.gave_up || self.retry_after.is_some_and(|t| now < t) {
-            return &self.state;
-        }
-        if self.attempts >= KINECT_MAX_RETRIES {
-            self.gave_up = true;
-            self.status = KINECT_GAVE_UP_STATUS.to_string();
-            self.state = BridgeSupervisorState::GaveUp;
-            return &self.state;
-        }
-        let exe = self.override_exe.clone().or_else(kinect_bridge_path);
-        let Some(path) = exe.filter(|p| p.is_file()) else {
-            self.status =
-                "Optional Kinect bridge not found beside lumap; using standard webcam tracking."
-                    .to_string();
-            self.state = BridgeSupervisorState::Missing;
-            return &self.state;
-        };
-        self.attempts += 1;
-        log::info!(
-            "Starting Kinect helper (try {}/{}).",
-            self.attempts,
-            KINECT_MAX_RETRIES
-        );
-        let mut cmd =
-            kinect_bridge_command(&path, std::process::id(), self.tcp_port, self.udp_port);
-        match cmd.spawn() {
-            Ok(mut child) => {
-                self.stderr = Some(StderrCapture::attach(child.stderr.take()));
-                self.child = Some(child);
-                self.retry_after = None;
-                self.status = "Kinect dark-room bridge running.".to_string();
-                self.state = BridgeSupervisorState::Running;
-            }
-            Err(e) => self.record_failure(now, spawn_error_reason(&e), true),
-        }
-        &self.state
-    }
-
-    /// Terminates and reaps the child process so no USB device remains locked.
-    pub fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        self.stderr = None;
-    }
-}
-
-impl Drop for KinectBridgeSupervisor {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
-
 /// The output names in a listing of one per line: trimmed, blank lines and repeats left out.
 #[must_use]
 pub fn parse_audio_outputs(text: &str) -> Vec<String> {
@@ -817,122 +489,6 @@ mod tests {
     }
 
     #[test]
-    fn kinect_supervisor_falls_back_when_absent_and_stops_mock_child_cleanly() {
-        let now = std::time::Instant::now();
-        let mut missing = KinectBridgeSupervisor::with_exe(
-            std::path::PathBuf::from("nonexistent-lumap-kinect-bridge.exe"),
-            9470,
-            9471,
-        );
-        missing.set_enabled(true);
-        assert_eq!(missing.tick(now), &BridgeSupervisorState::Missing);
-        assert!(missing.status().contains("webcam"));
-
-        let cmd = kinect_bridge_command(
-            std::path::Path::new("lumap-kinect-bridge.exe"),
-            12345,
-            9470,
-            9471,
-        );
-        let args: Vec<String> = cmd
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(
-            args,
-            [
-                "--parent-pid",
-                "12345",
-                "--depth-port",
-                "9470",
-                "--osc-port",
-                "9471"
-            ]
-        );
-
-        // Spawn a benign mock binary (`cmd.exe` on Windows, `sh` elsewhere) and verify clean stop.
-        #[cfg(target_os = "windows")]
-        let mock_bin = std::path::PathBuf::from(r"C:\Windows\System32\cmd.exe");
-        #[cfg(not(target_os = "windows"))]
-        let mock_bin = std::path::PathBuf::from("/bin/sh");
-        if mock_bin.is_file() {
-            let mut sup = KinectBridgeSupervisor::with_exe(mock_bin, 9470, 9471);
-            sup.set_enabled(true);
-            let st = sup.tick(now).clone();
-            assert!(matches!(
-                st,
-                BridgeSupervisorState::Running | BridgeSupervisorState::Exited
-            ));
-            sup.set_enabled(false);
-            assert_eq!(sup.state(), &BridgeSupervisorState::Disabled);
-        }
-    }
-
-    #[test]
-    fn kinect_supervisor_keeps_stderr_backs_off_and_stops_after_five_tries() {
-        let dir = std::env::temp_dir().join(format!("lumap-kinect-sup-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        #[cfg(target_os = "windows")]
-        let script = {
-            let path = dir.join("fake-bridge.cmd");
-            std::fs::write(
-                &path,
-                "@echo off\r\necho No power on USB 3 port 1>&2\r\nexit /b 2\r\n",
-            )
-            .unwrap();
-            path
-        };
-        #[cfg(not(target_os = "windows"))]
-        let script = {
-            use std::os::unix::fs::PermissionsExt as _;
-            let path = dir.join("fake-bridge.sh");
-            std::fs::write(
-                &path,
-                "#!/bin/sh\necho 'No power on USB 3 port' >&2\nexit 2\n",
-            )
-            .unwrap();
-            let mut perms = std::fs::metadata(&path).unwrap().permissions();
-            perms.set_mode(0o755);
-            std::fs::set_permissions(&path, perms).unwrap();
-            path
-        };
-
-        let mut sup = KinectBridgeSupervisor::with_exe(script, 9470, 9471);
-        sup.set_enabled(true);
-        let mut now = std::time::Instant::now();
-        for attempt in 1..=KINECT_MAX_RETRIES {
-            sup.tick(now);
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-            while sup.state() == &BridgeSupervisorState::Running
-                && std::time::Instant::now() < deadline
-            {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-                sup.tick(now);
-            }
-            assert_eq!(sup.attempts(), attempt);
-            assert_eq!(sup.last_error(), Some("No power on USB 3 port"));
-            if attempt < KINECT_MAX_RETRIES {
-                assert_eq!(sup.state(), &BridgeSupervisorState::Exited);
-                assert!(sup.status().contains("No power on USB 3 port"));
-                assert!(sup.status().contains("blue USB 3 port"));
-                now += retry_delay(attempt);
-            } else {
-                assert_eq!(sup.state(), &BridgeSupervisorState::GaveUp);
-                assert_eq!(sup.status(), KINECT_GAVE_UP_STATUS);
-            }
-        }
-        // Even well past any backoff wait, there is no sixth try until try_again() is called.
-        assert_eq!(
-            sup.tick(now + std::time::Duration::from_hours(1)),
-            &BridgeSupervisorState::GaveUp
-        );
-        assert_eq!(sup.attempts(), KINECT_MAX_RETRIES);
-        sup.try_again();
-        assert_eq!(sup.attempts(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn audio_output_format_parsers_handle_mono_stereo_51_and_71() {
         let mut blob = vec![0u8; 48];
         blob[8..10].copy_from_slice(&0xFFFEu16.to_le_bytes());
@@ -988,6 +544,10 @@ mod tests {
         assert_eq!(
             local_file_url(posix, None),
             "file:///usr/share/lumap/docs/get-started/window.html"
+        );
+        assert_eq!(
+            local_file_url(posix, Some("phone camera&x=1")),
+            "file:///usr/share/lumap/docs/get-started/window.html#phone%20camera%26x%3D1"
         );
     }
 }

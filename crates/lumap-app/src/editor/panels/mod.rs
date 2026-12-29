@@ -906,10 +906,11 @@ pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
+#[cfg(test)]
+pub(in crate::editor) use widgets::term_description;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
-#[allow(unused_imports)]
 pub(in crate::editor) use widgets::{
-    term_description, term_label, term_rich_label, with_term_description, with_term_extra,
+    term_label, term_rich_label, with_term_description, with_term_extra,
 };
 pub use widgets::{KEYS_WHILE_TYPING, SHORTCUTS};
 

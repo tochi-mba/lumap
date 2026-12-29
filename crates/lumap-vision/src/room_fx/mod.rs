@@ -2,6 +2,7 @@
 //! and what is happening in the room, each in its own file.
 
 pub mod behind_switch;
+pub(crate) mod block_limiter;
 pub mod copycat;
 pub mod eyes_in_gaps;
 pub mod fx_kit;

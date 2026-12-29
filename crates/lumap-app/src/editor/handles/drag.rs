@@ -358,7 +358,7 @@ fn guides_at_rest(map: &Mapping, points: &[Vec2], grid: u32, others: &[Vec2]) ->
 
 /// The whole way `delta`, pulled to the line nearest to any of `points` across and down, with
 /// the lines that hold it.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(super) fn snap_body(
     map: &Mapping,
     points: &[Vec2],
@@ -369,7 +369,7 @@ pub(super) fn snap_body(
     snap_body_ignoring(map, points, delta, grid, others, &[])
 }
 
-/// Like [`snap_body`], skipping any guide in `ignore`.
+/// Pulls `delta` to the line nearest to any of `points`, skipping any guide in `ignore`.
 fn snap_body_ignoring(
     map: &Mapping,
     points: &[Vec2],

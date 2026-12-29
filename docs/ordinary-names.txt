@@ -3292,8 +3292,6 @@ Truthful recording status
 Two-scan depth checked against photo edges
 Whole-room editing matches the projector view
 Dark-room presence and beam dimming
-Kinect v1 tilt motor
-Wall touch distance
 
 # Direct labels, status messages and values on the 0.17 Kinect controls
 Check for Kinect
@@ -3318,7 +3316,6 @@ Starting
 Starting Kinect depth helper...
 Stopped
 Tilt
-Use scan distance
 Using standard
 Waiting for a depth frame...
 Wall distance

@@ -275,6 +275,85 @@ pub fn identity_in(line: &str) -> Option<&'static str> {
     None
 }
 
+/// Placeholder and CI account names permitted inside example OS home paths.
+const ALLOWED_HOME_USERS: &[&str] = &[
+    "someone",
+    "user",
+    "me",
+    "owner",
+    "alice",
+    "alex",
+    "ada",
+    "lovelace",
+    "grace",
+    "alan",
+    "linus",
+    "jane",
+    "adam",
+    "zoe",
+    "rex",
+    "x",
+    "aliceowner",
+    "runner",
+    "ubuntu",
+    "vsts",
+    "runneradmin",
+    "github",
+    "public",
+    "bob",
+];
+
+fn is_home_user_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.'
+}
+
+fn check_home_user(rest: &str) -> bool {
+    let name: String = rest.chars().take_while(|c| is_home_user_char(*c)).collect();
+    if name.is_empty() || name.starts_with('.') {
+        return false;
+    }
+    let lower = name.to_ascii_lowercase();
+    !ALLOWED_HOME_USERS.contains(&lower.as_str())
+}
+
+/// Whether `line` contains a personal OS home directory path (`C:\Users\<name>`, `/Users/<name>`,
+/// or `/home/<name>`) outside [`ALLOWED_HOME_USERS`].
+#[must_use]
+pub fn home_path_in(line: &str) -> Option<&'static str> {
+    let lower = line.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+
+    // Windows: C:\Users\<name>, C:\\Users\\<name>, C:/Users/<name> (case-insensitive).
+    for prefix in [r"c:\users\", r"c:\\users\\", "c:/users/"] {
+        for (at, _) in lower.match_indices(prefix) {
+            let begins = !lower[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+            if begins && check_home_user(&line[at + prefix.len()..]) {
+                return Some("a personal home directory path");
+            }
+        }
+    }
+
+    // macOS / Linux: /Users/<name> or /home/<name>.
+    for prefix in ["/users/", "/home/"] {
+        for (at, _) in lower.match_indices(prefix) {
+            let before = bytes.get(at.wrapping_sub(1)).copied();
+            let is_file_url = lower[..at].ends_with("file://");
+            let begins = at == 0
+                || is_file_url
+                || before.is_some_and(|b| {
+                    !(b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.' || b == b'/')
+                });
+            if begins && check_home_user(&line[at + prefix.len()..]) {
+                return Some("a personal home directory path");
+            }
+        }
+    }
+    None
+}
+
 /// Every secret in `text`, as `line number: kind`. The secret itself is never repeated.
 #[must_use]
 pub fn secrets_in(text: &str) -> Vec<(usize, &'static str)> {
@@ -283,6 +362,7 @@ pub fn secrets_in(text: &str) -> Vec<(usize, &'static str)> {
         .filter_map(|(idx, line)| {
             secret_in(line)
                 .or_else(|| identity_in(line))
+                .or_else(|| home_path_in(line))
                 .map(|kind| (idx + 1, kind))
         })
         .collect()
@@ -538,5 +618,39 @@ mod tests {
         );
         // What is reported names the kind and the line; the key itself is not in it.
         assert!(found.iter().all(|(_, kind)| !kind.contains("zzzz")));
+    }
+
+    #[test]
+    fn personal_home_paths_are_refused_and_placeholders_are_allowed() {
+        let kind = Some("a personal home directory path");
+        let leaked = [
+            format!(r"C:\Users\{}\Documents\show.toml", "realperson"),
+            format!(r"C:\\Users\\{}\Desktop\a.png", "realperson"),
+            format!("C:/Users/{}/Videos/b.mp4", "realperson"),
+            format!("/Users/{}/Movies/c.mov", "realperson"),
+            format!("/home/{}/projects/d.toml", "realperson"),
+            format!("file:///home/{}/pic.png", "realperson"),
+        ];
+        for path in leaked {
+            assert_eq!(home_path_in(&path), kind, "{path}");
+        }
+
+        let allowed = [
+            r"C:\Users\someone\a.png",
+            r"C:\Users\AliceOwner\Shows\friday.lumap.toml",
+            r"C:\Users\Public",
+            r"C:\Users\runner\work\lumap",
+            "/Users/alice/Movies/clip.mp4",
+            "/Users/jane/Shows/x.toml",
+            "/home/alex/Documents/todo.txt",
+            "/home/ubuntu/lumap",
+            "/home/user/lumap",
+            "/home/...",
+            "/source/home/tile/0",
+            "https://example.com/home/page",
+        ];
+        for path in allowed {
+            assert_eq!(home_path_in(path), None, "{path}");
+        }
     }
 }

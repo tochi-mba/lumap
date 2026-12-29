@@ -630,7 +630,18 @@ fn the_same_picture_again_is_no_news() {
         scene: None,
     };
     watch.watch(vec![watched], Instant::now());
-    // One picture may be judged; the same one over and over may not keep the light on.
+    // Wait for the initial frame to be judged before repeating identical pictures.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let initial = loop {
+        fake.advance();
+        std::thread::sleep(Duration::from_millis(5));
+        if let Some(beam) = watch.judge("wall", &scan, Instant::now()) {
+            break beam;
+        }
+        assert!(Instant::now() < deadline, "initial frame was never judged");
+    };
+    assert!(initial.data.iter().all(|&v| v == DIM_30));
+    // Repeating the same picture over and over may not keep the light on past STALE.
     let started = Instant::now();
     while started.elapsed() < STALE + Duration::from_millis(700) {
         fake.advance();

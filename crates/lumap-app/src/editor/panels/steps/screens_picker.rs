@@ -18,8 +18,6 @@ use lumap_sources::live_input::screens::{
 };
 use std::time::Instant;
 
-/// Visible name of the Library tile and `+ Add` item.
-pub const SCREEN_TILE_NAME: &str = "Screen or window";
 /// Search terms so "screen", "window", "monitor", "display", "browser", "desktop", "widget" find it.
 pub const SCREEN_TILE_KEYWORDS: &str =
     "screen window monitor display browser desktop widget live input share";
@@ -59,9 +57,6 @@ pub(super) fn live_input_tiles(
         );
     }
 }
-/// Short tooltip for the Library tile.
-pub const SCREEN_TILE_HINT: &str = "Show a window or display live on a surface";
-
 /// Fallback vector icon for the **Screen or window** Library tile.
 pub fn draw_screen_preview(painter: &egui::Painter, img: Rect) {
     painter.rect_filled(img, 4.0, crate::theme::INK);

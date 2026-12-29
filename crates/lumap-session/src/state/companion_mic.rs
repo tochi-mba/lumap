@@ -147,9 +147,23 @@ impl VoiceModelDownloader for CurlVoiceModelDownloader {
             return Err("Download stopped.".into());
         }
         let mut cmd = background("curl");
-        cmd.args(["-fsSL", "--max-time", "1800", "-o"])
-            .arg(dest)
-            .arg(url);
+        cmd.args([
+            "-q",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-redirs",
+            "5",
+            "--connect-timeout",
+            "30",
+            "-fsSL",
+            "--max-time",
+            "1800",
+            "-o",
+        ])
+        .arg(dest)
+        .arg(url);
         let child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())

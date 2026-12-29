@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -14,7 +15,7 @@ namespace LumapKinectBridge
         string Diagnostic { get; }
         bool RuntimeFound { get; }
         bool TryOpen();
-        void Run(WireProtocol wire, CancellationToken ct);
+        bool Run(WireProtocol wire, CancellationToken ct);
         void SetTilt(int degrees);
         void SetWallZ(float meters);
     }
@@ -129,6 +130,30 @@ namespace LumapKinectBridge
             return 0;
         }
 
+        private static readonly byte[] MicrosoftPublicKeyToken =
+            new byte[] { 0x31, 0xbf, 0x38, 0x56, 0xad, 0x36, 0x4e, 0x35 };
+
+        private static bool HasMicrosoftPublicKeyToken(AssemblyName name)
+        {
+            if (name == null)
+            {
+                return false;
+            }
+            byte[] token = name.GetPublicKeyToken();
+            if (token == null || token.Length != MicrosoftPublicKeyToken.Length)
+            {
+                return false;
+            }
+            for (int i = 0; i < MicrosoftPublicKeyToken.Length; i++)
+            {
+                if (token[i] != MicrosoftPublicKeyToken[i])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         public static Assembly TryLoadKinectAssembly(string strongName, string[] fallbackPaths)
         {
             try
@@ -153,12 +178,25 @@ namespace LumapKinectBridge
                     {
                         if (File.Exists(path))
                         {
+                            AssemblyName candidateName = AssemblyName.GetAssemblyName(path);
+                            if (!HasMicrosoftPublicKeyToken(candidateName))
+                            {
+                                Console.Error.WriteLine(string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "Skipped Kinect assembly with unexpected PublicKeyToken: {0}",
+                                    path));
+                                continue;
+                            }
                             return Assembly.LoadFrom(path);
                         }
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // Try next candidate path.
+                        Console.Error.WriteLine(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Warning: failed to load Kinect assembly '{0}': {1}",
+                            path,
+                            ex.Message));
                     }
                 }
             }
@@ -221,15 +259,52 @@ namespace LumapKinectBridge
             int parentPid = ParseInt(args, "--parent-pid", 0);
             int depthPort = ParseInt(args, "--depth-port", 9470);
             int oscPort = ParseInt(args, "--osc-port", 9471);
-            float wallZ = ParseFloat(args, "--wall-z", 2.2f);
+            if (!IsValidPort(depthPort))
+            {
+                Console.Error.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Invalid --depth-port {0}. Expected a port between 1 and 65535.",
+                    depthPort));
+                return 1;
+            }
+            if (!IsValidPort(oscPort))
+            {
+                Console.Error.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Invalid --osc-port {0}. Expected a port between 1 and 65535.",
+                    oscPort));
+                return 1;
+            }
+
+            float wallZ = Clamp(ParseFloat(args, "--wall-z", 2.2f), 0.5f, 8.0f);
             float touchMin = ParseFloat(args, "--touch-min-m", 0.01f);
             float touchMax = ParseFloat(args, "--touch-max-m", 0.03f);
+            if (!BridgeHelpers.IsFinite(touchMin) || touchMin <= 0.0f)
+            {
+                touchMin = 0.001f;
+            }
+            if (!BridgeHelpers.IsFinite(touchMax) || touchMax <= 0.0f)
+            {
+                touchMax = 0.001f;
+            }
+            if (touchMin > touchMax)
+            {
+                float swap = touchMin;
+                touchMin = touchMax;
+                touchMax = swap;
+                Console.Error.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Adjusted touch distance range so min <= max ({0:0.000}..{1:0.000} m).",
+                    touchMin,
+                    touchMax));
+            }
             string sensorChoice = ParseString(args, "--sensor", "auto").ToLowerInvariant();
 
+            // Probe v1 before v2 so v1 users do not wait 2.5 s for v2 availability timeout.
             BackendCandidate[] candidates = new BackendCandidate[]
             {
-                new BackendCandidate("v2", new KinectV2Backend(wallZ, touchMin, touchMax)),
                 new BackendCandidate("v1", new KinectV1Backend(wallZ, touchMin, touchMax)),
+                new BackendCandidate("v2", new KinectV2Backend(wallZ, touchMin, touchMax)),
             };
 
             List<BackendCandidate> opened = ProbeCandidates(candidates, sensorChoice);
@@ -262,35 +337,54 @@ namespace LumapKinectBridge
                 _activeBackend = active;
             }
 
+            bool ranCleanly = false;
             try
             {
                 using (CancellationTokenSource cts = new CancellationTokenSource())
                 {
-                    Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e)
+                    ConsoleCancelEventHandler cancelHandler = delegate(object sender, ConsoleCancelEventArgs e)
                     {
                         e.Cancel = true;
-                        cts.Cancel();
+                        SafeCancel(cts);
                     };
+                    Console.CancelKeyPress += cancelHandler;
 
-                    using (Timer watchdog = StartParentWatchdog(parentPid, cts))
-                    using (WireProtocol wire = new WireProtocol(depthPort, oscPort))
+                    Timer watchdog = StartParentWatchdog(parentPid, cts);
+                    try
                     {
-                        StartStdinCommandReader(cts);
-
-                        if (Array.IndexOf(args, "--wall-z") < 0)
+                        using (WireProtocol wire = new WireProtocol(depthPort, oscPort))
                         {
+                            StartStdinCommandReader(cts);
+
+                            if (Array.IndexOf(args, "--wall-z") < 0)
+                            {
+                                Console.Error.WriteLine(string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "Using default wall distance {0:0.00} m (pass --wall-z to override).",
+                                    wallZ));
+                            }
                             Console.Error.WriteLine(string.Format(
                                 CultureInfo.InvariantCulture,
-                                "Using default wall distance {0:0.00} m (pass --wall-z to override).",
-                                wallZ));
+                                "lumap-kinect-bridge active: {0} -> TCP {1}, UDP {2}",
+                                active.Name,
+                                depthPort,
+                                oscPort));
+                            ranCleanly = active.Run(wire, cts.Token);
                         }
-                        Console.Error.WriteLine(string.Format(
-                            CultureInfo.InvariantCulture,
-                            "lumap-kinect-bridge active: {0} -> TCP {1}, UDP {2}",
-                            active.Name,
-                            depthPort,
-                            oscPort));
-                        active.Run(wire, cts.Token);
+                    }
+                    finally
+                    {
+                        Console.CancelKeyPress -= cancelHandler;
+                        if (watchdog != null)
+                        {
+                            using (ManualResetEvent waitHandle = new ManualResetEvent(false))
+                            {
+                                if (watchdog.Dispose(waitHandle))
+                                {
+                                    waitHandle.WaitOne(1000);
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -303,7 +397,7 @@ namespace LumapKinectBridge
                 DisposeCandidates(candidates);
             }
 
-            return 0;
+            return ranCleanly ? 0 : 4;
         }
 
         private static List<BackendCandidate> ProbeCandidates(BackendCandidate[] candidates, string sensorChoice)
@@ -577,6 +671,35 @@ namespace LumapKinectBridge
             }
         }
 
+        private static void SafeCancel(CancellationTokenSource cts)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private static bool IsValidPort(int port)
+        {
+            return port >= 1 && port <= 65535;
+        }
+
+        private static float Clamp(float value, float min, float max)
+        {
+            if (value < min)
+            {
+                return min;
+            }
+            if (value > max)
+            {
+                return max;
+            }
+            return value;
+        }
+
         private static Timer StartParentWatchdog(int parentPid, CancellationTokenSource cts)
         {
             if (parentPid <= 0)
@@ -592,13 +715,21 @@ namespace LumapKinectBridge
                     {
                         if (proc.HasExited)
                         {
-                            cts.Cancel();
+                            SafeCancel(cts);
                         }
                     }
                 }
-                catch
+                catch (ArgumentException)
                 {
-                    cts.Cancel();
+                    SafeCancel(cts);
+                }
+                catch (InvalidOperationException)
+                {
+                    SafeCancel(cts);
+                }
+                catch (Win32Exception)
+                {
+                    // Access denied does not mean the parent process exited.
                 }
             }, null, 250, 250);
         }

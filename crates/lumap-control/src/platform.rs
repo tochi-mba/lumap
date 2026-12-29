@@ -132,6 +132,15 @@ fn tool_output(mut command: std::process::Command) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(windows)]
+fn system_powershell() -> std::path::PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+    root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+}
+
 /// Every network interface's name and IPv4 address, as the OS lists them. It runs a system
 /// tool (`Get-NetIPAddress` through PowerShell on Windows, `ip` on Linux, `ifconfig` on macOS
 /// and the BSDs), so it blocks, for up to a second or two on Windows: call it from a thread.
@@ -145,7 +154,7 @@ pub(crate) fn list_ipv4_interfaces() -> Vec<(String, Ipv4Addr)> {
         const SCRIPT: &str = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
              Get-NetIPAddress -AddressFamily IPv4 | \
              ForEach-Object { $_.InterfaceAlias + '|' + $_.IPAddress }";
-        let mut command = std::process::Command::new("powershell");
+        let mut command = std::process::Command::new(system_powershell());
         command
             .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
             .creation_flags(CREATE_NO_WINDOW);
@@ -256,7 +265,7 @@ pub fn inspect_firewall(exe_path: &Path) -> FirewallReport {
               elseif ($block) { Write-Output 'RULE=Block' } \
               else { Write-Output 'RULE=None' } \
             } catch { Write-Output ('ERROR=' + $_.Exception.Message) }";
-        let mut command = std::process::Command::new("powershell");
+        let mut command = std::process::Command::new(system_powershell());
         command
             .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
             .env("LUMAP_FW_EXE", exe_path)
@@ -280,13 +289,15 @@ pub fn allow_in_firewall(exe_path: &Path) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let ps = system_powershell();
+        let ps_quoted = ps.to_string_lossy().replace('\'', "''");
         let full = std::fs::canonicalize(exe_path).unwrap_or_else(|_| exe_path.to_path_buf());
         let encoded = encode_base64(&utf16_bytes(&allow_rule_script(&full.to_string_lossy())));
         let script = format!(
-            "$p = Start-Process powershell -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','{encoded}') -Verb RunAs -WindowStyle Hidden -PassThru -Wait; \
+            "$p = Start-Process '{ps_quoted}' -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','{encoded}') -Verb RunAs -WindowStyle Hidden -PassThru -Wait; \
              exit $p.ExitCode"
         );
-        let out = std::process::Command::new("powershell")
+        let out = std::process::Command::new(&ps)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .stdin(std::process::Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
@@ -311,9 +322,13 @@ pub fn remove_firewall_rule() -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let script = "$p = Start-Process powershell -ArgumentList @('-NoProfile','-NonInteractive','-Command',\"Remove-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue\") -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode";
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        let ps = system_powershell();
+        let ps_quoted = ps.to_string_lossy().replace('\'', "''");
+        let script = format!(
+            "$p = Start-Process '{ps_quoted}' -ArgumentList @('-NoProfile','-NonInteractive','-Command',\"Remove-NetFirewallRule -DisplayName 'lumap Phone Remote' -ErrorAction SilentlyContinue\") -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode"
+        );
+        let out = std::process::Command::new(&ps)
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .stdin(std::process::Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
             .output()
@@ -468,25 +483,39 @@ public static class LumapCred {
 
 #[cfg(windows)]
 fn run_win_cred(action_script: &str, target: &str, secret: Option<&str>) -> Result<String, String> {
+    use std::io::Write;
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let script = format!(
-        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+        "[Console]::InputEncoding = [Text.Encoding]::UTF8; \
+         [Console]::OutputEncoding = [Text.Encoding]::UTF8; \
          Add-Type -TypeDefinition $env:LUMAP_CRED_CS; \
          {action_script}"
     );
-    let mut cmd = std::process::Command::new("powershell");
+    let mut cmd = std::process::Command::new(system_powershell());
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .env("LUMAP_CRED_CS", WIN_CRED_CSHARP)
         .env("LUMAP_CRED_TARGET", target)
-        .stdin(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW);
-    if let Some(val) = secret {
-        cmd.env("LUMAP_CRED_VALUE", val);
-    }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?;
+    let out = if let Some(val) = secret {
+        let mut child = cmd
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(val.as_bytes());
+            let _ = stdin.write_all(b"\n");
+        }
+        child
+            .wait_with_output()
+            .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?
+    } else {
+        cmd.stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("Could not access Windows Credential Manager: {e}"))?
+    };
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -512,7 +541,7 @@ pub fn save_secret(target: &str, secret: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         run_win_cred(
-            "[LumapCred]::Save($env:LUMAP_CRED_TARGET, $env:LUMAP_CRED_VALUE)",
+            "[LumapCred]::Save($env:LUMAP_CRED_TARGET, [Console]::In.ReadLine())",
             target,
             Some(secret),
         )?;

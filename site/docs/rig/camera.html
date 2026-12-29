@@ -540,17 +540,18 @@ Includes control for the <strong>tilt motor</strong>.</li>
 <li><strong>Kinect v2 (Xbox One):</strong> needs a USB 3.0 controller/adapter and the <strong>Kinect for Windows SDK v2.0</strong>.</li>
 </ul>
 <p>lumap detects a connected Kinect and starts the helper automatically. If something is missing, the <strong>Camera</strong> card shows
-direct guidance for missing drivers, 12V power, or restarting the sensor, along with a <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Try again</a></strong> button after
-retries. If the helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times
-with growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press <strong>Try again</strong>, naming unknown sensors
+direct guidance for missing drivers, 12V power, or restarting the sensor, along with a <strong>Check again</strong> button. If the
+helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with four growing
+waits between tries (2, 4, 8, and 16 seconds), and then stops until you press <strong>Check again</strong>, naming unknown sensors
 (<em>This depth sensor is not one lumap knows.</em>) and version mismatches directly.</p>
-<p>Once connected, the Camera card shows a live depth preview and the sensor feeds:</p>
+<p>Once connected, toggle <strong>Show depth view</strong> on the Camera card to see the live depth preview. The sensor feeds:</p>
 <ul>
-<li><strong>Wall touch distance</strong> for reaching toward or touching mapped surfaces.</li>
+<li><strong>Wall distance</strong> <a class="term" data-term="calibration" href="calibration-studio.html">calibration</a> for detecting hand touches near mapped surfaces (<code>/lumap/stage/touch/&lt;id&gt;</code>).</li>
 <li><strong>Dark-room presence and beam dimming</strong> in total darkness without room lights.</li>
-<li><strong>Kinect v1 tilt motor</strong> adjustments from the Camera card when a v1 sensor is attached.</li>
+<li><strong>Tilt</strong> and <strong>Level</strong> controls on the Camera card when a Kinect v1 sensor is attached.</li>
 <li><strong>Game Mode OSC</strong> for skeleton joints (<code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code>), viewer eye position and head aim
-(<code>/lumap/stage/viewer/0</code>), and depth hands (<code>/lumap/stage/hand/&lt;6..11&gt;</code>).</li>
+(<code>/lumap/stage/viewer/0</code>), depth hands (<code>/lumap/stage/hand/&lt;6..11&gt;</code>), and wall-plane touches
+(<code>/lumap/stage/touch/&lt;id&gt;</code>).</li>
 </ul>
 <h2 id="use-my-phone">Use my phone <a class="heading-link" href="#use-my-phone" aria-label="Link to: Use my phone"><span aria-hidden="true">#</span></a></h2>
 <p>On the Camera card, open <strong>Use my phone</strong> and choose <strong>Android</strong> or <strong>iPhone</strong>. lumap shows the steps for your computer,

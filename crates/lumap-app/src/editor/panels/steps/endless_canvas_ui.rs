@@ -9,9 +9,8 @@ use super::super::grid;
 use crate::editor::Editor;
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2};
 use lumap_core::endless_canvas::{
-    CanvasView, EndlessCanvas, TileKey, TwoHandZoomGate, CLEAR_CONFIRM_NO, CLEAR_CONFIRM_PROMPT,
-    CLEAR_CONFIRM_YES, MAX_STROKE_CHANNEL, NO_CAMERA_LINE, RESET_EASE_SECS, TILE_TITLE, WALL_HINT,
-    WALL_HINT_SECS,
+    CanvasView, EndlessCanvas, TileKey, CLEAR_CONFIRM_NO, CLEAR_CONFIRM_PROMPT, CLEAR_CONFIRM_YES,
+    MAX_STROKE_CHANNEL, NO_CAMERA_LINE, RESET_EASE_SECS, TILE_TITLE, WALL_HINT, WALL_HINT_SECS,
 };
 use lumap_core::project::CameraRole;
 use std::path::{Path, PathBuf};
@@ -56,8 +55,6 @@ pub struct EndlessCanvasUiState {
     pub reset_ease_left: f64,
     /// Remaining seconds for the opening hint on the dark canvas.
     pub hint_secs_left: f64,
-    /// Two-hand 0.3 s zoom arming gate.
-    pub zoom_gate: TwoHandZoomGate,
     loaded_dir: Option<PathBuf>,
 }
 
@@ -74,7 +71,6 @@ impl Default for EndlessCanvasUiState {
             active_stroke: None,
             reset_ease_left: 0.0,
             hint_secs_left: 0.0,
-            zoom_gate: TwoHandZoomGate::new(),
             loaded_dir: None,
         }
     }
@@ -472,6 +468,7 @@ mod tests {
             state.step_timers(0.15);
         }
         assert!(state.view.depth_value().abs() < 1e-6);
-        assert!(!state.zoom_gate.update(true, 0.05));
+        let mut zoom_gate = lumap_core::endless_canvas::TwoHandZoomGate::new();
+        assert!(!zoom_gate.update(true, 0.05));
     }
 }

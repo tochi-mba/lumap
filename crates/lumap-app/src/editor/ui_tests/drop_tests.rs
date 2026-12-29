@@ -286,7 +286,7 @@ struct FilmEar;
 impl lumap_sources::audio::Ear for FilmEar {
     fn probe(
         &self,
-        _path: &std::path::Path,
+        _path: &Path,
     ) -> Result<lumap_sources::audio::SongInfo, lumap_sources::SourceError> {
         Ok(lumap_sources::audio::SongInfo {
             seconds: 30.0,
@@ -297,7 +297,7 @@ impl lumap_sources::audio::Ear for FilmEar {
 
     fn hear_detail(
         &self,
-        _path: &std::path::Path,
+        _path: &Path,
     ) -> Result<lumap_sources::audio::listen::HeardDetail, lumap_sources::SourceError> {
         Ok(lumap_sources::audio::listen::HeardDetail::default())
     }

@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 
 namespace LumapKinectBridge
 {
@@ -28,12 +30,16 @@ namespace LumapKinectBridge
         public const uint MaxFrameHeight = 1080;
         public const int MaxPayloadBytes = 8 * 1024 * 1024;
         public const int MaxOscPacketBytes = 4096;
+        private const int ReconnectCooldownMs = 500;
 
         private static readonly byte[] Magic = new byte[] { (byte)'L', (byte)'M', (byte)'D', (byte)'P' };
 
         private readonly IPEndPoint _tcpEndpoint;
         private readonly IPEndPoint _udpEndpoint;
         private readonly UdpClient _udp;
+        private readonly Stopwatch _reconnectClock;
+        private bool _reconnectCooldownActive;
+        private bool _tcpFailedLogged;
         private TcpClient _tcp;
         private NetworkStream _stream;
         private byte[] _txBuffer;
@@ -43,6 +49,7 @@ namespace LumapKinectBridge
             _tcpEndpoint = new IPEndPoint(IPAddress.Loopback, tcpPort);
             _udpEndpoint = new IPEndPoint(IPAddress.Loopback, udpPort);
             _udp = new UdpClient();
+            _reconnectClock = new Stopwatch();
             _txBuffer = new byte[0];
         }
 
@@ -125,8 +132,13 @@ namespace LumapKinectBridge
                     _stream.Write(_txBuffer, 0, packetLen);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                if (!_tcpFailedLogged)
+                {
+                    Console.Error.WriteLine("Depth TCP send failed: " + ex.Message);
+                    _tcpFailedLogged = true;
+                }
                 ResetTcp();
             }
         }
@@ -230,20 +242,49 @@ namespace LumapKinectBridge
             {
                 return;
             }
-            ResetTcp();
-            TcpClient client = new TcpClient();
-            client.NoDelay = true;
-            client.SendTimeout = 250;
-            IAsyncResult ar = client.BeginConnect(_tcpEndpoint.Address, _tcpEndpoint.Port, null, null);
-            bool connected = ar.AsyncWaitHandle.WaitOne(200, false);
-            if (!connected)
+            if (_reconnectCooldownActive && _reconnectClock.ElapsedMilliseconds < ReconnectCooldownMs)
             {
-                client.Close();
-                throw new SocketException((int)SocketError.TimedOut);
+                return;
             }
-            client.EndConnect(ar);
-            _tcp = client;
-            _stream = client.GetStream();
+            ResetTcp();
+            _reconnectCooldownActive = true;
+            _reconnectClock.Restart();
+
+            TcpClient client = new TcpClient();
+            try
+            {
+                client.NoDelay = true;
+                client.SendTimeout = 250;
+                IAsyncResult ar = client.BeginConnect(_tcpEndpoint.Address, _tcpEndpoint.Port, null, null);
+                bool connected;
+                using (WaitHandle waitHandle = ar.AsyncWaitHandle)
+                {
+                    connected = waitHandle.WaitOne(200, false);
+                }
+                if (!connected)
+                {
+                    throw new SocketException((int)SocketError.TimedOut);
+                }
+                client.EndConnect(ar);
+                _stream = client.GetStream();
+                _tcp = client;
+                if (_tcpFailedLogged)
+                {
+                    Console.Error.WriteLine("Depth TCP connection restored.");
+                    _tcpFailedLogged = false;
+                }
+            }
+            catch
+            {
+                try
+                {
+                    client.Close();
+                }
+                catch
+                {
+                }
+                throw;
+            }
         }
 
         private void ResetTcp()

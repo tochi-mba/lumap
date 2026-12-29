@@ -245,14 +245,6 @@ impl Ctx<'_, '_> {
         self.motion.eased(mark_of(&(2, key)), target, CHANGE)
     }
 
-    /// How far into its change `value` is, 0 to 1, for `secs` seconds after it became something
-    /// else; `None` at rest.
-    #[allow(dead_code)]
-    pub(crate) fn changing(&mut self, key: impl Hash, value: &impl Hash, secs: f64) -> Option<f32> {
-        self.motion
-            .changing(mark_of(&(3, key)), mark_of(value), secs)
-    }
-
     /// How far into its ending the widget is, 0 to 1, for `secs` seconds after `done` came
     /// true; `None` otherwise, and for something already done when it is first shown.
     pub(crate) fn ending(&mut self, key: impl Hash, done: bool, secs: f64) -> Option<f32> {

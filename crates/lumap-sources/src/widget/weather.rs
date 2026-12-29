@@ -93,7 +93,16 @@ pub struct Curl;
 impl Fetcher for Curl {
     fn get(&self, url: &str) -> Result<String, String> {
         let out = crate::live_input::background("curl")
-            .args(["-sSfL", "--proto", "=https", "--max-time", "15"])
+            .args([
+                "-q",
+                "-sSfL",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--max-time",
+                "15",
+            ])
             .args(["--max-filesize", "1000000", url])
             .stdin(std::process::Stdio::null())
             .output()

@@ -41,15 +41,17 @@ Takes about 25 minutes. You stand in the projector's light: do not look into its
    *See:* the Camera card shows clear guidance for the missing driver, missing 12V power, or
    restarting the sensor instead of failing silently.
 2. Connect 12V power and install the matching SDK (v1.8 for Kinect v1, v2.0 for Kinect v2).
-   Restart lumap if prompted (or press **Try again** on the Camera card).
-   *See:* lumap detects the Kinect automatically, starts `lumap-kinect-bridge.exe`, and shows a
-   **live depth preview** on the Camera card.
-3. With **Kinect v1**, adjust the **tilt motor** control on the Camera card.
-   *See:* the sensor head pitches smoothly up and down and the depth preview shifts with it.
-4. Set the **wall distance** on the Camera card (or press **Use scan distance** after scanning),
-   then walk closer to and farther from the mapped wall and hold a hand near the surface.
-   *See:* **Use scan distance** fills in the measured distance from the scan, and the **wall touch
-   distance** reading updates smoothly as your hand approaches the wall.
+   Restart lumap if prompted (or press **Check again** on the Camera card for driver, power, or
+   restart states).
+   *See:* lumap detects the Kinect automatically and starts `lumap-kinect-bridge.exe`. Toggle
+   **Show depth view** on the Camera card to see the live depth preview.
+3. With **Kinect v1**, adjust the **Tilt** slider and try **Level** on the Camera card.
+   *See:* the sensor head pitches smoothly up and down, **Level** returns it to 0 degrees, and the
+   depth preview shifts with it.
+4. Set **Wall distance** on the Camera card to match the distance from the Kinect to your mapped
+   wall, then walk closer and reach a hand toward the wall.
+   *See:* depth frames track your distance and hand-to-wall touches are emitted on Game Mode OSC
+   `/lumap/stage/touch/<id>` when your hand enters the wall plane band.
 
 ### B. Dark-room presence and beam dimming
 
@@ -71,9 +73,10 @@ Takes about 25 minutes. You stand in the projector's light: do not look into its
    *See:* skeleton joint messages on `/lumap/stage/body/<id>/joint/<idx>` (`x`, `y`, `z_m`,
    `confidence`) and viewer eye/head pose on `/lumap/stage/viewer/0` (`x`, `y`, `z`, `yaw`,
    `pitch`, `seen`).
-3. Raise one hand and then both hands.
-   *See:* depth hand tracking on `/lumap/stage/hand/<6..11>` (with `z_m` populated), and with a
-   webcam fallback `/lumap/hand/0` and `/lumap/hand/1`.
+3. Raise one hand and then both hands, and touch near the calibrated **Wall distance**.
+   *See:* depth hand tracking on `/lumap/stage/hand/<6..11>` (with `z_m` populated), wall-plane
+   touches on `/lumap/stage/touch/<id>`, and with a webcam fallback `/lumap/hand/0` and
+   `/lumap/hand/1`.
 4. Step out of the sensor's view.
    *See:* `/lumap/stage/viewer/0` reports `seen = 0` once when lost, and hands clear within about
    a second and a half.
@@ -89,7 +92,8 @@ Takes about 25 minutes. You stand in the projector's light: do not look into its
 
 - Kinect v1 and v2 are both detected automatically with zero manual CLI helper launches.
 - Missing SDK drivers, unplugged 12V power, or restart needs are named plainly on the Camera card.
-- Live depth preview, wall touch distance, and (on v1) tilt motor respond smoothly.
+- Live depth preview (**Show depth view**), **Wall distance** calibration, and (on v1) **Tilt** /
+  **Level** controls respond smoothly.
 - Pitch-dark presence and beam dimming work reliably without room lights.
 - Skeleton joints, viewer pose, and depth hands arrive steadily on Game Mode OSC and clear cleanly
   when a person leaves.
@@ -98,7 +102,8 @@ Takes about 25 minutes. You stand in the projector's light: do not look into its
 ## What a fail looks like, and what to note
 
 - Camera card stays blank or silent when the SDK or 12V power is missing.
-- `lumap-kinect-bridge.exe` crashes or loops without showing its last error line and **Try again**.
+- `lumap-kinect-bridge.exe` crashes or loops without showing its last error line and **Check again**
+  (or **Try again** after helper retries stop).
 - An empty dark room wakes by itself, or a room sleeps with somebody standing in front of the Kinect.
 - Skeleton joints, viewer pose, or `/lumap/stage/hand/<6..11>` freeze, jump, or fail to send `seen = 0`.
 - Note: Kinect model (v1 / 1414 or v2), SDK version installed, USB controller (USB 3.0 for v2),
@@ -107,8 +112,8 @@ Takes about 25 minutes. You stand in the projector's light: do not look into its
 
 ## Edge cases to poke
 
-- Unplug the Kinect mid-session and plug it back in: does lumap retry with growing waits (2, 4, 8,
-  16, 32 s) and reconnect cleanly, or recover on **Try again**?
+- Unplug the Kinect mid-session and plug it back in: does lumap retry with 4 waits (2, 4, 8,
+  16 s) between 5 tries and reconnect cleanly, or recover on **Check again**?
 - Pitch dark with only a webcam (no Kinect): the badge should say **Presence: Cannot see**, not Dark.
 - Two people crossing in front of the Kinect: do body IDs and `/lumap/stage/hand/<6..11>` stay
   consistent?
@@ -122,11 +127,12 @@ Takes about 25 minutes. You stand in the projector's light: do not look into its
 ## Where this stands
 
 - Plug-and-play Kinect v1 and v2 detection, bundled `lumap-kinect-bridge.exe` startup, Camera card
-  diagnostics (driver prompt for SDK v1.8 / v2.0, 12V power check, restart, **Try again**), live
-  depth preview, wall distance with **Use scan distance**, wall touch distance, Kinect v1 tilt
-  motor, dark-room presence, beam dimming, and Game Mode OSC
-  (`/lumap/stage/body/<id>/joint/<idx>`, `/lumap/stage/viewer/0`, `/lumap/stage/hand/<6..11>`) are
-  wired and ready to verify on real Kinect hardware.
-- `/lumap/stage/touch/<id>` is sent for somebody staying in a camera zone.
+  diagnostics (driver prompt for SDK v1.8 / v2.0, 12V power check, restart, **Check again**),
+  **Show depth view** toggle, **Wall distance** calibration, Kinect v1 **Tilt** / **Level**
+  controls, dark-room presence, beam dimming, and Game Mode OSC
+  (`/lumap/stage/body/<id>/joint/<idx>`, `/lumap/stage/viewer/0`, `/lumap/stage/hand/<6..11>`,
+  and `/lumap/stage/touch/<id>`) are wired and ready to verify on real Kinect hardware.
+- `/lumap/stage/touch/<id>` is sent for both Kinect wall-plane touches and somebody staying in a
+  camera zone.
 - Open to-dos for the dark: `vision-ir-dark-room-presence-and-hands`,
   `hands-no-false-signs-in-a-full-room`.

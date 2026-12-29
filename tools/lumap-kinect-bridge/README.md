@@ -33,7 +33,10 @@ payload and verifies it with `--self-test`. `installer\smoke-test.ps1` verifies 
 
 Both backends resolve `Microsoft.Kinect.dll` dynamically from the GAC, standard SDK install
 folders, or `KINECTSDK10_DIR` / `KINECTSDK20_DIR`. If no SDK or sensor is present, the helper
-prints a plain-English diagnostic to stderr and exits cleanly with code `2`.
+prints a plain-English diagnostic to stderr and exits cleanly with code `2`. Exit code `3`
+means more than one Kinect was detected under `--sensor auto` (pass `--sensor v1` or
+`--sensor v2`). Exit code `4` means stream startup failed or the sensor disconnected or hit
+sustained read errors while running.
 
 ## Command-Line Flags
 

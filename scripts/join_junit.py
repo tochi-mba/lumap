@@ -11,13 +11,17 @@ from pathlib import Path
 
 
 def parse_expected_list(path: Path) -> set[str]:
-    """Parse `cargo nextest list` plain text output (`binary::test` or `binary test`)."""
+    """Parse `cargo nextest list` plain text output (`suite:` headers + test names)."""
     expected: set[str] = set()
+    suite = ""
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
-        if not line or line.startswith("#") or line.endswith(":"):
+        if not line or line.startswith("#"):
             continue
-        expected.add(line)
+        if line.endswith(":"):
+            suite = line[:-1].strip()
+            continue
+        expected.add(f"{suite} {line}" if suite else line)
     return expected
 
 
@@ -31,15 +35,21 @@ def normalize_for_list(suite_name: str, case_name: str) -> str:
     return f"{suite_name} {case_name}".strip()
 
 
-def load_shards(paths: list[Path]) -> tuple[ET.Element, list[str], list[str], list[tuple[str, str]]]:
+def load_shards(
+    paths: list[Path],
+) -> tuple[ET.Element, list[str], list[str], list[str], list[tuple[str, str]]]:
     """Load and merge testsuite elements from all shard JUnit XML files."""
     merged = ET.Element("testsuites")
     seen_keys: list[str] = []
     seen_pairs: list[tuple[str, str]] = []
     failures: list[str] = []
+    skipped: list[str] = []
 
     for path in paths:
-        root = ET.parse(path).getroot()
+        try:
+            root = ET.parse(path).getroot()
+        except (ET.ParseError, OSError) as exc:
+            raise ValueError(f"failed to read shard JUnit XML '{path}': {exc}") from exc
         suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
         for suite in suites:
             sname = suite.attrib.get("name", "")
@@ -50,11 +60,14 @@ def load_shards(paths: list[Path]) -> tuple[ET.Element, list[str], list[str], li
                 seen_pairs.append((sname, cname))
                 if case.find("failure") is not None or case.find("error") is not None:
                     failures.append(key)
+                elif case.find("skipped") is not None:
+                    skipped.append(key)
             merged.append(suite)
 
     merged.attrib["tests"] = str(len(seen_keys))
     merged.attrib["failures"] = str(len(failures))
-    return merged, seen_keys, failures, seen_pairs
+    merged.attrib["skipped"] = str(len(skipped))
+    return merged, seen_keys, failures, skipped, seen_pairs
 
 
 def check_completeness(
@@ -82,11 +95,14 @@ def format_summary(
     label: str,
     total: int,
     failures: list[str],
+    skipped: list[str],
     duplicates: list[str],
     missing: list[str],
 ) -> str:
     """Format a concise Markdown summary suitable for `$GITHUB_STEP_SUMMARY`."""
     lines = [f"### Sharded test summary ({label}): {total} tests"]
+    if skipped:
+        lines.append(f"\nSkipped tests: {len(skipped)}")
     if failures:
         lines.append(f"\nFailing tests ({len(failures)}):")
         lines.extend(f"- `{item}`" for item in sorted(failures))
@@ -125,13 +141,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: missing shard JUnit file(s): {', '.join(missing_files)}", file=sys.stderr)
         return 1
 
-    merged, seen_keys, failures, seen_pairs = load_shards(args.inputs)
+    try:
+        merged, seen_keys, failures, skipped, seen_pairs = load_shards(args.inputs)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     duplicates, missing = check_completeness(seen_keys, seen_pairs, args.expected_list)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     ET.ElementTree(merged).write(args.output, encoding="utf-8", xml_declaration=True)
 
-    summary = format_summary(args.label, len(seen_keys), failures, duplicates, missing)
+    summary = format_summary(args.label, len(seen_keys), failures, skipped, duplicates, missing)
     print(summary, end="")
     if args.summary is not None:
         args.summary.parent.mkdir(parents=True, exist_ok=True)

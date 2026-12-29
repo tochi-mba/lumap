@@ -199,6 +199,7 @@ impl Attempts {
     }
 }
 
+#[cfg(test)]
 impl Default for RemoteAuth {
     fn default() -> Self {
         Self::new()
@@ -215,7 +216,8 @@ pub fn try_fresh_secret() -> Result<String, String> {
     Ok(hex_lower(&bytes))
 }
 
-/// A fresh random 128-bit secret as 32 hex characters, for a new inbound webhook.
+/// A fresh random 128-bit secret as 32 hex characters, for tests.
+#[cfg(test)]
 #[must_use]
 pub fn fresh_secret() -> String {
     try_fresh_secret().unwrap_or_else(|e| panic!("{e}"))
@@ -235,7 +237,8 @@ impl RemoteAuth {
     }
 
     /// Generates a fresh 128-bit cryptographic bearer token, one more for each scoped role,
-    /// and a 6-digit PIN.
+    /// and a 6-digit PIN (test convenience wrapper around [`Self::try_new`]).
+    #[cfg(test)]
     #[must_use]
     pub fn new() -> Self {
         Self::try_new().unwrap_or_else(|e| panic!("{e}"))
@@ -303,8 +306,8 @@ impl RemoteAuth {
         })
     }
 
-    /// [`Self::new`], whose guest and game tokens are made new at each **Party's over** that
-    /// `party` counts.
+    /// Test convenience wrapper around [`Self::try_following`].
+    #[cfg(test)]
     #[must_use]
     pub fn following(party: PartyCount) -> Self {
         Self::try_following(party).unwrap_or_else(|e| panic!("{e}"))
@@ -593,14 +596,32 @@ impl RemoteAuth {
     #[must_use]
     pub fn issue_seat_code_for(&self, owner: bool) -> (String, String) {
         let code = if let Ok(mut guard) = self.seat_codes.lock() {
-            let mut candidate = fresh_secret();
+            let mut candidate = match try_fresh_secret() {
+                Ok(c) => c,
+                Err(e) => {
+                    log::error!("{e}");
+                    return (String::new(), String::new());
+                }
+            };
             while guard.contains(&candidate) {
-                candidate = fresh_secret();
+                match try_fresh_secret() {
+                    Ok(c) => candidate = c,
+                    Err(e) => {
+                        log::error!("{e}");
+                        return (String::new(), String::new());
+                    }
+                }
             }
             guard.keep(candidate.clone(), owner);
             candidate
         } else {
-            fresh_secret()
+            match try_fresh_secret() {
+                Ok(c) => c,
+                Err(e) => {
+                    log::error!("{e}");
+                    return (String::new(), String::new());
+                }
+            }
         };
         let header = Self::seat_cookie_header(&code);
         (code, header)
@@ -659,7 +680,7 @@ impl RemoteAuth {
             return (existing, None);
         }
         let (code, header) = self.issue_seat_code_for(owner);
-        (code, Some(header))
+        (code, (!header.is_empty()).then_some(header))
     }
 }
 

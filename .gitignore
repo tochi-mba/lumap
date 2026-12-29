@@ -19,5 +19,8 @@ coverage.json
 .idea/
 .vscode/
 .claude/worktrees/
+.claude/audit-target/
+.local/
+.pytest_cache/
 __pycache__/
 *.pyc

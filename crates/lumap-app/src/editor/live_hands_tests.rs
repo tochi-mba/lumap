@@ -544,6 +544,13 @@ fn game_mode_alone_evaluates_auto_hands_and_streams_hand_osc() {
     }
     assert!(saw_hand_osc, "OSC listener must receive /lumap/hand/0");
 
+    // Drain any extra stage packets from the first call before verifying silence after unticking.
+    sock.set_nonblocking(true).unwrap();
+    while sock.recv_from(&mut buf).is_ok() {}
+    sock.set_nonblocking(false).unwrap();
+    sock.set_read_timeout(Some(Duration::from_millis(250)))
+        .unwrap();
+
     // Unticking the box stops following hands and sends nothing over OSC.
     app.editor.project.game.stream_vision = false;
     app.watch_vision(Instant::now(), false);

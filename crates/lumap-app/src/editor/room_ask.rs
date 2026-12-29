@@ -15,6 +15,13 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoomWhy {
     /// Connected displays do not match the ones remembered for this room.
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "room-changed prompt awaiting display/move trigger wiring"
+        )
+    )]
     DisplaysChanged,
     /// The camera moved-check stayed unsure across consecutive comparisons.
     DifferentWall,
@@ -78,6 +85,13 @@ pub fn display_room_name(room_id: &str) -> String {
 }
 
 /// Plain-English camera message when the show's saved camera is not plugged into this room.
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "room-changed prompt awaiting display/move trigger wiring"
+    )
+)]
 #[must_use]
 pub fn missing_camera_message(wanted_camera: &str) -> String {
     format!("The camera this show used ({wanted_camera}) is not here. Choose the one in this room.")
@@ -146,7 +160,13 @@ pub(crate) fn is_asked(session_id: u64) -> bool {
 }
 
 /// Connects `moved::Watch::wall_looks_different()` to the room confirmation card.
-#[allow(dead_code)]
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "room-changed prompt awaiting display/move trigger wiring"
+    )
+)]
 pub(crate) fn note_moved_unsure(
     editor: &Editor,
     watch: &super::moved::Watch,

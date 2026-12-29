@@ -339,11 +339,25 @@ impl PhoneStore {
     pub fn create_invite(&self, role: RemoteRole, life: InviteLifetime, now: u64) -> IssuedInvite {
         let mut s = self.lock();
         let seq = next_seq(&mut s);
+        let code = match fresh_secret(u128::from(seq)) {
+            Ok(c) => c,
+            Err(e) => {
+                log::error!("{e}");
+                return IssuedInvite {
+                    id: format!("inv-{seq}"),
+                    code: String::new(),
+                    role,
+                    lifetime: life,
+                    created_unix: now,
+                    expires_unix: Some(now),
+                };
+            }
+        };
         let exp =
             (life == InviteLifetime::TenMinutes).then_some(now.saturating_add(INVITE_TTL_SECS));
         let inv = IssuedInvite {
             id: format!("inv-{seq}"),
-            code: fresh_secret(u128::from(seq)),
+            code,
             role,
             lifetime: life,
             created_unix: now,
@@ -403,13 +417,15 @@ impl PhoneStore {
                 return Err(PENDING_FULL);
             }
             let seq = next_seq(&mut s);
-            let claim_secret = fresh_secret(u128::from(seq) ^ 0xA55A);
+            let claim_secret = fresh_secret(u128::from(seq) ^ 0xA55A)
+                .map_err(|_| "Could not generate a pairing secret.")?;
+            let pin_val = random_u32(seq).map_err(|_| "Could not generate a pairing code.")?;
             let claim_hash = hash_token(&claim_secret, s.hmac_key.as_deref());
             let pending = PendingPhoneSummary {
                 pending_id: format!("pend-{seq}"),
                 proposed_name: name,
                 role,
-                code: format!("{:02}", random_u32(seq) % 100),
+                code: format!("{:02}", pin_val % 100),
                 created_unix: now,
                 expires_unix: now.saturating_add(INVITE_TTL_SECS),
             };
@@ -526,9 +542,23 @@ impl PhoneStore {
     pub fn issue_role_pin(&self, role: RemoteRole, now: u64) -> RolePin {
         let mut s = self.lock();
         let seq = next_seq(&mut s);
+        let pin_val = match random_u32(seq.wrapping_mul(31)) {
+            Ok(v) => v,
+            Err(e) => {
+                log::error!("{e}");
+                return RolePin {
+                    id: format!("pin-{seq}"),
+                    pin: String::new(),
+                    role,
+                    created_unix: now,
+                    expires_unix: now,
+                    used: true,
+                };
+            }
+        };
         let rec = RolePin {
             id: format!("pin-{seq}"),
-            pin: format!("{:06}", random_u32(seq.wrapping_mul(31)) % 1_000_000),
+            pin: format!("{:06}", pin_val % 1_000_000),
             role,
             created_unix: now,
             expires_unix: now.saturating_add(PIN_TTL_SECS),
@@ -851,7 +881,8 @@ fn insert_known_phone(
 ) -> Result<(KnownPhoneSummary, String), &'static str> {
     make_room(s, owner_allowed)?;
     let seq = next_seq(s);
-    let token = fresh_secret(u128::from(seq) ^ 0x5EED);
+    let token =
+        fresh_secret(u128::from(seq) ^ 0x5EED).map_err(|_| "Could not generate a phone token.")?;
     let exp = (role == RemoteRole::Guest).then_some(now.saturating_add(GUEST_TTL_SECS));
     let summary = KnownPhoneSummary {
         id: format!("phone-{seq}"),
@@ -913,17 +944,17 @@ fn resolve_phone_name(existing: &[KnownPhoneRecord], proposed: Option<&str>) -> 
         })
         .unwrap_or_else(|| "Phone 1".into())
 }
-fn random_u32(_salt: u64) -> u32 {
+fn random_u32(_salt: u64) -> Result<u32, String> {
     let mut b = [0u8; 4];
     getrandom::fill(&mut b)
-        .unwrap_or_else(|e| panic!("OS random source unavailable for pairing code: {e}"));
-    u32::from_le_bytes(b)
+        .map_err(|e| format!("OS random source unavailable for pairing code: {e}"))?;
+    Ok(u32::from_le_bytes(b))
 }
-fn fresh_secret(_salt: u128) -> String {
+fn fresh_secret(_salt: u128) -> Result<String, String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b)
-        .unwrap_or_else(|e| panic!("OS random source unavailable for phone token: {e}"));
-    hex_lower(&b)
+        .map_err(|e| format!("OS random source unavailable for phone token: {e}"))?;
+    Ok(hex_lower(&b))
 }
 fn hex_lower(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";

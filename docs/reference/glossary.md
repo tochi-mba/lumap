@@ -1497,12 +1497,12 @@ Also: calibrate, calibrated.
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [Write the instructions](../make/06-write.md), [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Test cards and test patterns](../rig/test-patterns.md), [When somebody stands in the beam](../rig/beam-dimming.md).
+Used on: [Write the instructions](../make/06-write.md), [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Test cards and test patterns](../rig/test-patterns.md), [The camera](../rig/camera.md).
 
 <details>
-<summary>and 11 more</summary>
+<summary>and 12 more</summary>
 
-[Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [Platforms](platforms.md).
+[When somebody stands in the beam](../rig/beam-dimming.md), [Controllers](../rig/controllers.md), [The ambient scene](../ambient/room-switch.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [Platforms](platforms.md).
 
 </details>
 
@@ -1818,11 +1818,15 @@ A room effect: ice grows out of the corners and shadows and along the real edges
 
 More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
 
+Used on: [What's new in lumap 0.17](whats-new/0-17.md).
+
 ### Hanging lanterns
 
 A room effect: paper lanterns hang from the real shelves and light the wall under them.
 
 More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+Used on: [What's new in lumap 0.17](whats-new/0-17.md).
 
 ### Peekaboo
 
@@ -1837,6 +1841,8 @@ Used on: [What's new in lumap 0.16](whats-new/0-16.md).
 A room effect: webs are spun in the real corners, and a spider lets itself down from them.
 
 More about it: [Room effects](../design/room-effects.md#ten-room-wonders).
+
+Used on: [What's new in lumap 0.17](whats-new/0-17.md).
 
 ### Black hole
 
@@ -4371,7 +4377,7 @@ Also: Try again, Safety copy saved.
 
 More about it: [Files, settings and updates](../get-started/files.md).
 
-Used on: [The camera](../rig/camera.md), [Scan the room](../rig/scan.md), [Scan in daylight](../rig/scan-daylight.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [Troubleshooting](troubleshooting.md).
+Used on: [Scan the room](../rig/scan.md), [Scan in daylight](../rig/scan-daylight.md), [Phone remote](../interactive/phone-remote.md), [Co-Pilot](../interactive/co-pilot.md), [Troubleshooting](troubleshooting.md).
 
 ## The rig
 

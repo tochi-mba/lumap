@@ -6,8 +6,8 @@
 //! phone, for looks with no shader yet and for a card that refuses one.
 //! `tests/look_parity.rs` holds the two together.
 //!
-//! Nothing in the app uses this yet: a look on a surface still comes from the processor
-//! (`todo/looks-drawn-by-the-graphics-card.md`).
+//! `Gpu` owns a [`LookPainter`] via `Gpu::look_painter`; live surfaces are not yet wired to
+//! it (`todo/looks-drawn-by-the-graphics-card.md`).
 
 use super::{GpuError, COMPOSITE_FORMAT};
 use crate::gpu_read::Reading;

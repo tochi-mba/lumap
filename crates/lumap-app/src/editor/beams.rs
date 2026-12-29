@@ -49,7 +49,6 @@ pub struct Beams {
     /// Last raster sent to each `(slot_id, projector)` beam worker so brightness changes are noted right away.
     last_sent_beam: HashMap<(String, String), Arc<BeamRaster>>,
     /// Pauses beam worker threads while `true` (used by tests to simulate a slow worker).
-    #[allow(dead_code, reason = "test hook simulating a slow beam worker")]
     pub(super) worker_hold: Arc<AtomicBool>,
 }
 
@@ -57,17 +56,6 @@ impl Beams {
     /// True while the camera of slot `id` watches a beam.
     pub(super) fn watches(&self, id: &str) -> bool {
         self.watches.contains_key(id)
-    }
-
-    /// True while the camera of slot `id` is currently lost (for the card UI and future
-    /// face-following guards).
-    #[must_use]
-    #[allow(
-        dead_code,
-        reason = "planned beam card UI and face-following guard caller"
-    )]
-    pub fn camera_lost(&self, id: &str) -> bool {
-        self.lost_slots.get(id).copied().unwrap_or(false)
     }
 }
 
