@@ -622,7 +622,7 @@ mod tests {
             }
         }
         assert_eq!(
-            ctrl.tick(now + std::time::Duration::from_secs(3600)),
+            ctrl.tick(now + std::time::Duration::from_hours(1)),
             &BridgeSupervisorState::GaveUp
         );
         assert_eq!(ctrl.attempts(), KINECT_MAX_RETRIES);

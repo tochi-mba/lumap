@@ -843,6 +843,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used, reason = "test fixture")]
     fn relay_header_with_secret_rejects_wrong_secret_and_bad_magic() {
         let secret = new_relay_secret().unwrap();
         let wrong = [secret[0].wrapping_add(1); RELAY_SECRET_LEN];
