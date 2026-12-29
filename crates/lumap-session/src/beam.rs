@@ -311,6 +311,11 @@ struct Judge {
 }
 
 impl Judge {
+    #[cfg(test)]
+    fn new(view: &AuxScanView) -> Option<Self> {
+        Self::new_from(&BeamScanView::from_aux(view))
+    }
+
     fn new_from(view: &BeamScanView<'_>) -> Option<Self> {
         let lag = (view.lag_ms > 0).then(|| view.lag_ms as f64 / 1000.0);
         let eff_lag = lag.unwrap_or(LAG_UNKNOWN);
