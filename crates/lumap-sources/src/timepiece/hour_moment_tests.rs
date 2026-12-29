@@ -1,5 +1,7 @@
 //! Unit tests for aspect-preserving clock surfaces and calm hour moments across all faces.
 
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
 use super::hour_moment::{apply_hour_moment, moment_cache_key};
 use super::{ClockSource, Look, WallClock};
 use crate::{Frame, FrameSource, ShownPlace};

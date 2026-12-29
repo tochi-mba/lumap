@@ -197,10 +197,6 @@ mod tests {
 
     #[test]
     fn outside_file_and_traversal_stay_empty_until_owner_approves() {
-        let disk = Arc::new(CountingDisk {
-            reads: AtomicUsize::new(0),
-            content: "TOP SECRET".to_owned(),
-        });
         struct SharedCounting(Arc<CountingDisk>);
         impl Disk for SharedCounting {
             fn list(&self, f: &str) -> Vec<PathBuf> {
@@ -216,6 +212,10 @@ mod tests {
                 self.0.load_photo(p)
             }
         }
+        let disk = Arc::new(CountingDisk {
+            reads: AtomicUsize::new(0),
+            content: "TOP SECRET".to_owned(),
+        });
         let files = Files::new(Box::new(SharedCounting(Arc::clone(&disk))), Duration::ZERO);
         files.set_show_context(Some(show_ctx("pc-1", "/shows/sent", false)));
 

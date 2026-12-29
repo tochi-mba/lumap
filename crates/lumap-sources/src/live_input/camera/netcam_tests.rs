@@ -704,7 +704,7 @@ fn ffmpeg_loopback_http_redirect_drops_credentials() {
             std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
             "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
         );
-        eprintln!("skipping ffmpeg_loopback_http_redirect_drops_credentials: ffmpeg not available");
+        log::debug!("Skipping the redirect test because ffmpeg is unavailable");
         return;
     }
 

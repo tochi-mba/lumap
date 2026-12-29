@@ -16,7 +16,7 @@ fn unzipped_teeth_are_joined_below_pull_and_parted_above_pull() {
     assert!(p_open > 0.6 && p_open < 0.95, "pull={p_open}");
     // Above the pull the opening gap is wide; below the pull the gap is strictly zero.
     assert!(opening_half_gap(0.2, p_open) > 0.15);
-    assert_eq!(opening_half_gap(p_open + 0.05, p_open), 0.0);
+    assert!(opening_half_gap(p_open + 0.05, p_open).abs() < f64::EPSILON);
 
     let frame = draw(6.5, Canvas::new(160, 240), DENIM, calm, Some(0.0));
     // Sample centre pixel above pull (sky) vs below pull (denim/teeth seam).
