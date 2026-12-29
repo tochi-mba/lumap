@@ -545,12 +545,9 @@ impl AssistantState {
             self.try_enqueue_prompt(&trimmed);
             return;
         }
-        let max_budget_usd = match self.copilot_run_budget(settings, cap_usd) {
-            Ok(budget) => budget,
-            Err(_) => {
-                self.open = true;
-                return;
-            }
+        let Ok(max_budget_usd) = self.copilot_run_budget(settings, cap_usd) else {
+            self.open = true;
+            return;
         };
         self.open = true;
         self.streaming.clear();

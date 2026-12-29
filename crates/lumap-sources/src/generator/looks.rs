@@ -53,16 +53,25 @@ fn rotated_piece(kind: usize, rot: usize) -> ([(usize, usize); 4], usize, usize)
     (cells, w, h)
 }
 
+/// Smooth transition after one or more rows clear on the immediately preceding step.
+#[derive(Debug, Clone, PartialEq)]
+struct ClearAnim {
+    pre_cells: [[u8; MAX_BOARD]; MAX_BOARD],
+    cleared_mask: u32,
+    fall: f64,
+}
+
 /// The tetromino stack at one moment (`cells[row_from_bottom][col]`, `0` empty, `1..=7` piece).
 #[derive(Debug, Clone, PartialEq)]
 struct Stack {
     cols: usize,
     rows: usize,
     cells: [[u8; MAX_BOARD]; MAX_BOARD],
-    /// Active piece cells, resting column, current top row from the top of the board, and shade.
-    falling: Option<([(usize, usize); 4], usize, f64, u8)>,
-    /// Last cleared row from the bottom and remaining glint (`1..=0`).
-    cleared: Option<(usize, f64)>,
+    /// Active piece cells, resting column, current top row from the top of the board, shade, and
+    /// landing highlight boost (`0.16` while falling, fading smoothly to `0` at touchdown).
+    falling: Option<([(usize, usize); 4], usize, f64, u8, f64)>,
+    /// Active row-clear transition for the slot that just landed, if any rows cleared.
+    clear_anim: Option<ClearAnim>,
     /// Total complete lines cleared so far in this cycle.
     lines_cleared: usize,
     /// Overall brightness (`1` while growing, fading to `0` before restarting).
@@ -76,7 +85,7 @@ impl Stack {
             rows,
             cells: [[0; MAX_BOARD]; MAX_BOARD],
             falling: None,
-            cleared: None,
+            clear_anim: None,
             lines_cleared: 0,
             gain: 1.0,
         }
@@ -135,6 +144,7 @@ impl Stack {
         best.map(|(_, piece, col, bottom)| (piece, col, bottom))
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn clear_full_lines(&mut self) -> Option<usize> {
         let mut last = None;
         let mut row = 0;
@@ -153,6 +163,43 @@ impl Stack {
         last
     }
 
+    /// Clears complete lines and, if the wall fill exceeds `max_filled`, the fullest row,
+    /// returning a bitmask of the cleared original row indices.
+    fn clear_rows_tracking(&mut self, max_filled: usize) -> u32 {
+        let mut orig: [usize; MAX_BOARD] = std::array::from_fn(|i| i);
+        let mut mask = 0u32;
+        let mut row = 0;
+        while row < self.rows {
+            if self.cells[row][..self.cols].iter().all(|&c| c != 0) {
+                mask |= 1u32 << orig[row];
+                for up in row..self.rows - 1 {
+                    self.cells[up] = self.cells[up + 1];
+                    orig[up] = orig[up + 1];
+                }
+                self.cells[self.rows - 1] = [0; MAX_BOARD];
+                self.lines_cleared += 1;
+            } else {
+                row += 1;
+            }
+        }
+        if self.filled() > max_filled {
+            if let Some((full_row, _)) = self.cells[..self.rows]
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, r)| r[..self.cols].iter().filter(|&&c| c != 0).count())
+            {
+                mask |= 1u32 << orig[full_row];
+                for up in full_row..self.rows - 1 {
+                    self.cells[up] = self.cells[up + 1];
+                    orig[up] = orig[up + 1];
+                }
+                self.cells[self.rows - 1] = [0; MAX_BOARD];
+                self.lines_cleared += 1;
+            }
+        }
+        mask
+    }
+
     fn filled(&self) -> usize {
         self.cells[..self.rows]
             .iter()
@@ -162,7 +209,7 @@ impl Stack {
 }
 
 /// The tetromino stack at time `t` on a `cols` by `rows` board. A piece lands every second;
-/// complete rows clear with a brief glow; after 17 steps the stack fades to black before
+/// complete rows clear with a smooth fade and drop; after 17 steps the stack fades to black before
 /// restarting at `t = 17.0` (exact 20 s loop). Three pieces are placed at `t = 0`.
 fn stack_at_size(t: f64, cols: usize, rows: usize) -> Stack {
     let (cols, rows) = (cols.clamp(4, MAX_BOARD), rows.clamp(4, MAX_BOARD));
@@ -171,34 +218,24 @@ fn stack_at_size(t: f64, cols: usize, rows: usize) -> Stack {
     let fall = cycle - cycle.floor();
     let mut stack = Stack::empty(cols, rows);
     let max_filled = (cols * rows * 32) / 100;
-    let mut last_cleared = None;
-    for nth in 0..slot.min(BLOCKS_LANDING) {
+    let limit = slot.min(BLOCKS_LANDING);
+    for nth in 0..limit {
         let kind = (hash(i64::from(nth), 1, 3) * PIECES.len() as f64) as usize;
         if let Some((piece, col, bottom)) = stack.best_drop(kind, nth) {
             for &(dx, dy) in &piece {
                 stack.cells[bottom + dy][col + dx] = (kind % 7) as u8 + 1;
             }
-            last_cleared = stack.clear_full_lines().or(last_cleared);
-            // Keep most of the wall dark for projection contrast by clearing the fullest row.
-            if stack.filled() > max_filled {
-                if let Some((full_row, _)) = stack.cells[..rows]
-                    .iter()
-                    .enumerate()
-                    .max_by_key(|(_, r)| r[..cols].iter().filter(|&&c| c != 0).count())
-                {
-                    for up in full_row..rows - 1 {
-                        stack.cells[up] = stack.cells[up + 1];
-                    }
-                    stack.cells[rows - 1] = [0; MAX_BOARD];
-                    stack.lines_cleared += 1;
-                    last_cleared = Some(full_row);
-                }
+            let pre_cells = (nth + 1 == limit && slot <= BLOCKS_LANDING).then_some(stack.cells);
+            let mask = stack.clear_rows_tracking(max_filled);
+            if let Some(pre) = pre_cells.filter(|_| mask != 0) {
+                stack.clear_anim = Some(ClearAnim {
+                    pre_cells: pre,
+                    cleared_mask: mask,
+                    fall,
+                });
             }
         }
     }
-    stack.cleared = last_cleared
-        .filter(|_| slot <= BLOCKS_LANDING)
-        .map(|row| (row, (1.0 - fall).powi(2)));
     if slot < BLOCKS_LANDING {
         let kind = (hash(i64::from(slot), 1, 3) * PIECES.len() as f64) as usize;
         if let Some((piece, col, bottom)) = stack.best_drop(kind, slot) {
@@ -206,7 +243,8 @@ fn stack_at_size(t: f64, cols: usize, rows: usize) -> Stack {
             let rest_top = (rows.saturating_sub(bottom + ph)) as f64;
             let start_top = -(ph as f64);
             let cur_top = start_top + (rest_top - start_top) * fall;
-            stack.falling = Some((piece, col, cur_top, (kind % 7) as u8 + 1));
+            let boost = 0.16 * (1.0 - smoothstep(0.85, 1.0, fall));
+            stack.falling = Some((piece, col, cur_top, (kind % 7) as u8 + 1, boost));
         }
     }
     stack.gain = 1.0 - smoothstep(17.5, 19.75, cycle);
@@ -330,6 +368,29 @@ fn render_blocks(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     let rows = raw_r.min(MAX_BOARD);
     let stack = stack_at_size(t, cols, rows);
     let (fc, fr) = (cols as f64, rows as f64);
+    let clear_state = stack
+        .clear_anim
+        .as_ref()
+        .filter(|a| a.fall < 0.60)
+        .map(|a| {
+            let drop_t = smoothstep(0.20, 0.58, a.fall);
+            let fade = 1.0 - smoothstep(0.05, 0.35, a.fall);
+            let glint = if a.fall < 0.35 {
+                (PI * (a.fall / 0.35)).sin() * 0.25
+            } else {
+                0.0
+            };
+            let mut shifts = [None; MAX_BOARD];
+            let mut cleared_below = 0.0;
+            for (r, slot) in shifts.iter_mut().enumerate().take(rows) {
+                if (a.cleared_mask >> r) & 1 != 0 {
+                    cleared_below += 1.0;
+                } else {
+                    *slot = Some(cleared_below * drop_t);
+                }
+            }
+            (a.pre_cells, shifts, fade, glint)
+        });
     c.shade(color, move |x, y| {
         if stack.gain <= 0.0 {
             return 0.0;
@@ -344,27 +405,46 @@ fn render_blocks(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
             return 0.0;
         }
         let row = rows - 1 - down;
-        let mut lum = 0.0;
-        let cell = stack.cells[row][col];
-        if cell != 0 {
-            let shade = 0.56 + 0.06 * f64::from(cell - 1);
-            let tall = cover((fv - 0.08).min(1.0 - fv) / fr, c.dv);
-            lum = shade * stack.gain * tall;
-        }
-        if let Some((cleared_row, glint)) = stack.cleared {
-            if cleared_row == row && glint > 0.0 {
+        let mut lum = 0.0_f64;
+        if let Some((pre_cells, shifts, fade, glint)) = clear_state {
+            for (orig_r, (row_cells, shift)) in pre_cells.iter().zip(shifts).enumerate().take(rows)
+            {
+                let cell = row_cells[col];
+                if cell == 0 {
+                    continue;
+                }
+                let shade = 0.56 + 0.06 * f64::from(cell - 1);
+                if let Some(shift) = shift {
+                    let cell_top = (rows - 1) as f64 - (orig_r as f64 - shift);
+                    let into = gv - cell_top;
+                    if (-0.1..=1.1).contains(&into) {
+                        let tall = cover((into - 0.08).min(1.0 - into) / fr, c.dv);
+                        lum = lum.max(shade * stack.gain * tall);
+                    }
+                } else if fade > 0.0 {
+                    let into = gv - (rows - 1 - orig_r) as f64;
+                    if (-0.1..=1.1).contains(&into) {
+                        let tall = cover((into - 0.08).min(1.0 - into) / fr, c.dv);
+                        lum = lum.max((shade * fade + glint) * stack.gain * tall);
+                    }
+                }
+            }
+        } else {
+            let cell = stack.cells[row][col];
+            if cell != 0 {
+                let shade = 0.56 + 0.06 * f64::from(cell - 1);
                 let tall = cover((fv - 0.08).min(1.0 - fv) / fr, c.dv);
-                lum = lum.max(glint * 0.9 * stack.gain * tall);
+                lum = shade * stack.gain * tall;
             }
         }
-        if let Some((piece, pcol, top, shade_id)) = stack.falling {
+        if let Some((piece, pcol, top, shade_id, boost)) = stack.falling {
             let ph = piece.iter().map(|p| p.1 + 1).max().unwrap_or(1);
             for &(dx, dy) in &piece {
                 if pcol + dx == col {
                     let cell_top = top + (ph - 1 - dy) as f64;
                     let into = gv - cell_top;
                     if (-0.1..=1.1).contains(&into) {
-                        let b = 0.72 + 0.04 * f64::from(shade_id - 1);
+                        let b = 0.56 + 0.06 * f64::from(shade_id - 1) + boost;
                         lum = lum.max(b * cover((into - 0.08).min(1.0 - into) / fr, c.dv));
                     }
                 }
@@ -443,8 +523,8 @@ fn color_anchor(color: [f32; 4]) -> (Option<f64>, [f32; 4]) {
     } else {
         Some(((r - g) / delta + 4.0) / 6.0)
     };
-    let gain = max as f32;
-    (hue, [gain, gain, gain, color[3]])
+    let gate = |ch: f64| (max * smoothstep(0.0, 0.05, ch)) as f32;
+    (hue, [gate(r), gate(g), gate(b), color[3]])
 }
 
 /// Exact signed distance to a true upright heart: bottom point at `(0, 0)`, sharp top cleft at

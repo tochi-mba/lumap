@@ -33,6 +33,15 @@ pub(super) enum Step {
     Done,
 }
 
+/// Lifecycle of the one-time motion notice during a second pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum MovedNotice {
+    #[default]
+    NotShown,
+    ShowingNow,
+    AlreadyShown,
+}
+
 /// Captures the single shared second pass for the active projector.
 pub(super) struct SecondPassState {
     enabled: bool,
@@ -45,8 +54,7 @@ pub(super) struct SecondPassState {
     pair_first: Option<Gray>,
     round: u8,
     began_at: Option<Instant>,
-    moved_notice_shown: bool,
-    moved_line_active: bool,
+    moved_notice: MovedNotice,
     pair_repeats: usize,
     fallback_boxes: Vec<(u32, u32)>,
     done_for_projector: bool,
@@ -66,8 +74,7 @@ impl Default for SecondPassState {
             pair_first: None,
             round: 0,
             began_at: None,
-            moved_notice_shown: false,
-            moved_line_active: false,
+            moved_notice: MovedNotice::NotShown,
             pair_repeats: 0,
             fallback_boxes: Vec::new(),
             done_for_projector: false,
@@ -104,7 +111,8 @@ impl SecondPassState {
 
     /// Shown once when motion causes a pair repeat; suppressed on subsequent repeats.
     pub(super) fn moved_line(&self) -> Option<&'static str> {
-        (self.is_active() && self.moved_line_active).then_some(MOVED_ONCE_LINE)
+        (self.is_active() && self.moved_notice == MovedNotice::ShowingNow)
+            .then_some(MOVED_ONCE_LINE)
     }
 
     /// Estimated time left in the current round.
@@ -158,7 +166,7 @@ impl SecondPassState {
             return false;
         }
         debug_assert!(shots.len() <= MAX_SECOND_PASS_PHOTOS);
-        self.fallback_boxes = plan.fallback_full_boxes.clone();
+        self.fallback_boxes.clone_from(&plan.fallback_full_boxes);
         self.plan = Some(plan);
         self.shots = shots;
         self.shot_idx = 0;
@@ -168,7 +176,9 @@ impl SecondPassState {
         self.pair_first = None;
         self.round = next_round;
         self.began_at = Some(now);
-        self.moved_line_active = false;
+        if self.moved_notice == MovedNotice::ShowingNow {
+            self.moved_notice = MovedNotice::AlreadyShown;
+        }
         self.pair_repeats = 0;
         self.detail = detail;
         true
@@ -215,6 +225,9 @@ impl SecondPassState {
         lag: Duration,
         now: Instant,
     ) -> Step {
+        if self.moved_notice == MovedNotice::ShowingNow {
+            self.moved_notice = MovedNotice::AlreadyShown;
+        }
         let (Some(plan), Some(&shot)) = (self.plan.as_ref(), self.shots.get(self.shot_idx)) else {
             self.finish();
             return Step::Done;
@@ -266,11 +279,8 @@ impl SecondPassState {
         if let (Some(first), Some(w), Some(b)) = (self.pair_first.as_ref(), white, black) {
             if !check_pair_sum(first, &gray, w, b, 0.20) && self.pair_repeats < MAX_PAIR_REPEATS {
                 self.pair_repeats += 1;
-                if !self.moved_notice_shown {
-                    self.moved_notice_shown = true;
-                    self.moved_line_active = true;
-                } else {
-                    self.moved_line_active = false;
+                if self.moved_notice == MovedNotice::NotShown {
+                    self.moved_notice = MovedNotice::ShowingNow;
                 }
                 self.photos.pop();
                 self.pair_first = None;
@@ -279,7 +289,6 @@ impl SecondPassState {
                 return Step::Continue;
             }
         }
-        self.moved_line_active = false;
         self.pair_first = None;
         self.photos.push(gray);
         self.shot_idx += 1;
@@ -296,7 +305,9 @@ impl SecondPassState {
         self.shots.clear();
         self.shown_at = None;
         self.pair_first = None;
-        self.moved_line_active = false;
+        if self.moved_notice == MovedNotice::ShowingNow {
+            self.moved_notice = MovedNotice::AlreadyShown;
+        }
         self.detail = None;
         self.done_for_projector = true;
     }

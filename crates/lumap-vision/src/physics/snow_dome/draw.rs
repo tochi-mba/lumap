@@ -298,12 +298,15 @@ impl SnowDomeSim {
             }
             let lumps = 0.85 + 0.15 * (u * 9.0 + 0.7).sin() * (u * 4.3 - 0.4).cos();
             let curve = f64::from(DomeShape::settled_snow_height(u as f32, deep as f32));
+            if curve < 0.005 {
+                continue;
+            }
             let high = most * lumps * curve;
             let back = g.floor_y - g.depth * bow - high;
             let front = g.floor_y + g.depth * bow;
             // What lies in front of the object hides its foot a little.
             let near = g.floor_y + g.depth * bow * 0.35 - high * 0.45;
-            let covers = smoothstep(0.0, 0.3, deep);
+            let covers = smoothstep(0.0, 0.3, curve);
             // Lit from the left: the far side of each heap is in shade.
             let lean = self.floor.at(u + 0.06) - self.floor.at(u - 0.06);
             let turned = (0.92 + 1.1 * lean - 0.2 * u).clamp(0.5, 1.2);

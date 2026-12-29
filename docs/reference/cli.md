@@ -68,15 +68,13 @@ lumap render [OPTIONS] <PROJECT>
 | `--size <SIZE>` | Render size as `WxH`; defaults to the output's own size | - |
 | `--software` | Use the CPU reference renderer instead of the GPU | - |
 | `--ambient` | Render the ambient scene (what the room shows between shows) instead of the show. Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move | - |
-| `--cue <CUE>` | Render the show at this cue (1-based number, cue id, or name). Films and moving looks are drawn as they start | - |
-| `--at <SECONDS>` | Render the show at this time in seconds. Films and moving looks are drawn as they start. Cannot be combined with `--cue` or `--ambient` | - |
+| `--cue <CUE>` | Render the show at this cue (1-based number, cue id, or name). Example: `--cue 3` | - |
+| `--at <AT>` | Render the show at this time in seconds. Example: `--at 12.5` | - |
 
-Example: Write one picture per projector into the folder frames, or render cue 3.
+Example: Write one picture per projector into the folder frames.
 
 ```text
 lumap render show.lumap.toml --out frames
-lumap render show.lumap.toml --cue 3 --out frames
-lumap render show.lumap.toml --at 12.5 --out frames
 ```
 
 ## lumap validate
@@ -90,13 +88,12 @@ lumap validate [OPTIONS] <PROJECT>
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `<PROJECT>` | Project file | you must give it |
-| `--json` | Print one JSON object per fault or warning, one per line (`file`, `line`, `column`, `error`, `message`) | plain text lines |
+| `--json` | Print one JSON object per fault or warning, one per line | - |
 
 Example: Say what is wrong with a show, before the audience does.
 
 ```text
 lumap validate show.lumap.toml
-lumap validate show.lumap.toml --json
 ```
 
 ## lumap migrate
@@ -246,6 +243,28 @@ Example: List the rooms you saved.
 lumap mappings
 ```
 
+## lumap pack
+
+Bundle a show with its media into a portable folder or `.zip` with relative paths.
+
+```text
+lumap pack [OPTIONS] --out <OUT> <SHOW>
+```
+
+| Option | What it does | If you leave it out |
+|---|---|---|
+| `<SHOW>` | Show file (`.lumap.toml`) | you must give it |
+| `--zip` | Write one `.zip` archive (STORE method) instead of a folder | - |
+| `--with-scan` | Include room scan folders (off by default because scans can be large) | - |
+| `--allow-missing` | Exit with code 0 even when referenced files are missing and left out | - |
+| `-o, --out <OUT>` | Destination folder or `.zip` path (never overwritten; adds ` (2)` when taken) | you must give it |
+
+Example: Bundle a show and its media into one portable zip with relative paths.
+
+```text
+lumap pack show.lumap.toml -o portable-show.zip --zip
+```
+
 ## lumap scans
 
 List the room scans in a show's scan folder that nothing names any more, with their sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days; with `--delete-old`, delete for good the ones moved there more than 30 days ago.
@@ -352,13 +371,13 @@ lumap mcp-companion [OPTIONS]
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `--remote <REMOTE>` | Host:port (or http:// URL) of the running lumap Phone Remote server | `127.0.0.1:8080` |
-| `--token <TOKEN>` | Optional bearer token (defaults to `LUMAP_REMOTE_TOKEN` or `?token=` in URL) | - |
+| `--token <TOKEN>` | Key for the MCP server (required; copy from Companion studio > Connect AI). Give it with `LUMAP_REMOTE_TOKEN` (better: other programs on this computer cannot read it), `--token`, or `?token=` in the `--remote` URL | - |
 | `--profile <PROFILE>` | Tools offered: `companion` (the companion only), `show` (plus live-safe commands and queries) or `studio` (every command the MCP client may run) | `companion` |
 
-Example: Let an AI app on this computer use lumap's tools, through a running phone remote.
+Example: Let an AI app on this computer use lumap's tools, through a running phone remote. Copy the key from Companion studio > Connect AI; better than --token (which other programs on this computer can read), put the key in the variable LUMAP_REMOTE_TOKEN and leave --token out.
 
 ```text
-lumap mcp-companion --remote 127.0.0.1:8080 --profile show
+lumap mcp-companion --remote 127.0.0.1:8080 --token <key> --profile show
 ```
 
 ## lumap assistant fix-scan

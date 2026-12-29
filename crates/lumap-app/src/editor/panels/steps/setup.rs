@@ -89,7 +89,13 @@ pub fn projector_list(
                     );
                     ui.add_space(6.0);
                 }
-                if monitors.len() > 1 && ui.button("Use every display").clicked() {
+                if monitors.len() > 1
+                    && super::super::with_term_description(
+                        ui.button("Use every display"),
+                        "Use every display",
+                    )
+                    .clicked()
+                {
                     actions.create_outputs = true;
                 }
                 ui.add_space(6.0);

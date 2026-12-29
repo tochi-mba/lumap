@@ -685,10 +685,10 @@ impl Editor {
             if !cfg.allow_camera_view {
                 return Some("live camera view is turned off");
             }
-            if !self
+            if self
                 .companion
                 .camera_view_until
-                .is_some_and(|until| now < until)
+                .is_none_or(|until| now >= until)
             {
                 return Some(NO_RECENT_ASK_REASON);
             }

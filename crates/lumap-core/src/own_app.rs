@@ -262,7 +262,7 @@ impl OwnApp {
             return Some("A controller cannot pinch. Choose 'a hand' or 'points at'.".into());
         }
         if self.verb == AppVerb::Pinches && self.who == AppWho::Phone {
-            return Some("Use 'two hands' for pinches, or choose 'touches' for the phone.".into());
+            return Some("The phone cannot pinch. Choose 'two hands' or 'touches'.".into());
         }
         None
     }

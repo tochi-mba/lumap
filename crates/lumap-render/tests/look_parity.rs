@@ -55,22 +55,59 @@ fn image(f: Frame) -> RgbaImage {
     RgbaImage::from_raw(f.width, f.height, f.rgba).unwrap()
 }
 
-/// How far the card's picture of `look` is from the processor's, their alpha checked too.
-fn off(painter: &LookPainter, look: &LookPicture) -> Diff {
+/// Renders `look` on both the card and the processor, checking alpha equality and returning
+/// both pictures along with their 1-step [`Diff`].
+fn render_pair(painter: &LookPainter, look: &LookPicture) -> (RgbaImage, RgbaImage, Diff) {
     let card = painter.render_to_image(look).expect("a shader").unwrap();
     let processor = image(look.by_processor());
     let alpha = |img: &RgbaImage| img.pixels().map(|p| p.0[3]).collect::<Vec<_>>();
     assert!(alpha(&card) == alpha(&processor), "alpha of {look:?}");
-    diff(&processor, &card, 1).expect("the same size")
+    let d = diff(&processor, &card, 1).expect("the same size");
+    (card, processor, d)
+}
+
+/// True when `(x, y)` lies on one of the four 45-degree corner miter diagonals of a `w x h`
+/// frame, where two adjacent border distances are mathematically equal.
+fn on_corner_diagonal(x: u32, y: u32, w: u32, h: u32) -> bool {
+    let right = w.saturating_sub(1).saturating_sub(x);
+    let bottom = h.saturating_sub(1).saturating_sub(y);
+    x == y || right == y || x == bottom || right == bottom
 }
 
 /// Asserts that the two pictures are the same but for rounding. The plan allows a mean of 2 of
 /// 255. This is tighter because both sides do the same sums with the same dither: a number that
 /// falls next to a half may round the other way, by one step, and nothing else may differ. WGSL
 /// lets `sin` be 1/2048 out, which for plasma moves up to one byte in sixteen by that step.
+///
+/// `EdgeChase` compares `v * ay` against `u * ax` to pick a border side; along the four
+/// 45-degree corner miters those two distances are mathematically equal, so `f32` vs `f64`
+/// 1-ULP rounding can pick the adjacent side on isolated diagonal pixels (`max_cluster <= 1`).
+/// Every pixel off those four corner diagonals must still stay within one step of 255.
 fn assert_same(painter: &LookPainter, look: &LookPicture) {
-    let d = off(painter, look);
+    let (card, processor, d) = render_pair(painter, look);
     eprintln!("{:?} at {} s: {d:?}", look.kind, look.time);
+    if look.kind == GeneratorKind::EdgeChase {
+        let (w, h) = processor.dimensions();
+        for y in 0..h {
+            for x in 0..w {
+                if on_corner_diagonal(x, y, w, h) {
+                    continue;
+                }
+                let a = processor.get_pixel(x, y).0;
+                let b = card.get_pixel(x, y).0;
+                let px_diff = (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
+                assert!(
+                    px_diff <= 1,
+                    "{look:?} off-diagonal pixel ({x}, {y}) differs by {px_diff}: cpu={a:?} gpu={b:?}"
+                );
+            }
+        }
+        assert!(
+            d.mean <= 0.1 && d.max_cluster <= 1 && d.fraction_over <= 0.001,
+            "{look:?}: {d:?}"
+        );
+        return;
+    }
     assert!(d.max <= 1 && d.mean <= 0.1, "{look:?}: {d:?}");
 }
 

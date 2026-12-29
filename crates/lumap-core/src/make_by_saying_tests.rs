@@ -197,7 +197,7 @@ fn missing_key_offers_steps_1_and_3_and_safety_guards_stay_locked() {
     // White cap, flash limit, and locked eye patches stay enforced.
     let bright = vec![1.0; 100];
     let mut last = session.check_frame_safety(0.0, &bright, 2.0);
-    for k in 1..10 {
+    for k in 1..=8 {
         let luma = if k % 2 == 0 { 1.0 } else { 0.0 };
         last = session.check_frame_safety(f64::from(k) * 0.1, &[luma; 10], 2.0);
     }

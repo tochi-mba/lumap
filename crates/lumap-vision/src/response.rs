@@ -376,7 +376,9 @@ pub fn swap_test_pull_with_noise(
     let lp = curve.linearize_gray(p);
     let lq = curve.linearize_gray(q);
     let noise_lin = resolve_noise_lin(&lp, &lq, w, h, noise_raw);
-    swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), (0, 0, w, h), noise_lin)
+    let (pull, _, count) =
+        swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), (0, 0, w, h), noise_lin);
+    (pull, count)
 }
 
 /// Resolves linear-light noise (`[0.0, 1.0]`) from an explicit raw estimate or robust second
@@ -428,20 +430,22 @@ fn swap_test_region(
     (w, h): (usize, usize),
     (x0, y0, x1, y1): (usize, usize, usize, usize),
     noise_lin: f32,
-) -> (f64, usize) {
+) -> (f64, f64, usize) {
     let xs = x0.max(4)..x1.min(w.saturating_sub(4));
     let ys = y0.max(2)..y1.min(h.saturating_sub(2));
     // Thresholds expressed in multiples of measured linear noise, with a floor for clean frames.
     let min_gp = (6.0 * noise_lin).max(0.06);
     let min_gq = (4.0 * noise_lin).max(0.04);
-    let mut pulls = Vec::new();
+    let mut abs_pulls = Vec::new();
+    let mut signed_pulls = Vec::new();
     for y in ys {
         for x in xs.clone() {
             let i = y * w + x;
             if near_clipped(raw_p, raw_q, w, x, y) {
                 continue;
             }
-            let gp = (lp[i + 1] - lp[i - 1]).abs() * 0.5;
+            let dp = (lp[i + 1] - lp[i - 1]) * 0.5;
+            let gp = dp.abs();
             let gv = (lp[i + w] - lp[i - w]).abs() * 0.5;
             if gp < min_gp || gp < gv * 1.5 {
                 continue;
@@ -461,17 +465,24 @@ fn swap_test_region(
             if gq < min_gq {
                 continue;
             }
-            let pull = 0.5 * (xp - xq).abs();
+            let signed = 0.5 * (xq - xp) * if dp >= 0.0 { 1.0 } else { -1.0 };
+            let pull = signed.abs();
             if pull.is_finite() && pull <= 2.5 {
-                pulls.push(pull);
+                abs_pulls.push(pull);
+                signed_pulls.push(signed);
             }
         }
     }
-    if pulls.is_empty() {
-        return (0.0, 0);
+    if abs_pulls.is_empty() {
+        return (0.0, 0.0, 0);
     }
-    pulls.sort_by(f64::total_cmp);
-    (pulls[pulls.len() / 2], pulls.len())
+    abs_pulls.sort_by(f64::total_cmp);
+    signed_pulls.sort_by(f64::total_cmp);
+    (
+        abs_pulls[abs_pulls.len() / 2],
+        signed_pulls[signed_pulls.len() / 2],
+        abs_pulls.len(),
+    )
 }
 
 fn local_peak_x(arr: &[f32], row: usize, x: usize) -> Option<(f64, f32)> {
@@ -530,7 +541,8 @@ fn best_swap_gamma_region(
         let lp = curve.linearize_gray(p);
         let lq = curve.linearize_gray(q);
         let noise_lin = resolve_noise_lin(&lp, &lq, w, h, noise_raw);
-        let (pull, count) = swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), region, noise_lin);
+        let (pull, _, count) =
+            swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), region, noise_lin);
         if count > 0 && pull < best.1 {
             best = (g, pull, count);
         }
@@ -558,32 +570,27 @@ fn swap_test_grid_with_noise(
     let lq = curve.linearize_gray(q);
     let noise_lin = resolve_noise_lin(&lp, &lq, w, h, noise_raw);
     let mut pulls = [0.0_f64; 12];
-    let (mut min_p, mut max_p) = (f64::INFINITY, 0.0_f64);
+    let (mut min_s, mut max_s) = (f64::INFINITY, f64::NEG_INFINITY);
     let mut cells_ok = 0usize;
     for row in 0..3 {
         for col in 0..4 {
-            let x0 = col * w / 4;
-            let x1 = (col + 1) * w / 4;
-            let y0 = row * h / 3;
-            let y1 = (row + 1) * h / 3;
-            let (pull, count) = swap_test_region(
-                &lp,
-                &lq,
-                &p.data,
-                &q.data,
-                (w, h),
-                (x0, y0, x1, y1),
-                noise_lin,
+            let region = (
+                col * w / 4,
+                row * h / 3,
+                (col + 1) * w / 4,
+                (row + 1) * h / 3,
             );
+            let (pull, signed, count) =
+                swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), region, noise_lin);
             pulls[row * 4 + col] = pull;
             if count >= 12 {
-                min_p = min_p.min(pull);
-                max_p = max_p.max(pull);
+                min_s = min_s.min(signed);
+                max_s = max_s.max(signed);
                 cells_ok += 1;
             }
         }
     }
-    (pulls, cells_ok >= 3 && max_p - min_p > LOCAL_VARIATION_PX)
+    (pulls, cells_ok >= 3 && max_s - min_s > LOCAL_VARIATION_PX)
 }
 
 /// Computes per-cell local gamma strengths on the 4x3 grid when response varies spatially,
@@ -641,22 +648,23 @@ pub fn fit_response_with_noise(
     let qf = raw_f32(q);
     let wf = raw_f32(white);
     let bf = raw_f32(black);
-    let mut chosen = if let Some(knots) =
-        fit_half_lit_curve_with_gains(&pf, &qf, &wf, &bf, (gain_p, gain_q, gain_w, gain_b))
-    {
+    let ls_curve_opt =
+        fit_half_lit_curve_with_gains(&pf, &qf, &wf, &bf, (gain_p, gain_q, gain_w, gain_b));
+    let mut chosen = if let Some(knots) = ls_curve_opt {
         let ls_curve = CameraResponse::from_knots(knots, ResponseSource::Measured, usable, 0.0);
         let (ls_pull, _) = swap_test_pull_with_noise(p, q, &ls_curve, noise_raw);
         if ls_pull > swap_pull + DISAGREE_PX
             || (!spans_response_range(&pf, &qf) && ls_pull > swap_pull + 0.02)
         {
-            swap_curve
+            swap_curve.clone()
         } else {
             CameraResponse::from_knots(knots, ResponseSource::Measured, usable, ls_pull)
         }
     } else {
-        swap_curve
+        swap_curve.clone()
     };
-    let (_pulls, varies) = swap_test_grid_with_noise(p, q, &chosen, noise_raw);
+    let varies = swap_test_grid_with_noise(p, q, &chosen, noise_raw).1
+        || swap_test_grid_with_noise(p, q, &swap_curve, noise_raw).1;
     if varies {
         chosen.local_strengths = Some(local_gamma_grid(p, q, best_g, noise_raw));
     }

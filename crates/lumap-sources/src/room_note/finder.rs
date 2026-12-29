@@ -25,16 +25,22 @@ const CLEAR: f32 = 0.82;
 const CLEAR_MEAN: f32 = 0.85;
 const GOES_ON: f32 = 0.62;
 /// The first delay this close to the best one is the note; a later one is an octave under it.
-const FIRST_ENOUGH: f32 = 0.90;
+const FIRST_ENOUGH: f32 = 0.86;
 /// How many comparisons in a row must agree on a new note, and on one that is an octave or a
 /// twelfth from the note that holds, which is most often a slip and not a leap.
 const AGREE: u32 = 8;
 const AGREE_LEAP: u32 = 11;
+/// Fixed-capacity sliding window for candidate confirmation (no heap allocation per hop).
+const CAND_CAP: usize = AGREE_LEAP as usize;
 /// Maximum total pitch span (in semitones) allowed across a candidate run while a new note is
 /// being confirmed. Holds a sung vibrato (`+/- 0.33` semitones) while rejecting gliding speech.
-const STEADY_SPAN: f32 = 0.72;
+const STEADY_SPAN: f32 = 0.78;
+/// Minimum per-hop step (semitones) counted as directional movement when rejecting pitch glides.
+const GLIDE_STEP: f32 = 0.015;
+/// Maximum net end-to-end pitch drift (semitones) allowed on a monotonic glide.
+const GLIDE_NET: f32 = 0.42;
 /// How far from the middle of a held note, in semitones, a voice may waver.
-const WAVER: f32 = 0.85;
+const WAVER: f32 = 0.58;
 /// How many comparisons a note outlives its sound: a breath, a consonant.
 const BREATH: u32 = 11;
 /// The room's own sound is never taken for louder than this (root mean square).
@@ -85,47 +91,93 @@ struct Held {
     middle: f32,
 }
 
+/// Parabolic sub-sample shift and interpolated peak height at integer delay `d`.
+fn peak_at(like: &[f32], d: usize) -> (f32, f32) {
+    let (before, top, after) = (like[d - 1], like[d], like[d + 1]);
+    let bend = before - 2.0 * top + after;
+    let shift = if bend < -1e-9 {
+        (0.5 * (before - after) / bend).clamp(-0.5, 0.5)
+    } else {
+        0.0
+    };
+    let height = (top - 0.25 * (before - after) * shift).min(1.0);
+    (shift, height)
+}
+
 /// A candidate note being confirmed without drifting its anchor across gliding speech.
 #[derive(Debug, Clone, Copy)]
 struct Candidate {
-    min_key: f32,
-    max_key: f32,
-    sum_key: f32,
-    sum_clear: f32,
-    times: u32,
+    keys: [f32; CAND_CAP],
+    clears: [f32; CAND_CAP],
+    len: usize,
 }
 
 impl Candidate {
     const fn start(key: f32, clear: f32) -> Self {
+        let mut keys = [0.0; CAND_CAP];
+        let mut clears = [0.0; CAND_CAP];
+        keys[0] = key;
+        clears[0] = clear;
         Self {
-            min_key: key,
-            max_key: key,
-            sum_key: key,
-            sum_clear: clear,
-            times: 1,
+            keys,
+            clears,
+            len: 1,
         }
     }
 
-    fn push(&mut self, key: f32, clear: f32) -> bool {
-        let next_min = self.min_key.min(key);
-        let next_max = self.max_key.max(key);
-        if next_max - next_min > STEADY_SPAN {
-            return false;
+    fn push(&mut self, key: f32, clear: f32) {
+        if self.len > 0 && (key - self.keys[self.len - 1]).abs() > STEADY_SPAN {
+            *self = Self::start(key, clear);
+            return;
         }
-        self.min_key = next_min;
-        self.max_key = next_max;
-        self.sum_key += key;
-        self.sum_clear += clear;
-        self.times += 1;
-        true
+        if self.len == CAND_CAP {
+            self.keys.copy_within(1..CAND_CAP, 0);
+            self.clears.copy_within(1..CAND_CAP, 0);
+            self.len -= 1;
+        }
+        self.keys[self.len] = key;
+        self.clears[self.len] = clear;
+        self.len += 1;
     }
 
-    fn mean_key(self) -> f32 {
-        self.sum_key / self.times.max(1) as f32
+    fn mean_key(&self) -> f32 {
+        let n = self.len.max(1);
+        self.keys[..self.len].iter().sum::<f32>() / n as f32
     }
 
-    fn mean_clear(self) -> f32 {
-        self.sum_clear / self.times.max(1) as f32
+    fn steady_mean(&self, enough: usize) -> Option<f32> {
+        if self.len < enough || enough == 0 {
+            return None;
+        }
+        let start = self.len - enough;
+        let ks = &self.keys[start..self.len];
+        let clrs = &self.clears[start..self.len];
+        let (mut lo, mut hi) = (ks[0], ks[0]);
+        for &k in &ks[1..] {
+            lo = lo.min(k);
+            hi = hi.max(k);
+        }
+        if hi - lo > STEADY_SPAN {
+            return None;
+        }
+        let mean_clear = clrs.iter().sum::<f32>() / enough as f32;
+        if mean_clear < CLEAR_MEAN {
+            return None;
+        }
+        let net = (ks[enough - 1] - ks[0]).abs();
+        let (mut ups, mut downs) = (0u32, 0u32);
+        for pair in ks.windows(2) {
+            let d = pair[1] - pair[0];
+            if d > GLIDE_STEP {
+                ups += 1;
+            } else if d < -GLIDE_STEP {
+                downs += 1;
+            }
+        }
+        if (ups == 0 || downs == 0) && net > GLIDE_NET {
+            return None;
+        }
+        Some(ks.iter().sum::<f32>() / enough as f32)
     }
 }
 
@@ -269,30 +321,32 @@ impl NoteFinder {
         }
         let like = &self.like;
         // Past the hump at no delay at all, one best delay in each hump that follows.
-        let mut at = like.iter().position(|l| *l <= 0.0)?;
+        let at = like
+            .iter()
+            .position(|l| *l <= 0.0)?
+            .max(self.shortest)
+            .max(1);
         let mut best = 0.0_f32;
         // First the best of all humps, then the first hump nearly as good.
-        for (delay, l) in like.iter().enumerate().take(self.longest).skip(at) {
-            if delay >= self.shortest.max(1) && *l >= like[delay - 1] && *l >= like[delay + 1] {
-                best = best.max(*l);
+        for delay in at..self.longest {
+            if like[delay] >= like[delay - 1] && like[delay] >= like[delay + 1] {
+                let (_, height) = peak_at(like, delay);
+                best = best.max(height);
             }
         }
         if best <= 0.0 {
             return None;
         }
-        at = at.max(self.shortest).max(1);
-        let delay = (at..self.longest).find(|&d| {
-            like[d] >= FIRST_ENOUGH * best && like[d] >= like[d - 1] && like[d] >= like[d + 1]
+        let (delay, shift, height) = (at..self.longest).find_map(|d| {
+            if like[d] >= like[d - 1] && like[d] >= like[d + 1] {
+                let (shift, height) = peak_at(like, d);
+                (height >= FIRST_ENOUGH * best).then_some((d, shift, height))
+            } else {
+                None
+            }
         })?;
-        let (before, top, after) = (like[delay - 1], like[delay], like[delay + 1]);
-        let bend = before - 2.0 * top + after;
-        let shift = if bend < -1e-9 {
-            0.5 * (before - after) / bend
-        } else {
-            0.0
-        };
         let per_second = self.rate as f32 / self.every as f32;
-        Some((key_of(per_second / (delay as f32 + shift)), top))
+        Some((key_of(per_second / (delay as f32 + shift)), height))
     }
 
     /// Holds the note, moves to a new one that has been agreed on, or lets it go.
@@ -315,11 +369,8 @@ impl NoteFinder {
         }
         let cand = match self.new {
             Some(mut c) => {
-                if c.push(key, clear) {
-                    c
-                } else {
-                    Candidate::start(key, clear)
-                }
+                c.push(key, clear);
+                c
             }
             None => Candidate::start(key, clear),
         };
@@ -328,16 +379,18 @@ impl NoteFinder {
             let far = (near - h.middle).abs();
             [12.0, 19.0, 24.0].iter().any(|l| (far - l).abs() < 0.6)
         });
-        let enough = if leap { AGREE_LEAP } else { AGREE };
-        if cand.times >= enough && clear > CLEAR && cand.mean_clear() >= CLEAR_MEAN {
-            self.held = Some(Held {
-                key: near.round() as i32,
-                middle: near,
-            });
-            (self.missing, self.new) = (0, None);
-        } else {
-            self.new = Some(cand);
+        let enough = if leap { AGREE_LEAP } else { AGREE } as usize;
+        if clear > CLEAR {
+            if let Some(mean) = cand.steady_mean(enough) {
+                self.held = Some(Held {
+                    key: mean.round() as i32,
+                    middle: mean,
+                });
+                (self.missing, self.new) = (0, None);
+                return;
+            }
         }
+        self.new = Some(cand);
     }
 }
 

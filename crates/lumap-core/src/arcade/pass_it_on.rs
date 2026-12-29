@@ -851,8 +851,18 @@ mod tests {
         g.step(DT, phone_press);
         assert_eq!((g.holder, g.named), (0, Held::Pad));
 
+        let wait_held = |g: &mut PassItOn, steps: usize, held: Held| {
+            let idle = ArcadeInput {
+                held,
+                ..ArcadeInput::default()
+            };
+            for _ in 0..steps {
+                g.step(DT, idle);
+            }
+        };
+
         // After GRIP, phone seat passes the lamp from controller (0) to phone (1).
-        wait(&mut g, 14);
+        wait_held(&mut g, 14, Held::Pad);
         g.step(DT, phone_press);
         assert_eq!((g.holder, g.named), (1, Held::Phone));
         assert_eq!(g.light(0), Some(colour(1)));
@@ -862,7 +872,7 @@ mod tests {
             .any(|s| s.sfx == ArcadeSfx::PaddleBounce && s.player == Some(1)));
 
         // After GRIP, controller passes the lamp back from phone (1) to controller (0).
-        wait(&mut g, 14);
+        wait_held(&mut g, 14, Held::Phone);
         g.step(DT, pad_press);
         assert_eq!((g.holder, g.named), (0, Held::Pad));
         assert_eq!(g.light(0), Some(colour(0)));

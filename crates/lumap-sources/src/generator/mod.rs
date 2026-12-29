@@ -51,6 +51,19 @@ pub const GENERATOR_SIZE: u32 = 256;
 /// step of a slow drag without this, it would flash.
 const DIAL_SETTLES: f64 = 0.5;
 
+/// Fastest drawn speed for `GeneratorKind::Plasma` so its cosine rainbow mapping stays under
+/// three flashes a second even when asked for speed 10.
+const PLASMA_MAX_SAFE_SPEED: f32 = 5.0;
+
+/// Effective drawn speed for `kind` after photosafety limits.
+fn drawn_speed(kind: GeneratorKind, speed: f32) -> f32 {
+    let safe = kind.safe_speed(speed);
+    match kind {
+        GeneratorKind::Plasma => safe.clamp(-PLASMA_MAX_SAFE_SPEED, PLASMA_MAX_SAFE_SPEED),
+        _ => safe,
+    }
+}
+
 #[inline]
 fn tint_px(v: f64, color: [f32; 4]) -> [u8; 4] {
     let v = v.clamp(0.0, 1.0);
@@ -413,7 +426,7 @@ impl GeneratorSource {
             size: native_size(kind),
             aspect: None,
             fit: None,
-            phase: Phase::new(kind.safe_speed(speed)),
+            phase: Phase::new(drawn_speed(kind, speed)),
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
@@ -503,7 +516,7 @@ impl GeneratorSource {
     /// show ([`GeneratorKind::safe_speed`]).
     pub fn configure(&mut self, speed: f32, color: [f32; 4]) {
         if (speed, color) != (self.speed, self.color) {
-            self.phase.set_speed(self.kind.safe_speed(speed));
+            self.phase.set_speed(drawn_speed(self.kind, speed));
             self.speed = speed;
             self.color = color;
             self.last_t = None;
@@ -662,7 +675,7 @@ impl FrameSource for GeneratorSource {
             }
             if *pattern != self.kind {
                 self.kind = *pattern;
-                self.phase.set_speed(pattern.safe_speed(self.speed));
+                self.phase.set_speed(drawn_speed(*pattern, self.speed));
                 self.size = size_chosen(*pattern, self.aspect, self.fit);
                 self.last_t = None;
             }

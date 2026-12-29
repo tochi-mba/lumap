@@ -929,7 +929,7 @@ impl Editor {
                 cast_id: Some(photo.id),
                 kind: CastKind::Image,
                 surface_id,
-                payload: name,
+                payload: dest.to_string_lossy().into_owned(),
                 title: Some(photo.filename),
                 policy_override: None,
                 via_flick: true,

@@ -255,17 +255,12 @@ fn render_light_group(
         .iter()
         .enumerate()
         .filter(|(_, (light, ..))| {
+            // Shaped flickering Candle glow is already offered right above by lights_ui::tiles.
+            if *light == SolidLight::CandleGlow {
+                return false;
+            }
             let item = Item::SolidLight(*light);
-            let extra = if *light == SolidLight::CandleGlow {
-                "soft candlelight 1800k"
-            } else {
-                ""
-            };
-            matches_query(
-                query,
-                item.name(),
-                &format!("light solid {} {extra}", item.line()),
-            )
+            matches_query(query, item.name(), &format!("light solid {}", item.line()))
         })
         .collect();
     let show_last_light = matches_query(
@@ -402,7 +397,7 @@ fn render_light_tiles(
     if show_fade {
         let has_scan = !editor.scans.ready().is_empty();
         let fx = lumap_core::project::RoomEffect::FadeTheRoom;
-        let r = ui
+        let _ = ui
             .add_enabled_ui(has_scan, |ui| {
                 super::content::add_tagged_tile(
                     ui,
@@ -416,10 +411,8 @@ fn render_light_tiles(
                     |_| None,
                 )
             })
-            .inner;
-        if !has_scan {
-            let _ = r.on_disabled_hover_text("Scan the room first");
-        }
+            .inner
+            .on_disabled_hover_text("Scan the room first");
     }
 }
 
@@ -516,10 +509,9 @@ fn render_setup_group(
                         |_| None,
                     )
                 })
-                .inner;
-            if let Some(why) = held {
-                r.on_disabled_hover_text(why);
-            } else if active {
+                .inner
+                .on_disabled_hover_text(held.unwrap_or(""));
+            if held.is_none() && active {
                 ui.painter().rect_stroke(
                     r.rect,
                     8.0,

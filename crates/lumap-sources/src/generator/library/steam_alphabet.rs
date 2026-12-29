@@ -330,11 +330,16 @@ fn line_width(line: &str) -> f64 {
     line.chars().map(advance).sum()
 }
 
-/// Splits `text` into balanced wrapped lines that maximize readable glyph height.
+/// Splits `text` into balanced wrapped lines that maximize readable glyph height while keeping
+/// short phrases on a single line when one line already reads large and clear.
 fn wrap_lines(text: &str, max_w: f64, max_h: f64) -> (Vec<String>, f64) {
     let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
     if words.is_empty() {
         return (Vec::new(), 0.0);
+    }
+    let single_h = max_h.min(max_w / line_width(text).max(1e-6)).min(0.46);
+    if single_h >= 0.16 {
+        return (vec![text.to_owned()], single_h);
     }
     let max_lines = words.len().min(6);
     let mut best_lines = vec![text.to_owned()];

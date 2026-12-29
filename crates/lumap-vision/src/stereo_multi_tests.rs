@@ -226,7 +226,8 @@ fn box_depth_error_mm(
     let apart = len3(sub3(cam_a.at, cam_b.at));
     let pa = &pose.views[0];
     let pb = &pose.views[1];
-    let depth_at = |x: f64, y: f64| -> Option<f64> {
+    let scale = apart / len3(sub3(pb.origin, pa.origin)).max(1e-9);
+    let point_at = |x: f64, y: f64| -> Option<[f64; 3]> {
         let p = Vec2::new(x, y);
         let d = proj.dir(p);
         let t = scene.hit(proj.at, d)?;
@@ -234,27 +235,36 @@ fn box_depth_error_mm(
         let ca = scene.seen(cam_a, truth)?;
         let cb = scene.seen(cam_b, truth)?;
         let (pt, _) = triangulate_ray_pair(pa.origin, pa.ray(ca), pb.origin, pb.ray(cb))?;
-        Some(scale3(pt, apart)[2])
+        Some(scale3(pt, scale))
     };
-    let mut wall_z = Vec::new();
-    for x in (200..700).step_by(80) {
-        for y in (150..500).step_by(80) {
-            if let Some(z) = depth_at(f64::from(x), f64::from(y)) {
-                wall_z.push(z);
+    let mut wall_pts = Vec::new();
+    for x in (450..950).step_by(80) {
+        for y in (150..600).step_by(80) {
+            if let Some(pt) = point_at(f64::from(x), f64::from(y)) {
+                wall_pts.push(pt);
             }
         }
     }
-    let mut box_z = Vec::new();
-    for x in (1100..1500).step_by(60) {
-        for y in (450..850).step_by(60) {
-            if let Some(z) = depth_at(f64::from(x), f64::from(y)) {
-                box_z.push(z);
+    let mut box_pts = Vec::new();
+    for x in (1100..1420).step_by(60) {
+        for y in (520..820).step_by(60) {
+            if let Some(pt) = point_at(f64::from(x), f64::from(y)) {
+                box_pts.push(pt);
             }
         }
     }
-    let wz = median(&mut wall_z).unwrap();
-    let bz = median(&mut box_z).unwrap();
-    let measured = (wz - bz).abs();
+    let inv_w = 1.0 / wall_pts.len() as f64;
+    let wall_mean = wall_pts
+        .iter()
+        .fold([0.0; 3], |acc, &p| add3(acc, scale3(p, inv_w)));
+    let centered: Vec<[f64; 3]> = wall_pts.iter().map(|&p| sub3(p, wall_mean)).collect();
+    let n_vec = least(&centered).unwrap();
+    let wall_normal = norm3([n_vec[0], n_vec[1], n_vec[2]]);
+    let mut box_dists: Vec<f64> = box_pts
+        .iter()
+        .map(|&p| dot3(wall_normal, sub3(p, wall_mean)).abs())
+        .collect();
+    let measured = median(&mut box_dists).unwrap();
     (measured - true_depth).abs() * 1000.0
 }
 

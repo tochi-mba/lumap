@@ -371,6 +371,11 @@ fn action_bar(
                 egui::Button::new("New chat").small(),
             )
             .on_hover_text("Clear this conversation and start fresh with no prior context.")
+            .on_disabled_hover_text(if assistant.running {
+                "Claude is still working on the last question."
+            } else {
+                "No conversation to clear yet."
+            })
             .clicked()
         {
             assistant.new_chat();
@@ -486,14 +491,13 @@ fn design_cards(
                 if ui.button("Keep").clicked() {
                     assistant.keep_applied_design();
                 }
-                if ui
+                let undo_btn = ui
                     .add_enabled(
                         assistant.can_undo(editor) && !live_read_only,
                         egui::Button::new("Undo"),
                     )
-                    .on_disabled_hover_text(SHOW_IS_LIVE)
-                    .clicked()
-                {
+                    .on_disabled_hover_text(SHOW_IS_LIVE);
+                if crate::theme::named(undo_btn, "Undo design").clicked() {
                     assistant.undo_changes(editor);
                     assistant.keep_applied_design();
                 }
@@ -623,9 +627,9 @@ pub(super) fn model_picker_for(ui: &mut egui::Ui, model: &mut String, id_salt: &
     let is_known = lumap_session::assistant_prices::is_known_model(model);
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Model").small().color(MUTED));
-        egui::ComboBox::from_id_salt(id_salt)
-            .selected_text(current_label)
+        let lbl = ui.label(RichText::new("Model").small().color(MUTED));
+        let combo = egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(&current_label)
             .show_ui(ui, |ui| {
                 for (id, label, blurb) in MODEL_CHOICES {
                     let selected = model == id;
@@ -636,6 +640,13 @@ pub(super) fn model_picker_for(ui: &mut egui::Ui, model: &mut String, id_salt: &
                     }
                 }
             });
+        let combo_resp = combo.response.labelled_by(lbl.id);
+        let selected_value = current_label.clone();
+        combo_resp.widget_info(move || {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Model");
+            info.current_text_value = Some(selected_value.clone());
+            info
+        });
     });
     if !is_known {
         ui.label(

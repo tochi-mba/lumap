@@ -151,6 +151,53 @@ pub fn hand_handedness_for_wall(corr: &Correspondence, raw_handedness: f64) -> f
     }
 }
 
+fn merged_slot_matches(scan: &ScanData, slot_id: &str, camera: &str) -> bool {
+    if slot_id == camera {
+        return true;
+    }
+    if slot_id == "main" {
+        return scan.eye(camera).is_some_and(|e| e.main);
+    }
+    scan.views
+        .get(slot_id)
+        .is_some_and(|v| v.stats.camera == camera)
+}
+
+fn nearest_merged_index(
+    merged: &lumap_vision::merge::MergedProjectorMap,
+    px: u32,
+    py: u32,
+    max_radius: u32,
+) -> Option<usize> {
+    let (w, h) = (merged.proj_w, merged.proj_h);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    for radius in 0..=max_radius {
+        let mut best: Option<(u8, usize)> = None;
+        let y0 = py.saturating_sub(radius);
+        let y1 = py.saturating_add(radius).min(h - 1);
+        let x0 = px.saturating_sub(radius);
+        let x1 = px.saturating_add(radius).min(w - 1);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if radius > 0 && x != x0 && x != x1 && y != y0 && y != y1 {
+                    continue;
+                }
+                let idx = y as usize * w as usize + x as usize;
+                let conf = merged.best_confidence.get(idx).copied().unwrap_or(0);
+                if conf > 0 && best.is_none_or(|(b, _)| conf > b) {
+                    best = Some((conf, idx));
+                }
+            }
+        }
+        if let Some((_, idx)) = best {
+            return Some(idx);
+        }
+    }
+    None
+}
+
 /// Reads per-spot coverage quality (`0.0..=1.0`) for `camera` at normalised projector coordinates
 /// `norm_pos`, preferring [`ScanData::merged`] when multiple cameras scanned this projector.
 #[must_use]
@@ -165,7 +212,12 @@ pub fn spot_coverage_quality(scan: &ScanData, camera: &str, norm_pos: Vec2) -> f
         let px = (u * f64::from(merged.proj_w.saturating_sub(1))).round() as u32;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let py = (v * f64::from(merged.proj_h.saturating_sub(1))).round() as u32;
-        let idx = py as usize * merged.proj_w as usize + px as usize;
+        let radius = (merged.proj_w / scan.corr.cam_w.max(1))
+            .max(merged.proj_h / scan.corr.cam_h.max(1))
+            .clamp(2, 4);
+        let Some(idx) = nearest_merged_index(&merged, px, py, radius) else {
+            return 0.0;
+        };
         let conf = merged
             .best_confidence
             .get(idx)
@@ -181,7 +233,7 @@ pub fn spot_coverage_quality(scan: &ScanData, camera: &str, norm_pos: Vec2) -> f
         let owner_scale = match merged.best_camera.get(idx).copied().flatten() {
             Some(cam_idx) => {
                 let best_name = merged.camera_ids.get(cam_idx as usize).map(String::as_str);
-                if best_name == Some(camera) || best_name.is_none() {
+                if best_name.is_none_or(|slot| merged_slot_matches(scan, slot, camera)) {
                     1.0
                 } else {
                     0.8

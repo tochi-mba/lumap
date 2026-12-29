@@ -167,6 +167,15 @@ fn decode_entities(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
+/// Whether `line` is ordinary paragraph text that may wrap onto or from an adjacent line.
+fn wraps_paragraph(line: &str) -> bool {
+    let trimmed = line.trim();
+    !trimmed.is_empty()
+        && !trimmed.starts_with('#')
+        && !trimmed.starts_with('|')
+        && !trimmed.starts_with("```")
+}
+
 /// Every count in `text` that disagrees with a rule, as `file:line: ...`. Up to two words may
 /// sit between the number and the noun ("seven view-independent optical illusions"), including
 /// across a single line wrap inside the same paragraph.
@@ -178,13 +187,8 @@ pub fn stale_counts(file: &str, text: &str, rules: &[CountRule]) -> Vec<String> 
         let mut lower = line.to_ascii_lowercase();
         let mut tokens = words(line);
         let cur_len = tokens.len();
-        if let Some(next) = lines.get(idx + 1) {
-            let trimmed = next.trim();
-            let same_para = !trimmed.is_empty()
-                && !trimmed.starts_with('#')
-                && !trimmed.starts_with('|')
-                && !trimmed.starts_with("```");
-            if same_para {
+        if wraps_paragraph(line) {
+            if let Some(next) = lines.get(idx + 1).filter(|next| wraps_paragraph(next)) {
                 let extra: Vec<String> = words(next).into_iter().take(4).collect();
                 if !extra.is_empty() {
                     lower.push(' ');

@@ -157,9 +157,17 @@ pub fn top_bar(
         )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = if vp_w < 960.0 { 3.0 } else { 6.0 };
+                ui.spacing_mut().item_spacing.x = if vp_w < 960.0 {
+                    3.0
+                } else if vp_w < 1340.0 {
+                    4.0
+                } else {
+                    6.0
+                };
                 if vp_w < 960.0 {
                     ui.spacing_mut().button_padding.x = 5.0;
+                } else if vp_w < 1340.0 {
+                    ui.spacing_mut().button_padding.x = 6.0;
                 }
                 ui.label(
                     RichText::new("lumap")
@@ -358,6 +366,10 @@ fn top_controls_items(
     // What stops a phone and covers a shared screen has its place before anything rarer: at the
     // end of the strip there was no room left for it, and a click on it missed.
     crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
+    // Active recording and lab pills stay ahead of optional overflow buttons so they are never
+    // clipped past the left edge of the strip and `fits` accounts for their width.
+    super::steps::record::pill(ui, &state.record);
+    super::lab_pill::pill_and_popover(ui, state, Instant::now());
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
@@ -421,9 +433,6 @@ fn top_controls_items(
     {
         state.palette.open_fresh();
     }
-
-    super::steps::record::pill(ui, &state.record);
-    super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
         // Perform has Master on its safety bus, right under this bar: one fader, not two.

@@ -42,7 +42,7 @@ impl Editor {
                     immediate,
                 } => self.on_autosave_failed(
                     show_path.as_deref(),
-                    reason,
+                    &reason,
                     using_fallback,
                     fallback_path,
                     queued_at,
@@ -161,7 +161,7 @@ impl Editor {
     fn on_autosave_failed(
         &mut self,
         show_path: Option<&Path>,
-        reason: String,
+        reason: &str,
         using_fallback: bool,
         fallback_path: Option<std::path::PathBuf>,
         queued_at: Instant,
@@ -171,7 +171,7 @@ impl Editor {
             return;
         }
         if immediate {
-            self.status = safety_copy_failed_status(&reason);
+            self.status = safety_copy_failed_status(reason);
             return;
         }
         if let Some(path) = show_path {
@@ -190,7 +190,7 @@ impl Editor {
             autosave::FailureEvent::Started => {
                 log::warn!(
                     event = lumap_core::flight::AUTOSAVE_FAILED,
-                    why = reason.as_str(),
+                    why = reason,
                     fallback = using_fallback;
                     "autosave failed, backing off: {reason}"
                 );
@@ -205,7 +205,7 @@ impl Editor {
             }
             autosave::FailureEvent::Waiting => {}
         }
-        self.status = safety_copy_failed_status(&reason);
+        self.status = safety_copy_failed_status(reason);
     }
 
     fn on_keep_ok(

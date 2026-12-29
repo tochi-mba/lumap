@@ -282,6 +282,14 @@ fn pick_extras<'a>(
     if extras.is_empty() || used.len() >= max_used {
         return;
     }
+    let non_spark: Vec<(&SurfaceCard, SurfacePart)> = extras
+        .iter()
+        .copied()
+        .filter(|(_, p)| *p != SurfacePart::Spark)
+        .collect();
+    if !non_spark.is_empty() {
+        extras = non_spark;
+    }
     let aim_offset = match aim {
         DesignAim::Calm => 0,
         DesignAim::Useful => 1,

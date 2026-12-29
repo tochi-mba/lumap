@@ -512,10 +512,10 @@ mod tests {
     fn bench_replays_turns_and_reports_allowed_asked_and_refused() {
         let turns = vec![
             BenchTurn {
-                user_text: "dim the logo".into(),
+                user_text: "dim the ambient light".into(),
                 asker: CompanionAsker::OutsideAi,
                 command: Command::SetParam {
-                    address: "/surface/logo/opacity".into(),
+                    address: "/ambient/level".into(),
                     value: ParamValue::Number(0.5),
                 },
                 context: RightContext::default(),
@@ -539,7 +539,7 @@ mod tests {
                 user_text: "guest dim".into(),
                 asker: CompanionAsker::GuestPhone,
                 command: Command::SetParam {
-                    address: "/surface/logo/opacity".into(),
+                    address: "/ambient/level".into(),
                     value: ParamValue::Number(0.2),
                 },
                 context: RightContext::default(),

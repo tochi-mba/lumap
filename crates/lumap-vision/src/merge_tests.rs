@@ -134,42 +134,106 @@ fn flat_wall_corr(cam: Pinhole, proj: Pinhole, wall_z: f64, mirror: bool) -> Cor
     }
 }
 
-/// Depth map for a room with four distinct planes (three boxes plus back wall).
-fn box_room_z(px: u32, py: u32, w: u32, h: u32) -> f64 {
-    let left = px < w / 2;
-    let top = py < h / 2;
-    match (left, top) {
-        (true, true) => 1.6,
-        (false, true) => 2.4,
-        (true, false) => 3.6,
-        (false, false) => 5.2,
+struct BoxObb {
+    center: V3,
+    half: V3,
+    ux: V3,
+    uy: V3,
+    uz: V3,
+}
+
+impl BoxObb {
+    fn new(center: V3, size: V3, yaw: f64, pitch: f64) -> Self {
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let ux = [cy, 0.0, sy];
+        let uy0 = [0.0, 1.0, 0.0];
+        let uz0 = [-sy, 0.0, cy];
+        let uy = add3(scale3(uy0, cp), scale3(uz0, sp));
+        let uz = add3(scale3(uy0, -sp), scale3(uz0, cp));
+        Self {
+            center,
+            half: [size[0] * 0.5, size[1] * 0.5, size[2] * 0.5],
+            ux,
+            uy,
+            uz,
+        }
+    }
+
+    fn hit(&self, origin: V3, dir: V3) -> Option<f64> {
+        let rel = sub3(origin, self.center);
+        let lo = [dot3(rel, self.ux), dot3(rel, self.uy), dot3(rel, self.uz)];
+        let ld = [dot3(dir, self.ux), dot3(dir, self.uy), dot3(dir, self.uz)];
+        let (mut tmin, mut tmax) = (0.1_f64, 1e9_f64);
+        for i in 0..3 {
+            if ld[i].abs() < 1e-12 {
+                if lo[i].abs() > self.half[i] {
+                    return None;
+                }
+            } else {
+                let t1 = (-self.half[i] - lo[i]) / ld[i];
+                let t2 = (self.half[i] - lo[i]) / ld[i];
+                let (lo_t, hi_t) = if t1 <= t2 { (t1, t2) } else { (t2, t1) };
+                tmin = tmin.max(lo_t);
+                tmax = tmax.min(hi_t);
+                if tmin > tmax {
+                    return None;
+                }
+            }
+        }
+        Some(tmin)
     }
 }
 
-/// Generates 1:1 shared correspondences for a realistic 1280x720 room with four box/wall depths
-/// (projector 1.2 m behind the cameras) with an optional projector nudge `(axis, angle)`.
+fn hit_box_room(origin: V3, dir: V3, boxes: &[BoxObb]) -> Option<V3> {
+    let mut best_t = (dir[2] > 1e-6).then(|| (4.2 - origin[2]) / dir[2]);
+    for b in boxes {
+        if let Some(t) = b.hit(origin, dir) {
+            if best_t.is_none_or(|cur| t < cur) {
+                best_t = Some(t);
+            }
+        }
+    }
+    best_t
+        .filter(|&t| t > 0.1)
+        .map(|t| add3(origin, scale3(dir, t)))
+}
+
+/// Generates 1:1 shared correspondences for a realistic 1280x720 room with fixed-world 3D boxes
+/// and a back wall (projector above and behind the cameras) with an optional projector nudge
+/// `(axis, angle)`.
 fn box_room_shared(
     nudge_axis: Option<(V3, f64)>,
 ) -> (Correspondence, Correspondence, Vec<SharedPair>) {
     let (w, h) = (1280u32, 720u32);
-    let proj = Pinhole::look_at([0.0, 0.0, -1.2], [0.0, 0.0, 3.0], 1800.0, w, h);
+    let proj = Pinhole::look_at([0.0, 0.35, -1.2], [0.0, 0.0, 3.0], 1800.0, w, h);
     let cam_a = Pinhole::look_at([-0.45, -0.12, 0.0], [0.0, 0.0, 3.0], 1100.0, w, h);
     let cam_b = Pinhole::look_at([0.45, 0.12, 0.0], [0.0, 0.0, 3.0], 1100.0, w, h);
+    let boxes = [
+        BoxObb::new([-0.55, -0.15, 2.2], [0.45, 0.55, 0.55], 0.45, 0.25),
+        BoxObb::new([0.45, -0.20, 2.5], [0.50, 0.50, 0.50], -0.50, -0.20),
+        BoxObb::new([0.00, 0.30, 2.0], [0.40, 0.35, 0.45], 0.35, 0.30),
+        BoxObb::new([-0.15, -0.35, 1.7], [0.35, 0.30, 0.35], -0.30, -0.25),
+        BoxObb::new([0.55, 0.35, 3.0], [0.45, 0.40, 0.50], 0.60, 0.20),
+        BoxObb::new([-0.60, 0.35, 2.8], [0.45, 0.40, 0.50], -0.55, -0.30),
+    ];
 
     let mut shared = Vec::new();
     for gy in 0..12u32 {
         for gx in 0..16u32 {
             let px = 220 + gx * 56;
             let py = 140 + gy * 40;
-            let z = box_room_z(px, py, w, h);
             let r1 = proj.ray(f64::from(px), f64::from(py));
-            let t1 = (z - proj.eye[2]) / r1[2].max(1e-6);
-            let hit1 = add3(proj.eye, scale3(r1, t1));
+            let Some(hit1) = hit_box_room(proj.eye, r1, &boxes) else {
+                continue;
+            };
             let hit2 = match nudge_axis {
                 Some((axis, angle)) => {
                     let r2 = rotate_around(r1, axis, angle);
-                    let t2 = (z - proj.eye[2]) / r2[2].max(1e-6);
-                    add3(proj.eye, scale3(r2, t2))
+                    let Some(h2) = hit_box_room(proj.eye, r2, &boxes) else {
+                        continue;
+                    };
+                    h2
                 }
                 None => hit1,
             };

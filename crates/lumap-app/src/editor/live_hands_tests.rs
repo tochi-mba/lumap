@@ -486,6 +486,9 @@ fn game_mode_alone_evaluates_auto_hands_and_streams_hand_osc() {
     app.editor.project.game.stream_vision = true;
     app.editor.project.game.osc_host = "127.0.0.1".into();
     app.editor.project.game.osc_port = port;
+    if let Some(asked) = app.editor.asked_game() {
+        app.editor.allow_address(&asked);
+    }
 
     // Missing camera reports "No camera" and never triggers blackout or recording.
     app.watch_vision(Instant::now(), false);

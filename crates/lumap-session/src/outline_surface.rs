@@ -755,7 +755,13 @@ mod tests {
             for x in 0..w {
                 let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
                 let px = img.get_pixel(x, y).0;
-                if !inside_rounded_quad(p, &corners_px, &radii) {
+                // Exclude the 1-texel bilinear anti-aliasing skirt of MaskRaster around the arc.
+                let near_inside = [-1.5, 0.0, 1.5].into_iter().any(|dx| {
+                    [-1.5, 0.0, 1.5].into_iter().any(|dy| {
+                        inside_rounded_quad(Vec2::new(p.x + dx, p.y + dy), &corners_px, &radii)
+                    })
+                });
+                if !near_inside {
                     assert_eq!(
                         [px[0], px[1], px[2]],
                         [0, 0, 0],

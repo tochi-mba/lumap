@@ -3,7 +3,7 @@
 
 use super::lines::LineObservation;
 use super::rules::angle_diff_deg;
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_PI_2, PI};
 
 /// Maximum perpendicular gap (pixels) to test merging two line pieces into one unknown.
 pub const SAME_LINE_DIST_PX: f64 = 3.0;
@@ -300,7 +300,8 @@ fn fit_line(obs: &[LineObservation]) -> Option<(f64, f64, f64)> {
         sxy += w * dx * dy;
         syy += w * dy * dy;
     }
-    let theta = (0.5 * (2.0 * sxy).atan2(sxx - syy)).rem_euclid(PI);
+    // Smallest eigenvector of the 2x2 covariance is perpendicular to the tangent angle.
+    let theta = (0.5 * (2.0 * sxy).atan2(sxx - syy) + FRAC_PI_2).rem_euclid(PI);
     let (st, ct) = theta.sin_cos();
     let rho = mx * ct + my * st;
     let mut chi2 = 0.0_f64;

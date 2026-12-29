@@ -450,6 +450,7 @@ pub(super) fn slow_look_pill(ui: &mut egui::Ui, editor: &Editor) -> bool {
     if ui
         .add_enabled(can_click, egui::Button::new(notice.action_label).small())
         .on_hover_text(hover)
+        .on_disabled_hover_text(notice.detail.as_str())
         .clicked()
     {
         ui.ctx().data_mut(|d| {

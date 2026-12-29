@@ -238,6 +238,10 @@ impl SteadyOutcome {
     }
 }
 
+fn effective_spacing(width: u32, height: u32) -> f64 {
+    NODE_SPACING_PX.min((f64::from(width.min(height)) / 3.0).max(16.0))
+}
+
 /// Solves a smooth slide field jointly from Evidence A and Evidence B with Tukey IRLS.
 #[must_use]
 pub fn solve_field(
@@ -246,7 +250,7 @@ pub fn solve_field(
     evidence_a: &[EdgeEvidence],
     evidence_b: &[NodeObservation],
 ) -> SlideField {
-    let mut field = SlideField::identity(width, height, NODE_SPACING_PX);
+    let mut field = SlideField::identity(width, height, effective_spacing(width, height));
     if evidence_a.is_empty() && evidence_b.is_empty() {
         return field;
     }
@@ -271,7 +275,7 @@ pub fn fit_and_validate_pair(
 ) -> SteadyOutcome {
     let (train_a, hold_a) = split_every_fifth(evidence_a);
     let (train_b, hold_b) = split_every_fifth(evidence_b);
-    let identity = SlideField::identity(width, height, NODE_SPACING_PX);
+    let identity = SlideField::identity(width, height, effective_spacing(width, height));
     if hold_a.is_empty() && hold_b.is_empty() {
         let rms_before = residual_rms(&identity, evidence_a, evidence_b);
         return if rms_before < STEADY_THRESHOLD_PX {
@@ -503,19 +507,43 @@ fn update_tukey_weights(
     }
 }
 
-fn solve_weighted_round(
-    field: &mut SlideField,
+struct CoupledSystem {
+    axx: Vec<[f64; 9]>,
+    axy: Vec<[f64; 9]>,
+    ayy: Vec<[f64; 9]>,
+    bx: Vec<f64>,
+    by: Vec<f64>,
+}
+
+fn stencil_slot(cols: usize, from: usize, to: usize) -> Option<usize> {
+    let dr = (to / cols) as isize - (from / cols) as isize;
+    let dc = (to % cols) as isize - (from % cols) as isize;
+    ((-1..=1).contains(&dr) && (-1..=1).contains(&dc)).then_some(((dr + 1) * 3 + (dc + 1)) as usize)
+}
+
+fn build_coupled_system(
+    field: &SlideField,
     evidence_a: &[EdgeEvidence],
     evidence_b: &[NodeObservation],
     wa: &[f64],
     wb: &[f64],
-) {
-    let n = field.node_count();
-    let (mut hxx, mut hxy, mut hyy) = (vec![PRIOR_WEIGHT; n], vec![0.0; n], vec![PRIOR_WEIGHT; n]);
-    let (mut bx, mut by) = (vec![0.0; n], vec![0.0; n]);
+) -> CoupledSystem {
+    let (cols, rows, n) = (field.cols, field.rows, field.node_count());
+    let mut sys = CoupledSystem {
+        axx: vec![[0.0; 9]; n],
+        axy: vec![[0.0; 9]; n],
+        ayy: vec![[0.0; 9]; n],
+        bx: vec![0.0; n],
+        by: vec![0.0; n],
+    };
+    for i in 0..n {
+        sys.axx[i][4] = PRIOR_WEIGHT;
+        sys.ayy[i][4] = PRIOR_WEIGHT;
+    }
     for (e, &tw) in evidence_a.iter().zip(wa) {
-        if !(e.weight.is_finite()
-            && tw.is_finite()
+        let ew = e.weight * tw;
+        if !(ew > 0.0
+            && ew.is_finite()
             && e.gap_px.is_finite()
             && e.dir.is_finite()
             && e.x.is_finite()
@@ -523,23 +551,24 @@ fn solve_weighted_round(
         {
             continue;
         }
-        let ew = e.weight * tw;
-        if ew <= 0.0 || !ew.is_finite() {
-            continue;
-        }
-        let (ids, wts) = node_weights(field.cols, field.rows, field.spacing, e.x, e.y);
-        for (idx, w) in ids.into_iter().zip(wts) {
-            let s = ew * w;
-            hxx[idx] += s * e.dir.x * e.dir.x;
-            hxy[idx] += s * e.dir.x * e.dir.y;
-            hyy[idx] += s * e.dir.y * e.dir.y;
-            bx[idx] += s * e.dir.x * e.gap_px;
-            by[idx] += s * e.dir.y * e.gap_px;
+        let (ids, wts) = node_weights(cols, rows, field.spacing, e.x, e.y);
+        for (&ia, &wa_i) in ids.iter().zip(&wts) {
+            sys.bx[ia] += ew * wa_i * e.dir.x * e.gap_px;
+            sys.by[ia] += ew * wa_i * e.dir.y * e.gap_px;
+            for (&ic, &wc_i) in ids.iter().zip(&wts) {
+                if let Some(slot) = stencil_slot(cols, ia, ic) {
+                    let s = ew * wa_i * wc_i;
+                    sys.axx[ia][slot] += s * e.dir.x * e.dir.x;
+                    sys.axy[ia][slot] += s * e.dir.x * e.dir.y;
+                    sys.ayy[ia][slot] += s * e.dir.y * e.dir.y;
+                }
+            }
         }
     }
     for (o, &tw) in evidence_b.iter().zip(wb) {
-        if !(o.weight.is_finite()
-            && tw.is_finite()
+        let ow = o.weight * tw;
+        if !(ow > 0.0
+            && ow.is_finite()
             && o.dx.is_finite()
             && o.dy.is_finite()
             && o.x.is_finite()
@@ -547,43 +576,71 @@ fn solve_weighted_round(
         {
             continue;
         }
-        let ow = o.weight * tw;
-        if ow <= 0.0 || !ow.is_finite() {
-            continue;
-        }
-        let (ids, wts) = node_weights(field.cols, field.rows, field.spacing, o.x, o.y);
-        for (idx, w) in ids.into_iter().zip(wts) {
-            let s = ow * w;
-            hxx[idx] += s;
-            hyy[idx] += s;
-            bx[idx] += s * o.dx;
-            by[idx] += s * o.dy;
+        let (ids, wts) = node_weights(cols, rows, field.spacing, o.x, o.y);
+        for (&ia, &wa_i) in ids.iter().zip(&wts) {
+            sys.bx[ia] += ow * wa_i * o.dx;
+            sys.by[ia] += ow * wa_i * o.dy;
+            for (&ic, &wc_i) in ids.iter().zip(&wts) {
+                if let Some(slot) = stencil_slot(cols, ia, ic) {
+                    let s = ow * wa_i * wc_i;
+                    sys.axx[ia][slot] += s;
+                    sys.ayy[ia][slot] += s;
+                }
+            }
         }
     }
+    for r in 0..rows {
+        for c in 0..cols {
+            let i = r * cols + c;
+            for (dr, dc) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)] {
+                let (nr, nc) = (r as isize + dr, c as isize + dc);
+                if nr >= 0 && (nr as usize) < rows && nc >= 0 && (nc as usize) < cols {
+                    let slot = ((dr + 1) * 3 + (dc + 1)) as usize;
+                    sys.axx[i][4] += BENDING_WEIGHT;
+                    sys.ayy[i][4] += BENDING_WEIGHT;
+                    sys.axx[i][slot] -= BENDING_WEIGHT;
+                    sys.ayy[i][slot] -= BENDING_WEIGHT;
+                }
+            }
+        }
+    }
+    sys
+}
+
+fn solve_weighted_round(
+    field: &mut SlideField,
+    evidence_a: &[EdgeEvidence],
+    evidence_b: &[NodeObservation],
+    wa: &[f64],
+    wb: &[f64],
+) {
+    let sys = build_coupled_system(field, evidence_a, evidence_b, wa, wb);
     let (cols, rows) = (field.cols, field.rows);
     for _ in 0..SOLVE_SWEEPS {
         for r in 0..rows {
             for c in 0..cols {
                 let i = r * cols + c;
-                let (mut deg, mut sx, mut sy) = (0.0, 0.0, 0.0);
-                for (nr, nc) in [
-                    (r.wrapping_sub(1), c),
-                    (r + 1, c),
-                    (r, c.wrapping_sub(1)),
-                    (r, c + 1),
-                ] {
-                    if nr < rows && nc < cols {
-                        let j = nr * cols + nc;
-                        deg += BENDING_WEIGHT;
-                        sx += BENDING_WEIGHT * field.dx[j];
-                        sy += BENDING_WEIGHT * field.dy[j];
+                let (mut rx, mut ry) = (sys.bx[i], sys.by[i]);
+                for dr in -1isize..=1 {
+                    let nr = r as isize + dr;
+                    if nr < 0 || (nr as usize) >= rows {
+                        continue;
+                    }
+                    for dc in -1isize..=1 {
+                        if dr == 0 && dc == 0 {
+                            continue;
+                        }
+                        let nc = c as isize + dc;
+                        if nc < 0 || (nc as usize) >= cols {
+                            continue;
+                        }
+                        let j = (nr as usize) * cols + (nc as usize);
+                        let slot = ((dr + 1) * 3 + (dc + 1)) as usize;
+                        rx -= sys.axx[i][slot] * field.dx[j] + sys.axy[i][slot] * field.dy[j];
+                        ry -= sys.axy[i][slot] * field.dx[j] + sys.ayy[i][slot] * field.dy[j];
                     }
                 }
-                let a00 = hxx[i] + deg;
-                let a11 = hyy[i] + deg;
-                let a01 = hxy[i];
-                let rx = bx[i] + sx;
-                let ry = by[i] + sy;
+                let (a00, a01, a11) = (sys.axx[i][4], sys.axy[i][4], sys.ayy[i][4]);
                 let det = a00 * a11 - a01 * a01;
                 if det > 1e-12 {
                     field.dx[i] = (a11 * rx - a01 * ry) / det;

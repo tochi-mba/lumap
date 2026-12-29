@@ -188,13 +188,7 @@ fn fake_decoder_paces_loops_and_restarts() {
     // Advance 0.25 s at 10 fps: frame index 2.
     assert_eq!(indexed_at(&mut v, 0.25, 2), 2);
     // Past the end with looping: the decoder continues from the start and the position wraps.
-    for _ in 0..200 {
-        v.frame(0.45);
-        if v.position() < 0.1 {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    assert_eq!(indexed_at(&mut v, 0.35, 0), 0);
     assert!(v.position() < 0.1, "looped: {}", v.position());
     // A restart token also rewinds.
     let mut pb = Playback::default();

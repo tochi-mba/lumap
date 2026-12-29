@@ -103,6 +103,7 @@ fn work_the_other_window_saved_or_autosaved_later_is_never_offered_twice() {
     assert_eq!(back.recovery.as_deref(), Some(beside.as_path()));
     assert_eq!(Project::load(&beside).unwrap().name, "theirs, newest");
     back.discard_recovery();
+    back.flush_disk_writer();
     assert_eq!(open_again(&path).recovery, None, "asked once");
 }
 
@@ -228,6 +229,7 @@ fn work_given_up_is_not_offered_from_where_another_window_set_it_aside() {
     theirs.save().unwrap();
     assert!(aside.exists());
     mine.drop_autosave();
+    mine.flush_disk_writer();
     assert!(!aside.exists(), "closing without saving takes the copy too");
     assert_eq!(open_again(&path).recovery, None);
 

@@ -372,6 +372,7 @@ mod tests {
         let surf = seed.project.surfaces[0].id.clone();
         seed.ambient_put(put_clock(&surf, "legacy-clock")).unwrap();
         seed.ambient_settings(|a| a.enabled = true);
+        seed.flush_disk_writer();
         let legacy_bytes = std::fs::read(&legacy).unwrap();
 
         let show = demo_project();
@@ -394,6 +395,7 @@ mod tests {
         let surf = bed.project.surfaces[0].id.clone();
         bed.ambient_put(put_clock(&surf, "bed-clock")).unwrap();
         bed.ambient_settings(|a| a.enabled = true);
+        bed.flush_disk_writer();
         bed.project.save(&bed_show).unwrap();
 
         let bed_file = RoomAmbient::room_path_in(tmp.path(), "bedroom");
@@ -416,11 +418,13 @@ mod tests {
         });
         liv.ambient_put(put_clock(&surf, "sofa-clock")).unwrap();
         liv.ambient_settings(|a| a.enabled = true);
+        liv.flush_disk_writer();
         assert_eq!(std::fs::read(&bed_file).unwrap(), bed_room_bytes);
 
         let mut back = Editor::open(&bed_show).unwrap();
         back.adopt_services(&mut liv);
         back.preserve_room_ambient_from(&liv);
+        back.flush_disk_writer();
         assert_eq!(back.room_file.as_deref(), Some(bed_file.as_path()));
         assert_eq!(back.project.ambient.pieces[0].id, "bed-clock");
         assert!(!back.dirty);

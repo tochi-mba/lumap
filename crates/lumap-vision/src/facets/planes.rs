@@ -363,7 +363,8 @@ impl Planes {
         }
     }
 
-    /// Number of connected unread regions of at least `LEAST_CELLS` (3) cells.
+    /// Number of connected unread regions inside the lit picture of at least `LEAST_CELLS` (3)
+    /// cells, ignoring the unlit outer camera margin outside the projector beam.
     #[must_use]
     pub fn unread_places(&self) -> usize {
         let side = self.readings.cell.max(1);
@@ -405,7 +406,8 @@ impl Planes {
     }
 }
 
-/// Counts 4-connected `true` components in a `across x down` grid with at least `min_cells`.
+/// Counts interior 4-connected `true` components in an `across x down` grid with at least
+/// `min_cells`, ignoring components that touch the outer camera frame border.
 fn count_components(grid: &[bool], across: usize, down: usize, min_cells: usize) -> usize {
     let mut seen = vec![false; grid.len()];
     let mut stack = Vec::new();
@@ -417,9 +419,13 @@ fn count_components(grid: &[bool], across: usize, down: usize, min_cells: usize)
         seen[start] = true;
         stack.push(start);
         let mut size = 0usize;
+        let mut touches_border = false;
         while let Some(c) = stack.pop() {
             size += 1;
             let (cx, cy) = (c % across, c / across);
+            if cx == 0 || cx + 1 == across || cy == 0 || cy + 1 == down {
+                touches_border = true;
+            }
             let neighbors = [
                 (cx > 0).then(|| c - 1),
                 (cx + 1 < across).then_some(c + 1),
@@ -433,7 +439,7 @@ fn count_components(grid: &[bool], across: usize, down: usize, min_cells: usize)
                 }
             }
         }
-        if size >= min_cells {
+        if size >= min_cells && !touches_border {
             count += 1;
         }
     }

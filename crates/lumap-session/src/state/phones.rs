@@ -73,7 +73,9 @@ fn upsert_saved_speaker(path: &Path, mut setup: SpeakerSetup) {
             .map(|(i, _)| i)
             .collect();
         if let [only] = same_topo.as_slice() {
-            setup.device_names = book.profiles[*only].device_names.clone();
+            setup
+                .device_names
+                .clone_from(&book.profiles[*only].device_names);
             book.profiles[*only] = setup;
         } else {
             book.profiles.push(setup);
@@ -415,7 +417,7 @@ impl Editor {
         updates: &[WalkSpeakerAngle],
         bell_walk: bool,
     ) -> Result<Layout, String> {
-        self.apply_walk_speaker_angles_in(updates, bell_walk, speakers_path())
+        Ok(self.apply_walk_speaker_angles_in(updates, bell_walk, speakers_path()))
     }
 
     fn apply_walk_speaker_angles_in(
@@ -423,7 +425,7 @@ impl Editor {
         updates: &[WalkSpeakerAngle],
         bell_walk: bool,
         path: Option<std::path::PathBuf>,
-    ) -> Result<Layout, String> {
+    ) -> Layout {
         let before = active_speaker_setup();
         let mut after = before.clone().unwrap_or_default();
         for upd in updates {
@@ -482,7 +484,7 @@ impl Editor {
             }
         }
         self.remote_dirty = true;
-        Ok(layout)
+        layout
     }
 
     /// Executes a [`RoomWalkAction`] emitted by `/api/room-walk/*` undoably.
@@ -846,7 +848,7 @@ mod tests {
         upsert_saved_speaker(&path, saved_dev.clone());
         set_active_speaker_setup(Some(first.clone()));
         let mut ed = Editor::new(demo_project(), None);
-        ed.apply_walk_speaker_angles_in(
+        let _ = ed.apply_walk_speaker_angles_in(
             &[WalkSpeakerAngle {
                 id: "FL".into(),
                 label: "Front left".into(),
@@ -858,8 +860,7 @@ mod tests {
             }],
             false,
             Some(path.clone()),
-        )
-        .unwrap();
+        );
         let after_walk: SavedSpeakerProfiles =
             toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(after_walk.profiles.len(), 1);

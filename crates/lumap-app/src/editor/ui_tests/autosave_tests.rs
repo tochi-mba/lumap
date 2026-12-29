@@ -99,6 +99,7 @@ fn opening_touching_nothing_and_closing_leaves_nothing_to_recover() {
     settle(&mut h);
     click(&mut h, "Quit without saving");
     assert!(h.state().close_confirmed);
+    h.state_mut().editor.flush_disk_writer();
     assert!(!draft.exists());
     drop(h);
 
@@ -106,6 +107,7 @@ fn opening_touching_nothing_and_closing_leaves_nothing_to_recover() {
     demo_project().save(&draft).unwrap();
     let mut h = started(Duration::from_hours(1));
     click(&mut h, "Discard");
+    h.state_mut().editor.flush_disk_writer();
     assert!(!draft.exists());
     let h = started(Duration::from_hours(1));
     assert!(h.query_by_label("Recover autosave?").is_none());
@@ -229,7 +231,7 @@ fn writer_error_shows_next_step_in_status_line() {
         .set_param("/show/master", ParamValue::Number(0.22));
     h.step();
     h.state_mut().editor.flush_disk_writer();
-    h.step();
+    settle(&mut h);
 
     let expected = safety_copy_failed_status("disk full");
     assert_eq!(h.state().editor.status, expected);

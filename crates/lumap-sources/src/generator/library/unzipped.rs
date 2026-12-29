@@ -107,6 +107,36 @@ fn cloth_weave(x: u32, y: u32) -> f64 {
     0.84 + 0.05 * (diag * std::f64::consts::FRAC_PI_2).sin() + 0.03 * fine
 }
 
+/// Pre-tinted colours for one frame of *Unzipped* so zeroed tint channels stay strictly zero.
+#[derive(Clone, Copy)]
+struct Palette {
+    cloth: [f64; 3],
+    bg: [f64; 3],
+    brass: [f64; 3],
+}
+
+impl Palette {
+    fn of(color: [f32; 4], inside: InsideKind) -> Self {
+        let cloth = [
+            f64::from(color[0].clamp(0.0, 1.0)),
+            f64::from(color[1].clamp(0.0, 1.0)),
+            f64::from(color[2].clamp(0.0, 1.0)),
+        ];
+        let gate = cloth.map(|ch| smoothstep(0.0, 0.05, ch));
+        let scale = |rgb: [f64; 3]| [rgb[0] * gate[0], rgb[1] * gate[1], rgb[2] * gate[2]];
+        let bg = match inside {
+            InsideKind::Sky => scale(SKY_RGB),
+            InsideKind::Gold => scale(GOLD_RGB),
+            InsideKind::Clear => [0.0, 0.0, 0.0],
+        };
+        Self {
+            cloth,
+            bg,
+            brass: scale(BRASS_RGB),
+        }
+    }
+}
+
 /// Evaluates one pixel of the zipper frame, returning `([r, g, b], is_inside)`.
 fn shade_pixel(
     along: f64,
@@ -114,18 +144,15 @@ fn shade_pixel(
     pull: f64,
     px: f64,
     weave: f64,
-    cloth: [f64; 3],
-    inside: InsideKind,
+    palette: Palette,
 ) -> ([f64; 3], f64) {
     let gap = opening_half_gap(along, pull);
     let abs_a = across.abs();
     let in_open = cover(gap - abs_a, px);
 
-    let bg = match inside {
-        InsideKind::Sky => SKY_RGB,
-        InsideKind::Gold => GOLD_RGB,
-        InsideKind::Clear => [0.0, 0.0, 0.0],
-    };
+    let bg = palette.bg;
+    let brass = palette.brass;
+    let cloth = palette.cloth;
     if in_open >= 0.999 {
         return (bg, 1.0);
     }
@@ -166,7 +193,7 @@ fn shade_pixel(
         cover(TOOTH_HALF_W - (across - tooth_center).abs(), px) * cover(TOOTH_HALF_H - phase_a, px);
     if in_tooth > 0.01 {
         let glint = 0.78 + 0.22 * (1.0 - phase_a / TOOTH_HALF_H).max(0.0);
-        for (c, &b) in rgb.iter_mut().zip(&BRASS_RGB) {
+        for (c, &b) in rgb.iter_mut().zip(&brass) {
             *c = *c * (1.0 - in_tooth) + (b * glint) * in_tooth;
         }
     }
@@ -180,7 +207,7 @@ fn shade_pixel(
     let metal = in_slider.max(in_tab);
     if metal > 0.01 {
         let bevel = 0.65 + 0.30 * (1.0 - (slider_dx / 0.040).clamp(0.0, 1.0));
-        for (c, &b) in rgb.iter_mut().zip(&BRASS_RGB) {
+        for (c, &b) in rgb.iter_mut().zip(&brass) {
             *c = *c * (1.0 - metal) + (b * bevel).clamp(0.0, 0.90) * metal;
         }
     }
@@ -205,11 +232,7 @@ pub(super) fn draw(
     let inside = InsideKind::from_dial(dial);
     let pull = pull_position(t, pulse);
     let sideways = c.ax > c.ay;
-    let cloth = [
-        f64::from(color[0].clamp(0.0, 1.0)),
-        f64::from(color[1].clamp(0.0, 1.0)),
-        f64::from(color[2].clamp(0.0, 1.0)),
-    ];
+    let palette = Palette::of(color, inside);
     let base_alpha = (f64::from(color[3].clamp(0.0, 1.0)) * 255.0).round() as u8;
     let px = c.px;
     let mut rgba = vec![0u8; c.w as usize * c.h as usize * 4];
@@ -220,7 +243,7 @@ pub(super) fn draw(
             let (sx, sy) = c.sq(u, v);
             let (along, across) = if sideways { (u, sy) } else { (v, sx) };
             let weave = cloth_weave(x, y);
-            let (rgb, in_open) = shade_pixel(along, across, pull, px, weave, cloth, inside);
+            let (rgb, in_open) = shade_pixel(along, across, pull, px, weave, palette);
             let i = (y as usize * c.w as usize + x as usize) * 4;
             rgba[i] = (rgb[0].clamp(0.0, 1.0) * 255.0).round() as u8;
             rgba[i + 1] = (rgb[1].clamp(0.0, 1.0) * 255.0).round() as u8;

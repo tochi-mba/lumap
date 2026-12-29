@@ -211,21 +211,6 @@ fn trouble_lines(
             ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
         }
     }
-    if scan
-        .stats
-        .response
-        .as_ref()
-        .is_some_and(|r| r.used_fallback)
-    {
-        ui.add(
-            egui::Label::new(
-                RichText::new(lumap_vision::exposure::response::FALLBACK_NOTICE)
-                    .weak()
-                    .small(),
-            )
-            .wrap(),
-        );
-    }
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.
         ui.add(

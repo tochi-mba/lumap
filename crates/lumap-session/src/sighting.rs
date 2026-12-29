@@ -175,9 +175,23 @@ fn shown_on(output: &Output) -> String {
     format!("{}x{} {:?}", output.width, output.height, output.placement)
 }
 
+/// Builds the current [`DisplayStamp`] for `output`, keeping a same-size display mark's
+/// hardware identity even if the operating system renamed the monitor key since placement.
+fn current_display_stamp(output: &Output) -> DisplayStamp {
+    let mut stamp = DisplayStamp::from_output(output);
+    if stamp.identity.is_none() {
+        stamp.identity = output
+            .display
+            .as_ref()
+            .filter(|m| m.width == output.width && m.height == output.height)
+            .and_then(|m| m.identity.clone());
+    }
+    stamp
+}
+
 /// The monitor identity currently standing behind `output`, if known.
 fn display_identity_of(output: &Output) -> Option<DisplayIdentity> {
-    DisplayStamp::from_output(output).identity
+    current_display_stamp(output).identity
 }
 
 /// Builds a [`DisplayStamp`] for a kept sighting paired with the current output's geometry.
@@ -378,7 +392,7 @@ impl Editor {
             return Some(SightingMatch::DifferentPlacementOrSize);
         }
         let kept_stamp = kept_display_stamp(kept, output);
-        let current_stamp = DisplayStamp::from_output(output);
+        let current_stamp = current_display_stamp(output);
         Some(check_display_match(&kept_stamp, &current_stamp))
     }
 
@@ -389,7 +403,7 @@ impl Editor {
         let standing = self.sightings.standing.get(key)?;
         let match_kind = check_display_match(
             &kept_display_stamp(kept, output),
-            &DisplayStamp::from_output(output),
+            &current_display_stamp(output),
         );
         let fits = standing.same
             && kept.shown_on == shown_on(output)
@@ -408,7 +422,7 @@ impl Editor {
             && kept.shown_on == shown_on(output)
             && trust_allows_beam_mask(
                 &kept_display_stamp(kept, output),
-                &DisplayStamp::from_output(output),
+                &current_display_stamp(output),
             )
             && kept.view == self.project.camera.view_of(key);
         fits.then_some(kept)

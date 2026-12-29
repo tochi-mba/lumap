@@ -300,8 +300,11 @@ impl RoomFields {
             return;
         }
         let stride = ((params.radius * 0.5).round() as u32).max(2);
-        let mut y = 0_u32;
-        while y < self.height {
+        // Sample every column on stride-spaced rows and every stride-spaced column on other rows
+        // so 1-pixel-thin horizontal, vertical, and slanted rims are never skipped between grid
+        // lines.
+        for y in 0..self.height {
+            let step_x = if y.is_multiple_of(stride) { 1 } else { stride };
             let mut x = 0_u32;
             while x < self.width {
                 if self.unreached_edges.get(x, y) > 0.5 {
@@ -310,9 +313,8 @@ impl RoomFields {
                         self.try_push_anchor([px, py], out, 0.7, false, params, out_list);
                     }
                 }
-                x += stride;
+                x += step_x;
             }
-            y += stride;
         }
     }
 

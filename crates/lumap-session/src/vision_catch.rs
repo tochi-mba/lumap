@@ -259,6 +259,7 @@ mod tests {
         let view = scan(w, h);
         let mut expect = Expect::new();
         expect.set_scan("left", view.clone(), None);
+        expect.push_shown("left", &Gray::from_fn(w, h, |_, _| 134), 0.0);
         let wants = [ShadowInput {
             projector: "left".into(),
             white: Arc::clone(&view.white),

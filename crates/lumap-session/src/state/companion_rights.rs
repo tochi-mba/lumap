@@ -391,9 +391,11 @@ impl Editor {
                 (reply, Listener::Local)
             }
             Understood::Do(_) | Understood::Ask(_) => {
+                let why = guest_answer_only_sentence();
                 self.emit_tell_event(text, from, asker, Listener::Local);
+                self.status = why.into();
                 self.remote_dirty = true;
-                return Err(guest_answer_only_sentence().into());
+                return Err(why.into());
             }
             Understood::NotMine => {
                 // Written answer only: no sound, no mood change, never reaches Claude or AI.
@@ -424,6 +426,7 @@ impl Editor {
             turn.asker = Some(asker);
         }
         self.emit_tell_event(text, from, asker, listener);
+        self.status = reply;
         self.remote_dirty = true;
         Ok(Some(listener))
     }
@@ -624,9 +627,11 @@ impl Editor {
                 self.handle_local_intent(&intent, &text, from, &listing, ask.asker);
                 Ok(())
             }
-            AskedAction::Companion(cmd) => self
-                .companion_command_yes(cmd, ask.asker, ask.who, now, Some(YesFrom::of(by)))
-                .map(|_| ()),
+            AskedAction::Companion(cmd) => {
+                let runner = if ask.asker.is_guest() { by } else { ask.asker };
+                self.companion_command_yes(cmd, runner, ask.who, now, Some(YesFrom::of(by)))
+                    .map(|_| ())
+            }
             AskedAction::ClaudeRun { text } => {
                 self.queue_for_copilot_front(&text, ask.asker, ask.who);
                 self.status = "Asking Claude.".into();

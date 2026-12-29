@@ -187,17 +187,18 @@ fn overlay_surface(
 
 fn story_source_kind(media: &str, file: &Path) -> SourceKind {
     let path = file.to_string_lossy().into_owned();
-    let lower = media.to_ascii_lowercase();
-    if lower.ends_with(".mp4")
-        || lower.ends_with(".webm")
-        || lower.ends_with(".mov")
-        || lower.ends_with(".mkv")
-    {
+    let ext = Path::new(media).extension();
+    if ext.is_some_and(|e| {
+        e.eq_ignore_ascii_case("mp4")
+            || e.eq_ignore_ascii_case("webm")
+            || e.eq_ignore_ascii_case("mov")
+            || e.eq_ignore_ascii_case("mkv")
+    }) {
         SourceKind::Video {
             path,
             playback: Playback::default(),
         }
-    } else if lower.ends_with(".gif") {
+    } else if ext.is_some_and(|e| e.eq_ignore_ascii_case("gif")) {
         SourceKind::Sequence {
             path,
             fps: 12.0,

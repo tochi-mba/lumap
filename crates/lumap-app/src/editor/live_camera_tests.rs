@@ -154,6 +154,10 @@ fn letting_go_of_a_switch_sign_stops_no_cue_wipes_no_paint_and_touches_no_record
     a.editor.project.cues[0]
         .values
         .insert("/surface/logo/opacity".into(), ParamValue::Number(0.0));
+    a.editor.store_cue("B", 2.0);
+    a.editor.project.cues[1]
+        .values
+        .insert("/surface/logo/opacity".into(), ParamValue::Number(0.0));
     assert!(a
         .editor
         .handle_control(&patch("/cue/go", ParamValue::Bool(true)), 10.0));

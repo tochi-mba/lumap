@@ -302,11 +302,11 @@ fn render_delete_row(
         .add_enabled_ui(!editor.show_mode, |ui| {
             crate::theme::danger_button(ui, DELETE_ALL_LABEL)
         })
-        .inner;
-    let btn = btn.on_disabled_hover_text(brought_media::LIVE_DELETE_MSG);
-    let btn = btn.on_hover_text(
-        "Empties the show's media folder. Pictures in your own folders are never touched.",
-    );
+        .inner
+        .on_disabled_hover_text(brought_media::LIVE_DELETE_MSG)
+        .on_hover_text(
+            "Empties the show's media folder. Pictures in your own folders are never touched.",
+        );
     if btn.clicked() && !editor.show_mode {
         ui_state.confirm_delete = true;
     }

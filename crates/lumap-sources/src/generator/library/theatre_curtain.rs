@@ -14,6 +14,9 @@ use std::f64::consts::TAU;
 
 /// Period of the silent automatic cycle: open for 1 minute in every 3 (180 s).
 const SILENT_CYCLE_S: f64 = 180.0;
+/// When the 60-second silent opening begins within each 3-minute cycle so the curtain starts
+/// closed and calm for the first few seconds.
+const SILENT_OPEN_START_S: f64 = 5.0;
 /// Duration the curtain stays open during a silent cycle (60 s including ramps).
 const SILENT_OPEN_S: f64 = 60.0;
 /// Smooth opening and closing ramp length (seconds) so nothing snaps or flashes.
@@ -43,19 +46,21 @@ struct Column {
 }
 
 /// Computes the curtain opening factor `gate` in `0.0..=1.0`.
-/// With music, bass drives the opening smoothly; without music, opens for 1 minute in every 3.
+/// With music, eased bass drives the opening smoothly (ignoring raw loudness spikes so drum hits
+/// cannot flap the curtain); without music, opens for 1 minute in every 3.
 pub(super) fn opening_gate(t: f64, pulse: AudioPulse) -> f64 {
     if !pulse.is_quiet() {
-        let energy = f64::from(pulse.bass.max(pulse.env * 0.7)).clamp(0.0, 1.0);
+        let energy = f64::from(pulse.bass).clamp(0.0, 1.0);
         return smoothstep(0.05, 0.45, energy);
     }
     let phase = t.rem_euclid(SILENT_CYCLE_S);
-    if phase >= SILENT_OPEN_S {
+    let end = SILENT_OPEN_START_S + SILENT_OPEN_S;
+    if phase < SILENT_OPEN_START_S || phase >= end {
         0.0
-    } else if phase < RAMP_S {
-        smoothstep(0.0, RAMP_S, phase)
-    } else if phase > SILENT_OPEN_S - RAMP_S {
-        smoothstep(SILENT_OPEN_S, SILENT_OPEN_S - RAMP_S, phase)
+    } else if phase < SILENT_OPEN_START_S + RAMP_S {
+        smoothstep(SILENT_OPEN_START_S, SILENT_OPEN_START_S + RAMP_S, phase)
+    } else if phase > end - RAMP_S {
+        smoothstep(end, end - RAMP_S, phase)
     } else {
         1.0
     }
@@ -63,7 +68,7 @@ pub(super) fn opening_gate(t: f64, pulse: AudioPulse) -> f64 {
 
 /// Draws the warm spotlight and silhouette of a pair of shoes in the open gap when the dial is
 /// turned all the way up.
-fn spotlight_pixel(u: f64, v: f64, t: f64) -> [u8; 4] {
+fn spotlight_pixel(u: f64, v: f64, t: f64, tint: [f64; 3], base_alpha: u8) -> [u8; 4] {
     let dx = (u - 0.5) / 0.24;
     let cone_width = 0.28 + 0.72 * v;
     let beam = (1.0 - (dx / cone_width).abs()).clamp(0.0, 1.0);
@@ -72,7 +77,7 @@ fn spotlight_pixel(u: f64, v: f64, t: f64) -> [u8; 4] {
     let pool = (1.0 - (pool_dx * pool_dx + pool_dy * pool_dy).sqrt()).clamp(0.0, 1.0);
     let light = (beam * 0.16 * (0.35 + 0.65 * v) + pool * 0.68).clamp(0.0, 0.76);
     if light <= 0.002 {
-        return [0, 0, 0, 255];
+        return [0, 0, 0, base_alpha];
     }
     // Pair of shoes gently shifting in the warm pool.
     let shuffle = (t * 0.45).sin() * 0.006;
@@ -83,17 +88,17 @@ fn spotlight_pixel(u: f64, v: f64, t: f64) -> [u8; 4] {
     if left_shoe || right_shoe {
         let sheen = 0.06 * pool;
         return [
-            (sheen * 255.0).round() as u8,
-            (sheen * 0.85 * 255.0).round() as u8,
-            (sheen * 0.70 * 255.0).round() as u8,
-            255,
+            (sheen * tint[0] * 255.0).round() as u8,
+            (sheen * 0.85 * tint[1] * 255.0).round() as u8,
+            (sheen * 0.70 * tint[2] * 255.0).round() as u8,
+            base_alpha,
         ];
     }
     [
-        (light * 255.0).round() as u8,
-        (light * 0.84 * 255.0).round() as u8,
-        (light * 0.56 * 255.0).round() as u8,
-        255,
+        (light * tint[0] * 255.0).round() as u8,
+        (light * 0.84 * tint[1] * 255.0).round() as u8,
+        (light * 0.56 * tint[2] * 255.0).round() as u8,
+        base_alpha,
     ]
 }
 
@@ -173,6 +178,8 @@ pub(super) fn draw(
         f64::from(color[1].clamp(0.0, 1.0)),
         f64::from(color[2].clamp(0.0, 1.0)),
     ];
+    let base_alpha_f = f64::from(color[3].clamp(0.0, 1.0));
+    let base_alpha = (base_alpha_f * 255.0).round() as u8;
     let mut rgba = vec![0_u8; (w as usize) * (h as usize) * 4];
     let hf = f64::from(h);
     let wf = f64::from(w);
@@ -187,7 +194,8 @@ pub(super) fn draw(
             if !col.in_curtain {
                 if spotlight {
                     let u = (f64::from(x as u32) + 0.5) / wf;
-                    rgba[px_off..px_off + 4].copy_from_slice(&spotlight_pixel(u, v, t));
+                    rgba[px_off..px_off + 4]
+                        .copy_from_slice(&spotlight_pixel(u, v, t, tint, base_alpha));
                 }
                 // Otherwise strictly [0, 0, 0, 0] so the look beneath shows through unchanged.
                 continue;
@@ -195,20 +203,24 @@ pub(super) fn draw(
             let bulge_band = (1.0 - ((v - 0.68) / 0.22).abs()).clamp(0.0, 1.0) * col.bulge;
             let (mut r, mut g, mut b) = if is_fringe {
                 let shine = (0.45 + 0.55 * col.fold) * col.tassel;
-                (0.95 * shine, 0.76 * shine, 0.24 * shine)
+                (
+                    0.95 * shine * tint[0],
+                    0.76 * shine * tint[1],
+                    0.24 * shine * tint[2],
+                )
             } else {
                 let shade = (col.fold * drape + bulge_band * 0.16).clamp(0.0, 0.96);
                 let lift = col.lift * 0.75;
                 (
-                    (tint[0] * shade + lift).clamp(0.0, 0.95),
-                    (tint[1] * shade + lift * 0.82).clamp(0.0, 0.95),
-                    (tint[2] * shade + lift * 0.72).clamp(0.0, 0.95),
+                    (tint[0] * (shade + lift)).clamp(0.0, 0.95),
+                    (tint[1] * (shade + lift * 0.82)).clamp(0.0, 0.95),
+                    (tint[2] * (shade + lift * 0.72)).clamp(0.0, 0.95),
                 )
             };
             let a = col.curtain_alpha;
             if a < 1.0 && spotlight {
                 let u = (f64::from(x as u32) + 0.5) / wf;
-                let bg = spotlight_pixel(u, v, t);
+                let bg = spotlight_pixel(u, v, t, tint, base_alpha);
                 let inv = 1.0 - a;
                 r = r * a + f64::from(bg[0]) / 255.0 * inv;
                 g = g * a + f64::from(bg[1]) / 255.0 * inv;
@@ -216,12 +228,12 @@ pub(super) fn draw(
                 rgba[px_off] = (r.clamp(0.0, 1.0) * 255.0).round() as u8;
                 rgba[px_off + 1] = (g.clamp(0.0, 1.0) * 255.0).round() as u8;
                 rgba[px_off + 2] = (b.clamp(0.0, 1.0) * 255.0).round() as u8;
-                rgba[px_off + 3] = 255;
+                rgba[px_off + 3] = base_alpha;
             } else {
                 rgba[px_off] = (r * 255.0).round() as u8;
                 rgba[px_off + 1] = (g * 255.0).round() as u8;
                 rgba[px_off + 2] = (b * 255.0).round() as u8;
-                rgba[px_off + 3] = (a * 255.0).round() as u8;
+                rgba[px_off + 3] = (a * base_alpha_f * 255.0).round() as u8;
             }
         }
     }

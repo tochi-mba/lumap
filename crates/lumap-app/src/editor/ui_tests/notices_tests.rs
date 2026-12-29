@@ -40,6 +40,17 @@ fn says(h: &Harness<'static, LumapApp>, words: &str) -> bool {
     h.query_all_by_label(words).next().is_some()
 }
 
+fn click_combo(h: &mut Harness<'static, LumapApp>, label: &str) {
+    h.get_by_role_and_label(Role::ComboBox, label)
+        .scroll_to_me();
+    h.run_steps(20);
+    h.get_by_role_and_label(Role::ComboBox, label)
+        .scroll_to_me();
+    h.run_steps(6);
+    h.get_by_role_and_label(Role::ComboBox, label).click();
+    settle(h);
+}
+
 #[test]
 fn an_app_joins_the_list_and_is_picked_for_and_put_back() {
     let _settings = settings_guard();
@@ -51,7 +62,7 @@ fn an_app_joins_the_list_and_is_picked_for_and_put_back() {
     assert!(says(&h, "1 to pick for") && says(&h, "New"));
     assert!(h.state().editor.status.contains("Chatter is new here"));
 
-    click(&mut h, "Chatter");
+    click_combo(&mut h, "Chatter");
     click(&mut h, "Words");
     assert_eq!(
         h.state().editor.notice_choice("Chatter"),
@@ -79,7 +90,12 @@ fn sixty_apps_are_found_by_name() {
     h.get_by_role_and_label(Role::TextInput, "Find an app")
         .type_text("program 42");
     settle(&mut h);
-    assert!(says(&h, "Program 42") && !says(&h, "Program 41"));
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "Program 42")
+            .is_some()
+            && h.query_by_role_and_label(Role::ComboBox, "Program 41")
+                .is_none()
+    );
     h.get_by_role_and_label(Role::TextInput, "Find an app")
         .type_text("x");
     settle(&mut h);
@@ -93,7 +109,10 @@ fn friends_are_here_is_one_switch_that_says_until_when() {
     let mut h = room(computer.path());
     click(&mut h, "Friends are here");
     assert!(h.state().editor.friends_here());
-    assert!(says(&h, "Only names on the wall, until 6:00."));
+    assert!(says(
+        &h,
+        "Only names on the wall, until 6:00. End it here or from a paired phone."
+    ));
     click(&mut h, "Friends are here");
     assert!(!h.state().editor.friends_here());
 }

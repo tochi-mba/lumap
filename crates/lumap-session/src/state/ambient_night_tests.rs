@@ -172,6 +172,7 @@ fn hand_set_wind_down_ends_after_end_hour_fading_smoothly_and_clears_room_file()
         (at_end.max_luminance - 0.55).abs() < 1e-5,
         "no jump at 7:00"
     );
+    e.flush_disk_writer();
 
     let mut restarted = Editor::new(demo_project(), None);
     let _ = restarted.use_room_file(file.clone());
@@ -214,6 +215,7 @@ fn held_hour_and_large_or_backward_clock_jumps_do_not_end_hand_set_wind_down() {
     // A held preview hour past end_hour changes nothing because tick_night_mode reads known_hour.
     let _ = e.tick_night_mode(10.0, Some(12.0));
     assert!(e.project.night_mode.enabled);
+    e.flush_disk_writer();
     let mut check = Editor::new(demo_project(), None);
     check.use_room_file(file);
     assert!(check.project.night_mode.enabled);

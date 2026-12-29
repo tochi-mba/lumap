@@ -849,6 +849,10 @@ fn cue_stop_ignores_off_from_control_midi_and_osc() {
     e.project.cues[0]
         .values
         .insert("/surface/logo/opacity".into(), ParamValue::Number(0.0));
+    e.store_cue("B", 2.0);
+    e.project.cues[1]
+        .values
+        .insert("/surface/logo/opacity".into(), ParamValue::Number(1.0));
     assert!(e.handle_control(&patch("/cue/go", ParamValue::Bool(true)), 10.0));
     assert!(e.cues.is_fading());
 

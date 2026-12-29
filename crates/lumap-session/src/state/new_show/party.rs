@@ -148,7 +148,13 @@ impl Editor {
             return Ok(());
         }
         let why = match self.write_autosave(Instant::now()) {
-            Ok(true) => return Ok(()),
+            Ok(true) => {
+                self.flush_disk_writer();
+                if !self.autosave.is_failing() {
+                    return Ok(());
+                }
+                self.status.clone()
+            }
             Ok(false) => "other unsaved work is still kept in their place".to_string(),
             Err(e) => e,
         };

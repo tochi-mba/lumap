@@ -523,10 +523,10 @@ mod tests {
         );
 
         let mut agenda_cfg = WidgetConfig::preset(WidgetKind::DayAgenda);
-        agenda_cfg.text = "09:00-11:00 Studio".into();
+        agenda_cfg.text = "11:00-13:00 Studio".into();
         let mut agenda_src = held(agenda_cfg.clone());
         let _ = agenda_src.frame(1.0).unwrap();
-        agenda_cfg.text = "09:00-11:00 Rehearsal".into();
+        agenda_cfg.text = "11:00-13:00 Rehearsal".into();
         agenda_src.configure(&SourceKind::Widget(agenda_cfg));
         let a_start = agenda_src.frame(2.0).unwrap();
         let a_late = agenda_src.frame(2.7).unwrap();

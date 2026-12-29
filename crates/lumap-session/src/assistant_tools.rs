@@ -633,6 +633,10 @@ mod tests {
         let (_, picked) = pick_theme("something for halloween", "left");
         assert_eq!(
             picked[0],
+            looks::find("Under the wallpaper").unwrap().source_kind()
+        );
+        assert_eq!(
+            picked[1],
             looks::find("Nocturnal alley").unwrap().source_kind()
         );
         let (theme, _) = pick_theme("christmas", "left");

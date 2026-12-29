@@ -558,10 +558,16 @@ impl Stage {
             if held.behind.count() * 2 > held.behind.total() {
                 // Mostly out of date: dark first, and then only what is lit.
                 frame.rgba.fill(0);
-                held.behind.keep(self.canvas.touched());
+                self.canvas.write_tiles_into(
+                    self.peak,
+                    self.canvas.touched(),
+                    self.shift,
+                    &mut frame.rgba,
+                );
+            } else {
+                self.canvas
+                    .write_tiles_into(self.peak, &held.behind, self.shift, &mut frame.rgba);
             }
-            self.canvas
-                .write_tiles_into(self.peak, &held.behind, self.shift, &mut frame.rgba);
         }
         held.behind.clear();
         let frame = Arc::clone(&held.frame);

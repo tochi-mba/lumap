@@ -89,9 +89,9 @@ fn the_lamps_light_in_the_order_the_pulse_meets_them_and_get_their_own_light_bac
     app.editor.reveal = Some(with_lamps(&app, t0));
     let dark = [0, 0, 0];
     assert_eq!(sweep(&mut app, t0 + secs(0.05)), [dark; 3]);
-    // When each is first lit, in steps of a thirtieth of a second.
+    // When each is first lit before the finish flash, in steps of a thirtieth of a second.
     let mut first = [None; 3];
-    for i in 0..190 {
+    for i in 0..180 {
         let t = i as f32 / 30.0;
         for (first, rgb) in first.iter_mut().zip(sweep(&mut app, t0 + secs(t))) {
             if first.is_none() && rgb.iter().all(|v| *v > 200) {

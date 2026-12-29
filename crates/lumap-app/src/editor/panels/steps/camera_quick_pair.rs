@@ -302,6 +302,12 @@ mod tests {
                 "Laptop webcam (qp test) is usually much quicker. Point it at the wall and lumap follows hands with it."
             )
             .is_some());
+        h.get_by_label("Try it: Laptop webcam (qp test)")
+            .scroll_to_me();
+        h.run_steps(20);
+        h.get_by_label("Try it: Laptop webcam (qp test)")
+            .scroll_to_me();
+        h.run_steps(6);
         h.get_by_label("Try it: Laptop webcam (qp test)").click();
         h.run_steps(3);
         assert!(h.state().editor.sightings.is_aiming());
@@ -324,6 +330,12 @@ mod tests {
         h2.state_mut().camera = listed(CameraHub::new(rig));
         h2.state_mut().panels.workspace = Workspace::Rig;
         h2.run_steps(4);
+        h2.get_by_label("Not now: Laptop webcam (qp test)")
+            .scroll_to_me();
+        h2.run_steps(20);
+        h2.get_by_label("Not now: Laptop webcam (qp test)")
+            .scroll_to_me();
+        h2.run_steps(6);
         h2.get_by_label("Not now: Laptop webcam (qp test)").click();
         h2.run_steps(3);
         assert!(h2

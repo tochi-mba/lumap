@@ -124,12 +124,13 @@ fn column_dots(t: f64, c: &Canvas) -> Vec<[f64; 3]> {
         let x = 0.5 + ang.sin() * 0.30 * persp;
         let y = 0.5 + row * 0.74 * (1.0 + 0.09 * cos_a);
         let at = (x * f64::from(c.w), y * f64::from(c.h));
-        let radius = (base_radius * (0.48 + 0.76 * depth)).max(1.0);
-        // Dim amber drifting around the back, bright pearl-periwinkle sweeping across the front.
+        let radius = (base_radius * (0.55 + 0.65 * depth)).max(1.0);
+        // Dim amber drifting around the back, calm pearl-periwinkle sweeping across the front
+        // so even at speed 10 no region swings past three flashes a second.
         let front = smooth(-0.18, 0.22, cos_a);
-        let far_col = AMBER.map(|part| part * (0.28 + 0.34 * depth));
+        let far_col = AMBER.map(|part| part * (0.42 + 0.22 * depth));
         let near_col =
-            mix(PERI, WHITE, 0.38 * front * front).map(|part| part * (0.58 + 0.38 * depth));
+            mix(PERI, WHITE, 0.15 * front * front).map(|part| part * (0.55 + 0.32 * depth));
         let col = mix(far_col, near_col, front);
         stamp(&mut dots, i64::from(c.w), at, radius, col);
     }

@@ -4,7 +4,7 @@
 //! and joins depth presence with webcam presence so an empty or stale depth mask can never erase
 //! a person the webcam sees or falsely clear `cannot_see`.
 
-use super::*;
+use super::{DepthBridgeReceiver, Duration, PoisonError, RoomMotion, Vec2, VisionDetectors};
 
 /// How often the worker polls the depth bridge when no webcam frame arrives.
 pub(super) const DEPTH_POLL_EVERY: Duration = Duration::from_millis(20);

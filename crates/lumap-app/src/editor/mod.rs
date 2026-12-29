@@ -760,7 +760,6 @@ impl LumapApp {
                     fail.log();
                     self.panels.error = Some(fail.short_summary());
                     self.open_fail = Some(fail);
-                    self.panels.home |= !self.editor.show_mode;
                     false
                 }
             },

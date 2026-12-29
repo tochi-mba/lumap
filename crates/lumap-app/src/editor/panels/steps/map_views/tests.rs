@@ -265,13 +265,7 @@ fn room_view_arrow_keys_nudge_active_handle_one_undo_step_each() {
         .warp
         .points()[0];
     let send_key = |h: &mut Harness<'_, RoomState>, key: egui::Key, modifiers: egui::Modifiers| {
-        h.input_mut().events.push(egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        });
+        h.key_press_modifiers(modifiers, key);
         h.run_steps(2);
     };
     send_key(&mut h, egui::Key::ArrowRight, egui::Modifiers::NONE);

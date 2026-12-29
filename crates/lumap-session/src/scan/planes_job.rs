@@ -101,7 +101,6 @@ impl Summary {
             ));
         }
         match rest.as_slice() {
-            [] => format!("Found {faces}"),
             [one] => format!("Found {faces}, {one}"),
             [first, second] => format!("Found {faces}, {first} and {second}"),
             _ => format!("Found {faces}"),

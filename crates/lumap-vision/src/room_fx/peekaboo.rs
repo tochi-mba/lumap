@@ -528,6 +528,24 @@ impl Wonder for Peekaboo {
             );
         }
         finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.8, &self.fade);
+        apply_unreached_mask(out, fields);
+    }
+}
+
+/// Clears post-bloom light that bled onto unreached occluders (such as a dark TV or curtain).
+fn apply_unreached_mask(out: &mut Rgba, fields: &RoomFields) {
+    let pixels = out.width as usize * out.height as usize;
+    if pixels == 0 || fields.unreached_mask.data.len() != pixels || out.data.len() != pixels * 4 {
+        return;
+    }
+    for (px, &unreached) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
+        if unreached >= 0.5 {
+            px.fill(0);
+        }
     }
 }
 

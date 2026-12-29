@@ -92,7 +92,13 @@ impl MultiRoom {
     /// Scales the solved room so the distance between views 0 and 1 equals `between` metres.
     #[must_use]
     pub fn in_metres(&self, between: f64) -> Self {
-        let current = self.metres.unwrap_or(1.0);
+        let current = if let Some(m) = self.metres {
+            m
+        } else if self.pose.views.len() >= 2 {
+            len3(sub3(self.pose.views[1].origin, self.pose.views[0].origin))
+        } else {
+            1.0
+        };
         let k = if current > 1e-12 {
             between / current
         } else {

@@ -43,6 +43,13 @@ fn ticking_start_with_windows_puts_this_show_on_the_list_and_unticking_takes_it_
     );
     assert!(h.state().panels.start_up.this_show);
 
+    // Turning Keep the room running on for the first time opens the one-shot sleep-hours prompt.
+    if h.query_by_label(crate::editor::panels::sleep_hours::LATER)
+        .is_some()
+    {
+        click(&mut h, crate::editor::panels::sleep_hours::LATER);
+    }
+
     click(&mut h, label);
     answered(&mut h);
     assert_eq!(*list.command.lock().unwrap(), None);

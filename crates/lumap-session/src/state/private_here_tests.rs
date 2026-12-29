@@ -244,6 +244,7 @@ fn a_kept_token_is_this_computers_and_never_comes_back_into_a_file() {
     // Every way the show is written after an edit, an undo and a redo.
     assert!(e.edit(|p| p.name = "mine".into()));
     e.autosave_now();
+    e.flush_disk_writer();
     let auto = crate::autosave::autosave_path(&place.show());
     assert!(!std::fs::read_to_string(&auto).unwrap().contains(TOKEN));
     assert!(e.undo());

@@ -918,7 +918,7 @@ impl LumapApp {
     }
 
     /// Updates `editor.room_light` from dark main wall-camera photos or scan black frames.
-    pub(crate) fn sync_ambient_room_light(&mut self, now: Instant) {
+    pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
         use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
         if self.optical_scan_active() {
             return;
@@ -929,17 +929,18 @@ impl LumapApp {
                 self.editor.project.camera.looks_at(d) == lumap_core::project::LooksAt::Wall
                     && self.editor.sees_wall(d) != lumap_session::sighting::Sees::No
             });
-            if let Some(f) = wall_cam.and_then(|d| self.camera.latest(&d, now)) {
-                if !super::lab::warm::cold(Some(&f)) {
-                    self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
-                }
+            if let Some(f) = wall_cam
+                .and_then(|d| self.camera.stream(&d))
+                .and_then(|s| s.latest())
+                .filter(|f| !super::lab::warm::cold(Some(f)))
+            {
+                self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
             }
         }
         if self.editor.room_light.is_none() {
             if let Some(scan) = self.editor.scans.ready().into_iter().next() {
-                let mut sum = 0u64;
+                let (mut sum, mut n) = (0u64, 0u64);
                 let step = (scan.black.data.len() / 256).max(1);
-                let mut n = 0u64;
                 for &v in scan.black.data.iter().step_by(step) {
                     sum += u64::from(v);
                     n += 1;

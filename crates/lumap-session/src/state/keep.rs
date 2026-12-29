@@ -399,6 +399,7 @@ impl Editor {
         mut load: impl FnMut(&Path) -> Result<Project, ProjectError>,
         mut save: impl FnMut(&Project, &Path) -> Result<(), ProjectError>,
     ) -> FlushReport {
+        self.flush_disk_writer();
         let mut report = FlushReport::default();
         let items = std::mem::take(&mut self.kept.left);
         let mut remaining = Vec::new();
@@ -485,10 +486,20 @@ impl Editor {
             return false;
         }
         if self.dirty {
-            if let Err(e) = self.write_autosave(Instant::now()) {
-                log::warn!("autosave before the next show: {e}");
-                self.stash_left_show(None);
-                return false;
+            match self.write_autosave(Instant::now()) {
+                Ok(true) => {
+                    self.flush_disk_writer();
+                    if self.autosave.is_failing() || self.kept.folder_is_dead(&path) {
+                        self.stash_left_show(None);
+                        return false;
+                    }
+                }
+                Ok(false) => {}
+                Err(e) => {
+                    log::warn!("autosave before the next show: {e}");
+                    self.stash_left_show(None);
+                    return false;
+                }
             }
         }
         true
@@ -788,6 +799,7 @@ mod playlist_tests {
         let (path, mut e) = saved_show(dir.path(), "powercut.lumap.toml");
         assert!(e.edit(|p| p.name = "evening edit".into()));
         e.enter_show_mode();
+        e.flush_disk_writer();
         // Simulate an unwritable folder where no sibling autosave could be kept.
         let _ = std::fs::remove_file(autosave::autosave_path(&path));
         assert!(e.handle_control(&rig_patch("/output/right/brightness", 0.33), 1.0));
@@ -923,6 +935,7 @@ mod playlist_tests {
         let (path, mut e) = saved_show(dir.path(), "keep-unsaved.lumap.toml");
         assert!(e.edit(|p| p.name = "person unsaved edit".into()));
         e.enter_show_mode();
+        e.flush_disk_writer();
         assert!(e.handle_control(&rig_patch("/output/right/brightness", 0.44), 1.0));
         assert!(e.stash_left_show(None));
         let fb = e.kept.left[0].fallback_path.clone().unwrap();

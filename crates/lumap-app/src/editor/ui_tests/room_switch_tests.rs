@@ -49,6 +49,7 @@ fn pending_open_never_silently_merges_and_keeps_bedroom_byte_for_byte() {
         .ambient_put(put_clock(&bed_surf, "bed-clock"))
         .unwrap();
     bed_ed.ambient_settings(|a| a.enabled = true);
+    bed_ed.flush_disk_writer();
     bed_ed.project.save(&bed_show).unwrap();
     let bed_file = RoomAmbient::room_path_in(&cfg, "bedroom");
     let bed_room_bytes = std::fs::read(&bed_file).unwrap();

@@ -319,8 +319,9 @@ fn an_empty_state_has_every_key() {
     let keys =
         |wire: &Value| -> Vec<String> { wire.as_object().unwrap().keys().cloned().collect() };
     assert_eq!(keys(&wire), keys(&wire_state(&busy(), RemoteRole::Full)));
-    assert_eq!(wire.as_object().unwrap().len(), 37);
+    assert_eq!(wire.as_object().unwrap().len(), 38);
     assert_eq!(wire["aim"], Value::Null);
+    assert_eq!(wire["tool_on_wall"], Value::Null);
     assert_eq!(wire["beam_dimming"], Value::Null);
     assert_eq!(wire["last_night"], "");
     assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");

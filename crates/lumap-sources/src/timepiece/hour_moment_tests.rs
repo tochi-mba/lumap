@@ -182,7 +182,8 @@ fn hour_moment_respects_night_hours_also_at_night_cue_holding_and_sound() {
 
 #[test]
 fn every_face_keeps_round_dial_or_unstretched_bounds_on_1_to_3_and_3_to_1() {
-    let at = 10.0 * 3600.0 + 10.0 * 60.0 + 30.0;
+    // At the top of the minute Orbit lights its full 60-dot ring so its dial bounds are symmetric.
+    let at = 10.0 * 3600.0 + 10.0 * 60.0;
     for aspect in [1.0 / 3.0, 3.0] {
         for face in ClockFace::ALL {
             let (mut src, _) = make_source(face, [1.0, 0.9, 0.8, 1.0], at);
@@ -211,12 +212,18 @@ fn sixty_frames_of_clock_and_hour_moment_complete_quickly() {
     let start = 12.0 * 3600.0 + 59.0 * 60.0 + 59.0;
     let (mut src, time) = make_source(ClockFace::Orbit, [0.85, 0.75, 0.65, 1.0], start);
     let _ = src.frame(0.0).unwrap();
+    let expected_w = ShownPlace {
+        aspect: 1.0,
+        short: 200.0,
+    }
+    .picture()
+    .0;
     let t0 = Instant::now();
     for i in 0..60 {
         let s = 13.0 * 3600.0 + f64::from(i) * 0.08;
         time.store(s.to_bits(), Ordering::Relaxed);
         let frame = src.frame(0.0).unwrap();
-        assert_eq!(frame.width, 200);
+        assert_eq!(frame.width, expected_w);
     }
     let avg_ms = t0.elapsed().as_secs_f64() * 1000.0 / 60.0;
     let limit_ms = if cfg!(debug_assertions) { 50.0 } else { 1.0 };

@@ -33,7 +33,7 @@ pub fn main_beam_row(
     state: &mut PanelState,
     hub: &mut lumap_sources::camera_hub::CameraHub,
 ) {
-    let device = editor.project.camera.device.clone();
+    let device = editor.project.camera.main_camera();
     if device.is_empty()
         || editor
             .project

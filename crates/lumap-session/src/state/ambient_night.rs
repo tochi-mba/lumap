@@ -230,7 +230,7 @@ fn build_night_status(
         NightPhase::WaitingForShow
     } else if rt.asleep {
         NightPhase::Asleep
-    } else if cfg.enabled || rt.manual_end.is_fading() {
+    } else if cfg.enabled || (rt.manual_end.is_fading() && appearance.is_active()) {
         NightPhase::Manual
     } else if appearance.is_active() {
         NightPhase::Scheduled

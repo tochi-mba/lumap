@@ -308,7 +308,10 @@ mod tests {
                 sentence, hover, ..
             } => {
                 assert!(sentence.contains("about ten times quicker"), "{sentence}");
-                assert!(hover.contains("Delay 1.6 s to 0.1 s."), "{hover}");
+                assert!(
+                    hover.contains("Delay 1.6 s to 0.1 s with Laptop webcam."),
+                    "{hover}"
+                );
             }
             other => panic!("expected TrySecondCamera, got {other:?}"),
         }

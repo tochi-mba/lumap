@@ -201,11 +201,17 @@ fn fallback_endpoints(input: &PlaneJoinInput<'_>) -> Option<[Vec2; 2]> {
 /// Classifies the touching join between faces `a` and `b` and emits shared endpoints.
 #[must_use]
 pub fn classify_join(input: &PlaneJoinInput<'_>) -> Option<SharedEdge> {
+    classify_join_scaled(input, 1.0)
+}
+
+fn classify_join_scaled(input: &PlaneJoinInput<'_>, coord_scale_px: f64) -> Option<SharedEdge> {
     if input.border.len() < 2
         || !input.a_plane.iter().all(|v| v.is_finite())
         || !input.b_plane.iter().all(|v| v.is_finite())
         || !input.g_px_per_k.is_finite()
         || !input.sigma_k.is_finite()
+        || !coord_scale_px.is_finite()
+        || coord_scale_px <= 0.0
     {
         return None;
     }
@@ -249,7 +255,7 @@ pub fn classify_join(input: &PlaneJoinInput<'_>) -> Option<SharedEdge> {
             note: None,
         });
     }
-    solve_crease_join(input, diff_slope, steep, med_err_px)
+    solve_crease_join(input, diff_slope, steep, med_err_px, coord_scale_px)
 }
 
 fn try_step_join(
@@ -287,6 +293,7 @@ fn solve_crease_join(
     diff_slope: [f64; 3],
     steep: f64,
     med_err_px: f64,
+    coord_scale_px: f64,
 ) -> Option<SharedEdge> {
     let [fb0, fb1] = fallback_endpoints(input)?;
     if !steep.is_finite() || steep < 1e-6 {
@@ -300,11 +307,12 @@ fn solve_crease_join(
     let mid = gp0.lerp(gp1, 0.5);
     let da = input.a_cov.map_or(0.0, |c| doubt_at(c, mid));
     let db = input.b_cov.map_or(0.0, |c| doubt_at(c, mid));
-    let sigma_geom = if input.a_cov.is_some() || input.b_cov.is_some() {
-        (da.hypot(db) / steep).max(0.05)
+    let raw_sigma = if input.a_cov.is_some() || input.b_cov.is_some() {
+        da.hypot(db) / steep
     } else {
-        (input.sigma_k / steep).max(0.05)
+        input.sigma_k / steep
     };
+    let sigma_geom = (raw_sigma * coord_scale_px).max(0.05);
 
     let Some(photo) = input.photo_edge else {
         if sigma_geom > MAX_GEOM_CREASE_PX {
@@ -465,16 +473,9 @@ pub fn extract_joins(planes: &Planes, sigma_k: f64, nearer_sign: f64) -> Vec<Sha
             nearer_sign,
             photo_edge: None,
         };
-        let Some(mut edge) = classify_join(&input) else {
+        let Some(mut edge) = classify_join_scaled(&input, unit) else {
             continue;
         };
-        if edge.kind == JoinKind::Crease {
-            edge.uncertainty_px *= unit;
-            if edge.uncertainty_px > MAX_GEOM_CREASE_PX {
-                edge.kind = JoinKind::Unknown;
-                edge.note = Some(EDGE_GUESSED_LABEL);
-            }
-        }
         edge.p0 = r.eyes.photo(edge.p0);
         edge.p1 = r.eyes.photo(edge.p1);
         out.push(edge);

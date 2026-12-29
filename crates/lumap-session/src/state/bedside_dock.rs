@@ -275,7 +275,8 @@ mod tests {
 
         let (rule_id, note) = e.add_night_standup_path_light_preset(Some("bedside"));
         assert!(!rule_id.is_empty());
-        assert!(note.contains("IR-capable"));
+        assert_eq!(note, NIGHT_STANDUP_HONEST_NOTE);
+        assert!(note.contains("infrared camera"));
     }
 
     #[test]

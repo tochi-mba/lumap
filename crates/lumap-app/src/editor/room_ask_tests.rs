@@ -113,8 +113,18 @@ fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
         .is_some());
 
     // Existing room name is refused.
-    h.get_by_label("What do you call this room?")
-        .type_text("Bedroom");
+    h.get_by_role_and_label(
+        egui::accesskit::Role::TextInput,
+        "What do you call this room?",
+    )
+    .focus();
+    h.run_steps(1);
+    h.get_by_role_and_label(
+        egui::accesskit::Role::TextInput,
+        "What do you call this room?",
+    )
+    .type_text("Bedroom");
+    h.run_steps(1);
     h.get_by_label("Use this name").click();
     h.run_steps(2);
     assert!(h
@@ -122,23 +132,21 @@ fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
         .is_some());
 
     // Valid new room switches, leaves undo step, and offers Scan this projector.
-    h.input_mut().events.push(egui::Event::Key {
-        key: egui::Key::A,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::CTRL,
-    });
-    h.input_mut().events.push(egui::Event::Key {
-        key: egui::Key::Backspace,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    });
+    h.get_by_role_and_label(
+        egui::accesskit::Role::TextInput,
+        "What do you call this room?",
+    )
+    .focus();
     h.run_steps(1);
-    h.get_by_label("What do you call this room?")
-        .type_text("Studio");
+    h.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::A);
+    h.key_press(egui::Key::Backspace);
+    h.run_steps(1);
+    h.get_by_role_and_label(
+        egui::accesskit::Role::TextInput,
+        "What do you call this room?",
+    )
+    .type_text("Studio");
+    h.run_steps(1);
     h.get_by_label("Use this name").click();
     h.run_steps(2);
     assert_eq!(read_room_id(&h.state().project).as_deref(), Some("studio"));
@@ -260,11 +268,16 @@ fn unsaved_warning_card_shows_message_open_button_and_marks_warned() {
         .with_size(egui::vec2(560.0, 200.0))
         .build_ui_state(
             |ui, actions: &mut super::super::panels::Actions| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                    ui.ctx().request_repaint();
+                    return;
+                }
                 unsaved_warnings_card(ui, std::slice::from_ref(&warn), actions);
             },
             super::super::panels::Actions::default(),
         );
-    h.run_steps(2);
+    h.run_steps(3);
     assert!(h.query_by_label(&warn.message).is_some());
     assert!(dir.path().join(".draft-1.removal-warned").is_file());
     h.get_by_label("Open it").click();

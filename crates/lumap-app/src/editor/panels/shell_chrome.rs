@@ -59,7 +59,12 @@ pub fn coach(
                         // The projectors' own card has the buttons once there is one.
                         Workspace::Rig if r.setup_done() => {}
                         Workspace::Rig if monitors > 1 => {
-                            if ui.button("Use every display").clicked() {
+                            if super::with_term_description(
+                                ui.button("Use every display"),
+                                "Use every display",
+                            )
+                            .clicked()
+                            {
                                 actions.create_outputs = true;
                             }
                         }

@@ -476,7 +476,7 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     let fallback = bare.light.trace.as_ref().unwrap();
     assert!(fallback.on_its_own());
     assert!(fallback.chains() > 0);
-    assert_eq!((fallback_frame.width, fallback_frame.height), (106, 60));
+    assert_eq!((fallback_frame.width, fallback_frame.height), (640, 360));
 }
 
 #[test]

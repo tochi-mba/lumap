@@ -71,9 +71,13 @@ fn upright_phone_framing_shows_upright_advice_and_scan_anyway_without_blocked() 
     h.state_mut().scan = Some(sess);
     h.state_mut().panels.scan_sheet = true;
     h.run_steps(3);
-    assert!(h
-        .query_by_label_contains("The camera's picture is upright. Turn the phone on its side.")
-        .is_some());
+    assert!(
+        h.query_all_by_label_contains(
+            "The camera's picture is upright. Turn the phone on its side."
+        )
+        .count()
+            >= 1
+    );
     assert!(h.query_by_label("Scan anyway").is_some());
     assert!(h.query_by_label_contains("sends no light back").is_none());
 }

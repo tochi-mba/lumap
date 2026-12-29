@@ -30,17 +30,25 @@ pub fn safety_copy_failed_status(reason: &str) -> String {
     format!("Could not save a safety copy: {reason}. Check the disk has room, then press Ctrl+S.")
 }
 
+/// Callback replacing [`autosave::write`].
+pub type WriteAutosaveHook = Arc<dyn Fn(&Project, &Path, &str) -> Result<(), String> + Send + Sync>;
+
+/// Callback replacing [`autosave::remove`].
+pub type RemoveFileHook = Arc<dyn Fn(&Path) + Send + Sync>;
+
+/// Callback replacing atomic TOML file writes for the room and override files.
+pub type WriteFileHook = Arc<dyn Fn(&Path, &str) -> Result<(), String> + Send + Sync>;
+
 /// Optional test/injection callbacks so slow-writer and failure tests drive the real session
 /// autosave and close paths without touching global state.
 #[derive(Clone, Default)]
 pub struct WriteHooks {
     /// Replaces [`autosave::write`] when present.
-    pub write_autosave:
-        Option<Arc<dyn Fn(&Project, &Path, &str) -> Result<(), String> + Send + Sync>>,
+    pub write_autosave: Option<WriteAutosaveHook>,
     /// Replaces [`autosave::remove`] when present.
-    pub remove_file: Option<Arc<dyn Fn(&Path) + Send + Sync>>,
+    pub remove_file: Option<RemoveFileHook>,
     /// Replaces atomic TOML file writes for the room and override files when present.
-    pub write_file: Option<Arc<dyn Fn(&Path, &str) -> Result<(), String> + Send + Sync>>,
+    pub write_file: Option<WriteFileHook>,
 }
 
 impl std::fmt::Debug for WriteHooks {
@@ -249,15 +257,18 @@ impl DiskWriter {
     /// after flushing). Intended for slow-writer and error tests.
     pub fn set_hooks(&self, hooks: WriteHooks) {
         self.flush();
-        *self.hooks.lock().unwrap_or_else(PoisonError::into_inner) = hooks.clone();
+        let has_autosave = hooks.write_autosave.is_some();
+        let has_remove = hooks.remove_file.is_some();
+        let has_write = hooks.write_file.is_some();
+        *self.hooks.lock().unwrap_or_else(PoisonError::into_inner) = hooks;
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(worker) = guard.as_mut() {
-            if worker.hooks.write_autosave.is_some() != hooks.write_autosave.is_some()
-                || worker.hooks.remove_file.is_some() != hooks.remove_file.is_some()
-                || worker.hooks.write_file.is_some() != hooks.write_file.is_some()
-                || hooks.write_autosave.is_some()
-                || hooks.remove_file.is_some()
-                || hooks.write_file.is_some()
+            if worker.hooks.write_autosave.is_some() != has_autosave
+                || worker.hooks.remove_file.is_some() != has_remove
+                || worker.hooks.write_file.is_some() != has_write
+                || has_autosave
+                || has_remove
+                || has_write
             {
                 worker.tx.take();
                 if let Some(h) = worker.handle.take() {
@@ -410,7 +421,7 @@ fn run_job(
         }
         WriteJob::Room(j) => {
             doing.now("writing room file");
-            if let Some(err) = run_room(j, hooks) {
+            if let Some(err) = run_room(&j, hooks) {
                 let _ = tx_out.send(WriteOutcome::RoomFailed { reason: err });
             }
         }
@@ -536,7 +547,7 @@ fn run_keep(job: KeepJob, hooks: &WriteHooks) -> WriteOutcome {
     }
 }
 
-fn run_room(job: RoomJob, hooks: &WriteHooks) -> Option<String> {
+fn run_room(job: &RoomJob, hooks: &WriteHooks) -> Option<String> {
     let result = if let Some(hook) = &hooks.write_file {
         toml::to_string_pretty(&job.room)
             .map_err(|e| e.to_string())
@@ -548,21 +559,18 @@ fn run_room(job: RoomJob, hooks: &WriteHooks) -> Option<String> {
 }
 
 fn run_override(job: OverrideJob, hooks: &WriteHooks) -> Result<(), String> {
-    match job.contents {
-        Some(raw) => {
-            if let Some(hook) = &hooks.write_file {
-                hook(&job.path, &raw)
-            } else {
-                crate::settings::write_whole(&job.path, &raw)
-            }
+    if let Some(raw) = job.contents {
+        if let Some(hook) = &hooks.write_file {
+            hook(&job.path, &raw)
+        } else {
+            crate::settings::write_whole(&job.path, &raw)
         }
-        None => {
-            if let Some(hook) = &hooks.remove_file {
-                hook(&job.path);
-            } else {
-                let _ = std::fs::remove_file(&job.path);
-            }
-            Ok(())
+    } else {
+        if let Some(hook) = &hooks.remove_file {
+            hook(&job.path);
+        } else {
+            let _ = std::fs::remove_file(&job.path);
         }
+        Ok(())
     }
 }

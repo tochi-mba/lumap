@@ -138,11 +138,13 @@ pub fn surface_panel(
     }
 
     ui.add_space(10.0);
-    let del = ui.add_enabled_ui(!surface.locked, |ui| {
-        crate::theme::danger_button(ui, &format!("Delete {id}"))
-    });
-    del.response.on_disabled_hover_text(LOCKED_HOVER_HINT);
-    if del.inner.clicked() {
+    let del = ui
+        .add_enabled_ui(!surface.locked, |ui| {
+            crate::theme::danger_button(ui, &format!("Delete {id}"))
+                .on_disabled_hover_text(LOCKED_HOVER_HINT)
+        })
+        .inner;
+    if del.clicked() {
         if lumap_session::scan::map_room::is_cut_child(&editor.project, id) {
             lumap_session::scan::map_room::delete_child_filling_wall(editor, id);
         } else {

@@ -90,6 +90,7 @@ pub(super) fn render_tuned(
             pulse.clamped(),
             tuning,
         )
+        .map(|frame| super::finish_frame(kind, frame))
         .unwrap_or_else(|| render_live(kind, t, color, width, height, pulse)),
         _ => render_live(kind, t, color, width, height, pulse),
     }

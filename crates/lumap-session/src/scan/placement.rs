@@ -219,19 +219,21 @@ mod tests {
 
     #[test]
     fn moved_room_refuses_join_and_says_to_scan_again() {
-        let (w, h) = (24u32, 16u32);
+        let (w, h) = (32u32, 32u32);
         let mut main_proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
         let mut side_proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
-        // Scramble 6 tiles (each 8x8 = 64 px) so no single homography or F fits >= 60%.
-        let map_tile = [4u32, 2, 5, 0, 1, 3];
+        // Bijective nonlinear pixel scramble over 32x32 so neither a homography nor any
+        // fundamental matrix fits >= 60% of correspondences.
         for y in 0..h {
             for x in 0..w {
                 let i = (y * w + x) as usize;
                 main_proj[i] = [x as f32, y as f32];
-                let tile = (y / 8) * 3 + (x / 8);
-                let dst = map_tile[tile as usize];
-                let dx = (dst % 3) * 8 + (x % 8);
-                let dy = (dst / 3) * 8 + (y % 8);
+                let mut k = (i as u32).wrapping_mul(373) & 1023;
+                k ^= k >> 5;
+                k = k.wrapping_mul(619) & 1023;
+                k ^= k >> 4;
+                let dx = k % w;
+                let dy = k / w;
                 side_proj[i] = [dx as f32, dy as f32];
             }
         }

@@ -169,8 +169,16 @@ fn character_sliders_and_stroke_button_work_on_creatures_card() {
 
     // Move each of the four character sliders by accessible name.
     for label in [LAZY_TO_LIVELY, SHY_TO_BOLD, SWEET_TO_CHEEKY, QUIET_TO_NOISY] {
-        let rect = h.get_by_label(label).rect();
-        drag(&mut h, rect.center(), rect.right_center());
+        h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
+        h.run_steps(20);
+        h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
+        h.run_steps(6);
+        let rect = h.get_by_role_and_label(Role::Slider, label).rect();
+        drag(
+            &mut h,
+            rect.center(),
+            egui::pos2(rect.right() - 4.0, rect.center().y),
+        );
     }
     settle(&mut h);
     let SourceKind::Pet(pet) = kind_of(&h, &mote) else {

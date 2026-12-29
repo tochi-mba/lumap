@@ -69,7 +69,11 @@ mod tests {
     fn it_starts_with_the_camera_on_and_no_other_effect_does() {
         for e in RoomEffect::ALL {
             let on = e.start_tuning().camera_react;
-            assert_eq!(on, e == RoomEffect::Stillness, "{e:?}");
+            assert_eq!(
+                on,
+                matches!(e, RoomEffect::Stillness | RoomEffect::FadeTheRoom),
+                "{e:?}"
+            );
         }
     }
 

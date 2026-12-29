@@ -61,15 +61,15 @@ pub(super) struct Hold {
     probe_wait: f64,
     width: usize,
     height: usize,
-    base_hold: f64,
-    max_hold: f64,
+    base_secs: f64,
+    max_secs: f64,
 }
 
 impl Hold {
     pub(super) fn new(
         raster: (u32, u32),
-        base_hold: f64,
-        max_hold: f64,
+        base_secs: f64,
+        max_secs: f64,
         relapse: f64,
         probe_wait: f64,
     ) -> Self {
@@ -77,15 +77,15 @@ impl Hold {
         let n = width * height;
         Self {
             until: vec![f64::NEG_INFINITY; n],
-            wait: vec![base_hold; n],
+            wait: vec![base_secs; n],
             phase: vec![HoldPhase::Idle; n],
             last_cleared: vec![f64::NEG_INFINITY; n],
             relapse,
             probe_wait,
             width,
             height,
-            base_hold,
-            max_hold,
+            base_secs,
+            max_secs,
         }
     }
 
@@ -122,9 +122,9 @@ impl Hold {
                         HoldPhase::Idle => t - self.last_cleared[i] < self.relapse,
                     };
                     self.wait[i] = if again {
-                        (self.wait[i] * 2.0).min(self.max_hold)
+                        (self.wait[i] * 2.0).min(self.max_secs)
                     } else {
-                        self.base_hold
+                        self.base_secs
                     };
                 }
                 self.until[i] = t + self.wait[i];
@@ -148,7 +148,7 @@ impl Hold {
                     self.last_cleared[i] = t;
                 }
                 HoldPhase::Probing { .. } => {
-                    self.wait[i] = (self.wait[i] * 2.0).min(self.max_hold);
+                    self.wait[i] = (self.wait[i] * 2.0).min(self.max_secs);
                     self.until[i] = t + self.wait[i];
                     self.phase[i] = HoldPhase::Holding;
                     dark_mask[i] = true;

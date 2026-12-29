@@ -1,10 +1,8 @@
 //! Editor state and every edit operation, kept free of egui so it can be tested headless.
 
 use crate::autosave::{self, Autosave};
-use lumap_control::feedback::OscFeedback;
-use lumap_control::midi::MidiListener;
-use lumap_control::web::RemoteServer;
-use lumap_control::OscServer;
+use crate::disk_writer::DiskWriter;
+use lumap_control::{feedback::OscFeedback, midi::MidiListener, web::RemoteServer, OscServer};
 use lumap_core::project::{Crop, Fit, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
 use lumap_core::{
@@ -12,6 +10,7 @@ use lumap_core::{
     cues::CueRunner,
     mask::Mask,
     midimap::{MidiEvent, MidiMode},
+    recording_consent::{LegacyMovementNotice, LiveStopGuard},
     warp::WarpKind,
 };
 use lumap_render::scene::MaskCache;
@@ -208,7 +207,7 @@ pub struct Editor {
     /// True while another window's autosave holds our place (said once on the status line).
     pub autosave_held: bool,
     /// Ordered background writer for autosaves, kept live settings, room and override files.
-    pub disk_writer: crate::disk_writer::DiskWriter,
+    pub disk_writer: DiskWriter,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -246,9 +245,9 @@ pub struct Editor {
     /// Caller identity for `record_ask`.
     pub record_asker: Option<lumap_core::recording_consent::RecordingAsker>,
     /// Two-second live-show stop guard for shortcuts and controllers.
-    pub record_stop_guard: lumap_core::recording_consent::LiveStopGuard,
+    pub record_stop_guard: LiveStopGuard,
     /// One-time notice tracker for legacy movement-to-record ties.
-    pub legacy_movement_record_notice: lumap_core::recording_consent::LegacyMovementNotice,
+    pub legacy_movement_record_notice: LegacyMovementNotice,
     /// A recording is under way (the app says so each frame), for the phone remote.
     pub recording: bool,
     /// What this computer agreed to for this show: camera view, microphone, internet.
@@ -582,7 +581,7 @@ impl Editor {
             autosave_id: autosave::writer_id(),
             autosave_adopted: None,
             autosave_held: false,
-            disk_writer: Default::default(),
+            disk_writer: DiskWriter::default(),
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
@@ -601,8 +600,8 @@ impl Editor {
             feedback: None,
             record_ask: None,
             record_asker: None,
-            record_stop_guard: Default::default(),
-            legacy_movement_record_notice: Default::default(),
+            record_stop_guard: LiveStopGuard::default(),
+            legacy_movement_record_notice: LegacyMovementNotice::default(),
             recording: false,
             consents,
             here,

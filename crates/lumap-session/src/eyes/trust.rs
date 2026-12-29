@@ -796,7 +796,19 @@ impl NudgeTracker {
             *guard_entry = (scan_ptr, SecondCamGuard::new(role));
         }
         let eval = evaluate_nudge(&entry.1, &gray);
-        let verdict = guard_entry.1.observe_frame(white, &gray);
+        let mut report = lumap_vision::second_cam_moved::assess_frame_shift(
+            white,
+            &gray,
+            lumap_vision::second_cam_moved::MAX_SEARCH_PX,
+        );
+        if report.size_matches
+            && (!report.mean_luma.is_finite()
+                || report.mean_luma < lumap_vision::second_cam_moved::DIM_ROOM_LUMA)
+        {
+            report.matched_patches = 0;
+            report.median_shift_px = None;
+        }
+        let verdict = guard_entry.1.observe_report(&report);
         self.verdicts.insert(camera.to_string(), verdict);
         let sliding = self.prev_gray.get(camera).is_some_and(|prev| {
             lumap_vision::shift::estimate(prev, &gray, 32)

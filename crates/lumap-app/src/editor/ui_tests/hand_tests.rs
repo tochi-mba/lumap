@@ -446,9 +446,7 @@ fn the_live_hands_switch_says_when_hands_are_slow() {
     assert!(h.query_by_label(slow_words).is_none());
 
     // When slow-hands state is set, the switch states it in words (not colour alone).
-    h.ctx
-        .data_mut(|d| d.insert_temp(egui::Id::NULL.with("lumap-hands-slow"), true));
-    settle(&mut h);
+    show(&mut h, news(HandSight::Slow));
     assert!(h.query_by_label(hands_on_slow).is_some());
     assert!(h.query_by_label(slow_words).is_some());
 
@@ -459,9 +457,7 @@ fn the_live_hands_switch_says_when_hands_are_slow() {
     click(&mut h, hands_off);
     assert!(h.query_by_label(slow_words).is_some());
 
-    h.ctx
-        .data_mut(|d| d.insert_temp(egui::Id::NULL.with("lumap-hands-slow"), false));
-    settle(&mut h);
+    show(&mut h, news(HandSight::Seen));
     assert!(h.query_by_label(hands_on).is_some());
     assert!(h.query_by_label(slow_words).is_none());
 }

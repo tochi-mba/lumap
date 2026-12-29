@@ -323,6 +323,27 @@ pub(crate) fn render(
         dt
     };
     let shadow = shadow_mask(inputs, kind, size);
+    render_source(kind, inputs, state, &shadow, size, (dt, t, wipe));
+    let mut rgba = state.out.data.clone();
+    if matches!(kind, SourceKind::Room { .. }) {
+        // One falloff for every room effect, those to come included: nothing lights the border.
+        state.reach.fade_rgba(&mut rgba);
+    }
+    Frame {
+        width: w,
+        height: h,
+        rgba,
+    }
+}
+
+fn render_source(
+    kind: &SourceKind,
+    inputs: &Inputs,
+    state: &mut State,
+    shadow: &Gray,
+    size: (u32, u32),
+    (dt, t, wipe): (f64, f64, u64),
+) {
     match kind {
         SourceKind::Room {
             effect,
@@ -338,7 +359,7 @@ pub(crate) fn render(
                 speed: *speed,
                 tuning,
                 text,
-                shadow: &shadow,
+                shadow,
                 dt,
             };
             if light_fx::draws(*effect) {
@@ -366,14 +387,14 @@ pub(crate) fn render(
                 &mut state.nature,
                 &mut state.out,
                 inputs,
-                &shadow,
+                shadow,
                 size,
                 &look,
                 dt,
             );
         }
         SourceKind::Room { effect, .. } if wonders::draws(*effect) => {
-            wonders::render(state, inputs, kind, &shadow, dt);
+            wonders::render(state, inputs, kind, shadow, dt);
         }
         SourceKind::Room {
             effect,
@@ -382,7 +403,7 @@ pub(crate) fn render(
             text,
             ..
         } => {
-            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, text, dt);
+            render_room_effect(state, inputs, shadow, *effect, *color, *speed, text, dt);
         }
         SourceKind::Paint {
             input,
@@ -406,16 +427,6 @@ pub(crate) fn render(
             );
         }
         _ => {}
-    }
-    let mut rgba = state.out.data.clone();
-    if matches!(kind, SourceKind::Room { .. }) {
-        // One falloff for every room effect, those to come included: nothing lights the border.
-        state.reach.fade_rgba(&mut rgba);
-    }
-    Frame {
-        width: w,
-        height: h,
-        rgba,
     }
 }
 

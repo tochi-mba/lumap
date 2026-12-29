@@ -464,12 +464,19 @@ fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one(
     let mut editor = Editor::new(demo_project(), None);
     let out_id = editor.project.outputs[0].id.clone();
     let surf_id = editor.project.surfaces[0].id.clone();
-    let src_id = add_widget_to_surface(
+    let piece_id = add_widget_to_surface(
         &mut editor,
         &surf_id,
         WidgetConfig::preset(WidgetKind::TimerPomodoro),
     )
     .expect("widget piece added");
+    let src_id = editor
+        .project
+        .ambient
+        .piece(&piece_id)
+        .expect("piece exists")
+        .source
+        .clone();
     editor.selection = Selection::Source(src_id.clone());
 
     // Without camera/scan, switch is visible but greyed with the reason and Open Rig button.

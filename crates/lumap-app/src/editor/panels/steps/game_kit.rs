@@ -120,14 +120,21 @@ pub fn dialog(
                      brings the beat, hands and controllers in",
                 );
             ui.add_space(6.0);
+            let depth_why = if has_scan {
+                depth_note.as_deref().unwrap_or(KIT_NO_SCAN)
+            } else {
+                KIT_NO_SCAN
+            };
             ui.add_enabled(
                 depth_note.is_none(),
                 egui::Checkbox::new(&mut packs.depth, KIT_DEPTH),
-            );
+            )
+            .on_disabled_hover_text(depth_why);
             ui.add_enabled(
                 has_scan,
                 egui::Checkbox::new(&mut packs.room_photo, KIT_ROOM_PHOTO),
-            );
+            )
+            .on_disabled_hover_text(KIT_NO_SCAN);
             if let Some(note) = depth_note.as_deref() {
                 ui.label(if has_scan { note } else { KIT_NO_SCAN });
             }
@@ -194,7 +201,8 @@ fn roles(ui: &mut egui::Ui, editor: &mut Editor) {
         .map(|s| s.id.clone())
         .collect();
     egui::ScrollArea::vertical()
-        .max_height(220.0)
+        .max_height(160.0)
+        .auto_shrink([false, true])
         .show(ui, |ui| {
             for id in &ids {
                 role_menu(ui, editor, id);

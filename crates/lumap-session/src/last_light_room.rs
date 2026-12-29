@@ -123,7 +123,9 @@ impl Editor {
         } else {
             cap
         };
-        let asleep = wall.blackout || wall.master < 0.5;
+        let asleep = wall.blackout
+            || wall.master < 0.5
+            || (laid && self.night_status().asleep && path_light <= 0.0);
         let over = NightOver {
             dims_to,
             path_light,

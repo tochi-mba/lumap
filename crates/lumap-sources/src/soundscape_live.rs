@@ -85,12 +85,12 @@ fn mix64(mut x: u64) -> u64 {
 /// Initial calibrated gain per soundscape so RMS begins close to [`LOUDNESS`].
 const fn base_gain(scape: Soundscape) -> f32 {
     match scape {
-        Soundscape::Hearth => 0.58,
-        Soundscape::Rain => 0.56,
-        Soundscape::Night => 0.98,
-        Soundscape::Focus => 1.28,
-        Soundscape::MorningWind => 0.52,
-        Soundscape::Tanpura => 1.90,
+        Soundscape::Hearth => 0.68,
+        Soundscape::Rain => 0.65,
+        Soundscape::Night => 0.63,
+        Soundscape::Focus => 1.38,
+        Soundscape::MorningWind => 0.44,
+        Soundscape::Tanpura => 0.82,
     }
 }
 
@@ -273,7 +273,7 @@ pub struct LiveSoundscape {
     crickets: CricketState,
     thunder: ThunderState,
     tanpura: TanpuraState,
-    rms_est: f32,
+    ms_est: f32,
     gain: f32,
     engine: SoundscapeEngine,
 }
@@ -348,7 +348,7 @@ impl LiveSoundscape {
                 next_string: 0,
                 wait: 0.05,
             },
-            rms_est: LOUDNESS / initial_gain,
+            ms_est: (LOUDNESS / initial_gain).powi(2),
             gain: initial_gain,
             engine: SoundscapeEngine::Live,
         }
@@ -485,12 +485,13 @@ impl LiveSoundscape {
             frame_sq += v * v;
             *dst = v;
         }
-        // Slow loudness stabilizer keeps output within 1 dB of `LOUDNESS` without pumping.
-        let frame_rms = (frame_sq / count.max(1) as f32).sqrt();
+        // Slow loudness stabilizer keeps output RMS within 1 dB of `LOUDNESS` without pumping.
+        let frame_ms = frame_sq / count.max(1) as f32;
         let alpha = dt / AGC_TAU_SECS;
-        self.rms_est += alpha * (frame_rms - self.rms_est);
-        let desired = if self.rms_est > 1e-4 {
-            (LOUDNESS / self.rms_est).clamp(0.3, 4.0)
+        self.ms_est += alpha * (frame_ms - self.ms_est);
+        let rms_est = self.ms_est.max(0.0).sqrt();
+        let desired = if rms_est > 1e-4 {
+            (LOUDNESS / rms_est).clamp(0.3, 4.0)
         } else {
             self.gain
         };

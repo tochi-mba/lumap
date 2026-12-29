@@ -180,6 +180,11 @@ mod tests {
             .with_size(egui::vec2(683.0, 384.0))
             .build_ui_state(
                 |ui, (editor, ask): &mut (Editor, Option<SleepHoursDialog>)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
                     let ctx = ui.ctx().clone();
                     sheet(&ctx, editor, ask);
                 },

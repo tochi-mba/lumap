@@ -739,6 +739,7 @@ fn light_returns_within_a_few_seconds_after_person_leaves() {
             j.note_with_show(f64::from(step) * dt, &show, &show);
         }
         let mut detected_at: Option<f64> = None;
+        let mut last_seen_at: Option<f64> = None;
         let mut cleared_at: Option<f64> = None;
         for step in 1..=320 {
             let t = f64::from(step) * dt;
@@ -755,6 +756,9 @@ fn light_returns_within_a_few_seconds_after_person_leaves() {
             let somebody = (0.0..2.0).contains(&obs_t);
             let obs = room_blocking(obs_light, somebody);
             if let Some(detail) = j.look_detail(t, &obs) {
+                if detail.person_seen {
+                    last_seen_at = Some(t);
+                }
                 let out =
                     state.step_paced(&detail.raster, dt, Some(&detail.self_rising), climb_secs);
                 let p = out.pass(0.5, 0.5);
@@ -768,8 +772,9 @@ fn light_returns_within_a_few_seconds_after_person_leaves() {
             }
         }
         let det = detected_at.unwrap_or_else(|| panic!("lag {lag_s}s: never detected"));
+        let last_seen = last_seen_at.unwrap_or(det);
         let clr = cleared_at.unwrap_or_else(|| panic!("lag {lag_s}s: never cleared after leaving"));
-        let after_hold = clr - (det + HOLD);
+        let after_hold = clr - (last_seen + HOLD);
         assert!(
             after_hold <= lag_s + LAG_SLACK + PROBE_SETTLE_SECS + 0.5,
             "lag {lag_s}s: cleared {after_hold:.2}s after hold expired"

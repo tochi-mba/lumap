@@ -591,11 +591,15 @@ mod tests {
         let noisy_pair = |seed: u32| -> (Rgba, Rgba) {
             let mk = |salt: u32| {
                 rgba_solid(w, h, |x, y| {
-                    let hval = (x.wrapping_mul(37)
-                        ^ y.wrapping_mul(91)
-                        ^ seed.wrapping_mul(131)
-                        ^ salt.wrapping_mul(17))
-                        % 19;
+                    let mut v = x
+                        .wrapping_mul(0x9E37_79B1)
+                        .wrapping_add(y.wrapping_mul(0x85EB_CA77))
+                        .wrapping_add(seed.wrapping_mul(0xC2B2_AE3D))
+                        .wrapping_add(salt.wrapping_mul(0x27D4_EB2F));
+                    v ^= v >> 15;
+                    v = v.wrapping_mul(0x2C1B_3C6D);
+                    v ^= v >> 12;
+                    let hval = v % 19;
                     let q = (base_val(x) + f64::from(hval) - 9.0)
                         .round()
                         .clamp(0.0, 255.0) as u8;
@@ -604,26 +608,28 @@ mod tests {
             };
             (mk(1), mk(2))
         };
-        let edge_positions = |img: &Rgba| -> Vec<f64> {
+        let edge_positions_f64 = |img: &[f64]| -> Vec<f64> {
             let wu = w as usize;
-            (4..h as usize - 4)
+            let rad = 4usize;
+            let span = (2 * rad + 1) as f64;
+            (rad..h as usize - rad)
                 .map(|y| {
+                    let at = |xx: usize| -> f64 {
+                        ((y - rad)..=(y + rad))
+                            .map(|yy| img[yy * wu + xx])
+                            .sum::<f64>()
+                            / span
+                    };
                     let (mut best_x, mut best_g) = (wu / 2, -1.0_f64);
                     for x in 20..44 {
-                        let l = f64::from(img.data[(y * wu + x - 1) * 4]);
-                        let r = f64::from(img.data[(y * wu + x + 1) * 4]);
-                        let g = (r - l).abs();
+                        let g = (at(x + 1) - at(x - 1)).abs();
                         if g > best_g {
                             best_g = g;
                             best_x = x;
                         }
                     }
-                    let gl = (f64::from(img.data[(y * wu + best_x) * 4])
-                        - f64::from(img.data[(y * wu + best_x - 2) * 4]))
-                    .abs();
-                    let gr = (f64::from(img.data[(y * wu + best_x + 2) * 4])
-                        - f64::from(img.data[(y * wu + best_x) * 4]))
-                    .abs();
+                    let gl = (at(best_x) - at(best_x - 2)).abs();
+                    let gr = (at(best_x + 2) - at(best_x)).abs();
                     let denom = gl - 2.0 * best_g + gr;
                     let off = if denom.abs() < 1e-6 {
                         0.0
@@ -632,6 +638,12 @@ mod tests {
                     };
                     best_x as f64 + off
                 })
+                .collect()
+        };
+        let clean_red_f64 = |res: &CleanResult| -> Vec<f64> {
+            res.clean_rgb16
+                .chunks_exact(3)
+                .map(|px| f64::from(px[0]) / 65_535.0 * 255.0)
                 .collect()
         };
         let std_dev = |vals: &[f64]| -> f64 {
@@ -646,7 +658,9 @@ mod tests {
         for k in 0..22u32 {
             let (p, q) = noisy_pair(k);
             if k == 0 {
-                single_std = std_dev(&edge_positions(&p));
+                let single_r: Vec<f64> =
+                    p.data.chunks_exact(4).map(|px| f64::from(px[0])).collect();
+                single_std = std_dev(&edge_positions_f64(&single_r));
             }
             let _ = full.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
             if k < 11 {
@@ -655,13 +669,13 @@ mod tests {
                 let _ = half_b.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
             }
         }
-        let clean_std = std_dev(&edge_positions(&full.finish().clean_rgba8()));
+        let clean_std = std_dev(&edge_positions_f64(&clean_red_f64(&full.finish())));
         assert!(
             clean_std < single_std * 0.5,
             "expected faint-side spread < 0.5x single photo: clean={clean_std:.3}, single={single_std:.3}"
         );
-        let ea = edge_positions(&half_a.finish().clean_rgba8());
-        let eb = edge_positions(&half_b.finish().clean_rgba8());
+        let ea = edge_positions_f64(&clean_red_f64(&half_a.finish()));
+        let eb = edge_positions_f64(&clean_red_f64(&half_b.finish()));
         let mut gaps: Vec<f64> = ea.iter().zip(&eb).map(|(a, b)| (a - b).abs()).collect();
         gaps.sort_by(f64::total_cmp);
         let med = gaps[gaps.len() / 2];

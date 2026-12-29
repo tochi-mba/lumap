@@ -397,6 +397,9 @@ fn card_shows_the_three_delay_sentences() {
     ] {
         let person = Arc::new(AtomicBool::new(false));
         let (mut h, _fake, projector) = room_inner(&person, &Arc::new(AtomicU8::new(20)), lag_ms, false);
+        // Keep the wall dark without blackout override so `output_scene` carries the beam raster.
+        h.state_mut().editor.project.blackout = false;
+        h.state_mut().editor.project.master = 0.0;
         h.state_mut().editor.project.camera.views[0].beam_dimming = true;
         // Wait for at least one fresh judgement (black wall -> held at 30 %).
         until(&mut h, &projector, "judged", |b| {

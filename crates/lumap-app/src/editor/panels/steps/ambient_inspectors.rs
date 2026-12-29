@@ -145,10 +145,12 @@ pub fn people_policy_controls(
     let has_camera = editor.camera_sees_wall_for_source(source_id);
     ui.separator();
     let mut steps_aside = current == PeoplePolicy::StepAside;
-    let toggle = ui.add_enabled(
-        has_camera,
-        egui::Checkbox::new(&mut steps_aside, PeoplePolicy::StepAside.label()),
-    );
+    let toggle = ui
+        .add_enabled(
+            has_camera,
+            egui::Checkbox::new(&mut steps_aside, PeoplePolicy::StepAside.label()),
+        )
+        .on_disabled_hover_text(NEEDS_CAMERA_MSG);
     if !has_camera {
         ui.horizontal(|ui| {
             ui.label(
@@ -173,7 +175,11 @@ pub fn people_policy_controls(
     }
     ui.add_enabled_ui(has_camera, |ui| {
         for choice in [PeoplePolicy::Stay, PeoplePolicy::ShadowsWelcome] {
-            if ui.radio(current == choice, choice.label()).clicked() {
+            if ui
+                .radio(current == choice, choice.label())
+                .on_disabled_hover_text(NEEDS_CAMERA_MSG)
+                .clicked()
+            {
                 editor.set_piece_people_policy(source_id, choice);
             }
         }

@@ -148,11 +148,17 @@ fn with_more_surfaces_each_widget_has_one_of_its_own() {
     assert!(surfaces.len() >= 2);
     lay_atmosphere(&mut p, AmbientPreset::WarmRoom, &flat);
     let pieces = &p.ambient.pieces;
-    assert_eq!(pieces[0].surface, surfaces[0]);
-    // Warm room has two widgets; with one other surface they share it, in zones.
-    let others = &surfaces[1..];
-    for (i, piece) in pieces[1..].iter().enumerate() {
-        assert_eq!(piece.surface, others[i % others.len()]);
+    assert_eq!(
+        pieces.len(),
+        1 + AmbientPreset::WarmRoom.recipe().widgets.len()
+    );
+    let backdrop = pieces[0].surface.as_str();
+    assert_eq!(backdrop, "wall-right");
+    // Warm room puts widgets on non-backdrop surfaces; alone on a surface keeps no zone,
+    // sharing one assigns non-overlapping zones.
+    for piece in &pieces[1..] {
+        assert!(surfaces.contains(&piece.surface));
+        assert_ne!(piece.surface.as_str(), backdrop);
         let alone = pieces[1..]
             .iter()
             .filter(|q| q.surface == piece.surface)

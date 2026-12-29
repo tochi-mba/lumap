@@ -631,17 +631,18 @@ fn restart_button_requires_hold_even_at_score_zero() {
     click(&mut h, "Play Room Breaker");
     start_now(&mut h);
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
-    // Launch the ball so a restart is visibly detectable (`waiting_launch` returns to true).
-    h.state_mut().editor.launch_builtin_game();
+    // Pause while the ball is in flight so slow debug frames cannot drop it off the bottom and
+    // reset `waiting_launch` before we test the 1.5 s hold; restarting unpauses and resets it.
+    h.state_mut().editor.pause_builtin_game(true);
     settle(&mut h);
     assert_eq!(h.state().editor.builtin_game_hud().unwrap().score, 0);
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
 
-    let center = h.get_by_label("Restart game").rect().center();
     // A single quick click does not restart at score 0.
     click(&mut h, "Restart game");
     settle(&mut h);
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+    let center = h.get_by_label("Restart game").rect().center();
 
     // Hold for 0.8 s (< 1.5 s): still running, not restarted.
     h.input_mut().events.push(egui::Event::PointerMoved(center));
@@ -760,7 +761,8 @@ fn escape_on_game_night_with_counted_rounds_asks_on_laptop_and_keeps_blackout_wo
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     h.state_mut().editor.game.night = NightMode::Party;
-    h.state_mut().editor.start_room_game(GameKind::LightChase);
+    h.state_mut().editor.open_room_game(GameKind::LightChase);
+    settle(&mut h);
     start_now(&mut h);
 
     // Advance one full round of Light Chase so round 1 is counted on the night.

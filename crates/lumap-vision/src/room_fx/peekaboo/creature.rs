@@ -458,25 +458,83 @@ impl Creature {
                     )
                 };
                 for (seg, (a, b)) in [(back, knuckle), (knuckle, tip)].into_iter().enumerate() {
-                    let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-                    let occ = occlusion(fields, mid[0], mid[1], wall_relief, respect_clutter);
-                    if occ <= 0.01 {
-                        continue;
-                    }
                     let shade = if seg == 0 { 0.92 } else { 0.72 };
-                    light::segment(out, v2(a), v2(b), thick + 1.5, seg == 1, |d, u| {
-                        let inside = light::disc(d, thick);
-                        let rim = light::glow(d - thick * 0.65, thick * 0.38) * inside;
-                        let grip = if seg == 0 {
-                            0.74 + 0.26 * (1.0 - u as f32)
-                        } else {
-                            0.78 + 0.22 * (1.0 - u as f32)
-                        };
-                        let col = mix(coat.map(|c| c * shade * grip), CATCHLIGHT, 0.24 * rim);
-                        light::tint(col, a0 * occ * inside * (0.68 + 0.28 * rim), 0.12 * rim)
-                    });
+                    paw_segment(
+                        out,
+                        fields,
+                        wall_relief,
+                        respect_clutter,
+                        a,
+                        b,
+                        thick + 1.5,
+                        seg == 1,
+                        |d, u, occ| {
+                            let inside = light::disc(d, thick);
+                            let rim = light::glow(d - thick * 0.65, thick * 0.38) * inside;
+                            let grip = if seg == 0 {
+                                0.74 + 0.26 * (1.0 - u as f32)
+                            } else {
+                                0.78 + 0.22 * (1.0 - u as f32)
+                            };
+                            let col = mix(coat.map(|c| c * shade * grip), CATCHLIGHT, 0.24 * rim);
+                            light::tint(col, a0 * occ * inside * (0.68 + 0.28 * rim), 0.12 * rim)
+                        },
+                    );
                 }
             }
+        }
+    }
+}
+
+/// Draws a single paw finger segment with per-pixel room occlusion clipping so rounded caps
+/// never bleed onto unreached cutouts or foreground relief occluders.
+#[allow(clippy::too_many_arguments)]
+fn paw_segment(
+    out: &mut Rgba,
+    fields: &RoomFields,
+    wall_relief: f32,
+    respect_clutter: bool,
+    a: [f32; 2],
+    b: [f32; 2],
+    reach: f64,
+    end: bool,
+    mut shade: impl FnMut(f64, f64, f32) -> light::Light,
+) {
+    let (a, b) = (v2(a), v2(b));
+    if !a.is_finite() || !b.is_finite() || !reach.is_finite() || reach <= 0.0 {
+        return;
+    }
+    let x0 = ((a.x.min(b.x) - reach - 0.5).ceil() as i64).max(0);
+    let x1 = ((a.x.max(b.x) + reach - 0.5).floor() as i64).min(i64::from(out.width) - 1);
+    let y0 = ((a.y.min(b.y) - reach - 0.5).ceil() as i64).max(0);
+    let y1 = ((a.y.max(b.y) + reach - 0.5).floor() as i64).min(i64::from(out.height) - 1);
+    if x0 > x1 || y0 > y1 {
+        return;
+    }
+    let ab = b - a;
+    let len2 = ab.dot(ab);
+    let inv = if len2 > 1e-12 { 1.0 / len2 } else { 0.0 };
+    let r2 = reach * reach;
+    for y in y0..=y1 {
+        let py = y as f64 + 0.5;
+        for x in x0..=x1 {
+            let px = x as f64 + 0.5;
+            let p = lumap_core::geom::Vec2::new(px, py);
+            let raw = (p - a).dot(ab) * inv;
+            if raw >= 1.0 && !end {
+                continue;
+            }
+            let u = raw.clamp(0.0, 1.0);
+            let q = p - (a + ab * u);
+            let d2 = q.dot(q);
+            if d2 > r2 {
+                continue;
+            }
+            let occ = occlusion(fields, px as f32, py as f32, wall_relief, respect_clutter);
+            if occ <= 0.004 {
+                continue;
+            }
+            light::blend(out, x, y, shade(d2.sqrt(), u, occ));
         }
     }
 }

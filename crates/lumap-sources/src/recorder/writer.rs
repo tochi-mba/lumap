@@ -557,6 +557,7 @@ impl Writer {
             Ok(sink) => Ok((sink, part, done)),
             Err(e) => {
                 let _ = std::fs::remove_file(&part);
+                let _ = std::fs::remove_file(files::marker_for(&part));
                 Err(e)
             }
         }

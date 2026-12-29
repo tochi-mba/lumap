@@ -534,9 +534,6 @@ impl LumapApp {
         for path in handed.media {
             match self.files.film_verdict(&path) {
                 Some((dur, verdict)) if verdict != DropVerdict::Clean => {
-                    if let Some(line) = verdict.warning_line() {
-                        self.editor.status = line.to_string();
-                    }
                     self.files.drop_notices.push(PendingFilmDrop {
                         path,
                         duration_secs: dur,

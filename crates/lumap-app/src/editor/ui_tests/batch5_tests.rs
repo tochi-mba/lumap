@@ -348,8 +348,8 @@ fn copilot_design_from_prompt_opens_approval_and_keep_undo_card() {
     assert_eq!(h.state().editor.project.cues.len(), cues_before + 3);
     assert!(h.query_by_label("Design applied").is_some());
     assert!(h.query_by_label("Keep").is_some());
-    assert!(h.query_by_label("Undo").is_some());
+    assert!(h.query_by_label("Undo design").is_some());
 
-    click(&mut h, "Undo");
+    click(&mut h, "Undo design");
     assert_eq!(h.state().editor.project.cues.len(), cues_before);
 }

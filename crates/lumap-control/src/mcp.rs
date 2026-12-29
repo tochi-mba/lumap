@@ -229,9 +229,6 @@ fn ambient_tool_definitions() -> Vec<Value> {
 #[must_use]
 pub fn tool_list(profile: McpProfile) -> Value {
     let mut tools = tool_definitions().as_array().cloned().unwrap_or_default();
-    if profile != McpProfile::Companion {
-        tools.push(crate::mcp_make::tool_definition());
-    }
     tools.extend(crate::mcp_tools::generated_tools(profile));
     Value::Array(tools)
 }

@@ -738,10 +738,9 @@ fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not
     settle(&mut h);
     h.get_by_label("Campfire").hover();
     h.run_steps(6);
+    let campfire_blurb = lumap_core::looks::find("Campfire").unwrap().blurb;
     assert!(
-        h.query_all_by_label_contains("Flames rising up a wall")
-            .count()
-            >= 1,
+        h.query_all_by_label_contains(campfire_blurb).count() >= 1,
         "the Campfire tile's hover text is up"
     );
     assert_eq!(

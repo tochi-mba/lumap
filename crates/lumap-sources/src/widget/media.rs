@@ -255,16 +255,12 @@ fn track_words(c: &mut Ctx<'_, '_>, show_nothing: bool) -> Area {
     } else {
         at.main
     };
-    let scrolled = c.font.and_then(|font| {
+    if let Some(font) = c.font {
         let measure = layout::measure_with(font, 0.02);
-        (measure(&title, LEAST) > main.w + 0.5)
-            .then(|| scroll_line(&measure, &title, main.w, 64.0, LEAST, c.time.elapsed))
-    });
-    if let Some((size, shown)) = scrolled {
+        let max_size = 64.0_f32.min(main.h * 0.82).max(LEAST);
+        let (size, shown) = scroll_line(&measure, &title, main.w, max_size, LEAST, c.time.elapsed);
         let (x, y) = main.at(at.align, 0.5);
         c.canvas.text(&shown, (x, y), size, at.align, 0.02, ink);
-    } else {
-        c.words("title", &title, main, (64.0, LEAST), at.align, ink);
     }
     if !artist.is_empty() {
         let ink = c.soft_ink(1.0);

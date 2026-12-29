@@ -575,8 +575,7 @@ fn default_manners_path() -> Option<std::path::PathBuf> {
 pub(super) fn now_unix_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs().min(i64::MAX as u64) as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs().min(i64::MAX as u64) as i64)
 }
 
 fn load_entry(entry: &mut MannersEntry, now_secs: f64, now_unix: i64, local_secs: Option<u32>) {

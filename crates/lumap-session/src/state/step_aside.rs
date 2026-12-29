@@ -211,14 +211,14 @@ impl PieceAsideState {
             .last_move_at
             .is_none_or(|prev| t_secs - prev >= MOVE_COOLDOWN_SECS);
         if window_full && avg > BLOCK_THRESHOLD && cooled_down {
-            if let Some(spot) = find_alternate_spot(safe_map, self.home) {
+            // Spot is re-resolved when fade-out completes so the piece snaps only while dark.
+            if find_alternate_spot(safe_map, self.home).is_some() {
                 self.phase = AsidePhase::FadingOutToAside;
                 self.fade_elapsed = 0.0;
                 self.position = self.home;
                 self.clear_since = None;
                 self.last_move_at = Some(t_secs);
                 self.move_count = self.move_count.saturating_add(1);
-                self.target_spot_pending(spot);
                 return true;
             }
         }
@@ -278,11 +278,10 @@ impl PieceAsideState {
         self.return_count = self.return_count.saturating_add(1);
         true
     }
-
-    fn target_spot_pending(&self, _spot: ([f32; 2], f32)) {
-        // Spot is re-resolved when fade-out completes so the piece snaps only while dark.
-    }
 }
+
+/// Normalised piece footprint passed to [`SafeMap::resolve`] and [`SafeMap::safe_spots`].
+const STEP_ASIDE_FOOTPRINT: [f32; 2] = [0.24, 0.24];
 
 /// Finds the nearest free spot on `safe_map` away from `home` (never onto faces, windows, or
 /// mirrors kept out by `SafeMap`). Returns `None` when no free alternative exists.
@@ -298,14 +297,14 @@ pub fn find_alternate_spot(safe_map: Option<&SafeMap>, home: [f32; 2]) -> Option
     ];
     for cand in candidates {
         let clamped = [cand[0].clamp(0.1, 0.9), cand[1].clamp(0.1, 0.9)];
-        let res = map.resolve(clamped, [1920.0, 1080.0]);
+        let res = map.resolve(clamped, STEP_ASIDE_FOOTPRINT);
         let dist = (res.position[0] - home[0]).hypot(res.position[1] - home[1]);
         if !res.clamped && dist >= 0.14 && res.legibility > 0.2 {
             return Some((res.position, 0.85));
         }
     }
     // Fall back to SafeMap's recommended safe spots when cardinal offsets are blocked.
-    for spot in map.safe_spots([1920.0, 1080.0], 4) {
+    for spot in map.safe_spots(STEP_ASIDE_FOOTPRINT, 4) {
         let dist = (spot.x - home[0]).hypot(spot.y - home[1]);
         if dist >= 0.14 && spot.legibility > 0.2 {
             return Some(([spot.x, spot.y], 0.80));

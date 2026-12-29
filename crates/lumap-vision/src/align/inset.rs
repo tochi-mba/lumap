@@ -655,7 +655,10 @@ mod tests {
         assert!(half_level(lit, DEFAULT_BASE_LEVEL) < lit);
         let (a, b) = draw_pair_frames((120, 80), &areas, &plan, 0, lit, DEFAULT_BASE_LEVEL);
         for (&pa, &pb) in a.data.iter().zip(&b.data) {
-            assert_eq!(pa + pb, lit + DEFAULT_BASE_LEVEL);
+            assert_eq!(
+                u16::from(pa) + u16::from(pb),
+                u16::from(lit) + u16::from(DEFAULT_BASE_LEVEL)
+            );
         }
         // Centre of back area (unoccluded) is lit in pair 0, border strip is dark.
         assert_eq!(a.get(25, 40), lit);

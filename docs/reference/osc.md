@@ -94,6 +94,8 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/presence/rest_after_secs` | Seconds without anybody before the room rests | 1 to 86400 | `/ambient/presence/rest_after_secs 300` | no |
 | `/ambient/presence/dark_after_secs` | Seconds without anybody before the room goes dark | 2 to 86400 | `/ambient/presence/dark_after_secs 1800` | no |
 | `/ambient/presence/rest_level` | How bright the resting room is | 0.05 to 0.9 | `/ambient/presence/rest_level 0.3` | no |
+| `/ambient/part_cross_minutes` | Minutes one part of the day takes to fade into the next | 0 to 60 | `/ambient/part_cross_minutes 5` | no |
+| `/ambient/check_position` | lumap may flash the wall white, then black, to see that the projector has not moved | 0 or 1 | `/ambient/check_position 0` | no |
 
 ## /surface
 
@@ -149,8 +151,20 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/color/g` | Green channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/g 0.8` | no |
 | `/source/<id>/color/b` | Blue channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/b 0.5` | no |
 | `/source/<id>/color/a` | Alpha channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/a 1` | no |
-| `/source/<id>/kind` | What kind of pet it is; the [pet's page](../design/creatures-and-illusions.md#from-a-rule-or-another-app) has the rest | a kind's name | `/source/pet/kind owl` | no |
-| `/source/<id>/surprise` | A whole new pet; the same number is always the same one | any number | `/source/pet/surprise 7` | no |
+| `/source/<id>/color/<r|g|b|a>` | One part of the colour of a plain colour or of a look: red, green, blue or how solid | 0 to 1 | `/source/sky/color/r 0.8` | no |
+| `/source/<id>/text` | The words a room effect writes | text | `/source/room/text "Hello"` | no |
+| `/source/<id>/size` | How wide the brush is on a wall people paint on | 2 to 80 | `/source/mural/size 24` | no |
+| `/source/<id>/fade_seconds` | Seconds until paint fades from a wall people paint on; 0 keeps it | 0 to 30 | `/source/mural/fade_seconds 10` | no |
+| `/source/<id>/passes` | How many times the notification banner shows each one | 1 to 10 | `/source/banner/passes 2` | no |
+| `/source/<id>/wide` | How wide the notification banner's letters run | 1 to 32 | `/source/banner/wide 8` | no |
+| `/source/<id>/style` | How the notification banner draws: rich or plain | rich or plain | `/source/banner/style plain` | no |
+| `/source/<id>/images` | The notification banner shows the picture that came with one | 0 or 1 | `/source/banner/images 1` | no |
+| `/source/<id>/image_peak` | How bright that picture gets | 0 to 1 | `/source/banner/image_peak 0.8` | no |
+| `/source/<id>/picture_scale` | How much of the banner's height that picture takes | 0.4 to 1 | `/source/banner/picture_scale 0.7` | no |
+| `/source/<id>/frame` | A frame around that picture | 0 or 1 | `/source/banner/frame 1` | no |
+| `/source/<id>/frame_harmony` | How the frame's colour is found from the picture's | auto, analogous, complementary or split | `/source/banner/frame_harmony auto` | no |
+| `/source/<id>/text_follows_frame` | The banner's words take the frame's colour | 0 or 1 | `/source/banner/text_follows_frame 1` | no |
+| `/source/<id>/peak` | How bright the notification glow gets | 0 to 1 | `/source/glow/peak 0.6` | no |
 
 ## /paint
 
@@ -173,6 +187,12 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/game/deadzone` | Stick deadzone, in percent | 0 to 40 | `/game/deadzone 15` | no |
 | `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
 | `/game/vibration_percent` | How strongly they vibrate | 0 to 100 | `/game/vibration_percent 70` | no |
+| `/game/tilt` | Tilting the controller steers the game | 0 or 1 | `/game/tilt 1` | no |
+| `/game/stream_vision` | Send what the camera sees to the game | 0 or 1 | `/game/stream_vision 1` | no |
+| `/game/fallback_to_ambient` | Show the ambient scene when the game's picture is not there | 0 or 1 | `/game/fallback_to_ambient 1` | no |
+| `/game/keep_game_focus` | A click on a projector window never takes the keyboard from the game | 0 or 1 | `/game/keep_game_focus 1` | no |
+| `/game/spout_sender` | The name of the Spout sender the game's picture comes from | text | `/game/spout_sender MyGame` | no |
+| `/game/osc_port` | The port lumap sends what the camera sees to | 1 to 65535; anything else is refused | `/game/osc_port 9001` | no |
 | `/game/rumble` | Vibrate the player's controller | 0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz | `/game/rumble heartbeat` | no |
 | `/game/hello` | A game's answer to `/lumap/hello`: it hears lumap | 1 | `/game/hello 1` | no |
 | `/game/sound/place` | Play a game sound from a place in the room on the room's speakers | text: sound, x, y (0 to 1) and gain | `/game/sound/place "brick 0.2 0.5 1"` | no |
@@ -193,12 +213,20 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/lightbar/brightness` | Room lamp brightness | 0 to 1 | `/lightbar/brightness 0.6` | yes |
 | `/lightbar/mode` | What drives it: show, ambient, manual or off | text | `/lightbar/mode ambient` | no |
 | `/lightbar/effect` | How it moves: solid, breathe, candle or pulse | text | `/lightbar/effect candle` | no |
+| `/lightbar/breath_rumble` | The controller swells faintly with each breath of the lamp | 0 or 1 | `/lightbar/breath_rumble 1` | no |
+| `/lightbar/tile_alert` | The lamp flashes once when a status tile needs eyes | 0 or 1 | `/lightbar/tile_alert 1` | no |
 
 ## /tool_stage
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
 | `/tool_stage/button` | Take the Set up card off the wall, or put the next one up in its place | back, next | `/tool_stage/button back` | no |
+
+## /screens
+
+| Address | What it does | Value | Example | In cues |
+|---|---|---|---|---|
+| `/screens/cover` | Cover every shared screen on the wall with black. OSC can cover, never uncover: that is done on the computer or the full remote | 1 or cover; 0 is refused | `/screens/cover 1` | no |
 
 ## /lumap
 
@@ -244,6 +272,12 @@ To copy the address of something on screen, right-click its slider and choose **
 ## What lumap sends back
 
 Type `host:port` into **Send changes to (address:port)** on the OSC card and press **Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.
+
+A message lumap refuses is answered there too, on `/lumap/error`: a sentence that says why (the address is not one lumap knows, the value is the wrong kind, it cannot be done now), then how many messages lumap has refused since it started. It answers at most once a second in all, with the newest. The same sentence shows on the status line, after what stands there. A game message (`/game/enabled` and the sounds) is answered on `/lumap/refused` instead. Sending a value that is set already is not refused.
+
+## What runs first
+
+`/show/blackout` runs before anything else that is waiting, in the frame it arrives, and is never thrown away; of several in one frame the last sent counts, so on, then off, ends lit. GO, Back, stop, pause, resume and seek run in the frame they arrive too (64 at most), in the order they were sent; of a run of seeks only the newest. Of everything else lumap runs 64 messages a frame, in the order they came, and keeps 4,096 waiting; past that the oldest are let go.
 
 ## What lumap sends to a game
 

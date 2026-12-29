@@ -431,6 +431,7 @@ fn camera_view_on() -> Editor {
         c.vision.mode = CompanionViewMode::LiveCamera;
         c.allow_camera_view = true;
     }));
+    e.poll_remote(0.0);
     e
 }
 
@@ -458,7 +459,7 @@ fn mcp_gives_a_picture(e: &Editor) -> bool {
     let (status, answer) = request(e, &key, "POST", "/api/companion/mcp", call);
     assert_eq!(status, 200, "{answer}");
     let gives = answer.contains("image/png");
-    assert!(gives || answer.contains("not rendered yet"), "{answer}");
+    assert!(gives || answer.contains(NO_RECENT_ASK_REASON), "{answer}");
     gives
 }
 

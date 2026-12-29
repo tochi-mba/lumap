@@ -312,10 +312,10 @@ fn remake_it_true_button_shows_for_legacy_surface_and_respects_lock() {
     h.state_mut().editor.set_locked(&legacy_id, false);
     h.state_mut().editor.show_mode = true;
     settle(&mut h);
-    assert!(h
-        .get_by_label("Remake it true")
-        .accesskit_node()
-        .is_disabled());
+    assert!(
+        h.query_by_label("Remake it true").is_none(),
+        "LIVE LOCK hides surface shape editing while the show is live"
+    );
     assert_eq!(
         lumap_session::outline_surface::remake_surface_true(&mut h.state_mut().editor, &legacy_id),
         Err("Cannot change shapes while the show is live.".into())

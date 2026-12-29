@@ -97,7 +97,7 @@ impl Editor {
     pub fn focus_status_line_at(&self, now_local_epoch: i64) -> String {
         self.focus_config()
             .to_schedule()
-            .status_line(now_local_epoch, &self.quiet_hours())
+            .status_line(now_local_epoch, self.quiet_hours())
     }
 
     /// Plain-English Focus status line using the current wall-clock time when known.
@@ -130,9 +130,16 @@ mod tests {
         day * ONE_DAY_SECS + hour * ONE_HOUR_SECS + minute * 60
     }
 
+    fn future_hms(hour: i64, minute: i64) -> i64 {
+        let utc_days = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(100, |d| i64::try_from(d.as_secs() / 86_400).unwrap_or(100));
+        hms(utc_days + 10, hour, minute)
+    }
+
     #[test]
     fn focus_for_an_hour_ends_after_the_hour_and_survives_or_expires_across_restart() {
-        let start = hms(100, 14, 0);
+        let start = future_hms(14, 0);
         let mut e = Editor::new(demo_project(), None);
         assert!(e.turn_on_focus_for_at(FocusChoice::ForAnHour, start));
         assert!(e.is_focus_active());
@@ -193,7 +200,7 @@ mod tests {
         let mut e = Editor::new(p, None);
         e.use_this_computer_in(computer.path());
         assert!(e.set_safety_sources(&["Smoke alarm".into()]));
-        let start = hms(20, 22, 0);
+        let start = future_hms(22, 0);
         assert!(e.turn_on_focus_for_at(FocusChoice::UntilMorning, start));
         let now = Instant::now();
         assert_eq!(

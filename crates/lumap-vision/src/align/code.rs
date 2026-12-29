@@ -422,16 +422,17 @@ mod tests {
 
     #[test]
     fn polygon_gap_and_flatten_areas_respect_geometry_and_stacking() {
-        // Diagonal triangles whose bounding boxes overlap, yet edges stay > 16 px apart.
+        // Diagonal triangles whose bounding boxes overlap, yet edges stay > 16 px apart
+        // (hypotenuses x + y = 40 and x + y = 70 are 30 / sqrt(2) ~= 21.2 px apart).
         let t1 = vec![
             Vec2::new(0.0, 0.0),
             Vec2::new(40.0, 0.0),
             Vec2::new(0.0, 40.0),
         ];
         let t2 = vec![
-            Vec2::new(50.0, 10.0),
-            Vec2::new(50.0, 50.0),
-            Vec2::new(10.0, 50.0),
+            Vec2::new(60.0, 10.0),
+            Vec2::new(60.0, 60.0),
+            Vec2::new(10.0, 60.0),
         ];
         assert!(polygon_gap(&t1, &t2) > NEIGHBOUR_GAP_PX);
         let areas = vec![

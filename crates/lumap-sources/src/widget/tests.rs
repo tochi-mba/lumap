@@ -390,11 +390,12 @@ fn the_hud_draws_what_the_fake_telemetry_reads() {
         src.live().hud.as_ref().map(telemetry::HudHistory::len),
         Some(2)
     );
-    // The gauge glides to it, and then rests.
-    let gliding = src.frame(0.2).unwrap();
+    // The gauge glides over 1 s to it, and then rests.
+    let gliding = src.frame(0.7).unwrap();
     assert!(!Arc::ptr_eq(&second, &gliding));
-    let there = src.frame(0.7).unwrap();
-    assert!(Arc::ptr_eq(&there, &src.frame(1.7).unwrap()));
+    let there = src.frame(1.2).unwrap();
+    assert!(!Arc::ptr_eq(&gliding, &there));
+    assert!(Arc::ptr_eq(&there, &src.frame(2.2).unwrap()));
 }
 
 #[test]

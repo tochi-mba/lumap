@@ -289,11 +289,17 @@ mod tests {
         );
         assert_eq!(
             set("fade_light_level", ParamValue::Number(1.0)),
-            (true, Some(ParamValue::Number(0.8)))
+            (
+                true,
+                Some(ParamValue::Number(f64::from(FADE_LIGHT_RANGE.1)))
+            )
         );
         assert_eq!(
             set("fade_light_level", ParamValue::Number(0.01)),
-            (true, Some(ParamValue::Number(0.2)))
+            (
+                true,
+                Some(ParamValue::Number(f64::from(FADE_LIGHT_RANGE.0)))
+            )
         );
         assert_eq!(
             set("people_keep_colour", ParamValue::Bool(false)),

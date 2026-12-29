@@ -98,6 +98,7 @@ impl LumapApp {
                         lumap_core::recording_consent::RecordingAsker::HandSign,
                         clock,
                     );
+                    self.editor.warn_hand_sign_record_once();
                     continue;
                 }
                 if is_gesture && is_blackout(addr) && !allow_hand_blackout {

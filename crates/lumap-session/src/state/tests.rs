@@ -508,6 +508,7 @@ fn recovery_flow() {
     assert!(e.dirty);
     e.recovery = Some(auto.clone());
     e.discard_recovery();
+    e.flush_disk_writer();
     assert!(!auto.exists());
     // A show that was never saved has its draft elsewhere: Discard deletes that file too, or it
     // would be offered at every start.
@@ -516,6 +517,7 @@ fn recovery_flow() {
     let mut untitled = editor();
     untitled.recovery = Some(draft.clone());
     untitled.discard_recovery();
+    untitled.flush_disk_writer();
     assert!(!draft.exists());
     e.recovery = Some(dir.path().join("missing.autosave"));
     assert!(!e.recover());

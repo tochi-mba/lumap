@@ -45,12 +45,24 @@ fn validate_json_prints_one_object_per_line_and_sets_exit_code() {
         .clone();
     let text = String::from_utf8(out).unwrap();
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 2, "expected one JSON object per fault: {text}");
+    assert_eq!(
+        lines.len(),
+        3,
+        "expected one JSON object per fault or warning: {text}"
+    );
+    let mut errors = 0usize;
+    let mut warnings = 0usize;
     for line in lines {
         let obj: serde_json::Value = serde_json::from_str(line).unwrap();
-        assert_eq!(obj["error"], true);
         assert!(obj["message"].as_str().is_some_and(|m| !m.is_empty()));
+        match obj["error"].as_bool() {
+            Some(true) => errors += 1,
+            Some(false) => warnings += 1,
+            None => panic!("expected boolean `error` field: {line}"),
+        }
     }
+    assert_eq!(errors, 2, "{text}");
+    assert_eq!(warnings, 1, "{text}");
 
     let syntax = dir.path().join("syntax.lumap.toml");
     std::fs::write(&syntax, "schema_version = 2\nname = \"unterminated\n").unwrap();
@@ -100,7 +112,12 @@ fn render_cue_and_at_validate_conflicts_and_render_frames() {
         .stderr(predicate::str::contains("--ambient"));
 
     let with_cues = dir.path().join("cues.lumap.toml");
-    let mut text = std::fs::read_to_string(&path).unwrap();
+    let mut text: String = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .filter(|line| line.trim() != "cues = []")
+        .collect::<Vec<_>>()
+        .join("\n");
     text.push_str(
         "\n[[cues]]\nid = \"c1\"\nname = \"Opening\"\nfade_seconds = 0.0\n\
          [[cues]]\nid = \"c2\"\nname = \"Finale\"\nfade_seconds = 0.0\n",

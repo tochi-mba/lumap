@@ -10,12 +10,12 @@
 //!   mirror light without using a broken single-shift comparison.
 
 use crate::agreement_check::{
-    check_epipolar_agreement, check_flat_agreement, AgreementVerdict, MeaningfulAgreement,
-    SharedObservation, MIN_AGREE_SHARE, MIN_SHARED_POINTS, MOVED_MESSAGE, SCAN_AGAIN_LABEL,
-    TOO_FEW_MESSAGE,
+    check_epipolar_agreement, check_flat_agreement, epipolar_line_distance, AgreementVerdict,
+    MeaningfulAgreement, SharedObservation, MIN_AGREE_SHARE, MIN_SHARED_POINTS, MOVED_MESSAGE,
+    SCAN_AGAIN_LABEL, TOO_FEW_MESSAGE,
 };
 use crate::correspondence::{pixel_near, Correspondence};
-use crate::stereo_fit::Pair;
+use crate::stereo_fit::{mul_v, transpose, Pair};
 use crate::{trouble, Gray};
 use lumap_core::geom::Vec2;
 use std::collections::HashMap;
@@ -315,8 +315,56 @@ fn fundamental_to_pixels(
     Some(out)
 }
 
-/// Checks whether two views fit one room using a planar homography for flat walls or the
-/// eight-point epipolar fit in [`crate::stereo_fit`] for 3D rooms.
+fn epipolar_hit_error(l1: [f64; 3], l2: [f64; 3], pt: Vec2) -> f64 {
+    let denom = l1[0].hypot(l1[1]) * l2[0].hypot(l2[1]);
+    let cw = l1[0] * l2[1] - l1[1] * l2[0];
+    if denom < 1e-12
+        || !denom.is_finite()
+        || !cw.is_finite()
+        || cw.abs() <= 0.15 * denom
+        || cw.abs() < 1e-12
+    {
+        return 0.0;
+    }
+    let cx = l1[1] * l2[2] - l1[2] * l2[1];
+    let cy = l1[2] * l2[0] - l1[0] * l2[2];
+    Vec2::new(cx / cw, cy / cw).distance(pt)
+}
+
+/// Checks three-view consistency across camera A, camera B, and the projector using pairwise
+/// epipolar distances and two-line intersections, returning `(strict_inlier_share, median_px)`.
+fn trifocal_agreement(
+    shared: &[SharedPair],
+    f_ab: &[[f64; 3]; 3],
+    f_pa: &[[f64; 3]; 3],
+    f_pb: &[[f64; 3]; 3],
+) -> (f64, f64) {
+    let (f_ab_t, f_pa_t, f_pb_t) = (transpose(f_ab), transpose(f_pa), transpose(f_pb));
+    let mut errs = Vec::with_capacity(shared.len());
+    let mut strict_ok = 0usize;
+    for s in shared {
+        let p = Vec2::new(f64::from(s.proj_xy.0), f64::from(s.proj_xy.1));
+        let (a, b) = (s.obs.cam_a, s.obs.cam_b);
+        let e_ab = epipolar_line_distance(f_ab, a, b).unwrap_or(f64::INFINITY);
+        let e_pa = epipolar_line_distance(f_pa, p, a).unwrap_or(f64::INFINITY);
+        let e_pb = epipolar_line_distance(f_pb, p, b).unwrap_or(f64::INFINITY);
+        let (vp, va, vb) = ([p.x, p.y, 1.0], [a.x, a.y, 1.0], [b.x, b.y, 1.0]);
+        let eb = epipolar_hit_error(mul_v(f_ab, va), mul_v(f_pb, vp), b);
+        let ea = epipolar_hit_error(mul_v(&f_ab_t, vb), mul_v(f_pa, vp), a);
+        let ep = epipolar_hit_error(mul_v(&f_pa_t, va), mul_v(&f_pb_t, vb), p);
+        let err = e_ab.max(e_pa).max(e_pb).max(eb).max(ea).max(ep);
+        strict_ok += usize::from(err <= DISAGREE_PX);
+        errs.push(err);
+    }
+    if errs.is_empty() {
+        return (0.0, f64::INFINITY);
+    }
+    errs.sort_by(f64::total_cmp);
+    (strict_ok as f64 / errs.len() as f64, errs[errs.len() / 2])
+}
+
+/// Checks whether two views and the projector fit one room using a planar homography for flat
+/// walls or three-view epipolar consistency (camera A, camera B, and projector) for 3D rooms.
 fn check_room_agreement(
     cam0: &Correspondence,
     camk: &Correspondence,
@@ -327,42 +375,68 @@ fn check_room_agreement(
         return check_flat_agreement(&obs, 42);
     }
     let flat = check_flat_agreement(&obs, 42);
-    let flat_ok = flat.verdict == AgreementVerdict::Agreed
-        && flat.median_err_px.is_some_and(|m| m <= MAX_MODEL_MEDIAN_PX);
-    if flat_ok {
+    if flat.verdict == AgreementVerdict::Agreed
+        && flat.median_err_px.is_some_and(|m| m <= MAX_MODEL_MEDIAN_PX)
+    {
         return flat;
     }
 
-    let a_spec = (
-        f64::from(cam0.cam_w.max(1)),
-        Vec2::new(f64::from(cam0.cam_w) * 0.5, f64::from(cam0.cam_h) * 0.5),
-    );
-    let b_spec = (
-        f64::from(camk.cam_w.max(1)),
-        Vec2::new(f64::from(camk.cam_w) * 0.5, f64::from(camk.cam_h) * 0.5),
-    );
-    let pts: Vec<(Vec2, Vec2)> = obs.iter().map(|o| (o.cam_a, o.cam_b)).collect();
-    let pair = Pair {
+    let spec = |w: u32, h: u32| {
+        (
+            f64::from(w.max(1)),
+            Vec2::new(f64::from(w) * 0.5, f64::from(h) * 0.5),
+        )
+    };
+    let a_spec = spec(cam0.cam_w, cam0.cam_h);
+    let b_spec = spec(camk.cam_w, camk.cam_h);
+    let p_spec = spec(cam0.proj_w.max(camk.proj_w), cam0.proj_h.max(camk.proj_h));
+    let proj_pt = |s: &SharedPair| Vec2::new(f64::from(s.proj_xy.0), f64::from(s.proj_xy.1));
+    let ab_pts: Vec<(Vec2, Vec2)> = obs.iter().map(|o| (o.cam_a, o.cam_b)).collect();
+    let pa_pts: Vec<(Vec2, Vec2)> = shared.iter().map(|s| (proj_pt(s), s.obs.cam_a)).collect();
+    let pb_pts: Vec<(Vec2, Vec2)> = shared.iter().map(|s| (proj_pt(s), s.obs.cam_b)).collect();
+    let pair_ab = Pair {
         a: a_spec,
         b: b_spec,
     };
-    if let Some(tie) = pair.tie(&pts) {
-        let strict_inliers = tie.agree.iter().filter(|&&ok| ok).count();
-        let strict_share = strict_inliers as f64 / obs.len() as f64;
-        if let Some(f_px) = fundamental_to_pixels(&tie.f, a_spec, b_spec) {
-            let mut epi = check_epipolar_agreement(&obs, &f_px);
-            let epi_ok = epi.verdict == AgreementVerdict::Agreed
-                && epi.median_err_px.is_some_and(|m| m <= MAX_MODEL_MEDIAN_PX)
-                && strict_share >= MIN_AGREE_SHARE;
-            if epi_ok {
+    let pair_pa = Pair {
+        a: p_spec,
+        b: a_spec,
+    };
+    let pair_pb = Pair {
+        a: p_spec,
+        b: b_spec,
+    };
+    // If view A already sees a flat wall, a failed flat fit against view B proves motion.
+    if pair_pa.flat_share(&pa_pts) <= 0.90 {
+        if let (Some(tie_ab), Some(tie_pa), Some(tie_pb)) = (
+            pair_ab.tie(&ab_pts),
+            pair_pa.tie(&pa_pts),
+            pair_pb.tie(&pb_pts),
+        ) {
+            let strict_share =
+                tie_ab.agree.iter().filter(|&&ok| ok).count() as f64 / obs.len() as f64;
+            if let (Some(f_ab), Some(f_pa), Some(f_pb)) = (
+                fundamental_to_pixels(&tie_ab.f, a_spec, b_spec),
+                fundamental_to_pixels(&tie_pa.f, p_spec, a_spec),
+                fundamental_to_pixels(&tie_pb.f, p_spec, b_spec),
+            ) {
+                let (tri_share, tri_med) = trifocal_agreement(shared, &f_ab, &f_pa, &f_pb);
+                let mut epi = check_epipolar_agreement(&obs, &f_ab);
+                let epi_ok = epi.verdict == AgreementVerdict::Agreed
+                    && epi.median_err_px.is_some_and(|m| m <= MAX_MODEL_MEDIAN_PX)
+                    && strict_share >= MIN_AGREE_SHARE
+                    && tri_share >= MIN_AGREE_SHARE
+                    && tri_med <= MAX_MODEL_MEDIAN_PX;
+                if epi_ok {
+                    return epi;
+                }
+                if epi.verdict != AgreementVerdict::Moved {
+                    epi.verdict = AgreementVerdict::Moved;
+                    MOVED_MESSAGE.clone_into(&mut epi.headline);
+                    epi.action_label = Some(SCAN_AGAIN_LABEL);
+                }
                 return epi;
             }
-            if epi.verdict != AgreementVerdict::Moved {
-                epi.verdict = AgreementVerdict::Moved;
-                MOVED_MESSAGE.clone_into(&mut epi.headline);
-                epi.action_label = Some(SCAN_AGAIN_LABEL);
-            }
-            return epi;
         }
     }
     if flat.verdict == AgreementVerdict::Moved {

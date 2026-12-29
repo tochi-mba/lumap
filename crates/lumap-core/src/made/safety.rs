@@ -341,8 +341,11 @@ impl FlashLimiter {
             if self.peak_luma - req >= MIN_FLASH_STEP {
                 self.high = false;
                 self.trough_luma = req;
-            } else {
-                self.peak_luma = self.peak_luma.max(req);
+            } else if req > self.peak_luma {
+                self.peak_luma = req;
+                if let Some(last) = self.rising_times.back_mut() {
+                    *last = t;
+                }
             }
             self.prev_luma = Some(req);
             return FlashReading {
@@ -380,7 +383,7 @@ impl FlashLimiter {
         while self
             .rising_times
             .front()
-            .is_some_and(|&old| t - old >= 1.0 - 1e-9)
+            .is_some_and(|&old| t - old >= 1.0 + 1e-9)
         {
             self.rising_times.pop_front();
         }

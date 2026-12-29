@@ -258,10 +258,10 @@ fn render_fire(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
         let i = k as i64;
         let base_u =
             0.11 + 0.78 * (k as f64 / (FIRE_TONGUES - 1) as f64) + (hash(i, 173, 1) - 0.5) * 0.06;
-        let height = 0.42 + 0.34 * hash(i, 179, 2);
-        let width = 0.065 + 0.040 * hash(i, 181, 3);
+        let height = 0.48 + 0.34 * hash(i, 179, 2);
+        let width = 0.072 + 0.042 * hash(i, 181, 3);
         let phase = hash(i, 191, 4) * TAU;
-        let rate = 1.4 + 1.1 * hash(i, 193, 5);
+        let rate = (1.4 + 1.1 * hash(i, 193, 5)) * 1.8;
         (base_u, height, width, phase, rate)
     });
     let mut sparks = c.dots();
@@ -286,39 +286,40 @@ fn render_fire(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     let sparks = Arc::new(sparks);
     let coarse = Arc::new(Lattice::over(
         (0.0, 5.5),
-        (t * 1.9, 3.2 + t * 1.9),
-        t * 0.35,
+        (t * 2.66, 3.2 + t * 2.66),
+        t * 0.49,
     ));
     let fine = Arc::new(Lattice::over(
         (0.0, 12.0),
-        (t * 3.2, 6.5 + t * 3.2),
-        t * 0.6,
+        (t * 4.48, 6.5 + t * 4.48),
+        t * 0.84,
     ));
     let wide = c.w as usize;
     let drawn = {
         let sparks = Arc::clone(&sparks);
         c.paint(color, move |x, y| {
             let (u, v) = c.uv(x, y);
-            let n1 = coarse.noise(u * 5.5, v * 3.2 + t * 1.9, t * 0.35);
-            let n2 = fine.noise(u * 12.0, v * 6.5 + t * 3.2, t * 0.6);
-            let mut heat = smoothstep(0.84, 0.99, v) * (0.68 + 0.24 * n1);
+            let n1 = coarse.noise(u * 5.5, v * 3.2 + t * 2.66, t * 0.49);
+            let n2 = fine.noise(u * 12.0, v * 6.5 + t * 4.48, t * 0.84);
+            let mut heat = smoothstep(0.84, 0.99, v) * (0.72 + 0.28 * n1);
+            let turb = 0.30 + (0.65 * n1 + 0.35 * n2);
             let s_from_bottom = 1.0 - v;
             for (base_u, height, width, phase, rate) in tongues {
-                let breath = 1.0 + 0.14 * (t * rate + phase).sin();
-                let h = (height * breath).min(0.88);
+                let breath = 1.0 + 0.30 * (t * rate + phase).sin();
+                let h = (height * breath).min(0.90);
                 if s_from_bottom > h {
                     continue;
                 }
                 let up = (s_from_bottom / h).clamp(0.0, 1.0);
-                let sway = 0.036 * up * up * (t * rate * 0.9 + phase).sin()
-                    + 0.032 * up * (n1 - 0.5)
-                    + 0.016 * up * (n2 - 0.5);
+                let sway = 0.042 * up * up * (t * rate * 0.9 + phase).sin()
+                    + 0.038 * up * (n1 - 0.5)
+                    + 0.018 * up * (n2 - 0.5);
                 let half_w = width * (1.0 - up).powf(0.68) * (0.45 + 0.55 * (1.0 - up * 0.3));
                 let off = (u - (base_u + sway)) / half_w.max(1e-4);
                 let profile = (1.0 - off * off).max(0.0);
                 if profile > 0.0 {
-                    let core = profile.sqrt() * (1.0 - 0.78 * up.powf(1.25));
-                    heat = heat.max(core * (0.85 + 0.25 * n2));
+                    let core = profile.sqrt() * (1.0 - 0.75 * up.powf(1.25));
+                    heat = heat.max(core * turb);
                 }
             }
             let top_fade = smoothstep(0.03, 0.12, v);
@@ -411,14 +412,14 @@ fn render_aurora(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     c.paint(color, move |x, y| {
         let (u, v) = c.uv(x, y);
         let curtain = field.noise(u * 2.8 + t * 0.12, v * 1.6, t * 0.08);
-        let spine = 0.56 + 0.14 * (u * 3.6 + t * 0.18).sin() + 0.10 * (curtain - 0.5);
+        let spine = 0.54 + 0.14 * (u * 3.6 + t * 0.18).sin() + 0.10 * (curtain - 0.5);
         let dv = v - spine;
         let reach = if dv < 0.0 {
-            (-dv / (0.28 + 0.12 * curtain)).clamp(0.0, 4.0)
+            (-dv / (0.34 + 0.12 * curtain)).clamp(0.0, 4.0)
         } else {
             (dv / 0.08).clamp(0.0, 4.0)
         };
-        let ribbon = (-reach * 1.65).exp();
+        let ribbon = (-reach * 1.45).exp();
         let r1 = (u * 26.0 + curtain * 5.2 + t * 0.32)
             .sin()
             .mul_add(0.5, 0.5)
@@ -431,11 +432,11 @@ fn render_aurora(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
         let hang = smoothstep(0.05, 0.28, v) * smoothstep(0.95, 0.58, v);
         let raw = ((ribbon * rays - 0.08) * 1.9 * hang).max(0.0);
         let glow = soft_limit(raw, AURORA_CEILING);
-        let high = smoothstep(0.46, 0.14, v);
+        let high = smoothstep(0.48, 0.20, v);
         [
-            glow * (0.72 + 0.28 * high),
-            glow * (1.0 - 0.62 * high),
-            glow * (0.80 + 0.20 * high),
+            glow * (0.45 + 0.53 * high),
+            glow * (1.0 - 0.70 * high),
+            glow * (0.65 + 0.35 * high),
         ]
     })
 }

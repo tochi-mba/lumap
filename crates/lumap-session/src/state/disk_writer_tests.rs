@@ -165,6 +165,7 @@ fn debounced_takeover_writes_once_after_settling() {
     let room_file = dir.path().join("ambient-room.toml");
     let mut p = demo_project();
     p.ambient.enabled = true;
+    p.ambient.presence.enabled = true;
     let mut e = Editor::new(p, None);
     e.use_room_file(room_file);
     e.fixed_clock_secs = Some(12.0 * 3600.0);
@@ -172,8 +173,10 @@ fn debounced_takeover_writes_once_after_settling() {
     let writes = Arc::new(AtomicUsize::new(0));
     let writes_hook = Arc::clone(&writes);
     e.disk_writer.set_hooks(WriteHooks {
-        write_file: Some(Arc::new(move |_path, _raw| {
-            writes_hook.fetch_add(1, Ordering::SeqCst);
+        write_file: Some(Arc::new(move |path, _raw| {
+            if path.file_name().and_then(|n| n.to_str()) == Some("ambient-override.toml") {
+                writes_hook.fetch_add(1, Ordering::SeqCst);
+            }
             Ok(())
         })),
         ..WriteHooks::default()
@@ -184,7 +187,7 @@ fn debounced_takeover_writes_once_after_settling() {
     assert!(e.ambient_settings(|a| a.level = 0.8));
     e.flush_disk_writer();
     let after_first = writes.load(Ordering::SeqCst);
-    assert!(after_first >= 1);
+    assert_eq!(after_first, 1);
 
     // Dragging the fader repeatedly within the settle window does not write every frame.
     writes.store(0, Ordering::SeqCst);
@@ -193,7 +196,7 @@ fn debounced_takeover_writes_once_after_settling() {
         assert!(e.ambient_settings(|a| a.level = level));
         e.tick_show(f64::from(i) * 0.05);
     }
-    e.flush_disk_writer();
+    e.disk_writer.flush();
     assert_eq!(
         writes.load(Ordering::SeqCst),
         0,

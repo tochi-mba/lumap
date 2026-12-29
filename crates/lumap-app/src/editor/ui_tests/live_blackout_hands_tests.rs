@@ -414,6 +414,9 @@ fn pointer_move_and_key_in_editor_window_wake_dimmed_room_not_empty_repaint() {
 
     for use_key in [false, true] {
         let mut p = demo_project();
+        // Keep the headless fake camera unattached so its worker thread cannot feed a real
+        // frame at wall-clock t ~ 0.1 s behind the synthetic timestamps below.
+        p.camera.device = "no-such-camera".into();
         p.ambient.pieces = vec![Piece::new("art", &p.surfaces[0].id, &p.sources[0].id)];
         p.ambient.enabled = true;
         p.ambient.level = 0.65;

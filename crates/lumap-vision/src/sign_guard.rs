@@ -141,6 +141,7 @@ struct MotionStats {
     mean_speed_palms: f64,
     peak_speed_palms: f64,
     drift_palms: f64,
+    path_palms: f64,
     reversals: usize,
     palm_growth_rate: f64,
 }
@@ -217,6 +218,7 @@ impl TrackSlot {
                 mean_speed_palms: 0.0,
                 peak_speed_palms: 0.0,
                 drift_palms: 0.0,
+                path_palms: 0.0,
                 reversals: 0,
                 palm_growth_rate: 0.0,
             };
@@ -225,7 +227,9 @@ impl TrackSlot {
         let mut peak_speed = 0.0f64;
         let mut speed_n = 0usize;
         let mut reversals = 0usize;
+        let mut path_palms = 0.0;
         let mut prev_dir: Option<Vec2> = None;
+        let mut prev_sample: Option<MotionSample> = None;
         let mut oldest: Option<MotionSample> = None;
         let mut newest: Option<MotionSample> = None;
 
@@ -235,6 +239,13 @@ impl TrackSlot {
             if now - s.time > MOTION_WINDOW_SECS {
                 break;
             }
+            if let Some(next_s) = prev_sample {
+                let step = next_s.center.distance(s.center) / cur_palm;
+                if step.is_finite() {
+                    path_palms += step;
+                }
+            }
+            prev_sample = Some(s);
             if newest.is_none() {
                 newest = Some(s);
             }
@@ -244,7 +255,8 @@ impl TrackSlot {
                 speed_sum += sp;
                 peak_speed = peak_speed.max(sp);
                 speed_n += 1;
-                if sp > 0.35 {
+                // Only count reversals from genuine hand motion, not stationary landmark shiver.
+                if sp > 1.25 {
                     let dir = Vec2::new(s.vx / (sp * cur_palm), s.vy / (sp * cur_palm));
                     if let Some(pd) = prev_dir {
                         if dir.x * pd.x + dir.y * pd.y < -0.2 {
@@ -273,6 +285,7 @@ impl TrackSlot {
             },
             peak_speed_palms: peak_speed,
             drift_palms,
+            path_palms,
             reversals,
             palm_growth_rate,
         }
@@ -361,8 +374,10 @@ impl SignGuard {
         }
         let near_head = inside_head || time < slot.head_cool_until;
         let stats = slot.stats(time, palm);
+        let oscillating = stats.path_palms > 1e-4 && stats.drift_palms < 0.65 * stats.path_palms;
         let talking = stats.reversals >= self.cfg.talking_reversals
-            && stats.mean_speed_palms >= self.cfg.talking_speed_palms;
+            && stats.mean_speed_palms >= self.cfg.talking_speed_palms
+            && oscillating;
         let reaching = stats.palm_growth_rate >= self.cfg.reach_palm_rate
             || stats.peak_speed_palms >= self.cfg.reach_speed_palms;
 

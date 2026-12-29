@@ -468,6 +468,7 @@ Connect automatically
 Connect other things
 Connect your own game
 Content library
+Continue editing
 Continuing
 Contour map
 Control

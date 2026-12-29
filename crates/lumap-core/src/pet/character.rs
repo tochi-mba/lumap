@@ -526,29 +526,12 @@ impl PetLife {
         }
     }
 
-    #[allow(clippy::too_many_lines)] // Keep transitions in priority order.
-    fn pick_next(&mut self, ch: PetCharacter, ctx: &PetContext<'_>) {
-        // Follow-up transitions: nap -> stretch, nudge -> guilty.
-        if self.state == PetState::Nap {
-            self.transition(
-                PetState::Stretch,
-                14.0 + 14.0 * (1.0 - ch.energy),
-                self.position,
-            );
-            return;
-        }
-        if self.state == PetState::NudgeWidget {
-            self.transition(
-                PetState::Guilty,
-                24.0 + 20.0 * (1.0 - ch.cheekiness),
-                self.position,
-            );
-            return;
-        }
-        let peer = ctx
-            .peers
-            .iter()
-            .find(|p| (p.position - self.position).abs() <= 0.35);
+    fn state_weights(
+        &self,
+        ch: PetCharacter,
+        ctx: &PetContext<'_>,
+        peer: Option<PetPeer>,
+    ) -> [(PetState, f64); 9] {
         let w_nap = 0.25 + 5.2 * (1.0 - ch.energy).powi(2);
         let w_look = 0.45
             + 1.4 * ch.boldness
@@ -590,8 +573,7 @@ impl PetLife {
         } else {
             0.0
         };
-
-        let options = [
+        [
             (PetState::Nap, w_nap),
             (PetState::LookAtYou, w_look),
             (PetState::ChaseLight, w_light),
@@ -601,10 +583,41 @@ impl PetLife {
             (PetState::GreetPeer, w_greet_peer),
             (PetState::ChasePeer, w_chase_peer),
             (PetState::HeapSleep, w_heap_sleep),
-        ];
+        ]
+        .map(|(st, w)| (st, if st == self.state { 0.0 } else { w }))
+    }
+
+    fn pick_next(&mut self, ch: PetCharacter, ctx: &PetContext<'_>) {
+        // Follow-up transitions: nap -> stretch, nudge -> guilty.
+        if self.state == PetState::Nap {
+            self.transition(
+                PetState::Stretch,
+                14.0 + 14.0 * (1.0 - ch.energy),
+                self.position,
+            );
+            return;
+        }
+        if self.state == PetState::NudgeWidget {
+            self.transition(
+                PetState::Guilty,
+                24.0 + 20.0 * (1.0 - ch.cheekiness),
+                self.position,
+            );
+            return;
+        }
+        let peer = ctx
+            .peers
+            .iter()
+            .copied()
+            .find(|p| (p.position - self.position).abs() <= 0.35);
+        let options = self.state_weights(ch, ctx, peer);
         let total: f64 = options.iter().map(|(_, w)| *w).sum();
         let mut pick = self.rand01() * total.max(1e-6);
-        let mut next = PetState::LookAtYou;
+        let mut next = if self.state == PetState::LookAtYou {
+            PetState::Nap
+        } else {
+            PetState::LookAtYou
+        };
         for (st, w) in options {
             if pick < w {
                 next = st;

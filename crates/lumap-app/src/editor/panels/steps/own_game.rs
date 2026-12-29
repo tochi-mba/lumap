@@ -124,7 +124,9 @@ fn one(
         let can_hurt = new.hurts != Hurts::Nothing || new.goal == Goal::StayOff;
         ui.add_enabled_ui(can_hurt, |ui| {
             gap(ui, "It costs", &mut new.cost, Cost::ALL, Cost::label);
-        });
+        })
+        .response
+        .on_disabled_hover_text("Nothing hurts in this game yet.");
         gap(ui, "The winner is", &mut new.ends, Ends::ALL, Ends::label);
     });
     if new != *own {

@@ -351,7 +351,7 @@ pub fn inside_rounded_quad(point: Vec2, corners: &[Vec2; 4], radii_px: &[f64; 4]
         let p_rel = point - corners[i];
         if p_rel.dot(fillet.u1) < fillet.touch_dist
             && p_rel.dot(fillet.u2) < fillet.touch_dist
-            && point.distance(fillet.centre) > fillet.radius
+            && point.distance(fillet.centre) > fillet.radius + 1e-9
         {
             return false;
         }

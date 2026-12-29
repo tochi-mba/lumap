@@ -169,32 +169,7 @@ impl Editor {
         // After the file is written: a save that fails leaves the photos where they were.
         let folder = super::folder_of(Some(path));
         let photos_stay = crate::scan::tape::follow_save(&self.project, &before, &project, &folder);
-        if moved {
-            if self.path.is_some() {
-                self.homes.before.push(self.base_dir());
-            }
-            self.path = Some(path.to_path_buf());
-        }
-        if moved || project != self.project {
-            let base = self.base_dir();
-            for output in &project.outputs {
-                if let Some(scan) = &output.scan {
-                    let folder = lumap_sources::resolve(scan, &base);
-                    self.scans.relocate(&output.id, &folder);
-                }
-            }
-            // What is opened again stops for a moment: only when a file is named otherwise or moved.
-            let names = home::media_names(&project);
-            let again = names != home::media_names(&self.project)
-                || (base != before
-                    && names
-                        .iter()
-                        .any(|n| !n.is_empty() && Path::new(n).is_relative()));
-            self.project = project;
-            if again {
-                self.reload_sources();
-            }
-        }
+        self.adopt_saved_project(path, project, moved, &before);
         let beside = autosave::autosave_path(path);
         let ours = self.recovery.as_ref() == Some(&beside) || self.wrote_autosave(&beside);
         match replaced {
@@ -251,6 +226,36 @@ impl Editor {
         Ok(())
     }
 
+    /// Updates path, scan folders, and loaded sources after writing a show to `path`.
+    fn adopt_saved_project(&mut self, path: &Path, project: Project, moved: bool, before: &Path) {
+        if moved {
+            if self.path.is_some() {
+                self.homes.before.push(self.base_dir());
+            }
+            self.path = Some(path.to_path_buf());
+        }
+        if moved || project != self.project {
+            let base = self.base_dir();
+            for output in &project.outputs {
+                if let Some(scan) = &output.scan {
+                    let folder = lumap_sources::resolve(scan, &base);
+                    self.scans.relocate(&output.id, &folder);
+                }
+            }
+            // What is opened again stops for a moment: only when a file is named otherwise or moved.
+            let names = home::media_names(&project);
+            let again = names != home::media_names(&self.project)
+                || (base.as_path() != before
+                    && names
+                        .iter()
+                        .any(|n| !n.is_empty() && Path::new(n).is_relative()));
+            self.project = project;
+            if again {
+                self.reload_sources();
+            }
+        }
+    }
+
     /// True when the autosave `auto` is this editor's: marked with its id, or the one it brought
     /// back, still with the mark it had then (an older lumap's has none). One another window or
     /// lumap wrote, or wrote over since, is not.
@@ -292,6 +297,7 @@ impl Editor {
     /// next autosave does not write over it, and offered at the next open.
     fn settle_autosaves(&self, path: &Path) {
         let beside = autosave::autosave_path(path);
+        let beside_ours = beside.is_file() && self.wrote_autosave(&beside);
         for auto in std::iter::once(beside.clone())
             .chain(autosave::fallback_autosave_path(path))
             .chain(autosave::fallback_session_paths(path))
@@ -301,7 +307,7 @@ impl Editor {
                 self.disk_writer.remove(auto);
             }
         }
-        if beside.is_file() {
+        if beside.is_file() && !beside_ours {
             autosave::keep_aside(path);
         }
     }
@@ -393,7 +399,11 @@ impl Editor {
         self.say_versions();
         // Nor while a rule is tried: what is only tried is not brought back as the show.
         let tried = self.rules.tried.is_some();
-        if self.show_mode || self.trying().is_some() || tried || !self.autosave.due(self.dirty, now)
+        if self.show_mode
+            || self.trying().is_some()
+            || tried
+            || self.disk_writer.busy()
+            || !self.autosave.due(self.dirty, now)
         {
             return false;
         }

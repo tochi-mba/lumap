@@ -92,14 +92,17 @@ fn every_ambient_edit_keeps_the_room_file_and_a_restart_takes_it_back() {
 
     // Taking every piece out and switching it off leaves an empty room for next time.
     restarted.ambient_clear();
+    restarted.flush_disk_writer();
     let cleared = RoomAmbient::load_from_path(&file).unwrap();
     assert!(cleared.ambient.pieces.is_empty());
     // Undo and redo keep the room too.
     assert!(restarted.undo());
+    restarted.flush_disk_writer();
     let back = RoomAmbient::load_from_path(&file).unwrap();
     assert_eq!(back.ambient.pieces.len(), 1);
     assert!(restarted.redo());
     restarted.ambient_settings(|a| a.enabled = false);
+    restarted.flush_disk_writer();
     let empty = RoomAmbient::load_from_path(&file).unwrap();
     assert!(empty.ambient.pieces.is_empty() && !empty.ambient.enabled);
     let mut again = Editor::new(demo_project(), None);
@@ -114,6 +117,7 @@ fn a_damaged_room_file_is_set_aside_and_the_last_good_room_comes_back() {
     e.use_room_file(file.clone());
     let target = e.project.surfaces[0].id.clone();
     e.ambient_put(put_clock(&target, "hall-clock")).unwrap();
+    e.flush_disk_writer();
     // A good start keeps a copy.
     assert!(Editor::new(demo_project(), None).use_room_file(file.clone()));
 
@@ -128,6 +132,7 @@ fn a_damaged_room_file_is_set_aside_and_the_last_good_room_comes_back() {
     assert_eq!(std::fs::read(&aside).unwrap(), [0_u8, 0xff, 0xfe, 0]);
     // The next change is kept as ever, and the next start says nothing.
     hurt.ambient_settings(|a| a.enabled = true);
+    hurt.flush_disk_writer();
     let mut well = Editor::new(demo_project(), None);
     assert!(well.use_room_file(file));
     assert!(!well.room_health().iter().any(|l| l.contains("damaged")));
@@ -210,6 +215,7 @@ fn companion_placements_pins_followers_and_night_mode_persist_at_room_level() {
     let slot_id = e.add_follower_slot("Companion screen", "__companion__");
     e.pin_follower_slot(&slot_id, Some(&surf_id));
     e.set_night_mode(true);
+    e.flush_disk_writer();
 
     // Opening a brand-new show keeps all four room-mode domains automatically.
     let mut restarted = Editor::new(demo_project(), None);
@@ -248,6 +254,7 @@ fn per_room_ids_migration_isolation_and_recovery() {
     seed.use_room_file(legacy.clone());
     let surf = seed.project.surfaces[0].id.clone();
     seed.ambient_put(put_clock(&surf, "old-clock")).unwrap();
+    seed.flush_disk_writer();
     let legacy_bytes = std::fs::read(&legacy).unwrap();
     let mut def = Editor::new(demo_project(), None);
     assert!(def.use_room_in(tmp.path(), DEFAULT_ROOM_ID));
@@ -270,6 +277,7 @@ fn per_room_ids_migration_isolation_and_recovery() {
         pr.surfaces.push(demo_project().surfaces[0].clone());
     });
     liv.ambient_put(put_clock(&surf, "sofa-clock")).unwrap();
+    liv.flush_disk_writer();
     assert_eq!(std::fs::read(&def_file).unwrap(), legacy_bytes);
     assert!(Editor::new(demo_project(), None).use_room_in(tmp.path(), "living-room"));
     std::fs::write(&liv_file, "bad = [[[").unwrap();

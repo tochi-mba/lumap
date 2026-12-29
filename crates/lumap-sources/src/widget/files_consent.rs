@@ -274,9 +274,13 @@ mod tests {
         assert!(files.settle(LIMIT));
         assert_eq!(files.text_file(outside).as_deref(), Some("TOP SECRET"));
 
-        // Persisted consent works on pc-1 and asks again on pc-2.
-        let saved = serde_json::to_string(&files.consent_book_snapshot()).unwrap();
-        let reloaded: WidgetFileConsents = serde_json::from_str(&saved).unwrap();
+        // A consent book snapshot works on pc-1 and asks again on pc-2.
+        let reloaded = files.consent_book_snapshot();
+        let pc1_again = Files::new(Box::new(SharedCounting(Arc::clone(&disk))), Duration::ZERO);
+        pc1_again.set_show_context(Some(show_ctx("pc-1", "/shows/sent", false)));
+        pc1_again.load_consent_book(reloaded.clone());
+        assert_eq!(pc1_again.check_widget_file(outside), FileReadOutcome::Allow);
+
         let pc2 = Files::new(Box::new(SharedCounting(Arc::clone(&disk))), Duration::ZERO);
         pc2.set_show_context(Some(show_ctx("pc-2", "/shows/sent", false)));
         pc2.load_consent_book(reloaded);

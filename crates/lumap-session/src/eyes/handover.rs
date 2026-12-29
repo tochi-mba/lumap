@@ -65,9 +65,7 @@ impl HandoverPillInfo {
     /// Builds pill copy from a [`HandoverOutput`], or `None` while tracking normally on primary.
     #[must_use]
     pub fn from_output(out: &HandoverOutput) -> Option<Self> {
-        if out.reason.is_none() {
-            return None;
-        }
+        out.reason?;
         Some(Self {
             text: out.status_line.clone(),
             offer_put_back: out.offer_put_back,

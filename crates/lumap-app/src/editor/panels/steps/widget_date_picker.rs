@@ -301,20 +301,24 @@ fn render_time_side(ui: &mut egui::Ui, picker: &mut PickerState) -> bool {
         ui.add_enabled_ui(picker.include_time, |ui| {
             ui.horizontal(|ui| {
                 let h_lbl = ui.label("Hour");
-                let h = ui.add(
-                    egui::DragValue::new(&mut picker.hour)
-                        .range(0..=23)
-                        .speed(1),
-                );
+                let h = ui
+                    .add(
+                        egui::DragValue::new(&mut picker.hour)
+                            .range(0..=23)
+                            .speed(1),
+                    )
+                    .on_disabled_hover_text("Tick Include time first.");
                 h.labelled_by(h_lbl.id);
             });
             ui.horizontal(|ui| {
                 let m_lbl = ui.label("Minute");
-                let m = ui.add(
-                    egui::DragValue::new(&mut picker.minute)
-                        .range(0..=59)
-                        .speed(1),
-                );
+                let m = ui
+                    .add(
+                        egui::DragValue::new(&mut picker.minute)
+                            .range(0..=59)
+                            .speed(1),
+                    )
+                    .on_disabled_hover_text("Tick Include time first.");
                 m.labelled_by(m_lbl.id);
             });
         });

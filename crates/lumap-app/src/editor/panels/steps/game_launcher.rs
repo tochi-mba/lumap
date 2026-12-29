@@ -301,6 +301,16 @@ fn draw_grid(
                     seen.push(tile);
                 }
                 if response.has_focus() {
+                    ui.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            response.id,
+                            egui::EventFilter {
+                                horizontal_arrows: true,
+                                vertical_arrows: true,
+                                ..Default::default()
+                            },
+                        );
+                    });
                     focused_idx = Some(idx);
                     looked_at = Some(tile);
                 } else if response.hovered() {
@@ -466,14 +476,14 @@ fn tile_key_action(
     across: usize,
 ) -> (Option<usize>, bool) {
     let last = count.saturating_sub(1);
-    let (left, right, up, down, enter, space) = ui.input(|i| {
+    let (left, right, up, down, enter, space) = ui.input_mut(|i| {
         (
-            i.key_pressed(egui::Key::ArrowLeft),
-            i.key_pressed(egui::Key::ArrowRight),
-            i.key_pressed(egui::Key::ArrowUp),
-            i.key_pressed(egui::Key::ArrowDown),
-            i.key_pressed(egui::Key::Enter),
-            i.key_pressed(egui::Key::Space),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Space),
         )
     });
     let target = if right {

@@ -432,7 +432,7 @@ impl RoomEffect {
             Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
             Self::KeepShadow => [0.55, 0.75, 1.0, 1.0],
             Self::Stillness => [0.45, 0.95, 0.5, 1.0],
-            Self::FadeTheRoom => [0.78, 0.78, 0.78, 1.0],
+            Self::FadeTheRoom => [0.86, 0.88, 0.94, 1.0],
         }
     }
 

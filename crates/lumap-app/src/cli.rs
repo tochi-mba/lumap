@@ -171,11 +171,18 @@ pub fn validate(path: &Path, as_json: bool) -> anyhow::Result<ExitCode> {
             message: issue.message.clone(),
         });
     }
-    let (report, exit_code) = format_validation_report(&diags, as_json);
-    if !report.is_empty() {
-        println!("{report}");
-    }
-    if !as_json {
+    let exit_code = if as_json {
+        let (report, exit_code) = format_validation_report(&diags, true);
+        if !report.is_empty() {
+            println!("{report}");
+        }
+        exit_code
+    } else {
+        for diag in &diags {
+            let level = diag.level.as_str();
+            let msg = lumap_core::cli_speech::sanitize_terminal_text(&diag.message, false);
+            println!("{}: {level}: {msg}", diag.file);
+        }
         let errors = issues.iter().filter(|i| i.error).count();
         println!(
             "{file_str}: {sources}, {outputs}, {surfaces}; {errors}, {warnings}",
@@ -185,7 +192,8 @@ pub fn validate(path: &Path, as_json: bool) -> anyhow::Result<ExitCode> {
             errors = count(errors, "error"),
             warnings = count(issues.len() - errors + repaired.len(), "warning")
         );
-    }
+        u8::from(errors > 0)
+    };
     Ok(ExitCode::from(exit_code))
 }
 

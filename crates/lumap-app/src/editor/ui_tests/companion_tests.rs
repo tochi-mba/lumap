@@ -360,11 +360,12 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
     assert!(h.query_by_label("Forget").is_some());
     assert!(h.query_by_label("Companion model").is_some());
     assert!(h.query_all_by_label("Companion day limit").next().is_some());
-    assert_eq!(
-        h.query_all_by_label("Today's Claude cost: about $0.0012 / $0.25")
-            .count(),
-        2
-    );
+    assert!(h
+        .query_by_label("Today's Claude cost: about $0.0012 / $0.25")
+        .is_some());
+    assert!(h
+        .query_by_label("Today's companion cost: about $0.0012 / $0.25")
+        .is_some());
     click(&mut h, "Close settings");
 }
 

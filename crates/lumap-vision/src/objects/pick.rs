@@ -129,8 +129,22 @@ fn plain_reason(node: &MergeNode, unsure_edge: bool) -> String {
     base
 }
 
-fn qualifies(node: &MergeNode, root_id: Option<usize>, min_area_px: usize) -> bool {
-    if Some(node.id) == root_id || node.pixel_count < min_area_px {
+fn is_background(node: &MergeNode, width: u32, height: u32) -> bool {
+    let total_px = (width as usize).saturating_mul(height as usize);
+    if total_px == 0 {
+        return true;
+    }
+    let spans_frame =
+        node.bbox[0] == 0 && node.bbox[1] == 0 && node.bbox[2] >= width && node.bbox[3] >= height;
+    let area_frac = node.pixel_count as f64 / total_px as f64;
+    spans_frame || area_frac >= 0.85
+}
+
+fn qualifies(node: &MergeNode, tree: &ObjectTree, min_area_px: usize) -> bool {
+    if Some(node.id) == tree.root
+        || node.pixel_count < min_area_px
+        || is_background(node, tree.width, tree.height)
+    {
         return false;
     }
     let lifetime = (node.p_swallowed - node.p_born).max(0.0);
@@ -159,7 +173,7 @@ pub fn pick_candidates(tree: &ObjectTree, min_area_px: usize) -> Vec<PickedObjec
     let mut raw: Vec<(f64, &MergeNode)> = tree
         .nodes
         .iter()
-        .filter(|n| qualifies(n, tree.root, min_area_px))
+        .filter(|n| qualifies(n, tree, min_area_px))
         .map(|n| {
             let lifetime = (n.p_swallowed - n.p_born).max(0.0);
             let edge_term = (n.mean_boundary_edge / 6.0).clamp(0.0, 1.0);

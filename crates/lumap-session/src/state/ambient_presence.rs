@@ -427,7 +427,7 @@ impl Editor {
             return;
         }
         self.step_return_fade(now);
-        let (other_signs, window_sign, phone_sign) = self.other_presence_signs();
+        let (other_signs, control_origin) = self.other_presence_signs();
         self.presence.seeing = reading.is_some();
         if reading.is_some_and(|r| r.is_cannot_see()) {
             self.presence.cannot_see = true;
@@ -447,7 +447,7 @@ impl Editor {
         // A deliberate pointer/key/phone event wakes without the camera-noise debounce.
         let used = PresenceConfig {
             enabled: reading.is_some(),
-            wake_secs: if window_sign || phone_sign {
+            wake_secs: if control_origin.is_some() {
                 0.0
             } else {
                 cfg.wake_secs
@@ -490,8 +490,7 @@ impl Editor {
             reading.is_some(),
             out.state,
             camera_sees,
-            window_sign,
-            phone_sign,
+            control_origin,
             &cfg,
         );
         if (self.presence_look().shown_level() - before).abs() > 0.0 {
@@ -521,15 +520,13 @@ impl Editor {
     }
 
     /// Keeps [`WakeOnControl`] and `presence.at_controls` in sync with the current presence step.
-    #[allow(clippy::too_many_arguments)]
     fn sync_wake_control(
         &mut self,
         now: f64,
         has_reading: bool,
         state: PresenceState,
         camera_sees: bool,
-        window_sign: bool,
-        phone_sign: bool,
+        control_origin: Option<ControlOrigin>,
         cfg: &PresenceConfig,
     ) {
         let dt =
@@ -547,21 +544,13 @@ impl Editor {
             self.presence.at_controls = false;
             return;
         }
-        if window_sign {
-            let _ = self.presence.wake_control.on_control(
-                ControlOrigin::EditorPointer,
-                now,
-                hour_level,
-            );
-        } else if phone_sign {
-            let _ =
-                self.presence
-                    .wake_control
-                    .on_control(ControlOrigin::JoinedPhone, now, hour_level);
+        if let Some(origin) = control_origin {
+            let _ = self
+                .presence
+                .wake_control
+                .on_control(origin, now, hour_level);
         }
-        if matches!(state, PresenceState::Resting | PresenceState::Dark)
-            && !window_sign
-            && !phone_sign
+        if matches!(state, PresenceState::Resting | PresenceState::Dark) && control_origin.is_none()
         {
             let reason = if state == PresenceState::Dark {
                 DimReason::DarkByAbsence
@@ -623,10 +612,10 @@ impl Editor {
         woke
     }
 
-    /// Returns `(any_other_sign, window_sign, phone_sign)` when non-camera signs (hands, active
-    /// game controller, recent phone-remote input, or real window pointer/key input) show
-    /// somebody is in the room.
-    fn other_presence_signs(&mut self) -> (bool, bool, bool) {
+    /// Returns `(any_other_sign, control_origin)` when non-camera signs (hands, active game
+    /// controller, recent phone-remote input, or real window pointer/key input) show somebody is
+    /// in the room.
+    fn other_presence_signs(&mut self) -> (bool, Option<ControlOrigin>) {
         let hands = !self.hand_cursor.is_empty();
         let pad_active = |pad: &lumap_sources::live_input::gamepad::GamepadState| {
             pad.connected
@@ -648,7 +637,14 @@ impl Editor {
         let window_newest = self.presence.window_touches;
         let window = window_newest != self.presence.last_window_touch;
         self.presence.last_window_touch = window_newest;
-        (hands || controller || phone || window, window, phone)
+        let origin = if window {
+            Some(ControlOrigin::EditorPointer)
+        } else if phone {
+            Some(ControlOrigin::JoinedPhone)
+        } else {
+            None
+        };
+        (hands || controller || phone || window, origin)
     }
 
     /// Faint floor glow offered while the room is `Dark` so the camera can see whoever enters.
