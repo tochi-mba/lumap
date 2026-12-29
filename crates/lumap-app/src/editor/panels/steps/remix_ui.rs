@@ -524,7 +524,7 @@ pub fn mine_section(
     });
     if let Some(id) = remove_id {
         state.shelf.remove(&id);
-        if let Some(dir) = storage {
+        if let Some(dir) = state.storage_dir(editor) {
             RemixShelf::remove_from_dir(&dir, &id);
         }
     }
