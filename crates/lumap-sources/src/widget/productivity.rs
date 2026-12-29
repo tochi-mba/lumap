@@ -548,7 +548,7 @@ mod tests {
             live: &live,
         };
         let long = "An extraordinarily long description that must stay on a single line ".repeat(4);
-        let floor = 448_u32.min(288) as f32 * 0.06 - 0.05;
+        let floor = 288_f32 * 0.06 - 0.05;
 
         let mut habit_cfg = WidgetConfig::preset(WidgetKind::HabitGrid);
         habit_cfg.checkins = vec!["2026-06-08".into(), "2026-06-09".into()];

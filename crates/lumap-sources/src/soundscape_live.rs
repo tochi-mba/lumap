@@ -844,7 +844,7 @@ mod tests {
     fn thunder_delays_by_distance_enforces_gap_and_caps_flash() {
         let mut rain = LiveSoundscape::new(Soundscape::Rain, 4, 321);
         let ev = rain.trigger_thunder(2.0, 0).unwrap();
-        assert_eq!(ev.start_sample, ev.flash_sample + (6 * RATE) as u64);
+        assert_eq!(ev.start_sample, ev.flash_sample + u64::from(6 * RATE));
         assert!(ev.flash_peak <= THUNDER_FLASH_MAX);
         assert_eq!(rain.take_thunder_flash(), Some(ev.flash_peak));
         assert_eq!(rain.take_thunder_flash(), None);

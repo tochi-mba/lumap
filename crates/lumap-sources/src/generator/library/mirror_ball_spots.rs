@@ -404,7 +404,7 @@ mod tests {
             for row in 0..layout.rows {
                 let count = mirrors(layout.around, throw.elevation(row));
                 let four = (3.0 - 2.0 * SLACK) / count as f64 * layout.turn / 10.0;
-                assert!(four > 1.0, "{four} s for row {row} at {:?}", layout);
+                assert!(four > 1.0, "{four} s for row {row} at {layout:?}");
             }
         }
     }

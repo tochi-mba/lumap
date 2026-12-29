@@ -290,7 +290,7 @@ mod tests {
         };
         let mut motion = super::super::motion::Motion::default();
         let scene = compose(&cfg, (448, 288), &around, &mut motion);
-        let floor = 448_u32.min(288) as f32 * 0.06 - 0.05;
+        let floor = 288_f32 * 0.06 - 0.05;
         for (text, size) in scene.text_sizes() {
             assert!(
                 size >= floor,

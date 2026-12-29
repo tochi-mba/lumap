@@ -923,7 +923,7 @@ mod tests {
         }
         // Even well past any backoff wait, there is no sixth try until try_again() is called.
         assert_eq!(
-            sup.tick(now + std::time::Duration::from_secs(3600)),
+            sup.tick(now + std::time::Duration::from_hours(1)),
             &BridgeSupervisorState::GaveUp
         );
         assert_eq!(sup.attempts(), KINECT_MAX_RETRIES);

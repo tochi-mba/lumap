@@ -272,7 +272,7 @@ fn star_pattern_shows_clearly_on_dog_bunny_and_axolotl() {
             .chunks_exact(4)
             .zip(b.rgba.chunks_exact(4))
             .filter(|(p, q)| {
-                p[0].abs_diff(q[0]) as u32 + p[1].abs_diff(q[1]) as u32 + p[2].abs_diff(q[2]) as u32
+                u32::from(p[0].abs_diff(q[0])) + u32::from(p[1].abs_diff(q[1])) + u32::from(p[2].abs_diff(q[2]))
                     > 60
             })
             .count();

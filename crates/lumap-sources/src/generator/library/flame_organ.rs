@@ -175,8 +175,8 @@ pub(crate) fn draw(
     let mut buf = vec![[0.0f64; 3]; w * h];
     let slot_w = (f64::from(c.w) * 0.88) / count as f64;
     let start_x = f64::from(c.w) * 0.06 + slot_w * 0.5;
-    let base_y = f64::from((c.h.saturating_sub(3)));
-    let max_h = f64::from((c.h.saturating_sub(6))) * 0.92;
+    let base_y = f64::from(c.h.saturating_sub(3));
+    let max_h = f64::from(c.h.saturating_sub(6)) * 0.92;
     let tint = [
         f64::from(color[0].clamp(0.0, 1.0)),
         f64::from(color[1].clamp(0.0, 1.0)),
