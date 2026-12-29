@@ -582,6 +582,9 @@ fn verdict_and_closing_check_render_word_sentence_and_details() {
             scale: 20.0,
             rms_before: 1.2,
             rms_after: 0.45,
+            error: 0.0,
+            from: Default::default(),
+            rule: None,
         });
         let mut pointing = spots::Pointing::default();
         let mut hovered = None;

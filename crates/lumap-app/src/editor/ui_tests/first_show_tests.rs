@@ -9,13 +9,8 @@ use lumap_core::project::{Project, SourceKind};
 
 #[test]
 fn first_show_tutorial_walks_from_welcome_to_cues_go_and_live_mode() {
-    let mut h = Harness::builder()
-        .with_size(eframe::egui::vec2(1280.0, 800.0))
-        .build_eframe(|_cc| {
-            let mut state = app(Editor::new(Project::default(), None));
-            state.panels.home = true;
-            state
-        });
+    let mut h = harness(Editor::new(Project::default(), None));
+    h.state_mut().panels.home = true;
     settle(&mut h);
 
     // Part 1: welcome screen -> Start from the demo.
@@ -37,7 +32,10 @@ fn first_show_tutorial_walks_from_welcome_to_cues_go_and_live_mode() {
     click(&mut h, "Design");
     assert_eq!(h.state().panels.workspace, Workspace::Design);
     let sid = h.state().editor.project.surfaces[0].id.clone();
-    h.state_mut().editor.selection = Selection::Surface(sid.clone());
+    h.state_mut().editor.selection = Selection::Surface {
+        id: sid.clone(),
+        mask: None,
+    };
     let before = h.state().editor.project.surface(&sid).unwrap().warp.clone();
     let moved = match before {
         WarpKind::Quad(mut q) => {

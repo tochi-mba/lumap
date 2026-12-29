@@ -282,6 +282,7 @@ pub fn apply_menu_pick(editor: &Editor, state: &mut RemixState, menu: &mut Libra
 
 /// Saves the open draft into `"Mine"` and persists it to `<show_dir>/remixes/<id>.json`.
 pub fn keep_current(editor: &Editor, state: &mut RemixState) -> Result<String, String> {
+    let storage = state.storage_dir(editor);
     state.sync_from_disk(editor);
     let Some(open) = state.open.as_mut() else {
         return Err("Nothing is open to keep.".to_string());
@@ -304,7 +305,7 @@ pub fn keep_current(editor: &Editor, state: &mut RemixState) -> Result<String, S
     )
     .map_err(|e| e.to_string())?;
     kept.values = open.draft.values;
-    if let Some(dir) = state.storage_dir(editor) {
+    if let Some(dir) = storage {
         if let Err(err) = RemixShelf::save_one_to_dir(&dir, &kept) {
             let msg = err.to_string();
             open.error = Some(msg.clone());
@@ -395,10 +396,10 @@ pub fn panel(ui: &mut egui::Ui, editor: &mut Editor, state: &mut RemixState) {
                 }
             });
         });
-        let addr_id = open.source_id.as_deref().unwrap_or(&open.draft.id);
+        let addr_id = open.source_id.as_ref().unwrap_or(&open.draft.id).clone();
         let sliders = open.draft.sliders.clone();
         for slider in sliders {
-            changed |= slider_row(ui, &mut open.draft, slider, addr_id);
+            changed |= slider_row(ui, &mut open.draft, slider, &addr_id);
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button(BACK_TO_ORIGINAL).clicked() {
@@ -523,7 +524,7 @@ pub fn mine_section(
     });
     if let Some(id) = remove_id {
         state.shelf.remove(&id);
-        if let Some(dir) = state.storage_dir(editor) {
+        if let Some(dir) = storage {
             RemixShelf::remove_from_dir(&dir, &id);
         }
     }

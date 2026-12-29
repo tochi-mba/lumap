@@ -719,7 +719,7 @@ mod tests {
         let status_label = h
             .query_all_by_role(egui::accesskit::Role::Status)
             .find(|n| n.accesskit_node().live() == egui::accesskit::Live::Polite)
-            .and_then(|n| n.accesskit_node().label().map(str::to_string));
+            .and_then(|n| n.accesskit_node().label());
         assert_eq!(
             status_label.as_deref(),
             Some("Looking for the projector squares on the wall.")

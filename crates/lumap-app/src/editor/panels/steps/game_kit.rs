@@ -31,6 +31,13 @@ pub const KIT_EXPORT: &str = "Choose a folder and export the kit";
 /// Closes the dialog.
 pub const KIT_CLOSE: &str = "Close the kit dialog";
 
+const KIT_DEPTH: &str = "Include the depth picture";
+const KIT_ROOM_PHOTO: &str = "Include the room's photo";
+const KIT_NO_SCAN: &str = "Scan the room first";
+const KIT_PHOTO_ASK_TITLE: &str = "Put the room's photo in the kit?";
+const KIT_PHOTO_NO: &str = "Leave it out";
+const KIT_PHOTO_YES: &str = "Put it in";
+
 /// The accessible name of a surface's role menu.
 #[must_use]
 pub fn role_label(surface: &str) -> String {
@@ -69,6 +76,20 @@ pub fn dialog(
     let Some(mut packs) = state.game_kit else {
         return;
     };
+    let confirmation = egui::Id::unique("lumap-game-kit-confirm-photo");
+    if ctx.data(|data| data.get_temp::<bool>(confirmation).unwrap_or(false)) {
+        if let Some(include) = confirm_photo(ctx) {
+            ctx.data_mut(|data| data.remove::<bool>(confirmation));
+            packs.room_photo &= include && editor.primary_scan_for_kit().is_some();
+            actions.export_game_kit = Some(packs);
+            state.game_kit = None;
+        }
+        return;
+    }
+    let depth_note = editor.game_kit_depth_note();
+    let has_scan = editor.primary_scan_for_kit().is_some();
+    packs.depth &= depth_note.is_none();
+    packs.room_photo &= has_scan;
     let mut close = false;
     let modal = egui::Modal::new(egui::Id::unique("lumap-game-kit"))
         .frame(crate::theme::modal_frame())
@@ -99,11 +120,27 @@ pub fn dialog(
                      brings the beat, hands and controllers in",
                 );
             ui.add_space(6.0);
+            ui.add_enabled(
+                depth_note.is_none(),
+                egui::Checkbox::new(&mut packs.depth, KIT_DEPTH),
+            );
+            ui.add_enabled(
+                has_scan,
+                egui::Checkbox::new(&mut packs.room_photo, KIT_ROOM_PHOTO),
+            );
+            if let Some(note) = depth_note.as_deref() {
+                ui.label(if has_scan { note } else { KIT_NO_SCAN });
+            }
             roles(ui, editor);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if crate::theme::primary_button(ui, KIT_EXPORT).clicked() {
-                    actions.export_game_kit = Some(packs);
+                    if packs.room_photo {
+                        ctx.data_mut(|data| data.insert_temp(confirmation, true));
+                    } else {
+                        actions.export_game_kit = Some(packs);
+                        close = true;
+                    }
                 }
                 if ui.button(KIT_CLOSE).clicked() {
                     close = true;
@@ -115,6 +152,31 @@ pub fn dialog(
     } else if state.game_kit.is_some() {
         state.game_kit = Some(packs);
     }
+}
+
+fn confirm_photo(ctx: &egui::Context) -> Option<bool> {
+    let mut choice = None;
+    let modal = egui::Modal::new(egui::Id::unique("lumap-game-kit-room-photo"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.heading(KIT_PHOTO_ASK_TITLE);
+            ui.label("Anyone you share the kit with can see the photo.");
+            ui.horizontal(|ui| {
+                if ui.button(KIT_PHOTO_NO).clicked()
+                    || ui.input_mut(|input| {
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                    })
+                {
+                    choice = Some(false);
+                } else if ui.button(KIT_PHOTO_YES).clicked() {
+                    choice = Some(true);
+                }
+            });
+        });
+    if modal.should_close() {
+        return Some(false);
+    }
+    choice
 }
 
 /// A role menu for each surface: what the game treats it as.

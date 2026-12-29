@@ -472,7 +472,11 @@ mod tests {
         rx: &std::sync::mpsc::Receiver<Reply>,
     ) -> Reply {
         use crate::editor::panels::steps::screens_picker::show_picker_window;
-        app.lab.tick(app, ctx, std::time::Instant::now());
+        {
+            let mut lab = std::mem::take(&mut app.lab);
+            lab.tick(app, ctx, std::time::Instant::now());
+            app.lab = lab;
+        }
         for _ in 0..20 {
             let raw = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -491,7 +495,11 @@ mod tests {
                 );
             });
             out.textures_delta.clear();
-            app.lab.tick(app, ctx, std::time::Instant::now());
+            {
+                let mut lab = std::mem::take(&mut app.lab);
+                lab.tick(app, ctx, std::time::Instant::now());
+                app.lab = lab;
+            }
             if let Ok(reply) = rx.try_recv() {
                 return reply;
             }
