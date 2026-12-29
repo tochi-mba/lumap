@@ -10,10 +10,10 @@ use super::{
 use super::{validate_adapter_name, validate_ssid, MANUAL_JOIN_FALLBACK};
 
 /// How long joining waits for Windows to connect with an IPv4 address.
-#[cfg(any(target_os = "windows", test))]
+#[cfg(target_os = "windows")]
 pub(crate) const JOIN_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 /// How often joining polls Windows while waiting to connect.
-#[cfg(any(target_os = "windows", test))]
+#[cfg(target_os = "windows")]
 pub(crate) const JOIN_WAIT_INTERVAL: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Polls `list` until `adapter_name` is connected to `ssid` with an IPv4 address, or `timeout` ends.

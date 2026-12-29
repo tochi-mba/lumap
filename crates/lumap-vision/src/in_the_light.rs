@@ -435,12 +435,7 @@ mod tests {
     #[test]
     fn judge_marks_clear_somebody_cannot_tell_and_self_rising() {
         let settings = ShadowSettings::default();
-        let observed = Gray::from_fn(4, 1, |x, _| match x {
-            0 => 200, // clear
-            1 => 20,  // dark shadow
-            2 => 200, // too dark expected
-            _ => 200, // self-rising
-        });
+        let observed = Gray::from_fn(4, 1, |x, _| if x == 1 { 20 } else { 200 });
         let dimmest = Gray::from_fn(4, 1, |x, _| match x {
             2 => 30,
             3 => 100,

@@ -309,7 +309,7 @@ fn a_look_with_a_big_moment_is_asked_like_an_effect_and_the_show_is_not_changed(
     e.project.blackout = false;
     let scheduled = later + Duration::from_secs(8);
     e.put_moment(id, scheduled);
-    e.tick_look_moments(scheduled - Duration::from_millis(1));
+    e.tick_look_moments(scheduled.checked_sub(Duration::from_millis(1)).unwrap());
     assert_eq!(token(&e), 2, "the look waits for its turn");
     e.tick_look_moments(scheduled);
     assert_eq!(token(&e), 3, "the look starts when its turn arrives");

@@ -59,7 +59,6 @@ pub use wipes::{bring_paint_back, clear_paint, has_paint, note_strokes};
 const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
 const SCALE: u32 = 3;
-/// What Letters spells when nothing else is set.
 
 /// What a room or paint source reads every frame: the scan (once loaded) and the camera's
 /// reports (once the camera runs).

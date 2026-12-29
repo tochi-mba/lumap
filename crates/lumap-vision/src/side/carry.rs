@@ -369,8 +369,7 @@ mod tests {
         errs.sort_by(f64::total_cmp);
         assert!(
             errs[errs.len() / 2] < 0.05,
-            "median carry error too high: {:?}",
-            errs
+            "median carry error too high: {errs:?}"
         );
     }
 

@@ -324,8 +324,8 @@ mod tests {
 
     /// A tall photograph, as a scene samples one: a white disc in its middle and a white bar
     /// down its left, both the art's own, so a canvas of another shape would stretch them.
-    fn photograph(c: Canvas) -> Option<Frame> {
-        Some(c.shade([1.0; 4], move |x, y| {
+    fn photograph(c: Canvas) -> Frame {
+        c.shade([1.0; 4], move |x, y| {
             let (u, v) = c.uv(x, y);
             let disc = ((u - 0.5) * 256.0).hypot((v - 0.5) * 456.0) < 40.0;
             let bar = (0.2..0.3).contains(&u);
@@ -334,7 +334,7 @@ mod tests {
             } else {
                 0.0
             }
-        }))
+        })
     }
 
     fn ends_in_black(f: &Frame) -> bool {
@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn on_a_wide_wall_the_art_is_whole_and_round_with_soft_sides_that_mirror_it() {
-        let f = scene(TALL, Canvas::new(811, 456), photograph).unwrap();
+        let f = scene(TALL, Canvas::new(811, 456), |c| Some(photograph(c))).unwrap();
         assert_eq!((f.width, f.height), (811, 456));
         assert!(ends_in_black(&f));
         // The disc, 40 pixels round, is as wide as it is tall, in the middle of the wall.
@@ -392,10 +392,10 @@ mod tests {
 
     #[test]
     fn a_tall_slot_shows_the_art_whole_with_its_reflection_above_and_below() {
-        let f = scene(TALL, Canvas::new(256, 853), photograph).unwrap();
+        let f = scene(TALL, Canvas::new(256, 853), |c| Some(photograph(c))).unwrap();
         assert!(ends_in_black(&f));
         let from = (853 - 456) / 2;
-        let art = photograph(Canvas::new(256, 456)).unwrap();
+        let art = photograph(Canvas::new(256, 456));
         for (x, y) in [(64, 100), (128, 228), (128, 180), (200, 300)] {
             assert_eq!(f.pixel(x, from + y), art.pixel(x, y), "{x},{y}");
         }
@@ -405,9 +405,9 @@ mod tests {
 
     #[test]
     fn a_place_near_the_arts_shape_cuts_it_and_ends_softly() {
-        let art = photograph(Canvas::new(256, 456)).unwrap();
+        let art = photograph(Canvas::new(256, 456));
         for (w, h) in [(256, 366), (228, 456)] {
-            let f = scene(TALL, Canvas::new(w, h), photograph).unwrap();
+            let f = scene(TALL, Canvas::new(w, h), |c| Some(photograph(c))).unwrap();
             assert_eq!((f.width, f.height), (w, h));
             assert!(ends_in_black(&f), "{w}x{h}");
             let (dx, dy) = ((256 - i64::from(w)) / 2, (456 - i64::from(h)) / 2);
@@ -432,9 +432,9 @@ mod tests {
         assert_eq!(size(native, 0.7, Some(FitMode::Whole)), (319, 456));
         assert_eq!(size(native, 0.5, Some(FitMode::Whole)), (256, 512));
         assert_eq!(size(native, 16.0 / 9.0, Some(FitMode::Whole)), (811, 456));
-        let art = photograph(Canvas::new(256, 456)).unwrap();
+        let art = photograph(Canvas::new(256, 456));
         for (w, h) in [(319, 456), (256, 512)] {
-            let f = scene(TALL, Canvas::new(w, h), photograph).unwrap();
+            let f = scene(TALL, Canvas::new(w, h), |c| Some(photograph(c))).unwrap();
             assert!(ends_in_black(&f), "{w}x{h}");
             let (dx, dy) = ((i64::from(w) - 256) / 2, (i64::from(h) - 456) / 2);
             for y in 20..436 {
@@ -448,14 +448,14 @@ mod tests {
     #[test]
     fn a_kind_that_takes_any_shape_is_drawn_straight_on_its_canvas() {
         let c = Canvas::new(80, 45);
-        let f = scene(GeneratorKind::Plasma, c, photograph).unwrap();
-        assert_eq!(f, photograph(c).unwrap());
+        let f = scene(GeneratorKind::Plasma, c, |c| Some(photograph(c))).unwrap();
+        assert_eq!(f, photograph(c));
     }
 
     #[test]
     fn a_fitted_scene_draws_into_the_same_bytes_again() {
         // Small enough to be drawn on this thread alone, so nothing else holds the art.
-        let draw = || scene(TALL, Canvas::new(96, 54), photograph).unwrap();
+        let draw = || scene(TALL, Canvas::new(96, 54), |c| Some(photograph(c))).unwrap();
         let first = draw();
         let expected = first.clone();
         scratch::give_rgba(first.rgba);

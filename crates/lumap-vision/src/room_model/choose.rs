@@ -560,6 +560,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::unwrap_used,
+        reason = "The fixture requires this detection to succeed."
+    )]
     fn door_with_two_twin_panels_splits_and_empty_model_has_plain_message() {
         let model = build_model(
             "s",

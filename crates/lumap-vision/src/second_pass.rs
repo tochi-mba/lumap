@@ -256,6 +256,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::unwrap_used,
+        reason = "The fixture requires this detection to succeed."
+    )]
     fn mixed_room_wishes_pack_into_single_pass_with_borders_and_glow_chessboard() {
         let mut big_full = wish(8, 3, WishKind::Coarse, 3.0, 190, false);
         big_full.area_px = 24_000.0; // > 2% of 1280x720 picture area.

@@ -729,7 +729,7 @@ mod tests {
             relief: Field::from_fn(
                 180,
                 100,
-                |x, _| if !(50..=130).contains(&x) { 0.9 } else { 0.1 },
+                |x, _| if (50..=130).contains(&x) { 0.1 } else { 0.9 },
             ),
             clutter_keep: Field::filled(180, 100, 1.0),
             ..RoomFields::default()

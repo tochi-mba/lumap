@@ -506,7 +506,7 @@ mod tests {
         });
         assert!(!sol.unsure);
         assert!(sol.rival_points.is_some());
-        assert!(sol.status.iter().any(|&s| s == ColumnStatus::TwoEdgesHere));
+        assert!(sol.status.contains(&ColumnStatus::TwoEdgesHere));
         // Adjacent offsets stay smooth (never jumping 6 px between mouldings).
         for pair in sol.offsets_px.windows(2) {
             assert!((pair[1] - pair[0]).abs() <= 1.05, "jump: {pair:?}");

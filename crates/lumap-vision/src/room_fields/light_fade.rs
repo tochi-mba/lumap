@@ -475,24 +475,18 @@ mod tests {
         let bw_metrics = measure_reflection(&albedo, &bw.gain_rgb);
         assert!(
             bw_metrics.mean_chroma < baseline.mean_chroma * 0.2,
-            "bw chroma {:?} vs baseline {:?}",
-            bw_metrics,
-            baseline
+            "bw chroma {bw_metrics:?} vs baseline {baseline:?}"
         );
 
         let blank = build_correction_map(&albedo, w, h, FadeMode::Blank, DEFAULT_LIGHT_LEVEL, 0);
         let blank_metrics = measure_reflection(&albedo, &blank.gain_rgb);
         assert!(
             blank_metrics.luma_spread < baseline.luma_spread * 0.25,
-            "blank spread {:?} vs baseline {:?}",
-            blank_metrics,
-            baseline
+            "blank spread {blank_metrics:?} vs baseline {baseline:?}"
         );
         assert!(
             blank_metrics.mean_chroma < baseline.mean_chroma * 0.2,
-            "blank chroma {:?} vs baseline {:?}",
-            blank_metrics,
-            baseline
+            "blank chroma {blank_metrics:?} vs baseline {baseline:?}"
         );
     }
 

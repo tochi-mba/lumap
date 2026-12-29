@@ -83,6 +83,10 @@ fn keys(log: &[Option<i32>]) -> Vec<i32> {
 }
 
 #[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "The fixture requires this detection to succeed."
+)]
 fn every_voice_is_heard_as_its_own_note_soon_and_without_flicker() {
     // From a bass to a high whistle; one of them between two keys.
     for hz in [
@@ -153,6 +157,10 @@ fn noise_silence_and_a_fan_are_no_note() {
 }
 
 #[test]
+#[allow(
+    clippy::unwrap_used,
+    reason = "The fixture requires this detection to succeed."
+)]
 fn a_note_ends_soon_after_the_sound_and_says_how_loud_it_was() {
     let mut finder = NoteFinder::new(SR);
     finder.push(&voice(220.0, 0.8, 0.02));

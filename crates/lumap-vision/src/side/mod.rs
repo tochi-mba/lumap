@@ -341,8 +341,8 @@ mod tests {
         assert!(res.sides.iter().all(|s| s.soft_edge));
         assert!(res.chosen.iter().all(Option::is_none));
         assert!(res.unsure);
-        for i in 0..4 {
-            assert!(res.corners[i].distance(corners[i]) < 1e-9);
+        for (actual, expected) in res.corners.into_iter().zip(corners) {
+            assert!(actual.distance(expected) < 1e-9);
         }
     }
 

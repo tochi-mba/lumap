@@ -241,6 +241,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(
+        clippy::unwrap_used,
+        reason = "The fixture requires this detection to succeed."
+    )]
     fn choose_and_inset_polygon_shrink_cleanly() {
         assert_eq!(choose_insets(80.0), Some((6.0, 14.0)));
         assert_eq!(choose_insets(30.0), Some((3.0, 6.0)));
@@ -259,6 +263,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::unwrap_used,
+        reason = "The fixture requires this detection to succeed."
+    )]
     fn extrapolation_recovers_depth_edge_within_03px() {
         let positions: Vec<f64> = (0..40).map(|i| f64::from(i) * 0.5).collect();
         let black = vec![0.05; positions.len()];

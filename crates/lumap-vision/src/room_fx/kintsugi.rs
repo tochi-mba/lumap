@@ -974,10 +974,6 @@ mod pops_and_whites_tests {
             k.render(&mut out, &room, &beat);
             worst_ms = worst_ms.max(t0.elapsed().as_secs_f64() * 1000.0);
         }
-        eprintln!(
-            "kintsugi beat-pour worst: {worst_ms:.3} ms (dijkstra={})",
-            k.dijkstra_runs
-        );
         assert_eq!(k.dijkstra_runs, 0, "beat pours must not run Dijkstra");
         assert!(
             worst_ms <= 8.0,

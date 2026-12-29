@@ -357,7 +357,7 @@ fn a_running_show_has_its_wall_back_when_nobody_comes() {
     assert!(r.e.builtin_game_active(), "at home the wall goes on asking");
     r.e.show_mode = true;
     r.run(&one, 100);
-    r.now += Duration::from_secs(60);
+    r.now += Duration::from_mins(1);
     r.press(&one, &[1], EAST);
     r.press(&one, &[1], EAST);
     r.now += Duration::from_secs(100);

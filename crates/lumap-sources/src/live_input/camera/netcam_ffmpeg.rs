@@ -22,14 +22,6 @@ pub(super) enum AuthProxy {
 }
 
 impl AuthProxy {
-    #[cfg(test)]
-    pub(super) fn local_url(&self) -> &str {
-        match self {
-            Self::Http(p) => p.local_url(),
-            Self::Https(p) => p.local_url(),
-        }
-    }
-
     pub(super) fn last_error(&self) -> Option<String> {
         match self {
             Self::Http(p) => p.last_error(),
