@@ -221,7 +221,8 @@ impl Project {
         for s in &mut self.sources {
             if let SourceKind::Room { projector, .. }
             | SourceKind::Paint { projector, .. }
-            | SourceKind::RoomEdges { projector, .. } = &mut s.kind
+            | SourceKind::RoomEdges { projector, .. }
+            | SourceKind::BringToLife(super::BringToLife { projector, .. }) = &mut s.kind
             {
                 if ids.hit(projector) {
                     drawn_for_it.push(s.id.clone());
@@ -256,6 +257,9 @@ impl Project {
             match &mut s.kind {
                 SourceKind::RoomView { content } => {
                     ids.hit(content);
+                }
+                SourceKind::BringToLife(b) => {
+                    ids.hit(&mut b.content);
                 }
                 SourceKind::Turns(turns) => turns.of.retain_mut(|of| !ids.hit(of)),
                 _ => {}

@@ -345,10 +345,8 @@ fn plane_quality_ok(plane: Option<&PlaneFit>, min_flat: f64, min_share: f64) -> 
 pub(super) fn honest_facet_sure(flatness: f64, plane: Option<&PlaneFit>) -> f64 {
     let base = clamp_unit(flatness);
     match plane {
-        Some(p) => {
-            (base * 0.5 + clamp_unit(p.flat) * 0.25 + clamp_unit(p.share_fitting) * 0.25)
-                .clamp(0.0, 0.95)
-        }
+        Some(p) => (base * 0.5 + clamp_unit(p.flat) * 0.25 + clamp_unit(p.share_fitting) * 0.25)
+            .clamp(0.0, 0.95),
         None => base.clamp(0.0, 0.95),
     }
 }

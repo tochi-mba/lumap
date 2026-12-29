@@ -128,6 +128,18 @@ impl PeopleSnapshot {
         disagreement_cm: Option<f64>,
     ) -> Self {
         let disagreement_notice = disagreement_cm.and_then(disagreement_sentence);
+        Self::from_tracks_with_notice(people, hands, disagreement_cm, disagreement_notice)
+    }
+
+    /// Builds a [`PeopleSnapshot`] with a caller-supplied disagreement sentence (for example from
+    /// [`lumap_vision::many_eyes::DisagreementTracker`]).
+    #[must_use]
+    pub fn from_tracks_with_notice(
+        people: Vec<Track>,
+        hands: Vec<Track>,
+        disagreement_cm: Option<f64>,
+        disagreement_notice: Option<String>,
+    ) -> Self {
         Self {
             people: people.into_iter().map(PersonView::from_track).collect(),
             hands: hands.into_iter().map(HandView::from_track).collect(),
@@ -341,6 +353,16 @@ mod tests {
         assert_eq!(
             snap.disagreement_notice.as_deref(),
             Some("Two cameras disagree by 18 cm.")
+        );
+        let custom = PeopleSnapshot::from_tracks_with_notice(
+            Vec::new(),
+            Vec::new(),
+            Some(12.0),
+            Some("Two cameras disagree by 12 cm near the door. Check them.".into()),
+        );
+        assert_eq!(
+            custom.disagreement_notice.as_deref(),
+            Some("Two cameras disagree by 12 cm near the door. Check them.")
         );
     }
 }

@@ -50,7 +50,11 @@ fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
     if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
         return;
     }
-    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
         if px[3] == 0 || !u.is_finite() || u <= 0.0 {
             continue;
         }
@@ -284,8 +288,7 @@ impl WindowLight {
             if beam.max(stirred) <= 0.05 {
                 continue;
             }
-            let shade = sample_grid(&self.lit, CELL, x, y)
-                * sample_grid(&self.through, CELL, x, y);
+            let shade = sample_grid(&self.lit, CELL, x, y) * sample_grid(&self.through, CELL, x, y);
             // Gentle atmospheric glint so motes sparkle peacefully in the sun shafts.
             let turn = (t * (0.85 + 1.3 * own(5)) + phase * 3.0).sin().max(0.0);
             let glint = 0.28 + 0.85 * turn.powi(6);
@@ -344,7 +347,8 @@ impl Wonder for WindowLight {
         let to = |c: f32, half: f32, most: u32| ((c + half).max(0.0) as u32).min(most);
         for y in from(patch.centre[1], half[1])..to(patch.centre[1], half[1], h) {
             let py = y as f32 + 0.5;
-            let vert_falloff = 0.72 + 0.28 * (1.0 - unit((py - patch.centre[1]) / patch.size[1] + 0.5));
+            let vert_falloff =
+                0.72 + 0.28 * (1.0 - unit((py - patch.centre[1]) / patch.size[1] + 0.5));
             for x in from(patch.centre[0], half[0])..to(patch.centre[0], half[0], w) {
                 let px = x as f32 + 0.5;
                 let beam = self.pane(&patch, px, py);
@@ -352,8 +356,8 @@ impl Wonder for WindowLight {
                     continue;
                 }
                 let i = (y * w + x) as usize;
-                let shade = sample_grid(&self.lit, CELL, px, py)
-                    * sample_grid(&self.through, CELL, px, py);
+                let shade =
+                    sample_grid(&self.lit, CELL, px, py) * sample_grid(&self.through, CELL, px, py);
                 // Soft volumetric shaft streaks fanning along the sun direction.
                 let shaft_u = (px * -dir[1] + py * dir[0]) / w.min(h).max(1) as f32;
                 let shafts = 0.88 + 0.12 * noise(shaft_u * 6.5, self.clock * 0.04, self.seed ^ 31);

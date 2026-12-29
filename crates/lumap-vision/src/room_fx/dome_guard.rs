@@ -241,7 +241,7 @@ impl DomeGuard {
         self.update_and_scale(max_rise, frame);
     }
 
-    fn update_and_scale(&mut self, max_rise: f32, frame: &mut Rgba) {
+    fn update_block_limits(&mut self, max_rise: f32) {
         for b in 0..(BLOCK_COLS * BLOCK_ROWS) {
             let raw = if self.block_count[b] > 0 {
                 self.block_sum[b] / self.block_count[b] as f32
@@ -261,6 +261,10 @@ impl DomeGuard {
                 0.0
             };
         }
+    }
+
+    fn update_and_scale(&mut self, max_rise: f32, frame: &mut Rgba) {
+        self.update_block_limits(max_rise);
         let (w, h) = (frame.width, frame.height);
         for y in 0..h {
             let by = ((y as f32 / h as f32) * BLOCK_ROWS as f32) as usize;
@@ -279,6 +283,85 @@ impl DomeGuard {
                 frame.data[o + 1] = (f32::from(frame.data[o + 1]) * scale).round() as u8;
                 frame.data[o + 2] = (f32::from(frame.data[o + 2]) * scale).round() as u8;
                 frame.data[o + 3] = (f32::from(frame.data[o + 3]) * scale).round() as u8;
+            }
+        }
+    }
+
+    /// Limits sudden brightness rises in straight-alpha dome frames (where `rgb` holds the hue
+    /// and `alpha` carries brightness) with zero heap allocations:
+    /// clears everything when blacked out, zeroes the outer 1-pixel border, caps `alpha` at
+    /// [`MAX_DOME_BRIGHTNESS`], enforces the `8x6` block rise limiter on emitted light
+    /// (`max(r, g, b) * a`), and clears RGB wherever scaled alpha reaches zero.
+    pub fn apply_straight_alpha_rise_limit(&mut self, dt: f32, frame: &mut Rgba) {
+        let (w, h) = (frame.width, frame.height);
+        let expected = w as usize * h as usize * 4;
+        if w == 0 || h == 0 || frame.data.len() < expected {
+            return;
+        }
+        if self.blacked_out {
+            frame.data[..expected].fill(0);
+            self.limited.fill(0.0);
+            return;
+        }
+        let max_rise = if dt.is_finite() && dt > 0.0 {
+            MAX_RISE_PER_SEC * dt.min(0.25)
+        } else {
+            0.0
+        };
+        let cap_u8 = (MAX_DOME_BRIGHTNESS * 255.0).round() as u8;
+        self.block_sum.fill(0.0);
+        self.block_count.fill(0);
+
+        for y in 0..h {
+            let on_y = y == 0 || y + 1 == h;
+            let by = ((y as f32 / h as f32) * BLOCK_ROWS as f32) as usize;
+            let by = by.min(BLOCK_ROWS - 1);
+            for x in 0..w {
+                let o = (y as usize * w as usize + x as usize) * 4;
+                if on_y || x == 0 || x + 1 == w {
+                    frame.data[o] = 0;
+                    frame.data[o + 1] = 0;
+                    frame.data[o + 2] = 0;
+                    frame.data[o + 3] = 0;
+                    continue;
+                }
+                let a = frame.data[o + 3].min(cap_u8);
+                frame.data[o + 3] = a;
+                let peak = frame.data[o].max(frame.data[o + 1]).max(frame.data[o + 2]);
+                if a == 0 || peak == 0 {
+                    frame.data[o] = 0;
+                    frame.data[o + 1] = 0;
+                    frame.data[o + 2] = 0;
+                    frame.data[o + 3] = 0;
+                }
+                let bx = ((x as f32 / w as f32) * BLOCK_COLS as f32) as usize;
+                let bidx = by * BLOCK_COLS + bx.min(BLOCK_COLS - 1);
+                self.block_sum[bidx] += (f32::from(peak) / 255.0) * (f32::from(a) / 255.0);
+                self.block_count[bidx] += 1;
+            }
+        }
+
+        self.update_block_limits(max_rise);
+        for y in 1..h.saturating_sub(1) {
+            let by = ((y as f32 / h as f32) * BLOCK_ROWS as f32) as usize;
+            let by = by.min(BLOCK_ROWS - 1);
+            for x in 1..w.saturating_sub(1) {
+                let bx = ((x as f32 / w as f32) * BLOCK_COLS as f32) as usize;
+                let scale = self.block_scale[by * BLOCK_COLS + bx.min(BLOCK_COLS - 1)];
+                if scale >= 0.9999 {
+                    continue;
+                }
+                let o = (y as usize * w as usize + x as usize) * 4;
+                if frame.data[o + 3] == 0 {
+                    continue;
+                }
+                let a = (f32::from(frame.data[o + 3]) * scale).round() as u8;
+                frame.data[o + 3] = a;
+                if a == 0 {
+                    frame.data[o] = 0;
+                    frame.data[o + 1] = 0;
+                    frame.data[o + 2] = 0;
+                }
             }
         }
     }
@@ -441,5 +524,76 @@ mod tests {
         frame.data.fill(255);
         guard.apply(big, 0.1, &mut frame);
         assert!(frame.data.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn straight_alpha_rise_limit_preserves_hue_caps_alpha_and_drops_instantly() {
+        let mut guard = DomeGuard::new();
+        let cap = (MAX_DOME_BRIGHTNESS * 255.0).round() as u8;
+        let fill_gold = |f: &mut Rgba, a: u8| {
+            for p in f.data.chunks_exact_mut(4) {
+                p.copy_from_slice(&[255, 180, 60, a]);
+            }
+        };
+        let mut frame = Rgba {
+            width: 80,
+            height: 60,
+            data: vec![0; 80 * 60 * 4],
+        };
+        // First step with dt = 0 keeps the frame dark (fail-closed).
+        fill_gold(&mut frame, 255);
+        guard.apply_straight_alpha_rise_limit(0.0, &mut frame);
+        assert!(frame.data.iter().all(|&b| b == 0));
+
+        // Step forward 0.1 s: rises smoothly, preserves RGB hue, zeroes outer border.
+        fill_gold(&mut frame, 255);
+        guard.apply_straight_alpha_rise_limit(0.1, &mut frame);
+        assert_eq!(px(&frame, 0, 30), [0, 0, 0, 0]);
+        assert_eq!(px(&frame, 79, 30), [0, 0, 0, 0]);
+        assert_eq!(px(&frame, 40, 0), [0, 0, 0, 0]);
+        assert_eq!(px(&frame, 40, 59), [0, 0, 0, 0]);
+        let mid = px(&frame, 40, 30);
+        assert_eq!([mid[0], mid[1], mid[2]], [255, 180, 60]);
+        assert!(mid[3] > 0 && mid[3] < 20, "mid={mid:?}");
+
+        // After enough time, alpha reaches cap (never 255).
+        for _ in 0..40 {
+            fill_gold(&mut frame, 255);
+            guard.apply_straight_alpha_rise_limit(0.1, &mut frame);
+        }
+        assert_eq!(px(&frame, 40, 30), [255, 180, 60, cap]);
+
+        // Falling to zero is immediate and clears RGB too.
+        fill_gold(&mut frame, 0);
+        guard.apply_straight_alpha_rise_limit(0.1, &mut frame);
+        assert!(frame.data.iter().all(|&b| b == 0));
+        assert!(guard.limited.iter().all(|&v| v == 0.0));
+
+        // Blackout clears immediately and releasing restarts the smooth fade from zero.
+        fill_gold(&mut frame, 255);
+        guard.cut_black();
+        guard.apply_straight_alpha_rise_limit(0.1, &mut frame);
+        assert!(frame.data.iter().all(|&b| b == 0));
+        guard.release_blackout();
+        fill_gold(&mut frame, 255);
+        guard.apply_straight_alpha_rise_limit(0.1, &mut frame);
+        let resumed = px(&frame, 40, 30);
+        assert!(resumed[3] > 0 && resumed[3] < 20, "resumed={resumed:?}");
+    }
+
+    #[test]
+    fn straight_alpha_rise_limit_handles_empty_short_and_nan_dt() {
+        let mut guard = DomeGuard::new();
+        let mut empty = Rgba::default();
+        guard.apply_straight_alpha_rise_limit(0.1, &mut empty);
+        let mut short = Rgba {
+            width: 10,
+            height: 10,
+            data: vec![255; 12],
+        };
+        guard.apply_straight_alpha_rise_limit(0.1, &mut short);
+        let mut valid = white_frame(16, 16);
+        guard.apply_straight_alpha_rise_limit(f32::NAN, &mut valid);
+        assert!(valid.data.iter().all(|&b| b == 0));
     }
 }

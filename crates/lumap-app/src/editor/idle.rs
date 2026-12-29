@@ -30,12 +30,9 @@ pub(super) fn somebody_used(i: &egui::InputState) -> bool {
 
 /// A pointer move or touch event this frame without a click or key press.
 pub(super) fn pointer_moved(i: &egui::InputState) -> bool {
-    i.events.iter().any(|e| {
-        matches!(
-            e,
-            egui::Event::PointerMoved(_) | egui::Event::Touch { .. }
-        )
-    })
+    i.events
+        .iter()
+        .any(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::Touch { .. }))
 }
 
 impl LumapApp {

@@ -572,7 +572,10 @@ fn source_transport_params() {
         toml::from_str("id = \"c\"\nkind = \"generator\"\npattern = \"candle\"\n").unwrap();
     assert!(matches!(
         candle.kind,
-        SourceKind::Generator { pattern: GeneratorKind::Candle, .. }
+        SourceKind::Generator {
+            pattern: GeneratorKind::Candle,
+            ..
+        }
     ));
     assert_eq!(GeneratorKind::Candle.category(), GeneratorCategory::Romance);
 }

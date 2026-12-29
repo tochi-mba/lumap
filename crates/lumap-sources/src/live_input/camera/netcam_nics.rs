@@ -57,15 +57,14 @@ pub fn discover_lan_cameras_on_interfaces(
             }
             Err(e) => {
                 log::debug!("camera search: could not bind UDP discovery socket on {ip}: {e}");
-                last_err = Some(format!(
-                    "could not open UDP discovery socket on {ip}: {e}"
-                ));
+                last_err = Some(format!("could not open UDP discovery socket on {ip}: {e}"));
             }
         }
     }
     if sockets.is_empty() {
-        return Err(last_err
-            .unwrap_or_else(|| "could not open UDP discovery socket on any adapter".into()));
+        return Err(
+            last_err.unwrap_or_else(|| "could not open UDP discovery socket on any adapter".into())
+        );
     }
 
     let target = SocketAddr::V4(SocketAddrV4::new(
@@ -126,7 +125,13 @@ fn poll_sockets(
     target: SocketAddr,
     probe: &str,
     window: Duration,
-) -> Result<(Vec<DiscoveredLanCamera>, HashMap<(String, String), Option<Ipv4Addr>>), String> {
+) -> Result<
+    (
+        Vec<DiscoveredLanCamera>,
+        HashMap<(String, String), Option<Ipv4Addr>>,
+    ),
+    String,
+> {
     let deadline = Instant::now() + window;
     let resend_at = Instant::now() + (window / 4).min(Duration::from_millis(250));
     let mut resent = false;
@@ -211,10 +216,9 @@ mod tests {
             b,
         ];
         assert_eq!(unique_lan_bind_addrs(&input), vec![a, b]);
-        assert!(unique_lan_bind_addrs(&[
-            Ipv4Addr::UNSPECIFIED,
-            Ipv4Addr::new(239, 255, 255, 250),
-        ])
+        assert!(unique_lan_bind_addrs(
+            &[Ipv4Addr::UNSPECIFIED, Ipv4Addr::new(239, 255, 255, 250),]
+        )
         .is_empty());
     }
 
@@ -286,13 +290,9 @@ mod tests {
             (Some(Ipv4Addr::LOCALHOST), client_a),
             (Some(Ipv4Addr::LOCALHOST), client_b),
         ];
-        let found = discover_with_sockets(
-            &sockets,
-            responder_addr,
-            Duration::from_millis(350),
-            true,
-        )
-        .unwrap();
+        let found =
+            discover_with_sockets(&sockets, responder_addr, Duration::from_millis(350), true)
+                .unwrap();
         let _ = udp_srv.join();
         let _ = soap_srv.join();
 
@@ -309,9 +309,11 @@ mod tests {
     fn empty_or_invalid_bind_list_returns_ok_or_delegates_without_panicking() {
         let sockets: Vec<(Option<Ipv4Addr>, UdpSocket)> = Vec::new();
         let target = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 3702));
-        assert!(discover_with_sockets(&sockets, target, Duration::from_millis(10), false)
-            .unwrap()
-            .is_empty());
+        assert!(
+            discover_with_sockets(&sockets, target, Duration::from_millis(10), false)
+                .unwrap()
+                .is_empty()
+        );
         // Filtering drops unspecified and multicast addresses cleanly.
         let filtered = unique_lan_bind_addrs(&[
             Ipv4Addr::UNSPECIFIED,

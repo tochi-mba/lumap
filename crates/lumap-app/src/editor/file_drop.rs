@@ -20,9 +20,7 @@ use lumap_session::state::source_kind_for;
 use lumap_sources::live_input::clipboard::{
     read_aside, Clipboard, Copied, SystemClipboard, UNREAD,
 };
-use lumap_sources::video::drop_check::{
-    self, ConvertProgress, DropAction, DropProbe, DropVerdict,
-};
+use lumap_sources::video::drop_check::{self, ConvertProgress, DropAction, DropProbe, DropVerdict};
 use lumap_sources::video::probe::probe_drop;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};

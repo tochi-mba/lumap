@@ -667,3 +667,27 @@ button.go-do { min-height: 96px; font-size: 20px; margin: 14px 0 10px; overflow-
 .go-card .go-bad { color: var(--live); }
 /* The banner's own button, shown only when the room is full. */
 .net-banner button { margin-left: 8px; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+
+/* Live camera aiming marks (mirrors the wall and the desktop camera preview). */
+#aim-overlay-host { max-width: 680px; margin: 0 auto 10px; }
+.aim-overlay {
+  display: grid; gap: 10px; justify-items: center; padding: 14px;
+  border-radius: 10px; background: var(--panel); border: 2px solid var(--line);
+}
+.aim-overlay.aim-got-it { border-color: var(--signal); }
+.aim-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+  width: 100%; max-width: 240px; justify-items: center;
+}
+.aim-dot.seen {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--signal);
+  border: 2px solid var(--ink);
+}
+.aim-ring {
+  width: 14px; height: 14px; border-radius: 50%; background: transparent;
+  border: 2px solid var(--text);
+}
+.aim-arrow { font-size: 36px; line-height: 1; font-weight: 700; color: var(--text); }
+.aim-arrow:empty { display: none; }
+.aim-words { font-size: 18px; font-weight: 700; text-align: center; color: var(--text); }
+.aim-overlay.aim-got-it .aim-words { color: var(--signal); }

@@ -445,15 +445,26 @@ fn status(
         // "Smooth", or how many pictures the projectors missed and what is heavy; the numbers
         // are on hover.
         let now = Instant::now();
-        let fps_line = format!(
-            "{} · {} · {}",
-            lumap_core::words::count(windows, "projector window"),
-            pace.said(now, &editor.sources),
-            match &editor.osc {
-                Some(s) => format!("OSC {}", s.local_addr()),
-                None => "OSC off".into(),
-            }
-        );
+        let missed = pace.missed.last_minute(now);
+        let has_late = !editor.sources.late_sources().is_empty();
+        let osc_line = match &editor.osc {
+            Some(s) => format!("OSC {}", s.local_addr()),
+            None => "OSC off".into(),
+        };
+        // Avoid duplicating the raw-id late text when `slow_look_pill` renders the named notice
+        // and Lighter button right beside it.
+        let fps_line = if missed == 0 && has_late {
+            format!(
+                "{} · {osc_line}",
+                lumap_core::words::count(windows, "projector window"),
+            )
+        } else {
+            format!(
+                "{} · {} · {osc_line}",
+                lumap_core::words::count(windows, "projector window"),
+                pace.said(now, &editor.sources),
+            )
+        };
         let fps_color = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
             crate::theme::LIVE
         } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
@@ -464,6 +475,7 @@ fn status(
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(fps_line).color(fps_color).small())
                 .on_hover_text(crate::editor::flight::numbers(pace, now));
+            super::status_bar::slow_look_pill(ui, editor);
             crate::editor::trouble_marks::status(ui, editor);
             osc_refused_ui::status(ui, editor);
             if let Some(mark) = editor.autosave_status_mark() {
@@ -595,5 +607,77 @@ mod tests {
         h.run_steps(2);
         assert!(h.query_by_label(expected).is_none());
         assert!(crate::editor::displays::unplug_notices(session).is_empty());
+    }
+
+    #[test]
+    fn live_status_names_slow_source_with_lighter_instead_of_smooth() {
+        struct SlowOnce(bool);
+        impl lumap_sources::FrameSource for SlowOnce {
+            fn frame(&mut self, _t: f64) -> Option<std::sync::Arc<lumap_sources::Frame>> {
+                if self.0 {
+                    std::thread::sleep(std::time::Duration::from_millis(18));
+                    self.0 = false;
+                }
+                Some(std::sync::Arc::new(lumap_sources::Frame::solid(
+                    2,
+                    2,
+                    [0, 0, 0, 255],
+                )))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        struct LiveRig {
+            editor: Editor,
+            state: PanelState,
+            pace: crate::editor::pace::Pace,
+        }
+
+        let mut editor = Editor::new(demo_project(), None);
+        editor.show_mode = true;
+        editor.project.sources.push(lumap_core::project::Source {
+            id: "winter".into(),
+            kind: lumap_core::project::SourceKind::Screen(lumap_core::project::ScreenShare {
+                called: "Winter window".into(),
+                ..Default::default()
+            }),
+        });
+        editor
+            .sources
+            .insert("winter".into(), Box::new(SlowOnce(true)));
+        editor.sources.poll();
+        assert!(editor.sources.is_late("winter"));
+
+        let rig = LiveRig {
+            editor,
+            state: PanelState::default(),
+            pace: crate::editor::pace::Pace::default(),
+        };
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1280.0, 80.0))
+            .build_ui_state(
+                |ui, r: &mut LiveRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    status(ui, &r.editor, &r.state, &[], &r.pace);
+                },
+                rig,
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label("Winter window is slow here").is_some());
+        assert!(h.query_by_label("Lighter").is_some());
+        assert!(h.query_by_label("winter is slow here").is_none());
+        assert!(h.query_by_label_contains("Smooth").is_none());
+        h.get_by_label("Lighter").click();
+        h.run_steps(1);
+        let queued = h
+            .ctx
+            .data(|d| d.get_temp::<String>(egui::Id::unique("lumap.lighter_source")));
+        assert_eq!(queued.as_deref(), Some("winter"));
     }
 }

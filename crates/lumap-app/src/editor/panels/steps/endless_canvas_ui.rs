@@ -5,8 +5,8 @@
 //! guarding, *Undo stroke*, eased *Back to the start*, confirmed single-undo *Clear everything*,
 //! off-screen nearest-stroke arrow, expert `"Depth N"` readout, and atomic JSON persistence.
 
-use crate::editor::Editor;
 use super::super::grid;
+use crate::editor::Editor;
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2};
 use lumap_core::endless_canvas::{
     CanvasView, EndlessCanvas, TileKey, TwoHandZoomGate, CLEAR_CONFIRM_NO, CLEAR_CONFIRM_PROMPT,
@@ -171,13 +171,9 @@ impl EndlessCanvasUiState {
             }
             None => {
                 if let Some((tile, pts)) = self.active_stroke.take() {
-                    let _ = self.canvas.add_stroke(
-                        tile,
-                        pts,
-                        self.colour_rgb,
-                        self.line_width,
-                        false,
-                    );
+                    let _ =
+                        self.canvas
+                            .add_stroke(tile, pts, self.colour_rgb, self.line_width, false);
                 }
             }
         }
@@ -307,7 +303,10 @@ fn draw_pad(ui: &mut egui::Ui, editor: &Editor, state: &mut EndlessCanvasUiState
             visible += 1;
             let [r, g, b] = s.color_rgb;
             let px_w = ((s.width * f64::from(span)) as f32).clamp(1.0, 10.0);
-            painter.add(Shape::line(pts, Stroke::new(px_w, Color32::from_rgb(r, g, b))));
+            painter.add(Shape::line(
+                pts,
+                Stroke::new(px_w, Color32::from_rgb(r, g, b)),
+            ));
         }
     }
     if visible == 0 {
@@ -342,7 +341,9 @@ fn draw_pad(ui: &mut egui::Ui, editor: &Editor, state: &mut EndlessCanvasUiState
     if resp.dragged() && right_drag {
         let delta = resp.drag_delta();
         let inv = 1.0 / f64::from(span) / state.view.frac_depth.exp2();
-        state.view.pan(-f64::from(delta.x) * inv, -f64::from(delta.y) * inv);
+        state
+            .view
+            .pan(-f64::from(delta.x) * inv, -f64::from(delta.y) * inv);
     } else if resp.dragged() {
         if let Some(pos) = resp.interact_pointer_pos() {
             let scale = state.view.frac_depth.exp2();
@@ -358,11 +359,12 @@ fn draw_pad(ui: &mut egui::Ui, editor: &Editor, state: &mut EndlessCanvasUiState
 
 fn controls(ui: &mut egui::Ui, editor: &Editor, state: &mut EndlessCanvasUiState) {
     let mut rgb = state.colour_rgb;
-    if ui.horizontal(|ui| {
-        ui.label(COLOUR_LABEL);
-        ui.color_edit_button_srgb(&mut rgb).changed()
-    })
-    .inner
+    if ui
+        .horizontal(|ui| {
+            ui.label(COLOUR_LABEL);
+            ui.color_edit_button_srgb(&mut rgb).changed()
+        })
+        .inner
     {
         state.colour_rgb = rgb.map(|c| c.min(MAX_STROKE_CHANNEL));
     }
@@ -442,17 +444,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("{e}"));
         state.save_to_dir(&tmp).unwrap_or_else(|e| panic!("{e}"));
-        let before =
-            std::fs::read(tmp.join(CANVAS_FILE)).unwrap_or_else(|e| panic!("{e}"));
+        let before = std::fs::read(tmp.join(CANVAS_FILE)).unwrap_or_else(|e| panic!("{e}"));
 
         let mut reloaded = EndlessCanvasUiState::default();
         reloaded.load_from_dir(&tmp);
         assert_eq!(reloaded.canvas.stroke_count(), 1);
-        reloaded
-            .save_to_dir(&tmp)
-            .unwrap_or_else(|e| panic!("{e}"));
-        let after =
-            std::fs::read(tmp.join(CANVAS_FILE)).unwrap_or_else(|e| panic!("{e}"));
+        reloaded.save_to_dir(&tmp).unwrap_or_else(|e| panic!("{e}"));
+        let after = std::fs::read(tmp.join(CANVAS_FILE)).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(before, after);
 
         // Clear + single undo restores the stroke.

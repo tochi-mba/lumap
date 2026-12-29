@@ -299,7 +299,14 @@ impl<'a> Film<'a> {
         let mut light = self.light(&self.beam(frame), luma);
         if dx.abs() > 1e-12 || dy.abs() > 1e-12 {
             let wide = self.room.camera.view()[2] as usize;
-            light = shift_plane(&Plane { width: wide, data: light }, dx, dy);
+            light = shift_plane(
+                &Plane {
+                    width: wide,
+                    data: light,
+                },
+                dx,
+                dy,
+            );
         }
         let gain = self.expose(mean(&light), number);
         let mut levels = self.develop(&light, gain, number, 3);
@@ -316,7 +323,13 @@ impl<'a> Film<'a> {
         }
         if self.real.ghost > 0 {
             if let Some(prev) = &self.prev_grey {
-                ghost_grey(&mut photo.data, prev, w as usize, h as usize, self.real.ghost);
+                ghost_grey(
+                    &mut photo.data,
+                    prev,
+                    w as usize,
+                    h as usize,
+                    self.real.ghost,
+                );
             }
         }
         self.prev_grey = Some(photo.data.clone());

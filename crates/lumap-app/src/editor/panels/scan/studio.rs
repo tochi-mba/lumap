@@ -510,11 +510,40 @@ fn plane_diagnostics(ui: &mut egui::Ui, planes: Option<&lumap_session::scan::pla
         .weak()
         .small(),
     );
+    if p.bent_parts > 0 || p.unread_places > 0 {
+        ui.label(
+            RichText::new(format!(
+                "Curved things: {}, unread places: {}",
+                p.bent_parts, p.unread_places
+            ))
+            .weak()
+            .small(),
+        );
+    }
     if let Some(err) = p.median_error_px {
         ui.label(
             RichText::new(format!("Median face error: {err:.2} px"))
                 .weak()
                 .small(),
+        );
+    }
+    if !p.face_errors_px.is_empty() {
+        let mut shown: Vec<String> = p
+            .face_errors_px
+            .iter()
+            .take(12)
+            .map(|e| format!("{e:.2}"))
+            .collect();
+        if p.face_errors_px.len() > 12 {
+            shown.push("...".to_string());
+        }
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("Per-face miss: {} px", shown.join(", ")))
+                    .weak()
+                    .small(),
+            )
+            .wrap(),
         );
     }
 }

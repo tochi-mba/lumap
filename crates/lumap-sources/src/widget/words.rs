@@ -36,7 +36,7 @@ pub(crate) fn quote(c: &mut Ctx<'_, '_>) {
 }
 
 /// Most to-do items drawn on the wall at once; anything beyond is counted as `"+N more"`.
-const MAX_TODO_SHOWN: usize = 6;
+pub const MAX_TODO_SHOWN: usize = 6;
 
 /// The to-do items with a box each, ticked and struck through when done; open items come first
 /// in file order, then done ones if there is room, and `"+N more"` when not all fit. The last
@@ -219,15 +219,21 @@ fn hours(c: &mut Ctx<'_, '_>, hourly: &[f32], area: Area) {
 /// Ordered slice of a to-do list for the wall: open items first in file order, then done
 /// ones if room remains, plus how many items did not fit.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TodoList {
+pub struct TodoList {
+    /// Items to display: `(done, label)`.
     pub items: Vec<(bool, String)>,
+    /// Number of parsed items that did not fit within `limit`.
     pub more: usize,
+    /// Total number of open (unticked) items in the full list.
     pub open_count: usize,
+    /// Total number of parsed items in the full list.
     pub total: usize,
 }
 
 impl TodoList {
-    pub(crate) fn all_done(&self) -> bool {
+    /// True when the list has at least one item and every item is done.
+    #[must_use]
+    pub const fn all_done(&self) -> bool {
         self.total > 0 && self.open_count == 0
     }
 }
@@ -254,7 +260,7 @@ fn parse_todo_line(line: &str) -> Option<(bool, String)> {
 /// Parses a to-do text with open items first in file order, then done items in file order,
 /// returning at most `limit` items and the count that did not fit.
 #[must_use]
-pub(crate) fn todo_ordered(text: &str, limit: usize) -> TodoList {
+pub fn todo_ordered(text: &str, limit: usize) -> TodoList {
     let mut open = Vec::new();
     let mut done = Vec::new();
     for item in text.lines().filter_map(parse_todo_line) {
@@ -277,10 +283,10 @@ pub(crate) fn todo_ordered(text: &str, limit: usize) -> TodoList {
 }
 
 /// The items of a to-do text: one per line, `[x]` marking one done and `[ ]`, `-` or `*`
-/// an open one. At most eight.
+/// an open one. Open items come first in file order, then done ones; at most eight.
 #[must_use]
 pub fn todo_items(text: &str) -> Vec<(bool, String)> {
-    text.lines().filter_map(parse_todo_line).take(8).collect()
+    todo_ordered(text, 8).items
 }
 
 /// The weather as typed: `14 C Clear sky` on the first line, hourly temperatures after it.
@@ -363,6 +369,9 @@ mod tests {
         assert!(!list.all_done());
         let expected: Vec<(bool, String)> = (1..=6).map(|i| (false, format!("Open {i}"))).collect();
         assert_eq!(list.items, expected);
+        let expected_eight: Vec<(bool, String)> =
+            (1..=8).map(|i| (false, format!("Open {i}"))).collect();
+        assert_eq!(todo_items(&text), expected_eight);
     }
 
     #[test]

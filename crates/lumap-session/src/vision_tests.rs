@@ -313,3 +313,137 @@ fn vision_stamps_taken_time_from_delay_and_source() {
     assert_eq!(unknown.delay_source, DelaySource::Unknown);
     drop(v);
 }
+
+fn test_detectors<'a>(shared: &'a Shared, started: Instant) -> VisionDetectors<'a> {
+    VisionDetectors {
+        shared,
+        camera: "cam",
+        models: None,
+        started,
+        clock: FrameClock::new(),
+        spots: SpotTracker::new(SpotSettings::default()),
+        motion: None,
+        stays: HashMap::new(),
+        expect: Expect::new(),
+        expect_projectors: Vec::new(),
+        catch: catch::Shadows::default(),
+        changed: started,
+        has_frame: false,
+        last_wants_key: WantsKey::default(),
+        last_taken: None,
+        last_taken_secs: None,
+        last_taken_spread: None,
+        last_delay_known: false,
+        last_delay_source: DelaySource::Unknown,
+        skipped_duplicates: 0,
+        lead: HandLead::new(),
+        hands: HandRunner::default(),
+        looker: Looker::default(),
+        maps: HashMap::new(),
+        handless: None,
+        rgba: Rgba::default(),
+        grey: Gray::default(),
+        hand_rgba: Rgba::default(),
+        fps: 0.0,
+        depth: DepthIngestState::default(),
+        webcam_presence: None,
+        webcam_cannot_see: false,
+        ir_detector: lumap_vision::ir_detect::NightVisionDetector::default(),
+    }
+}
+
+#[test]
+fn empty_depth_mask_keeps_webcam_person_and_dark_room_cannot_see() {
+    use lumap_vision::depth_input::DepthMaskFrame;
+
+    let cam_person = RoomMotion {
+        energy: 0.72,
+        centre: Some(Vec2::new(0.35, 0.55)),
+    };
+    let (presence, cannot_see) =
+        depth_poll::join_presence(true, Some(cam_person), false, Some((0.0, None)));
+    assert_eq!(presence, Some(cam_person));
+    assert!(!cannot_see);
+
+    // An empty mask must not falsely declare a pitch-dark room "nobody here" either.
+    let (dark_presence, dark_cannot_see) =
+        depth_poll::join_presence(true, None, true, Some((0.0, None)));
+    assert!(dark_presence.is_none());
+    assert!(dark_cannot_see);
+
+    // A non-empty mask in a dark room clears cannot_see and supplies presence.
+    let (lit_presence, lit_cannot_see) =
+        depth_poll::join_presence(true, None, true, Some((0.4, Some(Vec2::new(0.6, 0.5)))));
+    assert!(!lit_cannot_see);
+    let lit = lit_presence.unwrap();
+    assert!((lit.energy - 0.4).abs() < 1e-12);
+    assert_eq!(lit.centre, Some(Vec2::new(0.6, 0.5)));
+
+    // Depth + webcam join by max energy rather than replacing the stronger reading.
+    let (joined, joined_blind) = depth_poll::join_presence(
+        true,
+        Some(cam_person),
+        false,
+        Some((0.25, Some(Vec2::new(0.8, 0.2)))),
+    );
+    assert!(!joined_blind);
+    assert_eq!(joined, Some(cam_person));
+
+    // Also verify end-to-end with an actual empty DepthMaskFrame and no webcam frame arriving.
+    let shared = Shared::default();
+    let mut det = test_detectors(&shared, Instant::now());
+    det.webcam_presence = Some(cam_person);
+    det.webcam_cannot_see = false;
+    det.depth
+        .ingest_frame(DepthMaskFrame::new(8, 6, vec![0u8; 48]), 1.0);
+    let (p, blind) = depth_poll::join_presence(
+        true,
+        det.webcam_presence,
+        det.webcam_cannot_see,
+        det.depth.fallback_presence(),
+    );
+    assert_eq!(p, Some(cam_person));
+    assert!(!blind);
+}
+
+#[test]
+fn depth_watchdog_fires_on_fake_clock_with_no_webcam_frame() {
+    use lumap_vision::depth_input::{
+        BridgePacket, DepthMaskFrame, WATCHDOG_TIMEOUT_SECS,
+    };
+
+    let shared = Shared::default();
+    let mut det = test_detectors(&shared, Instant::now());
+    let cam_person = RoomMotion {
+        energy: 0.6,
+        centre: Some(Vec2::new(0.25, 0.5)),
+    };
+    det.webcam_presence = Some(cam_person);
+    det.webcam_cannot_see = false;
+
+    let mut sil = vec![0u8; 8 * 6];
+    sil[10..30].fill(255);
+    det.depth.ingest_frame(DepthMaskFrame::new(8, 6, sil), 10.0);
+    assert!(det.depth.active);
+
+    // Pings alone across 2.0 s with zero webcam frames must still drop the mask and fire fallback.
+    det.depth.ingest_packet(BridgePacket::Heartbeat, 10.8);
+    assert!(!depth_poll::poll_depth_at(&mut det, true, 11.0));
+    assert!(det.depth.active);
+
+    det.depth.ingest_packet(BridgePacket::Heartbeat, 11.4);
+    assert!(depth_poll::poll_depth_at(
+        &mut det,
+        true,
+        10.0 + WATCHDOG_TIMEOUT_SECS + 0.5
+    ));
+    let seen = shared.seen.lock().unwrap();
+    assert!(!seen.depth.active);
+    assert!(seen.depth.mask.is_none());
+    assert!(seen
+        .depth
+        .status
+        .contains("The depth sensor stopped answering"));
+    assert_eq!(seen.presence, Some(cam_person));
+    assert!(!seen.cannot_see);
+}

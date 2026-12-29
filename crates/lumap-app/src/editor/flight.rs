@@ -10,7 +10,9 @@
 use super::pace::{self, Part};
 use super::LumapApp;
 use crate::logging::machine::{Load, Machine};
-use crate::watchdog::{hang_began_line, hang_ended_line, Hang, Heartbeat, Watchdog, BETWEEN_FRAMES, HANG};
+use crate::watchdog::{
+    hang_began_line, hang_ended_line, Hang, Heartbeat, Watchdog, BETWEEN_FRAMES, HANG,
+};
 use lumap_core::flight;
 use lumap_render::gpu_time::CardTime;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
@@ -120,6 +122,8 @@ pub(super) struct Flight {
     slow: SlowFrames,
     /// The shortest refresh of the displays the open projectors are on.
     refresh: Option<Duration>,
+    /// Fastest refresh rate (Hz) reported by displays with open projectors.
+    max_hz: Option<f32>,
     was_live: bool,
     /// When the show that is on went live.
     live_from: Option<Instant>,
@@ -211,8 +215,12 @@ impl Flight {
 
     /// The fastest refresh rate (Hz) among displays with open projectors, if known.
     pub(super) fn max_refresh_hz(&self) -> Option<f32> {
-        let secs = self.refresh?.as_secs_f32();
-        (secs.is_finite() && secs > 0.0).then(|| 1.0 / secs)
+        self.max_hz.or_else(|| {
+            let secs = self.refresh?.as_secs_f32();
+            (secs.is_finite() && secs > 0.0)
+                .then(|| 1.0 / secs)
+                .and_then(|hz| lumap_core::slow_looks::fastest_output_hz(&[hz]))
+        })
     }
 
     /// The warning to show on the status bar and in the check before going live while the app
@@ -464,20 +472,40 @@ impl LumapApp {
         }
     }
 
-    /// Recomputes per-source `look_sizes` from the current [`pace::StepDownBook`].
+    /// Recomputes per-source `look_sizes` and `rate_divisors` from the current
+    /// [`pace::StepDownBook`].
     fn sync_step_down_look_sizes(&mut self) {
         use lumap_core::slow_looks::{ease_dimensions, EaseStage};
         let base = lumap_sources::generator::GENERATOR_SIZE;
         let mut sizes = HashMap::new();
+        let mut divisors = HashMap::new();
         for s in &self.editor.project.sources {
-            let stage = match self.flight.step_down.level(&s.id) {
+            let level = self.flight.step_down.level(&s.id);
+            let stage = match level {
                 pace::StepDown::Full => continue,
                 pace::StepDown::HalfRate => EaseStage::HalfResHalfRate,
                 pace::StepDown::QuarterRate => EaseStage::QuarterRate,
             };
             sizes.insert(s.id.clone(), ease_dimensions(base, base, stage));
+            divisors.insert(s.id.clone(), level.divisor());
         }
         self.editor.sources.set_look_sizes(sizes);
+        self.editor.sources.set_rate_divisors(divisors);
+    }
+
+    /// Drains any pending **Lighter** click queued by the editor or live status bar.
+    pub(super) fn consume_lighter_source(&mut self, ctx: &eframe::egui::Context) {
+        let lighter_key = eframe::egui::Id::unique("lumap.lighter_source");
+        let id = ctx.data_mut(|d| {
+            let v = d.get_temp::<String>(lighter_key);
+            if v.is_some() {
+                d.remove::<String>(lighter_key);
+            }
+            v
+        });
+        if let Some(id) = id {
+            self.handle_lighter_source(&id);
+        }
     }
 
     /// Handles clicking **Lighter** beside a slow source in the status bar.
@@ -509,13 +537,12 @@ impl LumapApp {
             self.editor.sources.sync(&self.editor.project);
             format!("{label}: lowered capture rate to {fps} fps.")
         } else if self.editor.show_mode {
-            format!("{label} eased to {}; live show kept running safely.", level.label())
-        } else {
-            self.editor.power.cap_30fps = true;
             format!(
-                "{label} eased to {}; preview rate capped to 30 fps to lighten load.",
+                "{label} eased to {}; live show kept running safely.",
                 level.label()
             )
+        } else {
+            format!("{label} eased to {} to lighten load.", level.label())
         };
     }
 
@@ -597,6 +624,7 @@ impl LumapApp {
     pub(super) fn flight_pictures(&mut self, now: Instant) {
         let on_air = self.editor.show_mode;
         let mut shortest: Option<Duration> = None;
+        let mut rates_hz = Vec::new();
         for id in self.wall.keys() {
             let mhz = self
                 .editor
@@ -604,12 +632,17 @@ impl LumapApp {
                 .output(id)
                 .and_then(|o| super::displays::placed_on_index(o, &self.monitors))
                 .and_then(|(_, m)| refresh_mhz(&m.name));
+            if let Some(mhz) = mhz {
+                #[allow(clippy::cast_precision_loss)]
+                rates_hz.push(mhz as f32 / 1000.0);
+            }
             let refresh = refresh_of(mhz);
             shortest = Some(shortest.map_or(refresh, |s| s.min(refresh)));
             let n = self.pace.missed.drawn(id, now, refresh, on_air);
             self.flight.stats.missed(id, n);
         }
         self.flight.refresh = shortest;
+        self.flight.max_hz = lumap_core::slow_looks::fastest_output_hz(&rates_hz);
         let wall = &self.wall;
         self.pace.missed.keep_only(|id| wall.contains_key(id));
     }
@@ -880,16 +913,34 @@ mod tests {
         let active = vec!["winter".to_string()];
         let late = vec!["winter".to_string()];
         assert_eq!(flight.step_down.level("winter"), pace::StepDown::Full);
-        assert!(flight.step_down.observe_late(&active, &late, 2, 2).is_empty());
+        assert!(flight
+            .step_down
+            .observe_late(&active, &late, 2, 2)
+            .is_empty());
         assert_eq!(
             flight.step_down.observe_late(&active, &late, 2, 2),
             vec![("winter".into(), pace::StepDown::HalfRate)]
         );
-        assert_eq!(flight.step_down.step_lighter("winter"), pace::StepDown::QuarterRate);
+        assert_eq!(
+            flight.step_down.step_lighter("winter"),
+            pace::StepDown::QuarterRate
+        );
         assert!(flight.step_down.observe_late(&active, &[], 2, 2).is_empty());
         assert_eq!(
             flight.step_down.observe_late(&active, &[], 2, 2),
             vec![("winter".into(), pace::StepDown::HalfRate)]
         );
+    }
+
+    #[test]
+    fn max_refresh_hz_uses_fastest_output_and_clamps() {
+        let mut flight = Flight::default();
+        assert_eq!(flight.max_refresh_hz(), None);
+        flight.refresh = Some(Duration::from_secs_f32(1.0 / 120.0));
+        assert!((flight.max_refresh_hz().unwrap_or(0.0) - 120.0).abs() < 0.1);
+        flight.max_hz = lumap_core::slow_looks::fastest_output_hz(&[60.0, 120.0]);
+        assert_eq!(flight.max_refresh_hz(), Some(120.0));
+        flight.max_hz = lumap_core::slow_looks::fastest_output_hz(&[480.0]);
+        assert_eq!(flight.max_refresh_hz(), Some(240.0));
     }
 }

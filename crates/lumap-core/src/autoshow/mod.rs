@@ -578,6 +578,7 @@ fn room_slug(effect: RoomEffect) -> &'static str {
         RoomEffect::KeepShadow => "keep_shadow",
         RoomEffect::Stillness => "stillness",
         RoomEffect::River => "river",
+        RoomEffect::FadeTheRoom => "fade_the_room",
     }
 }
 

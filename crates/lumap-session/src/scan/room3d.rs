@@ -11,11 +11,8 @@ use lumap_vision::calib::focal::{self, FocalEstimate, FocalRefused, LensKey};
 use lumap_vision::calib::trust::{self, Trust};
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::lens::{self, LensDistortion};
-use lumap_vision::stereo_pose::{self, NotKnown, Seen, StereoRoom};
+use lumap_vision::stereo_pose::{self, MultiPose, NotKnown, Seen, StereoRoom};
 use std::sync::{Arc, OnceLock};
-
-/// Default one-sigma uncertainty for a guessed phone focal length (as a share of focal length).
-const GUESSED_FOCAL_ERROR: f64 = focal::GUESS_ERROR_SHARE;
 
 /// What is known about the main camera's lens from this scan (keyed by camera name and size).
 #[derive(Debug, Clone, PartialEq)]
@@ -108,8 +105,11 @@ impl Room3d {
 pub struct RoomJob {
     room: OnceLock<Arc<OnceLock<Result<Arc<StereoRoom>, NotKnown>>>>,
     trust: OnceLock<Trust>,
+    trust_started: OnceLock<()>,
     lens: OnceLock<LensOutcome>,
     single_scan: OnceLock<super::calib::SingleScanOutcome>,
+    walk_pose: OnceLock<MultiPose>,
+    walk_one_place: OnceLock<bool>,
 }
 
 impl RoomJob {
@@ -152,8 +152,9 @@ impl RoomJob {
 
 /// Judges how much `scan` can know of the room before any size from it is trusted.
 ///
-/// With no face outlines or directions supplied yet, this honestly reports
-/// [`trust::Knows::OneFlatWall`] or [`trust::Knows::Nothing`] for single-view or flat scans.
+/// Uses the scan's two-view rule, flat face outlines, photo edge directions, and honest focal
+/// error; flat walls and sparse scans return [`trust::Knows::OneFlatWall`] or
+/// [`trust::Knows::Nothing`] immediately without running plane fitting.
 #[must_use]
 pub fn judge_trust(scan: &ScanData) -> Trust {
     let known = scan.lens_for(&scan.lens_key());
@@ -161,23 +162,7 @@ pub fn judge_trust(scan: &ScanData) -> Trust {
 }
 
 fn judge_trust_with_lens(scan: &ScanData, known: Option<FocalEstimate>) -> Trust {
-    let lens = scan.lens();
-    let camera = CameraIntrinsics::with_lens(
-        scan.corr.cam_w,
-        scan.corr.cam_h,
-        known.map(|e| e.focal_px),
-        lens.as_ref(),
-    );
-    trust::judge(&trust::Scan {
-        corr: &scan.corr,
-        lens: lens.as_ref(),
-        rule: None,
-        camera,
-        focal_error: known.map_or(GUESSED_FOCAL_ERROR, |e| e.error_share),
-        up: None,
-        faces: &[],
-        last_time: None,
-    })
+    super::calib::judge_scan_trust(scan, known)
 }
 
 /// The room two maps of one projector show. Takes seconds.
@@ -209,6 +194,42 @@ impl ScanData {
         LensKey::new(&self.stats.camera, self.corr.cam_w, self.corr.cam_h)
     }
 
+    /// Records the solved multi-view pose captured while carrying the camera into place.
+    pub(crate) fn set_walk_pose(&self, pose: MultiPose) {
+        let _ = self.room3d_job.walk_pose.set(pose);
+    }
+
+    /// Records whether the carry-the-camera walk saw the room from one place only.
+    pub(crate) fn set_walk_one_place(&self, one_place: bool) {
+        let _ = self.room3d_job.walk_one_place.set(one_place);
+    }
+
+    /// Solved multi-view pose from carrying the camera into place, if available.
+    #[must_use]
+    pub fn walk_pose(&self) -> Option<&MultiPose> {
+        self.room3d_job.walk_pose.get()
+    }
+
+    /// True when a carry-the-camera walk ran and retained zero or one viewpoint.
+    #[must_use]
+    pub fn walk_one_place_only(&self) -> bool {
+        self.room3d_job.walk_one_place.get().copied() == Some(true)
+    }
+
+    /// Honest finish-sheet note when the camera only saw the room from one place.
+    #[must_use]
+    pub fn walk_finish_note(&self) -> Option<&'static str> {
+        self.walk_one_place_only()
+            .then_some(lumap_vision::carry_tags::ONE_PLACE_ONLY_LINE)
+    }
+
+    /// Installs a pre-solved [`StereoRoom`] synchronously for headless export/UI tests.
+    #[doc(hidden)]
+    pub fn set_room3d_for_test(&self, room: StereoRoom) {
+        let done = self.room3d_job.room.get_or_init(|| Arc::new(OnceLock::new()));
+        let _ = done.set(Ok(Arc::new(room)));
+    }
+
     /// What is known about this camera's lens from the scan job, or the default guess.
     #[must_use]
     pub fn lens_outcome(&self) -> LensOutcome {
@@ -231,6 +252,43 @@ impl ScanData {
         *self.room3d_job.trust.get_or_init(|| judge_trust(self))
     }
 
+    /// Non-blocking trust lookup for UI frames: returns flat-wall and sparse answers immediately,
+    /// waits for a running stereo lens solve before judging multi-view scans, and runs full
+    /// face-and-edge classification on a background thread once.
+    #[must_use]
+    pub fn poll_trust(self: &Arc<Self>) -> Option<Trust> {
+        if let Some(trust) = self.room3d_job.trust.get() {
+            return Some(*trust);
+        }
+        if !self.views.is_empty()
+            && self.room3d_job.lens.get().is_none()
+            && matches!(self.room3d(), Room3d::Working)
+        {
+            return self.room3d_job.trust.get().copied();
+        }
+        let known = self.lens_for(&self.lens_key());
+        let quick = super::calib::quick_trust(self, known);
+        if quick.knows == trust::Knows::OneFlatWall
+            || quick.tested.readings < stereo_pose::MIN_POINTS
+        {
+            return Some(*self.room3d_job.trust.get_or_init(|| quick));
+        }
+        let scan = Arc::clone(self);
+        self.room3d_job.trust_started.get_or_init(|| {
+            let started = std::thread::Builder::new()
+                .name("lumap-trust".into())
+                .spawn(move || {
+                    let verdict = judge_trust(&scan);
+                    let _ = scan.room3d_job.trust.set(verdict);
+                });
+            if let Err(e) = started {
+                log::warn!("room trust cannot be worked out on a thread: {e}");
+                let _ = self.room3d_job.trust.set(judge_trust(self));
+            }
+        });
+        self.room3d_job.trust.get().copied()
+    }
+
     /// Runs and caches the single-scan depth upgrade and joint Cauchy refinement.
     ///
     /// This can take a good part of a second on a large photo; call it off the render thread.
@@ -239,8 +297,10 @@ impl ScanData {
         self.room3d_job
             .single_scan
             .get_or_init(|| {
-                let focal_px = self.lens_for(&self.lens_key()).map(|e| e.focal_px);
-                super::calib::try_single_scan_depth(self, focal_px)
+                let known = self.lens_for(&self.lens_key());
+                let (outcome, verdict) = super::calib::try_single_scan_depth_with_lens(self, known);
+                let _ = self.room3d_job.trust.set(verdict);
+                outcome
             })
             .clone()
     }
@@ -312,13 +372,13 @@ impl ScanData {
         }
         let _ = self.room3d_job.lens.set(lens_outcome);
         if said.is_err() {
-            // Fall back to the single-scan projective upgrade path on the background thread.
-            let single = self.room3d_job.single_scan.get_or_init(|| {
-                super::calib::try_single_scan_depth(self, known.map(|e| e.focal_px))
+            // Fall back to the single-scan projective upgrade path on the background thread,
+            // always keeping the real face-and-edge trust verdict beside the room.
+            let _ = self.room3d_job.single_scan.get_or_init(|| {
+                let (outcome, verdict) = super::calib::try_single_scan_depth_with_lens(self, known);
+                let _ = self.room3d_job.trust.set(verdict);
+                outcome
             });
-            if let super::calib::SingleScanOutcome::Known(depth) = single {
-                let _ = self.room3d_job.trust.set(depth.trust);
-            }
         }
         let _ = self
             .room3d_job
@@ -338,12 +398,8 @@ impl ScanData {
         let focal_px = known.map(|e| e.focal_px).or_else(|| {
             (room.pose.a.fx.is_finite() && room.pose.a.fx > 1.0).then_some(room.pose.a.fx)
         });
-        let k = CameraIntrinsics::with_lens(
-            self.corr.cam_w,
-            self.corr.cam_h,
-            focal_px,
-            lens.as_ref(),
-        );
+        let k =
+            CameraIntrinsics::with_lens(self.corr.cam_w, self.corr.cam_h, focal_px, lens.as_ref());
         let check = stereo_pose::edge_check::check_stereo_room(
             &room,
             &self.map,
@@ -482,6 +538,14 @@ mod tests {
         assert_eq!(sparse_trust.knows, trust::Knows::Nothing);
         assert_eq!(sparse.trust(), sparse_trust);
         assert_eq!(sparse_trust.infinity, None);
+    }
+
+    #[test]
+    fn poll_trust_returns_flat_wall_immediately_and_caches_it() {
+        let flat_scan = Arc::new(scan());
+        let polled = flat_scan.poll_trust();
+        assert_eq!(polled.map(|t| t.knows), Some(trust::Knows::OneFlatWall));
+        assert_eq!(flat_scan.trust().knows, trust::Knows::OneFlatWall);
     }
 
     /// Small pinhole view used to synthesize a nudged two-scan room test.
@@ -652,6 +716,14 @@ mod tests {
     }
 
     fn synth_nudged_scan(size: (u32, u32), f_true: f64) -> (Arc<ScanData>, SynthCam) {
+        synth_nudged_scan_with_proj(size, f_true, false)
+    }
+
+    fn synth_nudged_scan_with_proj(
+        size: (u32, u32),
+        f_true: f64,
+        move_projector: bool,
+    ) -> (Arc<ScanData>, SynthCam) {
         let turn = 5.0_f64.to_radians();
         let cam_a = SynthCam::looking([0.0, 0.0, 0.0], [0.0, 0.0, 3.0], f_true, size, -0.04, 0.0);
         let b_at = [0.02, 0.02, 0.01];
@@ -667,7 +739,7 @@ mod tests {
             -0.04,
             0.0,
         );
-        let mut proj = SynthCam::looking(
+        let mut proj_a = SynthCam::looking(
             [0.1, 0.5, 0.3],
             [0.0, 0.1, 3.0],
             750.0,
@@ -675,10 +747,18 @@ mod tests {
             0.0,
             80.0,
         );
-        proj.reshaped = (0.9, 2.5_f64.to_radians().tan());
-
-        let corr_a = synth_corr(&cam_a, &proj);
-        let corr_b = synth_corr(&cam_b, &proj);
+        proj_a.reshaped = (0.9, 2.5_f64.to_radians().tan());
+        let mut moved_proj = SynthCam::looking(
+            [0.25, 0.5, 0.3],
+            [0.15, 0.2, 3.0],
+            750.0,
+            (640, 360),
+            0.0,
+            80.0,
+        );
+        moved_proj.reshaped = proj_a.reshaped;
+        let corr_a = synth_corr(&cam_a, &proj_a);
+        let corr_b = synth_corr(&cam_b, if move_projector { &moved_proj } else { &proj_a });
         let grey = |v| Gray::from_fn(size.0, size.1, |_, _| v);
         let mut scan = ScanData::build(
             "p1",
@@ -702,7 +782,19 @@ mod tests {
             lag_ms: 0,
         };
         scan.views.insert("phone-2".into(), view);
-        (Arc::new(scan), proj)
+        (Arc::new(scan), proj_a)
+    }
+
+    #[test]
+    fn a_moved_projector_refuses_lens_quietly_in_session() {
+        let (scan, _) = synth_nudged_scan_with_proj((480, 270), 348.0, true);
+        let _ = answer(&scan);
+
+        let outcome = scan.lens_outcome();
+        assert_eq!(outcome, LensOutcome::ProjectorMoved);
+        assert_eq!(outcome.finish_sentence(), None);
+        assert_eq!(outcome.detail_line(), focal::PROJECTOR_MOVED_DETAIL);
+        assert_eq!(scan.lens_for(&scan.lens_key()), None);
     }
 
     #[test]
@@ -825,8 +917,7 @@ mod tests {
                     if d.abs() > 1e-6 {
                         let t = dot3(n, on) / d;
                         if t > 0.1 {
-                            points[(y * w + x) as usize] =
-                                Some([rw[0] * t, rw[1] * t, rw[2] * t]);
+                            points[(y * w + x) as usize] = Some([rw[0] * t, rw[1] * t, rw[2] * t]);
                         }
                     }
                 }

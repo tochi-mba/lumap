@@ -106,6 +106,7 @@ pub(crate) struct TickRequest {
     pub source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     pub gpu_looks: bool,
     pub look_sizes: HashMap<String, (u32, u32)>,
+    pub rate_divisors: HashMap<String, u32>,
     pub look_epoch: u64, // of this light and style: no picture drawn before them is shown
 }
 
@@ -157,6 +158,9 @@ pub(crate) enum ContentCmd {
     Seek {
         id: String,
         seconds: f64,
+    },
+    AcknowledgeLate {
+        id: String,
     },
     PollNow {
         req: Box<TickRequest>,
@@ -765,5 +769,93 @@ mod tests {
         set.poll();
         assert!(set.late_sources().is_empty());
         assert!(!set.is_late("heavy"));
+    }
+
+    #[test]
+    fn rate_divisors_throttle_cpu_polls_and_keep_cached_frame() {
+        struct CountingLook {
+            draws: Arc<AtomicU32>,
+            slow_first: bool,
+        }
+        impl FrameSource for CountingLook {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                let n = self.draws.fetch_add(1, Ordering::Relaxed) + 1;
+                if self.slow_first {
+                    std::thread::sleep(Duration::from_millis(18));
+                    self.slow_first = false;
+                }
+                Some(Arc::new(Frame::solid(2, 2, [(n & 0xff) as u8, 0, 0, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        let draws = Arc::new(AtomicU32::new(0));
+        set.insert(
+            "winter".into(),
+            Box::new(CountingLook {
+                draws: Arc::clone(&draws),
+                slow_first: true,
+            }),
+        );
+        set.set_rate_divisors(HashMap::from([("winter".into(), 2)]));
+        assert_eq!(set.rate_divisor("winter"), 2);
+
+        // First poll must still draw so the surface is never blank even on an odd poll_seq.
+        set.poll();
+        assert_eq!(draws.load(Ordering::Relaxed), 1);
+        assert!(set.frame("winter").is_some());
+        assert!(set.is_late("winter"));
+
+        // Poll 2 (even): draws again and clears late status.
+        set.poll();
+        assert_eq!(draws.load(Ordering::Relaxed), 2);
+        assert!(!set.is_late("winter"));
+
+        // Poll 3 (odd): skipped, cached frame stays intact.
+        set.poll();
+        assert_eq!(draws.load(Ordering::Relaxed), 2);
+        assert!(set.frame("winter").is_some());
+
+        // Poll 4 (even): draws again.
+        set.poll();
+        assert_eq!(draws.load(Ordering::Relaxed), 3);
+
+        // QuarterRate (divisor 4) skips 3 of 4 polls.
+        set.set_rate_divisors(HashMap::from([("winter".into(), 4)]));
+        assert_eq!(set.rate_divisor("winter"), 4);
+        let before = draws.load(Ordering::Relaxed);
+        for _ in 0..4 {
+            set.poll();
+        }
+        assert_eq!(draws.load(Ordering::Relaxed), before + 1);
+    }
+
+    #[test]
+    fn rate_divisors_carry_late_flag_across_skipped_polls_until_acknowledged() {
+        struct AlwaysSlow;
+        impl FrameSource for AlwaysSlow {
+            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+                std::thread::sleep(Duration::from_millis(16));
+                Some(Arc::new(Frame::solid(2, 2, [10, 20, 30, 255])))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        set.insert("winter".into(), Box::new(AlwaysSlow));
+        set.set_rate_divisors(HashMap::from([("winter".into(), 2)]));
+        set.poll(); // poll 1: uncached, renders and is marked late
+        assert!(set.is_late("winter"));
+        set.poll(); // poll 2: even, renders and stays late
+        assert!(set.is_late("winter"));
+        set.poll(); // poll 3: odd, skipped -> late flag is carried forward
+        assert!(set.is_late("winter"));
+        set.acknowledge_late("winter");
+        assert!(!set.is_late("winter"));
     }
 }

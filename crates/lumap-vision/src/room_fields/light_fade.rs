@@ -10,7 +10,9 @@
 //! live frame is one blend/clamp per pixel, capped strictly below full white (`<= 80 %`).
 
 use super::gives_back::GivesBack;
-use crate::image::Rgba;
+use super::wall_return::PackedWallReturn;
+use crate::image::{Gray, Rgba};
+use lumap_core::borrow_colour::colour::to_linear;
 use std::f64::consts::PI;
 
 /// Minimum allowed fade duration in seconds (ensures slow, gentle transitions).
@@ -38,6 +40,25 @@ pub const ROOM_TOO_LIGHT_MSG: &str =
 const MIN_REFLECTANCE: f32 = 1e-3;
 /// Percentile of per-pixel minimum channel reflectance used to choose a reachable target grey.
 const REACHABLE_QUANTILE: f64 = 0.25;
+/// Damping factor applied per camera correction round to avoid ringing or overshoot.
+const REFINE_DAMPING: f32 = 0.7;
+
+/// Computes the mean luma (`0.0..=255.0`) of a scan's ambient black frame.
+/// Returns `0.0` when the frame is empty or inconsistent.
+#[must_use]
+pub fn black_mean_luma(black: &Gray) -> f32 {
+    if black.width == 0 || black.height == 0 || !black.is_consistent() || black.data.is_empty() {
+        return 0.0;
+    }
+    let sum: u64 = black.data.iter().map(|&v| u64::from(v)).sum();
+    (sum as f64 / black.data.len() as f64) as f32
+}
+
+/// Converts an 8-bit sRGB channel value (`0..=255`) into linear light (`0.0..=1.0`).
+#[must_use]
+pub fn srgb_to_linear(v: u8) -> f32 {
+    to_linear(f32::from(v) / 255.0)
+}
 
 /// How far **Fade the Room** drains the room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -337,6 +358,172 @@ pub fn build_correction_from_gives_back(
     build_correction_map(&albedo, w, h, s.mode, s.light_level, blur_radius_px)
 }
 
+/// Resamples a [`PackedWallReturn`] onto `(width, height)` linear RGB albedo values.
+/// Unknown pixels remain `[f32::NAN; 3]` so they stay neutral instead of being guessed.
+#[must_use]
+pub fn albedo_from_packed(wall: &PackedWallReturn, width: u32, height: u32) -> Vec<[f32; 3]> {
+    if wall.width == 0 || wall.height == 0 || width == 0 || height == 0 {
+        return Vec::new();
+    }
+    let (sw, sh) = (u64::from(wall.width), u64::from(wall.height));
+    let mut out = Vec::with_capacity(width as usize * height as usize);
+    for y in 0..height {
+        let sy = ((u64::from(y) * sh) / u64::from(height)).min(sh - 1) as u32;
+        for x in 0..width {
+            let sx = ((u64::from(x) * sw) / u64::from(width)).min(sw - 1) as u32;
+            let entry = wall.get(sx, sy).map_or([f32::NAN; 3], |mix| {
+                [
+                    mix[0][0] + mix[0][1] + mix[0][2],
+                    mix[1][0] + mix[1][1] + mix[1][2],
+                    mix[2][0] + mix[2][1] + mix[2][2],
+                ]
+            });
+            out.push(entry);
+        }
+    }
+    out
+}
+
+/// Builds a [`CorrectionMap`] from a persisted [`PackedWallReturn`] (`wall_return.bin`),
+/// resampled to `(width, height)` so the render thread works at source size.
+#[must_use]
+pub fn build_correction_from_packed(
+    wall: &PackedWallReturn,
+    width: u32,
+    height: u32,
+    settings: &LightFadeSettings,
+    blur_radius_px: usize,
+) -> CorrectionMap {
+    let s = settings.clamped();
+    let albedo = albedo_from_packed(wall, width, height);
+    build_correction_map(
+        &albedo,
+        width,
+        height,
+        s.mode,
+        s.light_level,
+        blur_radius_px,
+    )
+}
+
+/// Resamples a scan's colour photo into linear RGB albedo values at `(width, height)`.
+/// Transparent (unseen) pixels remain `[f32::NAN; 3]`. Used as a clean fallback on scans
+/// captured before `wall_return.bin` existed.
+#[must_use]
+pub fn albedo_from_photo(photo: &Rgba, width: u32, height: u32) -> Vec<[f32; 3]> {
+    if photo.width == 0 || photo.height == 0 || width == 0 || height == 0 || !photo.is_consistent()
+    {
+        return Vec::new();
+    }
+    let (pw, ph) = (u64::from(photo.width), u64::from(photo.height));
+    let mut out = Vec::with_capacity(width as usize * height as usize);
+    for y in 0..height {
+        let y0 = (u64::from(y) * ph) / u64::from(height);
+        let y1 = ((u64::from(y + 1) * ph) / u64::from(height))
+            .max(y0 + 1)
+            .min(ph);
+        for x in 0..width {
+            let x0 = (u64::from(x) * pw) / u64::from(width);
+            let x1 = ((u64::from(x + 1) * pw) / u64::from(width))
+                .max(x0 + 1)
+                .min(pw);
+            let (mut sum, mut count) = ([0.0_f64; 3], 0u32);
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let [r, g, b, a] = photo.get(px as u32, py as u32);
+                    if a > 0 {
+                        sum[0] += f64::from(srgb_to_linear(r));
+                        sum[1] += f64::from(srgb_to_linear(g));
+                        sum[2] += f64::from(srgb_to_linear(b));
+                        count += 1;
+                    }
+                }
+            }
+            if count == 0 {
+                out.push([f32::NAN; 3]);
+            } else {
+                let inv = 1.0 / f64::from(count);
+                out.push([
+                    (sum[0] * inv) as f32,
+                    (sum[1] * inv) as f32,
+                    (sum[2] * inv) as f32,
+                ]);
+            }
+        }
+    }
+    out
+}
+
+/// Builds a fallback [`CorrectionMap`] from a scan's colour `photo` when measured wall return
+/// (`wall_return.bin`) is unavailable or unusable.
+#[must_use]
+pub fn build_correction_from_photo(
+    photo: &Rgba,
+    width: u32,
+    height: u32,
+    settings: &LightFadeSettings,
+    blur_radius_px: usize,
+) -> CorrectionMap {
+    let s = settings.clamped();
+    let albedo = albedo_from_photo(photo, width, height);
+    build_correction_map(
+        &albedo,
+        width,
+        height,
+        s.mode,
+        s.light_level,
+        blur_radius_px,
+    )
+}
+
+/// Applies one damped camera-feedback refinement round to `map`. For every pixel where
+/// `observed_linear` is valid, scales the projected gain toward `target_linear`, clamps strictly
+/// to `[0.0, light_level]`, updates `clipped_pixels`, and softens by `blur_radius_px`.
+pub fn refine_correction_map(
+    map: &mut CorrectionMap,
+    observed_linear: &[[f32; 3]],
+    target_linear: [f32; 3],
+    light_level: f32,
+    blur_radius_px: usize,
+) {
+    let level = if light_level.is_finite() {
+        light_level.clamp(MIN_LIGHT_LEVEL, MAX_LIGHT_LEVEL)
+    } else {
+        DEFAULT_LIGHT_LEVEL
+    };
+    let n = map.gain_rgb.len().min(observed_linear.len());
+    let mut clipped = 0usize;
+    for i in 0..n {
+        let obs = observed_linear[i];
+        if !valid_albedo(obs) {
+            continue;
+        }
+        let mut hit = false;
+        for c in 0..3 {
+            let want = target_linear[c].max(0.0);
+            let ratio = (want / obs[c]).clamp(0.25, 4.0);
+            let factor = 1.0 + (ratio - 1.0) * REFINE_DAMPING;
+            let next = map.gain_rgb[i][c] * factor;
+            if next > level {
+                hit = true;
+            }
+            map.gain_rgb[i][c] = next.clamp(0.0, level);
+        }
+        if hit {
+            clipped += 1;
+        }
+    }
+    map.clipped_pixels = clipped;
+    if blur_radius_px > 0 {
+        map.gain_rgb = soften_map(&map.gain_rgb, map.width, map.height, blur_radius_px);
+        for p in &mut map.gain_rgb {
+            for c in p {
+                *c = c.clamp(0.0, level);
+            }
+        }
+    }
+}
+
 fn linear_to_srgb_u8(v: f32) -> u8 {
     let x = v.clamp(0.0, 1.0);
     let s = if x <= 0.003_130_8 {
@@ -345,6 +532,51 @@ fn linear_to_srgb_u8(v: f32) -> u8 {
         1.055 * x.powf(1.0 / 2.4) - 0.055
     };
     (s.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+/// Writes one projector frame into `out`, blending from neutral `light_level` toward
+/// `correction` by `amount` (`0.0..=1.0`). Pixels marked in `people_mask` receive plain soft
+/// neutral light instead so people keep their natural colour. Reuses `out`'s buffer.
+pub fn render_fade_frame_into(
+    out: &mut Rgba,
+    correction: &CorrectionMap,
+    amount: f32,
+    people_mask: Option<&[u8]>,
+    settings: &LightFadeSettings,
+) {
+    let s = settings.clamped();
+    let level = s.light_level;
+    let t = if amount.is_finite() {
+        amount.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let total = correction.width as usize * correction.height as usize;
+    let bytes = total * 4;
+    if out.width != correction.width || out.height != correction.height || out.data.len() != bytes {
+        out.width = correction.width;
+        out.height = correction.height;
+        out.data.resize(bytes, 0);
+    }
+    let neutral = linear_to_srgb_u8(level);
+    for i in 0..total.min(correction.gain_rgb.len()) {
+        let on_person =
+            s.people_keep_colour && people_mask.and_then(|m| m.get(i)).is_some_and(|&v| v > 0);
+        let off = i * 4;
+        if on_person {
+            out.data[off] = neutral;
+            out.data[off + 1] = neutral;
+            out.data[off + 2] = neutral;
+            out.data[off + 3] = 255;
+            continue;
+        }
+        let corr = correction.gain_rgb[i];
+        for c in 0..3 {
+            let lin = (level + (corr[c] - level) * t).clamp(0.0, level);
+            out.data[off + c] = linear_to_srgb_u8(lin);
+        }
+        out.data[off + 3] = 255;
+    }
 }
 
 /// Renders one projector frame blending from neutral `light_level` toward `correction` by
@@ -357,32 +589,9 @@ pub fn render_fade_frame(
     people_mask: Option<&[u8]>,
     settings: &LightFadeSettings,
 ) -> Rgba {
-    let s = settings.clamped();
-    let level = s.light_level;
-    let t = if amount.is_finite() {
-        amount.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let total = correction.width as usize * correction.height as usize;
-    let mut data = vec![0u8; total * 4];
-    for i in 0..total.min(correction.gain_rgb.len()) {
-        let on_person =
-            s.people_keep_colour && people_mask.and_then(|m| m.get(i)).is_some_and(|&v| v > 0);
-        let eff_t = if on_person { 0.0 } else { t };
-        let corr = correction.gain_rgb[i];
-        let off = i * 4;
-        for c in 0..3 {
-            let lin = (level + (corr[c] - level) * eff_t).clamp(0.0, level);
-            data[off + c] = linear_to_srgb_u8(lin);
-        }
-        data[off + 3] = 255;
-    }
-    Rgba {
-        width: correction.width,
-        height: correction.height,
-        data,
-    }
+    let mut out = Rgba::new(correction.width, correction.height);
+    render_fade_frame_into(&mut out, correction, amount, people_mask, settings);
+    out
 }
 
 /// Measures reflected luminance spread and average colour strength when `proj_linear` shines on
@@ -545,5 +754,169 @@ mod tests {
         assert!((fade_amount_at(80.0, &settings) - 0.0).abs() < 1e-5);
         assert!(room_is_too_light(25.0));
         assert!(!room_is_too_light(12.0));
+    }
+
+    #[test]
+    fn studio_coloured_faces_meet_spread_and_chroma_targets_with_refinement() {
+        let (pw, ph, cw, ch) = (40u32, 24u32, 40u32, 24u32);
+        let room = crate::studio::Room::box_on_wall(pw, ph, cw, ch);
+        let cam = crate::studio::CameraModel {
+            width: cw,
+            height: ch,
+            blur: 0.0,
+            noise: 0.0,
+            ambient: 0.0,
+            vignette: 0.0,
+            gain: 1.0,
+            gamma: 1.0,
+            seed: 1,
+        };
+        let face_colours: [[f32; 3]; 4] = [
+            [0.35, 0.35, 0.35], // wall
+            [0.80, 0.25, 0.25], // red cushion
+            [0.25, 0.72, 0.28], // green plant
+            [0.85, 0.85, 0.80], // pale door
+        ];
+        let mut albedo = vec![[f32::NAN; 3]; (pw * ph) as usize];
+        for cy in 0..ch {
+            for cx in 0..cw {
+                if let Some(p) = crate::studio::truth(&room, &cam, cx, cy) {
+                    let px = (p.x.floor() as i64).clamp(0, i64::from(pw - 1)) as u32;
+                    let py = (p.y.floor() as i64).clamp(0, i64::from(ph - 1)) as u32;
+                    let face_idx = (px / 10).min(3) as usize;
+                    albedo[(py * pw + px) as usize] = face_colours[face_idx];
+                }
+            }
+        }
+        let neutral = vec![[DEFAULT_LIGHT_LEVEL; 3]; albedo.len()];
+        let baseline = measure_reflection(&albedo, &neutral);
+        let mut blank =
+            build_correction_map(&albedo, pw, ph, FadeMode::Blank, DEFAULT_LIGHT_LEVEL, 0);
+        // Simulate two damped camera-feedback rounds.
+        let target = [blank.target_grey; 3];
+        for _ in 0..2 {
+            let observed: Vec<[f32; 3]> = albedo
+                .iter()
+                .zip(&blank.gain_rgb)
+                .map(|(&a, &g)| {
+                    if valid_albedo(a) {
+                        [a[0] * g[0], a[1] * g[1], a[2] * g[2]]
+                    } else {
+                        [f32::NAN; 3]
+                    }
+                })
+                .collect();
+            refine_correction_map(&mut blank, &observed, target, DEFAULT_LIGHT_LEVEL, 0);
+        }
+        let after = measure_reflection(&albedo, &blank.gain_rgb);
+        assert!(
+            after.luma_spread < baseline.luma_spread * 0.25,
+            "spread {after:?} vs {baseline:?}"
+        );
+        assert!(
+            after.mean_chroma < baseline.mean_chroma * 0.20,
+            "chroma {after:?} vs {baseline:?}"
+        );
+    }
+
+    #[test]
+    fn packed_wall_return_and_photo_fallback_both_work_and_respect_unknowns() {
+        let mut cam = vec![[f32::NAN; 2]; 4];
+        cam[0] = [0.5, 0.5];
+        cam[1] = [1.5, 0.5];
+        let map = crate::correspondence::ProjectorMap {
+            proj_w: 2,
+            proj_h: 2,
+            cam,
+            filled: Vec::new(),
+            guessed: Vec::new(),
+        };
+        let photos = [
+            Rgba {
+                width: 2,
+                height: 2,
+                data: [200, 10, 10, 255].repeat(4),
+            },
+            Rgba {
+                width: 2,
+                height: 2,
+                data: [10, 180, 10, 255].repeat(4),
+            },
+            Rgba {
+                width: 2,
+                height: 2,
+                data: [10, 10, 170, 255].repeat(4),
+            },
+            Rgba {
+                width: 2,
+                height: 2,
+                data: [210, 190, 180, 255].repeat(4),
+            },
+            Rgba {
+                width: 2,
+                height: 2,
+                data: [145, 130, 125, 255].repeat(4),
+            },
+            Rgba {
+                width: 2,
+                height: 2,
+                data: [8, 8, 8, 255].repeat(4),
+            },
+        ];
+        let cp = super::super::gives_back::ColourPhotos {
+            red: &photos[0],
+            green: &photos[1],
+            blue: &photos[2],
+            white: &photos[3],
+            grey: &photos[4],
+            black: &photos[5],
+        };
+        let gb = GivesBack::measure(&cp, None, &map).unwrap();
+        let packed = PackedWallReturn::pack(&gb);
+        let settings = LightFadeSettings::default();
+        let corr = build_correction_from_packed(&packed, 4, 4, &settings, 0);
+        assert!(corr.total_measured > 0);
+        // Bottom half maps to unmeasured rows in `packed`, so stays neutral.
+        assert!((corr.gain_rgb[12][0] - settings.light_level).abs() < 1e-6);
+
+        let fallback_photo = Rgba {
+            width: 4,
+            height: 2,
+            data: vec![
+                220, 70, 70, 255, 220, 70, 70, 255, 70, 200, 70, 255, 0, 0, 0, 0, 220, 70, 70, 255,
+                220, 70, 70, 255, 70, 200, 70, 255, 0, 0, 0, 0,
+            ],
+        };
+        let fb = build_correction_from_photo(&fallback_photo, 4, 2, &settings, 0);
+        assert_eq!(fb.total_measured, 6, "transparent pixels stay unmeasured");
+        assert!(
+            fb.gain_rgb[0][0] < fb.gain_rgb[0][1],
+            "red spot cancels red"
+        );
+        assert!((fb.gain_rgb[3][0] - settings.light_level).abs() < 1e-6);
+    }
+
+    #[test]
+    fn black_mean_luma_and_in_place_render_work() {
+        let dark = Gray::from_fn(4, 2, |_, _| 8);
+        let bright = Gray::from_fn(4, 2, |_, _| 35);
+        assert!(!room_is_too_light(black_mean_luma(&dark)));
+        assert!(room_is_too_light(black_mean_luma(&bright)));
+        assert!((black_mean_luma(&Gray::new(0, 0))).abs() < 1e-6);
+
+        let albedo = vec![[0.80, 0.25, 0.25]; 4];
+        let settings = LightFadeSettings {
+            mode: FadeMode::BlackAndWhite,
+            people_keep_colour: false,
+            ..LightFadeSettings::default()
+        };
+        let map = build_correction_map(&albedo, 2, 2, settings.mode, settings.light_level, 0);
+        let mask = [255u8, 0, 0, 0];
+        let expected = render_fade_frame(&map, 1.0, Some(&mask), &settings);
+        let mut reused = Rgba::new(1, 1);
+        render_fade_frame_into(&mut reused, &map, 1.0, Some(&mask), &settings);
+        assert_eq!(reused, expected);
+        // With people_keep_colour off, pixel 0 still gets the colour correction.
+        assert!(reused.data[0] < reused.data[1]);
     }
 }

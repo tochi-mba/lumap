@@ -62,7 +62,10 @@ mod tests {
             asked_now: AtomicBool::new(false),
             started: AtomicBool::new(false),
         });
-        let mut player = GameSfxPlayer::new(Arc::clone(&out) as Arc<dyn AudioOut>, dir.path().join("clips"));
+        let mut player = GameSfxPlayer::new(
+            Arc::clone(&out) as Arc<dyn AudioOut>,
+            dir.path().join("clips"),
+        );
         player.play_all(&[ArcadeSfx::PaddleBounce], false, Instant::now());
         assert!(out.asked_now.load(Ordering::Relaxed));
         assert!(!out.started.load(Ordering::Relaxed));

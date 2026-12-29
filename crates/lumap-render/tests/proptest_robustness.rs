@@ -141,7 +141,12 @@ impl Fixture {
             }),
             ..self.template.clone()
         });
-        Scene::build(&self.project, &self.out_id, &self.sources, DEFAULT_MESH_DENSITY)
+        Scene::build(
+            &self.project,
+            &self.out_id,
+            &self.sources,
+            DEFAULT_MESH_DENSITY,
+        )
     }
 }
 
@@ -402,7 +407,10 @@ fn homography_less_corners_are_classified_honestly() {
             "{name} should fail tessellation"
         );
         let reason = no_homography_reason(&quad);
-        assert!(reason.is_some(), "{name} should be classified as homography-less");
+        assert!(
+            reason.is_some(),
+            "{name} should be classified as homography-less"
+        );
         eprintln!("{name}: {:?}", reason.unwrap_or("unknown"));
     }
 

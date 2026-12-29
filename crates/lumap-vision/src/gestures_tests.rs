@@ -427,3 +427,39 @@ fn a_noisy_full_room_with_swaps_drops_and_non_finite_times_stays_quiet() {
         );
     }
 }
+
+#[test]
+fn low_confidence_and_non_finite_times_never_start_or_poison_a_sign() {
+    let mut c = GestureClassifier::new();
+    for i in 0..30 {
+        let mut pose = at(if i < 10 { Held::Open } else { Held::Fist }, HERE, 40.0);
+        pose.score = MIN_HAND_SCORE - 0.05;
+        let told = c.update(Some(&pose), f64::from(i) / 30.0);
+        assert!(
+            told.iter().all(|r| r.value == 0.0),
+            "low score fired at {i}: {told:?}"
+        );
+    }
+    // A sustained low-score hand after a valid sign eventually releases it.
+    let mut c = holding(Held::Fist);
+    let mut low = at(Held::Fist, HERE, 40.0);
+    low.score = 0.4;
+    let first_low = c.update(Some(&low), 1.0);
+    assert!(value(&first_low, Gesture::Fist) >= 0.5);
+    let later_low = c.update(Some(&low), 1.2);
+    assert!(later_low.iter().all(|r| r.value == 0.0), "{later_low:?}");
+
+    // A non-finite timestamp neither triggers a sign nor poisons subsequent frames.
+    let mut c = GestureClassifier::new();
+    for i in 0..10 {
+        see(&mut c, i, Some(Held::Open));
+    }
+    let nan_out = c.update(Some(&at(Held::Fist, HERE, 40.0)), f64::NAN);
+    assert!(nan_out.iter().all(|r| r.value == 0.0));
+    let mut saw_fist = false;
+    for i in 10..24 {
+        let told = see(&mut c, i, Some(Held::Fist));
+        saw_fist |= value(&told, Gesture::Fist) >= 0.5;
+    }
+    assert!(saw_fist, "NaN timestamp must not poison GestureClassifier");
+}

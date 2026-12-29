@@ -74,26 +74,73 @@ impl Editor {
     }
 
     fn remote_beam_dimming(&self) -> Option<String> {
-        let enabled = self
+        let enabled_ids: Vec<String> = self
             .project
             .camera
-            .views
-            .iter()
-            .any(|v| v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming);
-        if !enabled {
+            .all_slots()
+            .into_iter()
+            .filter(|v| {
+                matches!(
+                    v.role,
+                    lumap_core::project::CameraRole::Main
+                        | lumap_core::project::CameraRole::SecondView
+                        | lumap_core::project::CameraRole::AudienceView
+                ) && v.beam_dimming
+            })
+            .map(|v| v.id)
+            .collect();
+        if enabled_ids.is_empty() {
             return None;
         }
-        // D1: before the first judgement or when the camera stopped/turned/waits, report lost.
-        let lost = self.beam_notes.is_empty()
-            || self.beam_notes.values().flatten().any(|n| {
-                n.contains("The camera stopped")
-                    || n.contains("camera was turned")
-                    || n.contains("until the camera's picture arrives")
-            });
+        // D1: before the first judgement or when a watching camera stopped, turned, or waits,
+        // report lost.
+        let lost = enabled_ids.iter().any(|id| {
+            let Some(notes) = self.beam_notes.get(id) else {
+                return true;
+            };
+            notes.is_empty()
+                || notes.iter().any(|n| {
+                    n.contains("The camera stopped")
+                        || n.contains("camera was turned")
+                        || n.contains("until the camera's picture arrives")
+                })
+        });
         Some(if lost {
             "Dimming on people: camera lost".into()
         } else {
             "Dimming on people: on".into()
+        })
+    }
+
+    fn remote_aim_guide(&self) -> Option<lumap_control::web::RemoteAimGuide> {
+        let primary = &self.sightings.aim_status()?.primary;
+        let squares = primary
+            .squares
+            .map(|all| {
+                all.iter()
+                    .map(|sq| match sq {
+                        lumap_vision::sighting::Square::Seen => "seen",
+                        lumap_vision::sighting::Square::OutOfView => "out_of_view",
+                        lumap_vision::sighting::Square::Dark => "dark",
+                    })
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let arrow = match primary.arrow {
+            lumap_vision::sighting::AimArrow::None => "none",
+            lumap_vision::sighting::AimArrow::Left => "left",
+            lumap_vision::sighting::AimArrow::Right => "right",
+            lumap_vision::sighting::AimArrow::Up => "up",
+            lumap_vision::sighting::AimArrow::Down => "down",
+            lumap_vision::sighting::AimArrow::Back => "back",
+        }
+        .to_string();
+        Some(lumap_control::web::RemoteAimGuide {
+            squares,
+            arrow,
+            words: primary.words.clone(),
+            border_signal: primary.border_signal,
         })
     }
 
@@ -173,6 +220,7 @@ impl Editor {
             cast_rules: self.cast_rules(),
             beam_dimming: self.remote_beam_dimming(),
             tool_on_wall: super::wall_says::tool_on_wall(self).map(|t| t.line),
+            aim: self.remote_aim_guide(),
             // The server says where its https door is.
             secure_port: None,
             ..RemoteState::default()
@@ -180,5 +228,111 @@ impl Editor {
         self.populate_batch6_remote_state(&mut state, now);
         self.populate_batch7_remote_state(&mut state);
         state
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod aim_remote_tests {
+    use super::Editor;
+    use lumap_core::project::demo_project;
+    use std::time::Instant;
+
+    #[test]
+    fn build_remote_state_publishes_aim_overlay_only_while_aiming() {
+        let mut editor = Editor::new(demo_project(), None);
+        assert!(editor.build_remote_state(0.0).aim.is_none());
+
+        let proj = editor.project.outputs[0].id.clone();
+        editor.start_wall_aim(
+            vec!["test-cam".into()],
+            std::slice::from_ref(&proj),
+            Vec::new(),
+            Instant::now(),
+        );
+        let aiming = editor.build_remote_state(0.0).aim.unwrap();
+        assert_eq!(aiming.arrow, "none");
+        assert!(!aiming.border_signal);
+        assert!(aiming.squares.is_empty());
+
+        editor.stop_wall_aim();
+        assert!(editor.build_remote_state(0.0).aim.is_none());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::camview::CameraView;
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot, NightVisionMode};
+
+    fn slot(id: &str, role: CameraRole, beam_dimming: bool) -> CameraSlot {
+        CameraSlot {
+            id: id.into(),
+            name: id.into(),
+            kind: CameraKind::Device { device: id.into() },
+            role,
+            view: CameraView::default(),
+            beam_dimming,
+            looks_at: None,
+            night_vision: NightVisionMode::default(),
+        }
+    }
+
+    #[test]
+    fn remote_beam_dimming_tracks_main_second_and_audience_cameras() {
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        assert_eq!(editor.remote_beam_dimming(), None);
+
+        // Synthesized main camera via camera.device + camera.beam_dimming.
+        editor.project.camera.device = "Built-in".into();
+        editor.project.camera.beam_dimming = true;
+        assert_eq!(
+            editor.remote_beam_dimming().as_deref(),
+            Some("Dimming on people: camera lost")
+        );
+        editor.beam_notes.insert(
+            "main".into(),
+            vec!["wall is clear: 80 % of its picture is watched.".into()],
+        );
+        assert_eq!(
+            editor.remote_beam_dimming().as_deref(),
+            Some("Dimming on people: on")
+        );
+
+        // Adding an AudienceView beam-dimming camera with no notes yet reports lost.
+        editor
+            .project
+            .camera
+            .views
+            .push(slot("audience", CameraRole::AudienceView, true));
+        assert_eq!(
+            editor.remote_beam_dimming().as_deref(),
+            Some("Dimming on people: camera lost")
+        );
+        editor.beam_notes.insert(
+            "audience".into(),
+            vec!["wall is dimmed: 70 % of its picture is watched.".into()],
+        );
+        assert_eq!(
+            editor.remote_beam_dimming().as_deref(),
+            Some("Dimming on people: on")
+        );
+
+        // A stopped camera on SecondView flips the host status to lost.
+        editor
+            .project
+            .camera
+            .views
+            .push(slot("side", CameraRole::SecondView, true));
+        editor.beam_notes.insert(
+            "side".into(),
+            vec!["wall: The camera stopped, so lumap cannot see people.".into()],
+        );
+        assert_eq!(
+            editor.remote_beam_dimming().as_deref(),
+            Some("Dimming on people: camera lost")
+        );
     }
 }

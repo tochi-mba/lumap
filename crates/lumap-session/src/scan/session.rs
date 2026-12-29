@@ -179,17 +179,17 @@ enum Finished {
 pub struct ScanSession {
     /// What it is for.
     pub kind: Kind,
-    camera: String,
+    pub(super) camera: String,
     /// How the camera's picture was set upright when the projector being photographed began,
     /// and the size of the picture the camera itself sends: every photo of it is taken so, also
     /// when the show turns the camera meanwhile. The scan is turned once it is taken.
     upright: (CameraView, Option<(u32, u32)>),
-    projectors: Vec<(String, u32, u32)>,
-    current: usize,
+    pub(super) projectors: Vec<(String, u32, u32)>,
+    pub(super) current: usize,
     code: Option<GrayCode>,
     decoder: Option<Decoder>,
     frame: usize,
-    shown: bool,
+    pub(super) shown: bool,
     shown_at: Instant,
     seen_at_show: u64,
     collected: Vec<Arc<Frame>>,
@@ -210,17 +210,17 @@ pub struct ScanSession {
     /// Frames in a row the picture has held still.
     still: u32,
     /// When the black before this projector's white went up.
-    led: Option<Instant>,
+    pub(super) led: Option<Instant>,
     /// When the half-lit settle pattern went up after the black lead-in.
-    half_settle_started: Option<Instant>,
+    pub(super) half_settle_started: Option<Instant>,
     /// Brightness anchor (0..=255) for the half-lit settle stability check.
-    half_settle_anchor: Option<f64>,
+    pub(super) half_settle_anchor: Option<f64>,
     /// Since when the half-lit picture has stayed within 2% of `half_settle_anchor`.
-    half_settle_stable_since: Option<Instant>,
+    pub(super) half_settle_stable_since: Option<Instant>,
     /// True once the half-lit settle phase finished (settled or timed out) for this projector.
-    half_settle_done: bool,
+    pub(super) half_settle_done: bool,
     /// True if the camera kept changing brightness through the whole settle window.
-    half_settle_unstable: bool,
+    pub(super) half_settle_unstable: bool,
     /// The camera did not show the last white: black stays up until it shows the light go out.
     lead_sure: bool,
     /// Fresh white→black visibility proofs attempted for the current projector.
@@ -237,7 +237,7 @@ pub struct ScanSession {
     /// The framing check of those photos.
     framing: Option<lumap_vision::framing::Framing>,
     /// Scan even though the framing check found problems.
-    accept_framing: bool,
+    pub(super) accept_framing: bool,
     /// Where the projector's light lands in the camera's picture: all that is watched for
     /// stripes arriving and holding still.
     watch: Option<Watch>,
@@ -279,7 +279,7 @@ pub struct ScanSession {
     /// What the sheet tells of this projector's scan.
     story: story::Story,
     /// The projector's light, turned down when it burns the camera's picture.
-    dimming: dimming::Dimming,
+    pub(super) dimming: dimming::Dimming,
     /// The camera's focus and exposure, held for the scan.
     camera_set: camera_set::CameraSet,
     /// The photos, when they are kept.
@@ -301,7 +301,7 @@ pub struct ScanSession {
     /// Projectors that could not be scanned, and why.
     problems: Vec<String>,
     restore_open: Vec<String>,
-    phase: Phase,
+    pub(super) phase: Phase,
     root: PathBuf,
     /// The folders beside the projectors' own where this scan's new scans are written until
     /// they are taken into the show (`adopt`). Whatever is left of them goes with the session.
@@ -321,6 +321,10 @@ pub struct ScanSession {
     stream_fallback: bool,
     /// Six plain colour photos captured at the end of a full room scan (`what-the-wall-gives-back`).
     colour_probe: super::wall_return_io::ColourProbe,
+    /// Tag tracking while carrying the camera into place (`tags-while-you-carry-the-camera`).
+    pub(super) walk: super::walk_views::WalkTracker,
+    /// Single-door second pass replacing up to six separate close-ups (`one-second-pass`).
+    second_pass: second_pass_run::SecondPassState,
 }
 
 /// Resolves target projector tuples `(id, width, height)` and the initial session phase.
@@ -448,6 +452,8 @@ impl ScanSession {
             steady_beat: None,
             stream_fallback: false,
             colour_probe: super::wall_return_io::ColourProbe::default(),
+            walk: super::walk_views::WalkTracker::default(),
+            second_pass: second_pass_run::SecondPassState::default(),
         }
     }
 
@@ -467,6 +473,53 @@ impl ScanSession {
     #[must_use]
     pub fn measuring_colour(&self) -> bool {
         self.colour_probe.is_active()
+    }
+
+    /// True while running the single shared second pass (`one-second-pass`).
+    #[must_use]
+    pub fn second_pass_active(&self) -> bool {
+        self.second_pass.is_active()
+    }
+
+    /// Plain-English progress line shown while the second pass runs.
+    #[must_use]
+    pub fn second_pass_line(&self) -> Option<&'static str> {
+        self.second_pass.progress_line()
+    }
+
+    /// Shown once if motion forces a second-pass pair to be repeated.
+    #[must_use]
+    pub fn second_pass_moved_line(&self) -> Option<&'static str> {
+        self.second_pass.moved_line()
+    }
+
+    /// Estimated remaining time for the active second-pass round.
+    #[must_use]
+    pub fn second_pass_eta(&self) -> Option<Duration> {
+        self.second_pass.eta(self.lag.unwrap_or_default())
+    }
+
+    /// Current one-based round of the second pass (`0` if not yet started).
+    #[must_use]
+    pub const fn second_pass_round(&self) -> u8 {
+        self.second_pass.round()
+    }
+
+    /// `(captured, total)` photo counts for the active second-pass round.
+    #[must_use]
+    pub fn second_pass_photos(&self) -> (usize, usize) {
+        self.second_pass.photos_progress()
+    }
+
+    /// Cells deferred to the single-box close-up fallback.
+    #[must_use]
+    pub fn second_pass_fallback_boxes(&self) -> &[(u32, u32)] {
+        self.second_pass.fallback_boxes()
+    }
+
+    /// Enables or disables automatic second-pass capture on this session.
+    pub fn set_second_pass_enabled(&mut self, enabled: bool) {
+        self.second_pass.set_enabled(enabled);
     }
 
     /// Measured steady-beat interval for this projector, if the camera is steady enough.
@@ -652,6 +705,10 @@ impl ScanSession {
         if !matches!(self.phase, Phase::Adjust(_)) {
             return;
         }
+        if self.walk.is_active() {
+            self.accept_from_walk();
+            return;
+        }
         let blind = self.framing.as_ref().is_some_and(|f| {
             f.problems
                 .iter()
@@ -764,6 +821,7 @@ impl ScanSession {
     /// projectors keeps those finished scans instead of deleting them.
     pub fn cancel(&mut self, editor: &mut Editor) {
         self.hold_decoding_for_test = false;
+        self.second_pass.reset();
         if self.comparing() {
             self.reject();
             return;
@@ -823,12 +881,14 @@ impl ScanSession {
     }
 
     fn fail(&mut self, editor: &mut Editor, why: &str) {
+        self.walk.reset_all();
         self.phase = Phase::Failed(why.to_string());
         self.discard_staged();
         self.restore(editor);
     }
 
     fn restore(&mut self, editor: &mut Editor) {
+        self.walk.stop();
         self.camera_set.give_back();
         if self.rereading() {
             // It lit no wall and opened no window: whatever is up is somebody else's.
@@ -862,6 +922,8 @@ mod compare;
 mod dimming;
 #[path = "how_long.rs"]
 pub mod how_long;
+#[path = "second_pass_run.rs"]
+mod second_pass_run;
 #[path = "session_tick.rs"]
 mod session_tick;
 #[path = "story.rs"]
@@ -889,6 +951,9 @@ mod multicam_tests;
 #[cfg(test)]
 #[path = "save_as_tests.rs"]
 mod save_as_tests;
+#[cfg(test)]
+#[path = "session_second_pass_tests.rs"]
+mod second_pass_tests;
 #[cfg(test)]
 #[path = "takes_tests.rs"]
 mod takes_tests;

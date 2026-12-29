@@ -151,7 +151,11 @@ fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
     if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
         return;
     }
-    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
         if px[3] == 0 || !u.is_finite() || u <= 0.0 {
             continue;
         }
@@ -176,18 +180,33 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
         let mid = rail.at(0.5);
         let deep = has_unreached
             && fields.unreached_mask.sample(mid[0], mid[1]) > 0.5
-            && fields.unreached_mask.sample(mid[0], (mid[1] - 3.0 * unit).max(0.0)) > 0.5
-            && fields.unreached_mask.sample(mid[0], (mid[1] + 3.0 * unit).min(h as f32 - 1.0)) > 0.5;
+            && fields
+                .unreached_mask
+                .sample(mid[0], (mid[1] - 3.0 * unit).max(0.0))
+                > 0.5
+            && fields
+                .unreached_mask
+                .sample(mid[0], (mid[1] + 3.0 * unit).min(h as f32 - 1.0))
+                > 0.5;
         if rail.a[1].min(rail.b[1]) < HIGH * unit || deep {
             continue;
         }
-        let (a, b) = if rail.a[0] <= rail.b[0] { (rail.a, rail.b) } else { (rail.b, rail.a) };
+        let (a, b) = if rail.a[0] <= rail.b[0] {
+            (rail.a, rail.b)
+        } else {
+            (rail.b, rail.a)
+        };
         let (x0, x1) = (a[0].floor() as usize, (b[0].ceil() as usize).min(w));
         if x1 < x0 + 6 || out.len() >= LEDGES {
             continue;
         }
         let slope = (b[1] - a[1]) / (b[0] - a[0]).max(1.0);
-        out.push((x0, (x0..x1).map(|x| a[1] + slope * (x as f32 + 0.5 - a[0])).collect()));
+        out.push((
+            x0,
+            (x0..x1)
+                .map(|x| a[1] + slope * (x as f32 + 0.5 - a[0]))
+                .collect(),
+        ));
     }
     if fields.steps_proj.data.len() != w * h {
         return out;
@@ -197,7 +216,10 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
         let mut x = 0;
         while x < w {
             let from = x;
-            while x < w && fields.steps_proj.data[y * w + x] > 0.5 && !(has_unreached && fields.unreached_mask.data[y * w + x] > 0.5) {
+            while x < w
+                && fields.steps_proj.data[y * w + x] > 0.5
+                && !(has_unreached && fields.unreached_mask.data[y * w + x] > 0.5)
+            {
                 x += 1;
             }
             let close = |(x0, line): &(usize, Vec<f32>)| {
@@ -215,10 +237,19 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
                                 (sum, wt) = (sum + yy as f32 * v, wt + v);
                             }
                         }
-                        if wt > 0.0 { sum / wt } else { y as f32 }
+                        if wt > 0.0 {
+                            sum / wt
+                        } else {
+                            y as f32
+                        }
                     })
                     .collect();
-                let smooth = (0..raw.len()).map(|i| (raw[i.saturating_sub(1)] + raw[i] * 2.0 + raw[(i + 1).min(raw.len() - 1)]) * 0.25).collect();
+                let smooth = (0..raw.len())
+                    .map(|i| {
+                        (raw[i.saturating_sub(1)] + raw[i] * 2.0 + raw[(i + 1).min(raw.len() - 1)])
+                            * 0.25
+                    })
+                    .collect();
                 out.push((from, smooth));
             }
             x += 1;

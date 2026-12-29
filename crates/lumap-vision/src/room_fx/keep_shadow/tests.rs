@@ -444,3 +444,155 @@ fn the_line_is_full_at_thirty_and_the_first_to_come_go_home() {
     assert!(most <= KeepShadow::most() + 6, "{most}");
     assert_eq!(keep.crowd(), (KeepShadow::most(), KeepShadow::most()));
 }
+
+/// Effective WCAG relative luminance of a straight-alpha RGBA pixel, 0 to 1.
+fn pixel_luminance(p: [u8; 4]) -> f64 {
+    let alpha = f64::from(p[3]) / 255.0;
+    if alpha <= 0.0 {
+        return 0.0;
+    }
+    let part = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    alpha * (0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2]))
+}
+
+/// Worst flash rate (flashes/s) shared by at least a quarter of an 8x8 grid at 30 fps.
+fn max_flashes_per_second(frames: &[Vec<f64>]) -> usize {
+    const PLACES: usize = 8;
+    const RATE: usize = 30;
+    if frames.is_empty() {
+        return 0;
+    }
+    let worst_second = |lit: &[f64]| {
+        let (mut low, mut high) = (lit[0], lit[0]);
+        let mut rising = None;
+        let mut turns = Vec::new();
+        for (i, &v) in lit.iter().enumerate() {
+            (low, high) = (low.min(v), high.max(v));
+            if rising != Some(true) && v - low >= 0.1 && low < 0.8 {
+                (rising, high) = (Some(true), v);
+                turns.push(i);
+            } else if rising != Some(false) && high - v >= 0.1 && v < 0.8 {
+                (rising, low) = (Some(false), v);
+                turns.push(i);
+            }
+            match rising {
+                Some(true) => low = v,
+                Some(false) => high = v,
+                None => {}
+            }
+        }
+        let in_sec = |i: &usize| turns.iter().filter(|t| (*i..i + RATE).contains(t)).count();
+        turns.iter().map(in_sec).max().unwrap_or(0) / 2
+    };
+    let mut worst: Vec<usize> = (0..PLACES * PLACES)
+        .map(|cell| {
+            let series: Vec<f64> = frames.iter().map(|s| s[cell]).collect();
+            worst_second(&series)
+        })
+        .collect();
+    worst.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    worst[worst.len() / 4]
+}
+
+fn grid_luminance(frame: &Rgba) -> Vec<f64> {
+    const PLACES: usize = 8;
+    const POINTS: usize = 4;
+    let across = PLACES * POINTS;
+    let mut lit = vec![0.0; PLACES * PLACES];
+    for y in 0..across {
+        for x in 0..across {
+            let at = |i: usize, size: u32| (i * size as usize / across) as u32;
+            let p = frame.get(at(x, frame.width), at(y, frame.height));
+            lit[y / POINTS * PLACES + x / POINTS] += pixel_luminance(p) / (POINTS * POINTS) as f64;
+        }
+    }
+    lit
+}
+
+#[test]
+fn rendered_frames_never_hit_full_white_across_all_phases() {
+    let mut pose = Gray::new(160, 90);
+    somebody(&mut pose, 80.0, 86.0, 64.0);
+    let mut night = Night::new((160, 90), sharp());
+    let lamp = Lamp {
+        number: 0,
+        pos: [80.0, 45.0],
+        rgb: [1.0, 1.0, 1.0],
+        trigger: 1.0,
+        held: 1.0,
+        shake: 0.0,
+    };
+    let lamps: Lamps = std::iter::once(lamp).collect();
+    let mut out = Rgba::default();
+    let mut saw_ring = false;
+    let mut saw_lit = false;
+    for i in 0..14 * 30u32 {
+        let mut drive = Drive {
+            lamps,
+            audio: 1.0,
+            beat: 1.0,
+            raw_beat: if i == 30 { CALLED } else { 0.0 },
+            ..Drive::quiet(&night.fields, &pose, 1.0)
+        };
+        night.watch.torch = Some([80.0, 45.0]);
+        night.keep.watch(night.watch);
+        night.keep.step(&drive, DT);
+        drive.intensity = 1.0;
+        night.keep.render(&mut out, [1.0; 4], &drive);
+        saw_ring |= night.keep.closing();
+        saw_lit |= night.keep.lit() >= 1.0;
+        for px in out.data.chunks_exact(4) {
+            let eff = f32::from(px[0].max(px[1]).max(px[2])) * f32::from(px[3]) / (255.0 * 255.0);
+            assert!(
+                eff < 0.96,
+                "frame {i} exceeded soft ceiling: {px:?} ({eff})"
+            );
+        }
+    }
+    assert!(saw_ring && saw_lit);
+}
+
+#[test]
+fn rendered_frames_never_exceed_three_flashes_per_second() {
+    let mut pose = Gray::new(160, 90);
+    somebody(&mut pose, 80.0, 86.0, 64.0);
+    let fields = wall((160, 90));
+    let mut keep = KeepShadow::new(&fields, 5);
+    keep.watch(Watch {
+        real: Some(DT),
+        ..sharp()
+    });
+    let mut drive = Drive::quiet(&fields, &pose, 1.0);
+    drive.raw_beat = CALLED;
+    let mut out = Rgba::default();
+    let mut samples = Vec::with_capacity(24 * 30);
+    for _ in 0..24 * 30u32 {
+        keep.step(&drive, DT * 4.0);
+        keep.render(&mut out, [1.0; 4], &drive);
+        samples.push(grid_luminance(&out));
+    }
+    let flashes = max_flashes_per_second(&samples);
+    assert!(
+        flashes <= 3,
+        "rendered frames hit {flashes} flashes/s (cap is 3)"
+    );
+}
+
+#[test]
+fn at_most_twelve_people_are_kept_in_one_pose() {
+    let size = (520, 108);
+    let mut pose = Gray::new(size.0, size.1);
+    for i in 0..14u32 {
+        somebody(&mut pose, 26.0 + (i * 34) as f32, 102.0, 42.0);
+    }
+    let mut night = Night::new(size, sharp());
+    night.pose(&pose);
+    assert_eq!(night.keep.crowd().0, MOST_POSED);
+}

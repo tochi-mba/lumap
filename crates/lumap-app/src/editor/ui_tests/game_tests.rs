@@ -766,7 +766,15 @@ fn escape_on_game_night_with_counted_rounds_asks_on_laptop_and_keeps_blackout_wo
 
     // Advance one full round of Light Chase so round 1 is counted on the night.
     {
-        let mut guard = h.state().editor.game.arcade.as_ref().unwrap().lock().unwrap();
+        let mut guard = h
+            .state()
+            .editor
+            .game
+            .arcade
+            .as_ref()
+            .unwrap()
+            .lock()
+            .unwrap();
         for _ in 0..1400 {
             guard.step(0.05, lumap_core::arcade::ArcadeInput::default());
             if guard.hud().night.is_some_and(|n| n.next.is_some()) {

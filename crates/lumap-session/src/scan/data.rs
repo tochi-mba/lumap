@@ -169,45 +169,9 @@ pub struct ScanInfo {
     pub proven: Option<lumap_vision::proven_score::ProvenRecord>,
 }
 
-/// Per-pair camera slide-correction summary stored inside `scan.toml`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SteadyInfo {
-    /// Verdict: `"steady"`, `"corrected"`, or `"unsafe"`.
-    pub status: String,
-    /// Stripe pairs checked and corrected.
-    pub pairs_checked: usize,
-    /// Stripe pairs corrected with a validated slide field.
-    pub pairs_corrected: usize,
-    /// Largest node shift magnitude across corrected pairs (camera pixels).
-    pub max_shift_px: f64,
-    /// Mean held-out RMS error before and after correction (camera pixels).
-    pub rms_before_px: f64,
-    /// Mean held-out RMS error after correction (camera pixels).
-    pub rms_after_px: f64,
-    /// Plain detail line when not corrected.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-}
-
-impl From<&lumap_vision::graycode::SteadySummary> for SteadyInfo {
-    fn from(s: &lumap_vision::graycode::SteadySummary) -> Self {
-        use lumap_vision::graycode::SteadyStatus as S;
-        let status = match s.status {
-            S::Steady => "steady",
-            S::Corrected => "corrected",
-            S::Unsafe => "unsafe",
-        };
-        Self {
-            status: status.into(),
-            pairs_checked: s.pairs_checked,
-            pairs_corrected: s.pairs_corrected,
-            max_shift_px: s.max_shift_px,
-            rms_before_px: s.rms_before_px,
-            rms_after_px: s.rms_after_px,
-            detail: s.detail.map(Into::into),
-        }
-    }
-}
+#[path = "data_steady.rs"]
+mod data_steady;
+pub use data_steady::SteadyInfo;
 
 /// Camera brightness response summary stored inside `scan.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -231,6 +195,24 @@ impl ResponseInfo {
         } else {
             None
         }
+    }
+
+    /// Reconstructs the [`lumap_vision::exposure::response::CameraResponse`] curve from disk.
+    #[must_use]
+    pub fn to_camera_response(&self) -> lumap_vision::exposure::response::CameraResponse {
+        lumap_vision::exposure::response::CameraResponse::from_persisted(
+            self.knots,
+            self.edge_pull_px,
+            self.usable_edges,
+            self.used_fallback,
+            None,
+        )
+    }
+
+    /// Adds the remaining swap-test edge pull to a measured side error (camera pixels).
+    #[must_use]
+    pub fn error_with_pull(&self, measured_error_px: f64) -> f64 {
+        measured_error_px.max(0.0) + self.edge_pull_px.max(0.0)
     }
 }
 
@@ -660,6 +642,12 @@ impl ScanData {
     #[must_use]
     pub fn rule(&self) -> Option<lumap_vision::homography::TwoViewRule> {
         self.stats.lens.and_then(|l| l.rule)
+    }
+
+    /// Current room-depth state without spawning a new background solve.
+    #[must_use]
+    pub fn room3d_now(&self) -> super::room3d::Room3d {
+        self.room3d_job.answer()
     }
 
     /// Full-color camera-space photo (`<= 960 px` wide), falling back to `self.white` grayscale.

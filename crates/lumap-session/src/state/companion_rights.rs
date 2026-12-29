@@ -397,14 +397,19 @@ impl Editor {
                 (not_mine_reply_varied(&listing, v), Listener::Nobody)
             }
         };
-        let speak_to_guest = listener == Listener::Local
-            && self.project.companion.allow_speak_to_guests;
+        let speak_to_guest =
+            listener == Listener::Local && self.project.companion.allow_speak_to_guests;
         self.companion
             .tell
             .push_turn(TellSpeaker::You, from, text.to_string(), false, None, None);
-        self.companion
-            .tell
-            .push_turn(TellSpeaker::Companion, from, reply.clone(), false, None, None);
+        self.companion.tell.push_turn(
+            TellSpeaker::Companion,
+            from,
+            reply.clone(),
+            false,
+            None,
+            None,
+        );
         if speak_to_guest {
             self.speak_companion_reply(&reply, None, Some(8.0));
         }
@@ -747,7 +752,16 @@ impl Editor {
                 body,
                 color,
                 written,
-            } => self.notify_from_remote(topic, title, body, color, written, asker, who.as_deref(), now),
+            } => self.notify_from_remote(
+                topic,
+                title,
+                body,
+                color,
+                written,
+                asker,
+                who.as_deref(),
+                now,
+            ),
             RemoteCommand::TrackpadKeyboard(tk) => {
                 self.run_trackpad_keyboard_command_as(tk, Some((asker, who)), now)
             }

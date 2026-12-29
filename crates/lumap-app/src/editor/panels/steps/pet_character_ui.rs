@@ -18,7 +18,8 @@ pub const QUIET_TO_NOISY: &str = "Quiet to noisy";
 /// Shown when the pet is not yet on any mapped surface.
 pub const PUT_ON_SURFACE: &str = "Put the pet on a surface first";
 /// Shown when a camera is configured.
-pub const CAMERA_NOTE: &str = "It can also see hands and people. The pictures stay on this computer.";
+pub const CAMERA_NOTE: &str =
+    "It can also see hands and people. The pictures stay on this computer.";
 
 /// What the Character fold changed this frame.
 #[derive(Default)]

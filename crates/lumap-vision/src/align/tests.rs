@@ -447,6 +447,8 @@ fn sides_that_cannot_be_measured_say_why() {
         Why::NoEdge,
         Why::NoLine,
         Why::OverExposed,
+        Why::TooNarrow,
+        Why::WrongTarget,
     ] {
         assert!(!w.code().is_empty() && !w.text().is_empty());
     }
@@ -685,4 +687,215 @@ fn corrections_with_the_wrong_number_of_moves_are_refused() {
         );
     }
     assert!(Mismatch::Changed.to_string().ends_with('.'));
+}
+
+fn coded_rect(id: &str, z: i32, x0: f64, y0: f64, x1: f64, y1: f64) -> code::AreaBounds {
+    code::AreaBounds {
+        id: id.into(),
+        z,
+        poly: vec![
+            Vec2::new(x0, y0),
+            Vec2::new(x1, y0),
+            Vec2::new(x1, y1),
+            Vec2::new(x0, y1),
+        ],
+    }
+}
+
+/// Renders a synthetic projector frame through a camera whose projection is shifted by `shift`
+/// and whose wall albedo jumps sharply at `box_bounds` (simulating a bright box in front of a
+/// dark far wall).
+fn shoot_linear_shifted(
+    proj: &Gray,
+    cam_size: (u32, u32),
+    shift: Vec2,
+    box_bounds: [f64; 4],
+    ambient: f64,
+) -> Gray {
+    let sample_bilinear = |x: f64, y: f64| {
+        let mut sum = 0.0;
+        for dy in [-0.35_f64, 0.0, 0.35] {
+            for dx in [-0.35_f64, 0.0, 0.35] {
+                sum += proj.sample(x + dx, y + dy) / 255.0;
+            }
+        }
+        sum / 9.0
+    };
+    Gray::from_fn(cam_size.0, cam_size.1, |x, y| {
+        let cx = f64::from(x) + 0.5;
+        let cy = f64::from(y) + 0.5;
+        let on_box = cx >= box_bounds[0]
+            && cx <= box_bounds[2]
+            && cy >= box_bounds[1]
+            && cy <= box_bounds[3];
+        let rho = if on_box { 0.9 } else { 0.25 };
+        let lit = sample_bilinear(cx - shift.x, cy - shift.y);
+        ((ambient + rho * lit).clamp(0.0, 1.0) * 255.0).round() as u8
+    })
+}
+
+#[test]
+fn coded_inset_measures_box_in_front_of_wall_within_03px_across_8_photos() {
+    use crate::response::CameraResponse;
+    let size = (320u32, 240u32);
+    // Four mutually close surfaces (K4) force 4 pairs = 8 photos with dual insets (6 and 14).
+    let areas = vec![
+        coded_rect("box", 10, 60.0, 50.0, 160.0, 140.0),
+        coded_rect("wall-r", 0, 162.0, 50.0, 260.0, 140.0),
+        coded_rect("wall-b", 0, 60.0, 142.0, 160.0, 210.0),
+        coded_rect("wall-br", 0, 162.0, 142.0, 260.0, 210.0),
+    ];
+    let plan = code::plan_codes(&areas, code::NEIGHBOUR_GAP_PX);
+    assert_eq!(plan.pair_count, 4);
+    let shift = Vec2::new(1.5, -0.8);
+    let ambient = 0.06;
+    let box_bounds = [60.0, 50.0, 160.0, 140.0];
+    let pairs: Vec<(Gray, Gray)> = (0..plan.pair_count)
+        .map(|p| {
+            let (pa, pb) = inset::draw_pair_frames(size, &areas, &plan, p, 190, 40);
+            (
+                shoot_linear_shifted(&pa, size, shift, box_bounds, ambient),
+                shoot_linear_shifted(&pb, size, shift, box_bounds, ambient),
+            )
+        })
+        .collect();
+    let black = Gray::from_fn(size.0, size.1, |_, _| (ambient * 255.0).round() as u8);
+    let resp = CameraResponse::linear();
+    let photos = CodedPhotos {
+        pairs: &pairs,
+        black: Some(&black),
+        response: Some(&resp),
+        lens: None,
+    };
+    let box_corners = [
+        Vec2::new(60.0, 50.0),
+        Vec2::new(160.0, 50.0),
+        Vec2::new(160.0, 140.0),
+        Vec2::new(60.0, 140.0),
+    ];
+    let res = measure_coded(
+        &quad_sides(box_corners),
+        0,
+        &areas,
+        &plan,
+        size,
+        &photos,
+        &same,
+        &|_| Some(1.0),
+        &Settings::default(),
+    );
+    // Outward normals: top (0,-1), right (1,0), bottom (0,1), left (-1,0).
+    let expected = [0.8, 1.5, -0.8, -1.5];
+    for (i, want) in expected.iter().enumerate() {
+        let r = res.checks[i]
+            .reading()
+            .unwrap_or_else(|| panic!("side {i}: {:?}", res.checks[i]));
+        assert!(
+            (r.median - want).abs() < 0.3,
+            "side {i} got {} want {want}",
+            r.median
+        );
+        let sigma = res.sigma_px[i].unwrap();
+        assert!(sigma >= 0.035 && sigma < 0.25, "side {i} sigma {sigma}");
+    }
+}
+
+#[test]
+fn coded_inset_rejects_wrong_code_and_too_narrow_and_handles_narrow_3_6() {
+    use crate::response::CameraResponse;
+    let size = (240u32, 180u32);
+    let resp = CameraResponse::linear();
+    let black = Gray::from_fn(size.0, size.1, |_, _| 12);
+
+    // 1. Too narrow (< 16 px wide) returns Why::TooNarrow.
+    let thin = vec![coded_rect("thin", 0, 40.0, 40.0, 52.0, 120.0)];
+    let thin_plan = code::plan_codes(&thin, code::NEIGHBOUR_GAP_PX);
+    let (ta, tb) = inset::draw_pair_frames(size, &thin, &thin_plan, 0, 190, 40);
+    let thin_photos = CodedPhotos {
+        pairs: &[(ta, tb)],
+        black: Some(&black),
+        response: Some(&resp),
+        lens: None,
+    };
+    let thin_sides = quad_sides([
+        Vec2::new(40.0, 40.0),
+        Vec2::new(52.0, 40.0),
+        Vec2::new(52.0, 120.0),
+        Vec2::new(40.0, 120.0),
+    ]);
+    let got_thin = measure_coded(
+        &thin_sides,
+        0,
+        &thin,
+        &thin_plan,
+        size,
+        &thin_photos,
+        &same,
+        &|_| Some(1.0),
+        &Settings::default(),
+    );
+    assert_eq!(why(got_thin.checks), vec![Some(Why::TooNarrow); 4]);
+
+    // 2. Wrong interior code (frames A and B swapped) returns Why::WrongTarget.
+    let normal = vec![coded_rect("box", 0, 60.0, 50.0, 160.0, 130.0)];
+    let nplan = code::plan_codes(&normal, code::NEIGHBOUR_GAP_PX);
+    let (na, nb) = inset::draw_pair_frames(size, &normal, &nplan, 0, 190, 40);
+    let swapped = CodedPhotos {
+        pairs: &[(nb.clone(), na.clone())],
+        black: Some(&black),
+        response: Some(&resp),
+        lens: None,
+    };
+    let n_sides = quad_sides([
+        Vec2::new(60.0, 50.0),
+        Vec2::new(160.0, 50.0),
+        Vec2::new(160.0, 130.0),
+        Vec2::new(60.0, 130.0),
+    ]);
+    let got_bad = measure_coded(
+        &n_sides,
+        0,
+        &normal,
+        &nplan,
+        size,
+        &swapped,
+        &same,
+        &|_| Some(1.0),
+        &Settings::default(),
+    );
+    assert_eq!(why(got_bad.checks), vec![Some(Why::WrongTarget); 4]);
+
+    // 3. Narrow surface (24 px wide) uses 3 px single/dual fallback insets and reads within 0.3 px.
+    let narrow = vec![coded_rect("strip", 0, 60.0, 40.0, 84.0, 140.0)];
+    let nr_plan = code::plan_codes(&narrow, code::NEIGHBOUR_GAP_PX);
+    let (pa, pb) = inset::draw_pair_frames(size, &narrow, &nr_plan, 0, 190, 40);
+    let nr_photos = CodedPhotos {
+        pairs: &[(
+            shoot_linear_shifted(&pa, size, Vec2::new(1.0, 0.0), [60.0, 40.0, 84.0, 140.0], 0.05),
+            shoot_linear_shifted(&pb, size, Vec2::new(1.0, 0.0), [60.0, 40.0, 84.0, 140.0], 0.05),
+        )],
+        black: Some(&black),
+        response: Some(&resp),
+        lens: None,
+    };
+    let nr_sides = quad_sides([
+        Vec2::new(60.0, 40.0),
+        Vec2::new(84.0, 40.0),
+        Vec2::new(84.0, 140.0),
+        Vec2::new(60.0, 140.0),
+    ]);
+    let got_nr = measure_coded(
+        &nr_sides,
+        0,
+        &narrow,
+        &nr_plan,
+        size,
+        &nr_photos,
+        &same,
+        &|_| Some(1.0),
+        &Settings::default(),
+    );
+    // Right side (index 1) has outward normal (+1, 0), shift +1.0 -> offset +1.0.
+    let right = got_nr.checks[1].reading().unwrap();
+    assert!((right.median - 1.0).abs() < 0.3, "got {}", right.median);
 }

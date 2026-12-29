@@ -168,12 +168,7 @@ fn character_sliders_and_stroke_button_work_on_creatures_card() {
     settle(&mut h);
 
     // Move each of the four character sliders by accessible name.
-    for label in [
-        LAZY_TO_LIVELY,
-        SHY_TO_BOLD,
-        SWEET_TO_CHEEKY,
-        QUIET_TO_NOISY,
-    ] {
+    for label in [LAZY_TO_LIVELY, SHY_TO_BOLD, SWEET_TO_CHEEKY, QUIET_TO_NOISY] {
         let rect = h.get_by_label(label).rect();
         drag(&mut h, rect.center(), rect.right_center());
     }

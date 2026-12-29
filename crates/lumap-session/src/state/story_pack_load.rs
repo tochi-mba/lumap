@@ -6,7 +6,9 @@
 
 use super::Editor;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{BlendMode, Crop, Fit, FitMode, Playback, Project, Source, SourceKind, Surface, FOCUS};
+use lumap_core::project::{
+    BlendMode, Crop, Fit, FitMode, Playback, Project, Source, SourceKind, Surface, FOCUS,
+};
 use lumap_core::story_pack::{
     assign_roles_to_surfaces, AssignmentStatus, RoomSurfaceInfo, StoryFit, StoryLayer, StoryPack,
     StoryPlan,
@@ -268,9 +270,27 @@ mod tests {
             author: "lumap".into(),
             min_lumap_version: None,
             layers: vec![
-                make("hero", "Main picture", StoryRole::HeroWall, "hero.png", StoryFit::Cover),
-                make("portal", "Doorway", StoryRole::Portal, "portal.png", StoryFit::Contain),
-                make("words", "Words", StoryRole::Header, "ticker.png", StoryFit::AnchorTop),
+                make(
+                    "hero",
+                    "Main picture",
+                    StoryRole::HeroWall,
+                    "hero.png",
+                    StoryFit::Cover,
+                ),
+                make(
+                    "portal",
+                    "Doorway",
+                    StoryRole::Portal,
+                    "portal.png",
+                    StoryFit::Contain,
+                ),
+                make(
+                    "words",
+                    "Words",
+                    StoryRole::Header,
+                    "ticker.png",
+                    StoryFit::AnchorTop,
+                ),
             ],
         };
 
@@ -282,7 +302,9 @@ mod tests {
 
         e.show_mode = true;
         let plan = e.plan_story_pack(&pack).unwrap();
-        let err = e.apply_story_pack(&pack, &plan, dir.path(), &[]).unwrap_err();
+        let err = e
+            .apply_story_pack(&pack, &plan, dir.path(), &[])
+            .unwrap_err();
         assert!(err.contains("A show is running"), "{err}");
         e.show_mode = false;
 
@@ -292,7 +314,9 @@ mod tests {
         assert!(e.apply_story_pack(&bad, &plan, dir.path(), &[]).is_err());
 
         let empty = tempfile::tempdir().unwrap();
-        let err = e.apply_story_pack(&pack, &plan, empty.path(), &[]).unwrap_err();
+        let err = e
+            .apply_story_pack(&pack, &plan, empty.path(), &[])
+            .unwrap_err();
         assert!(err.contains("hero.png"), "{err}");
 
         let undo_before = e.history.undo_len();
@@ -310,7 +334,9 @@ mod tests {
         assert_eq!(e.project.sources.len(), src_before);
 
         let overrides = vec![("words".into(), None)];
-        let placed = e.apply_story_pack(&pack, &plan, dir.path(), &overrides).unwrap();
+        let placed = e
+            .apply_story_pack(&pack, &plan, dir.path(), &overrides)
+            .unwrap();
         assert_eq!(placed, 2);
         assert_eq!(e.project.surfaces.len(), 2);
     }

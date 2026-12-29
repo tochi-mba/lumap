@@ -588,11 +588,7 @@ fn tool_on_wall_is_visible_to_show_and_room_and_refused_for_guest_and_game() {
         ..RemoteState::default()
     };
     for role in [RemoteRole::Full, RemoteRole::Show, RemoteRole::Room] {
-        assert_eq!(
-            wire_state(&state, role)["tool_on_wall"],
-            line,
-            "{role:?}"
-        );
+        assert_eq!(wire_state(&state, role)["tool_on_wall"], line, "{role:?}");
         let r = super::super::routes::parse_request_with_seat(
             role,
             None,

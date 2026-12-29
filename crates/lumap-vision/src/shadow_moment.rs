@@ -47,7 +47,11 @@ impl ShadowMemory {
         if !taken.is_finite() {
             return;
         }
-        while self.masks.back().is_some_and(|(newest, _)| *newest >= taken) {
+        while self
+            .masks
+            .back()
+            .is_some_and(|(newest, _)| *newest >= taken)
+        {
             self.masks.pop_back();
         }
         self.masks.push_back((taken, mask));

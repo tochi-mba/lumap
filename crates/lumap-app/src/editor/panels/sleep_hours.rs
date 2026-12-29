@@ -172,7 +172,10 @@ mod tests {
     use lumap_core::last_light::{Bedtime, LastLightConfig};
     use lumap_core::project::demo_project;
 
-    fn run_modal(editor: Editor, ask: Option<SleepHoursDialog>) -> Harness<'static, (Editor, Option<SleepHoursDialog>)> {
+    fn run_modal(
+        editor: Editor,
+        ask: Option<SleepHoursDialog>,
+    ) -> Harness<'static, (Editor, Option<SleepHoursDialog>)> {
         let mut h = Harness::builder()
             .with_size(egui::vec2(683.0, 384.0))
             .build_ui_state(
@@ -188,9 +191,15 @@ mod tests {
 
     #[test]
     fn answering_the_question_sets_all_three_and_fits_small_laptop() {
-        let mut h = run_modal(Editor::new(demo_project(), None), Some(SleepHoursDialog::default()));
+        let mut h = run_modal(
+            Editor::new(demo_project(), None),
+            Some(SleepHoursDialog::default()),
+        );
         let r = h.get_by_label(SAVE).rect();
-        assert!(r.max.x <= 683.5 && r.max.y <= 384.5, "Save button clipped: {r:?}");
+        assert!(
+            r.max.x <= 683.5 && r.max.y <= 384.5,
+            "Save button clipped: {r:?}"
+        );
         h.get_by_label(SAVE).click();
         h.run_steps(3);
         let (editor, ask) = h.state();
@@ -239,6 +248,9 @@ mod tests {
         assert!(ask.is_none());
         assert!(sleep_hours::was_asked(&editor.project));
         assert_eq!(editor.project.night_mode, before_night);
-        assert_eq!(LastLightConfig::from_project_extra(&editor.project), before_last);
+        assert_eq!(
+            LastLightConfig::from_project_extra(&editor.project),
+            before_last
+        );
     }
 }

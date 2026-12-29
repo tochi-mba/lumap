@@ -621,10 +621,17 @@ impl LumapApp {
             let beam_cams: Vec<String> = room
                 .project
                 .camera
-                .views
-                .iter()
-                .filter(|v| v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming)
-                .map(|v| v.name.clone())
+                .all_slots()
+                .into_iter()
+                .filter(|v| {
+                    matches!(
+                        v.role,
+                        lumap_core::project::CameraRole::Main
+                            | lumap_core::project::CameraRole::SecondView
+                            | lumap_core::project::CameraRole::AudienceView
+                    ) && v.beam_dimming
+                })
+                .map(|v| v.name)
                 .collect();
             (room.name.clone(), beam_cams)
         });

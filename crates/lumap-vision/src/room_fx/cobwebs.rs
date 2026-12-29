@@ -285,7 +285,10 @@ fn around_convex_corner(fields: &RoomFields, at: [f32; 2], out: [f32; 2]) -> Opt
             let mid_dir = toward(a.0 + fan * 0.5);
             let mid_start = [at[0] + mid_dir[0] * 4.0, at[1] + mid_dir[1] * 4.0];
             let mid_open = feel(fields, mid_start, mid_dir, short * 0.28).unwrap_or(short * 0.28);
-            if open < short * 0.06 || mid_open < short * 0.06 || is_blocked_px(fields, mid_start[0], mid_start[1]) {
+            if open < short * 0.06
+                || mid_open < short * 0.06
+                || is_blocked_px(fields, mid_start[0], mid_start[1])
+            {
                 continue;
             }
             let l0 = a.1.min(short * 0.28).min(mid_open * 1.45 + 4.0);
@@ -460,9 +463,9 @@ fn spin(fields: &RoomFields) -> Vec<Web> {
         .corners
         .iter()
         .map(|c| in_corner(fields, c.at, way_out(c.normal, c.at, w, h)));
-    let rails = rail_corners(fields)
-        .into_iter()
-        .map(|(at, out)| in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out)));
+    let rails = rail_corners(fields).into_iter().map(|(at, out)| {
+        in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out))
+    });
     let shelves = fields.anchors.rails().filter(|r| r.is_level());
     let ends = shelves.flat_map(|r| {
         let len = r.length().max(1e-3);
@@ -472,9 +475,9 @@ fn spin(fields: &RoomFields) -> Vec<Web> {
             under_shelf(fields, r.b, [-along[0], -along[1]]),
         ]
     });
-    let rim_webs = unreached_corners(fields)
-        .into_iter()
-        .map(|(_, at, out)| in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out)));
+    let rim_webs = unreached_corners(fields).into_iter().map(|(_, at, out)| {
+        in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out))
+    });
     let mut webs: Vec<Web> = Vec::new();
     for mut web in corners.chain(rails).chain(ends).chain(rim_webs).flatten() {
         let apart = |other: &Web| {
@@ -500,7 +503,11 @@ fn mask_unreached_and_reach(out: &mut Rgba, fields: &RoomFields) {
         && fields.unreached_mask.data.len() == n
         && out.data.len() == n * 4
     {
-        for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+        for (px, &u) in out
+            .data
+            .chunks_exact_mut(4)
+            .zip(&fields.unreached_mask.data)
+        {
             if u >= 0.5 {
                 px.copy_from_slice(&[0, 0, 0, 0]);
             }

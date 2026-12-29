@@ -352,8 +352,9 @@ mod tests {
         let n = px.len().max(1) as f64;
         for p in px {
             let a = f64::from(p[3]) / 255.0;
-            let l = (0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]))
-                / 255.0;
+            let l =
+                (0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]))
+                    / 255.0;
             sum += l * a;
         }
         (sum / n) as f32
@@ -409,7 +410,8 @@ mod tests {
                 live: &live,
             };
             let scene = compose(&timer, (224, 144), &around, &mut motion);
-            let frame = Stage::default().paint(scene, (224, 144), font.as_ref(), peak_of(&timer), (0, 0));
+            let frame =
+                Stage::default().paint(scene, (224, 144), font.as_ref(), peak_of(&timer), (0, 0));
             let l = mean_luma(&frame);
             assert!(l < 0.5, "timer Done frame filled too bright: {l}");
             lumas.push(l);
@@ -448,10 +450,16 @@ mod tests {
         let _ = src.frame(0.0);
         let _ = src.frame(60.0);
         let _ = src.frame(61.0);
-        assert!(matches!(timer_moment(&timer, src.timer()), TimerMoment::Done { .. }));
+        assert!(matches!(
+            timer_moment(&timer, src.timer()),
+            TimerMoment::Done { .. }
+        ));
         timer.reset += 1;
         src.configure(&SourceKind::Widget(timer.clone()));
         assert!(src.timer().abs() < 1e-9);
-        assert!(matches!(timer_moment(&timer, src.timer()), TimerMoment::Running(_)));
+        assert!(matches!(
+            timer_moment(&timer, src.timer()),
+            TimerMoment::Running(_)
+        ));
     }
 }

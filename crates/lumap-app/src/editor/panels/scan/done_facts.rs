@@ -46,6 +46,7 @@ pub(super) fn facts(
     let badge = format!("{} {}", verdict.quality.mark(), verdict.quality.word());
     crate::theme::pill_tone(ui, &badge, tone);
     ui.add(egui::Label::new(RichText::new(&verdict.sentence).small()).wrap());
+    walk_note(ui, about.session, scan);
     ui.add_space(2.0);
     ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
         .on_hover_text("The share of this projector's pixels the camera saw.");
@@ -117,6 +118,28 @@ pub(super) fn facts(
         about.planes,
     );
     did
+}
+
+fn walk_note(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData) {
+    if let Some(one_place) = session
+        .walk_one_place_line()
+        .or_else(|| scan.walk_finish_note())
+    {
+        ui.add(
+            egui::Label::new(
+                RichText::new(one_place)
+                    .color(crate::theme::WARNING)
+                    .small(),
+            )
+            .wrap(),
+        );
+    } else if let Some(pose) = scan.walk_pose().or_else(|| session.walk_pose()) {
+        let learned = format!(
+            "Learned the camera and room from {} places.",
+            pose.views.len()
+        );
+        ui.add(egui::Label::new(RichText::new(learned).weak().small()).wrap());
+    }
 }
 
 fn planes_lines(

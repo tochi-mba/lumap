@@ -292,7 +292,9 @@ fn missing_layers_read_as_nothing_there() {
 #[test]
 fn unreached_outward_points_outward_on_all_four_sides() {
     let empty = Gray::new(80, 60);
-    let unreached = mask(80, 60, |x, y| (30..50).contains(&x) && (20..40).contains(&y));
+    let unreached = mask(80, 60, |x, y| {
+        (30..50).contains(&x) && (20..40).contains(&y)
+    });
     let photo = Rgba::from_fn(80, 60, |_, _| [220, 220, 220, 255]);
     let f = RoomFields::compute(&Layers {
         size: (80, 60),
@@ -387,9 +389,18 @@ fn has_occluder_behind_distinguishes_real_occluders_from_flat_walls() {
         projector_per_px: 1.0,
         reach: None,
     });
-    assert!(f.has_occluder_behind([40.0, 30.0], [1.0, 0.0], 10.0), "relief behind");
-    assert!(f.has_occluder_behind([30.0, 60.0], [1.0, 0.0], 10.0), "unreached behind");
-    assert!(f.has_occluder_behind([60.0, 40.0], [-1.0, 0.0], 10.0), "dark object across step");
+    assert!(
+        f.has_occluder_behind([40.0, 30.0], [1.0, 0.0], 10.0),
+        "relief behind"
+    );
+    assert!(
+        f.has_occluder_behind([30.0, 60.0], [1.0, 0.0], 10.0),
+        "unreached behind"
+    );
+    assert!(
+        f.has_occluder_behind([60.0, 40.0], [-1.0, 0.0], 10.0),
+        "dark object across step"
+    );
     // Open flat white area has no occluder behind either side.
     assert!(!f.has_occluder_behind([15.0, 10.0], [0.0, -1.0], 6.0));
 }
@@ -398,7 +409,9 @@ fn has_occluder_behind_distinguishes_real_occluders_from_flat_walls() {
 fn clean_mask_drops_speck_on_open_wall_and_leaves_zero_edges() {
     let (w, h) = (320, 180);
     let empty = Gray::new(w, h);
-    let unreached = mask(w, h, |x, y| (120..130).contains(&x) && (80..84).contains(&y));
+    let unreached = mask(w, h, |x, y| {
+        (120..130).contains(&x) && (80..84).contains(&y)
+    });
     let f = RoomFields::compute(&Layers {
         size: (w, h),
         edges: &empty,
@@ -510,7 +523,11 @@ fn occluder_span_ok_accepts_wide_shelves_and_rejects_thin_edges() {
     let off = Field::from_fn(w, h, |x, y| {
         let wide_shelf = (20..80).contains(&x) && (55..80).contains(&y);
         let thin_post = (120..124).contains(&x) && (55..80).contains(&y);
-        if wide_shelf || thin_post { 0.8 } else { 0.0 }
+        if wide_shelf || thin_post {
+            0.8
+        } else {
+            0.0
+        }
     });
     let unreached = mask(w, h, |x, y| (20..80).contains(&x) && (10..35).contains(&y));
     let f = RoomFields::compute(&Layers {
@@ -574,7 +591,9 @@ fn occluder_anchors_rejects_wall_specks_and_internal_tv_holes() {
     let (w, h) = (320, 180);
     let empty = Gray::new(w, h);
     // Isolated 10x4 wall speck only: zero anchors should survive.
-    let speck_only = mask(w, h, |x, y| (120..130).contains(&x) && (80..84).contains(&y));
+    let speck_only = mask(w, h, |x, y| {
+        (120..130).contains(&x) && (80..84).contains(&y)
+    });
     let f_speck = RoomFields::compute(&Layers {
         size: (w, h),
         edges: &empty,
@@ -614,7 +633,10 @@ fn occluder_anchors_rejects_wall_specks_and_internal_tv_holes() {
         let inside_hole = (145.0..=175.0).contains(&a.at[0]) && (75.0..=105.0).contains(&a.at[1]);
         assert!(!inside_hole, "no anchor allowed inside TV hole: {a:?}");
         let len = a.out[0].hypot(a.out[1]);
-        assert!((len - 1.0).abs() < 1e-3, "normal must be unit length: {a:?}");
+        assert!(
+            (len - 1.0).abs() < 1e-3,
+            "normal must be unit length: {a:?}"
+        );
         assert!(
             f_tv.projectable_at(a.at[0] + a.out[0] * 4.0, a.at[1] + a.out[1] * 4.0, true) > 0.5,
             "anchor must face open projectable wall: {a:?}"
@@ -636,7 +658,13 @@ fn occluder_anchors_snaps_and_orients_rail_and_curtain_rim_anchors() {
         }
     });
     // Verified upright rail placed slightly left of the curtain edge with inverted normal (+1, 0).
-    let mut rail = feature(FeatureKind::Upright, 167.0 / w as f64, 0.2, 169.0 / w as f64, 0.8);
+    let mut rail = feature(
+        FeatureKind::Upright,
+        167.0 / w as f64,
+        0.2,
+        169.0 / w as f64,
+        0.8,
+    );
     rail.normal = [1.0, 0.0];
     let f = RoomFields::compute(&Layers {
         size: (w, h),
@@ -668,7 +696,10 @@ fn occluder_anchors_snaps_and_orients_rail_and_curtain_rim_anchors() {
     for (i, a) in anchors.iter().enumerate() {
         for b in &anchors[i + 1..] {
             let d = (a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]);
-            assert!(d >= 14.0 * 1.1 - 1e-3, "anchors too close: {d} ({a:?} vs {b:?})");
+            assert!(
+                d >= 14.0 * 1.1 - 1e-3,
+                "anchors too close: {d} ({a:?} vs {b:?})"
+            );
         }
     }
 }

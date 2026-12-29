@@ -10,6 +10,8 @@
 mod catch;
 #[path = "vision_clock.rs"]
 pub mod clock;
+#[path = "vision_depth.rs"]
+mod depth_poll;
 #[path = "vision_hands.rs"]
 mod hand_runner;
 
@@ -652,6 +654,8 @@ struct VisionDetectors<'a> {
     hand_rgba: Rgba,
     fps: f32,
     depth: DepthIngestState,
+    webcam_presence: Option<RoomMotion>,
+    webcam_cannot_see: bool,
     ir_detector: lumap_vision::ir_detect::NightVisionDetector,
 }
 
@@ -745,6 +749,8 @@ fn run(
         hand_rgba: Rgba::default(),
         fps: 0.0,
         depth: DepthIngestState::default(),
+        webcam_presence: None,
+        webcam_cannot_see: false,
         ir_detector: lumap_vision::ir_detect::NightVisionDetector::default(),
     };
     // A person walking past a repeating look can make the pictures fit best a whole round of
@@ -755,24 +761,29 @@ fn run(
     let mut count = 0u32;
     let mut window = Instant::now();
     let mut rested = Instant::now();
+    let mut depth_polled = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
         sync_expect_queue(&mut det);
 
-        let seen = stream.frames_seen();
-        let Some(frame) = (seen != last).then(|| stream.latest()).flatten() else {
-            std::thread::sleep(Duration::from_millis(5));
-            continue;
-        };
         let wants = shared
             .wants
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        if wants.only_presence() && rested.elapsed() < PRESENCE_EVERY {
+        let seen = stream.frames_seen();
+        let waiting = seen == last || (wants.only_presence() && rested.elapsed() < PRESENCE_EVERY);
+        let frame = (!waiting).then(|| stream.latest()).flatten();
+        let Some(frame) = frame else {
+            // Poll depth and advance its 1.5 s watchdog on its own clock even with no webcam frame.
+            if depth_polled.elapsed() >= depth_poll::DEPTH_POLL_EVERY {
+                depth_polled = Instant::now();
+                depth_poll::poll_depth_at(&mut det, wants.presence, started.elapsed().as_secs_f64());
+            }
             std::thread::sleep(Duration::from_millis(5));
             continue;
-        }
+        };
         rested = Instant::now();
+        depth_polled = rested;
         last = seen;
         if process_vision_frame(&mut det, &frame, &wants) {
             count += 1;
@@ -783,23 +794,6 @@ fn run(
                 window = Instant::now();
             }
         }
-    }
-}
-
-fn poll_depth_bridge(det: &mut VisionDetectors<'_>, t: f64) {
-    let poll = det
-        .shared
-        .depth_bridge
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_deref()
-        .map(DepthBridgeReceiver::poll)
-        .unwrap_or_default();
-    if det
-        .depth
-        .poll_raw(poll.latest_frame.as_deref(), &poll.osc_packets, t)
-    {
-        log::info!("{}", det.depth.status_text());
     }
 }
 
@@ -827,7 +821,7 @@ fn ingest_fresh_frame(
     det.last_taken_spread = Some(stamp.spread);
     det.last_delay_known = stamp.delay_known;
     det.last_delay_source = stamp.source;
-    poll_depth_bridge(det, t_arrived);
+    depth_poll::poll_depth_bridge(det, t_arrived);
     match det.shared.night_vision_mode.load(Ordering::Relaxed) {
         1 => lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, true),
         2 => lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, false),
@@ -960,12 +954,16 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         report.look = det.looker.look(&det.grey, &report.hands, t_det);
     }
     report.fps = det.fps;
-    if let Some((energy, centre)) = det.depth.fallback_presence() {
-        report.cannot_see = false;
-        if wants.presence {
-            report.presence = Some(RoomMotion { energy, centre });
-        }
-    }
+    det.webcam_presence = report.presence;
+    det.webcam_cannot_see = report.cannot_see;
+    let (joined_presence, joined_cannot_see) = depth_poll::join_presence(
+        wants.presence,
+        det.webcam_presence,
+        det.webcam_cannot_see,
+        det.depth.fallback_presence(),
+    );
+    report.presence = joined_presence;
+    report.cannot_see = joined_cannot_see;
     *det.shared
         .seen
         .lock()

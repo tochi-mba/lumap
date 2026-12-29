@@ -55,6 +55,13 @@ impl ScanSession {
         let old = editor.scans.to_be_seen_as(&id, upright.0);
         let multicam = self.multicam.take();
         let colour_photos = self.colour_probe.take_photos();
+        let walk_ran =
+            self.walk.one_place_only_line().is_some() || !self.walk.finished_views().is_empty();
+        let walk_views = if !spot && kind == Kind::Full && walk_ran {
+            self.walk.finished_views().to_vec()
+        } else {
+            Vec::new()
+        };
         std::thread::spawn(move || {
             // Compared by camera pixel: in the picture this scan was taken in.
             let old = old.and_then(|old| seen_as(&old, upright.0));
@@ -81,6 +88,18 @@ impl ScanSession {
                     match (scan, taken) {
                         (Ok(mut data), taken) => {
                             data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
+                            if walk_ran && !spot && kind == Kind::Full {
+                                if walk_views.len() <= 1 {
+                                    data.set_walk_one_place(true);
+                                } else {
+                                    data.set_walk_one_place(false);
+                                    if let Ok(pose) =
+                                        crate::scan::walk_views::solve_with_scan(&data, &walk_views)
+                                    {
+                                        data.set_walk_pose(pose);
+                                    }
+                                }
+                            }
                             // On the disk, or given up, before the folder may be moved.
                             if let Some(taken) = taken {
                                 // One time for the scan and its photos: read again, they give
@@ -146,6 +165,9 @@ impl ScanSession {
                                 let _ = crate::settings::write_whole(&path, &text);
                             }
                         }
+                    }
+                    if let Some(pose) = d.walk_pose().cloned() {
+                        self.walk.set_solved_pose(pose);
                     }
                     self.scans.push(*d);
                 }

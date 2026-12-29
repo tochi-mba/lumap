@@ -55,25 +55,23 @@ pub const DOUBLE_CLICK_GUARD: f64 = 0.4;
 pub const ON_HINT: &str = "On - click to take off";
 const ACTIVE_TILE_KEY: &str = "lumap-library-active-tile";
 
-/// Light solid presets (`name`, `blurb`, `rgba`, `warmth_k`, `soft_edge_pct`) shown alongside `White`.
-pub const SOLID_PRESETS: [(&str, &str, [f32; 4], f32, f32); 3] = [
+/// Light solid presets (`light`, `rgba`, `warmth_k`, `soft_edge_pct`) beside `White`.
+/// Names and lines come from [`lumap_core::library::Item::SolidLight`].
+pub const SOLID_PRESETS: [(lumap_core::library::SolidLight, [f32; 4], f32, f32); 3] = [
     (
-        "Warm amber",
-        "Soft warm amber light with feathered border",
+        lumap_core::library::SolidLight::WarmAmber,
         [1.0, 0.78, 0.50, 1.0],
         2400.0,
         DEFAULT_SOFT_EDGE_PCT,
     ),
     (
-        "Soft candlelight",
-        "Deep 1800 K candlelight with wide soft edge",
+        lumap_core::library::SolidLight::CandleGlow,
         [1.0, 0.65, 0.34, 1.0],
         1800.0,
         20.0,
     ),
     (
-        "Daylight",
-        "Clean 6500 K neutral light with feathered border",
+        lumap_core::library::SolidLight::Daylight,
         [1.0, 1.0, 1.0, 1.0],
         6500.0,
         DEFAULT_SOFT_EDGE_PCT,
@@ -198,19 +196,11 @@ impl std::fmt::Debug for LibraryState {
     }
 }
 
-/// The test patterns offered in Set up, with their names.
 /// Label for the scan-derived fine grid test card.
 pub const FINE_GRID_LABEL: &str = "Fine grid from the scan";
 /// Hover copy for the scan-derived fine grid test card.
 pub const FINE_GRID_HOVER: &str =
     "Lines should look straight on a flat wall. Waves or steps mean: scan again.";
-
-pub const PATTERNS: [(&str, TestPattern); 4] = [
-    ("Grid", TestPattern::Grid),
-    ("Colour bars", TestPattern::Bars),
-    ("Checker", TestPattern::Checker),
-    ("Grey ramp", TestPattern::Ramp),
-];
 
 /// Puts a tile on one surface as a single undo step.
 pub fn apply_tile(editor: &mut Editor, tile: &Tile, surface: &str) {
@@ -224,7 +214,7 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
         Tile::White => SourceKind::Solid { color: [1.0; 4] },
         Tile::SolidLight(i) => SourceKind::Solid {
-            color: SOLID_PRESETS.get(*i).map_or([1.0; 4], |p| p.2),
+            color: SOLID_PRESETS.get(*i).map_or([1.0; 4], |p| p.1),
         },
         Tile::LastLight => SourceKind::Solid {
             color: [1.0, 0.85, 0.65, 1.0],
@@ -304,7 +294,9 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
         for (sid, kind) in pairs {
             let fixed = match tile {
                 Tile::White => Some("light-white"),
-                Tile::SolidLight(i) => SOLID_PRESETS.get(*i).map(|p| p.0),
+                Tile::SolidLight(i) => SOLID_PRESETS
+                    .get(*i)
+                    .map(|p| lumap_core::library::Item::SolidLight(p.0).name()),
                 Tile::LastLight => Some("last-light"),
                 Tile::BorrowColour => Some("borrow-colour"),
                 _ => None,
@@ -415,7 +407,7 @@ fn apply_light_extra_for_tile(p: &mut lumap_core::Project, source_id: &str, tile
     match tile {
         Tile::White => solid(DEFAULT_WARMTH_K, DEFAULT_SOFT_EDGE_PCT),
         Tile::SolidLight(i) => {
-            if let Some(&(_, _, _, w, s)) = SOLID_PRESETS.get(*i) {
+            if let Some(&(_, _, w, s)) = SOLID_PRESETS.get(*i) {
                 solid(w, s);
             }
         }
@@ -733,27 +725,29 @@ fn render_creatures_section(
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let show_pet = matches_query(query, "Mote Pet", "creature mascot pet interactive");
+    use lumap_core::library::{Item, Kind};
+    let show_pet = matches_query(query, Item::Pet.name(), "creature mascot pet interactive");
     let show_dome = matches_query(
         query,
-        "Dome over Your Mug",
+        Item::SnowDome.name(),
         "snow dome glass mug gold petals ash shake controller 3d",
     );
     let shapes: Vec<IllusionShape> = IllusionShape::ALL
         .into_iter()
-        .filter(|s| matches_query(query, s.label(), "3d illusion perspective globe box sprite"))
+        .filter(|s| {
+            matches_query(
+                query,
+                Item::Illusion(*s).name(),
+                "3d illusion perspective globe box sprite",
+            )
+        })
         .collect();
     if !show_pet && !show_dome && shapes.is_empty() {
         return (false, None);
     }
     let mut clicked = None;
-    crate::theme::section_header(
-        ui,
-        &format!(
-            "Creatures & 3D ({})",
-            usize::from(show_pet) + usize::from(show_dome) + shapes.len()
-        ),
-    );
+    let total = usize::from(show_pet) + usize::from(show_dome) + shapes.len();
+    crate::theme::section_header(ui, &format!("{} ({total})", Kind::Creature.label()));
     grid(ui, |ui| {
         if show_pet {
             add_tile(
@@ -762,33 +756,35 @@ fn render_creatures_section(
                 menu,
                 &mut clicked,
                 Tile::Pet,
-                "Mote Pet",
-                "Interactive room mascot with poses and moods",
+                Item::Pet.name(),
+                Item::Pet.line(),
                 |_| None,
             );
         }
         if show_dome {
+            let line = format!("{} (one surface)", Item::SnowDome.line());
             add_tagged_tile(
                 ui,
                 editor,
                 menu,
                 &mut clicked,
                 Tile::SnowDome,
-                "Dome over Your Mug",
-                "Glass snow dome around a mapped object; shake controller to swirl (one surface)",
+                Item::SnowDome.name(),
+                &line,
                 content_drop::TAG_ONE_SURFACE,
                 |_| None,
             );
         }
         for shape in shapes {
+            let item = Item::Illusion(shape);
             add_tile(
                 ui,
                 editor,
                 menu,
                 &mut clicked,
                 Tile::Illusion(shape),
-                shape.label(),
-                "Perspective-warped 3D illusion for an audience viewpoint",
+                item.name(),
+                item.line(),
                 |_| None,
             );
         }
@@ -867,6 +863,12 @@ pub(in crate::editor) fn press_tile(
     }
     if let Some(last) = library.pressed.take() {
         if last.tile == t && last.holds(editor) {
+            if matches!(t, Tile::Paint(_) | Tile::BorrowColour) {
+                let ids = targets(editor, canvas);
+                if wall_apps_ui::stop_active_wall_app(editor, &ids, library) {
+                    return;
+                }
+            }
             while editor.history.undo_len() > last.steps.0 && editor.undo() {}
             (editor.selection, editor.extra_selected) = last.was;
             editor.status = "Taken off: it is as it was before.".into();
@@ -879,39 +881,21 @@ pub(in crate::editor) fn press_tile(
         return;
     }
     if t == Tile::HiddenStrip {
-        let mut strips = target_ids
-            .iter()
-            .filter(|sid| {
-                lumap_session::room::whole::hidden_strip_for_surface(&editor.project, sid).is_some()
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        if !strips.is_empty() && strips.len() == target_ids.len() {
-            for sid in strips.drain(..) {
-                lumap_session::room::whole::take_off_hidden_strip(editor, &sid);
-            }
+        if toggle_off_hidden_strip(editor, canvas, &target_ids) {
             return;
-        }
-        if target_ids.is_empty() {
-            let preferred = super::map::current_projector(editor, canvas);
-            let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
-                .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
-            else {
-                editor.problem("Add a projector in Rig first.");
-                return;
-            };
-            if lumap_session::room::whole::hidden_strip_for_surface(&editor.project, &sid).is_some()
-            {
-                lumap_session::room::whole::take_off_hidden_strip(editor, &sid);
-                return;
-            }
         }
     } else if !target_ids.is_empty()
         && super::library_menu::active_tile_for_targets(editor, &target_ids)
             .0
             .as_ref()
             == Some(&t)
-        && super::library_menu::take_off_active_tile(editor, &target_ids, &library.prior_sources)
+        && ((matches!(t, Tile::Paint(_) | Tile::BorrowColour)
+            && wall_apps_ui::stop_active_wall_app(editor, &target_ids, library))
+            || super::library_menu::take_off_active_tile(
+                editor,
+                &target_ids,
+                &library.prior_sources,
+            ))
     {
         return;
     }
@@ -933,6 +917,40 @@ pub(in crate::editor) fn press_tile(
         now: (editor.selection.clone(), editor.extra_selected.clone()),
         steps: (before, editor.history.undo_len()),
     });
+}
+
+fn toggle_off_hidden_strip(
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    target_ids: &[String],
+) -> bool {
+    let mut strips: Vec<String> = target_ids
+        .iter()
+        .filter(|sid| {
+            lumap_session::room::whole::hidden_strip_for_surface(&editor.project, sid).is_some()
+        })
+        .cloned()
+        .collect();
+    if !strips.is_empty() && strips.len() == target_ids.len() {
+        for sid in strips.drain(..) {
+            lumap_session::room::whole::take_off_hidden_strip(editor, &sid);
+        }
+        return true;
+    }
+    if target_ids.is_empty() {
+        let preferred = super::map::current_projector(editor, canvas);
+        let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
+            .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
+        else {
+            editor.problem("Add a projector in Rig first.");
+            return true;
+        };
+        if lumap_session::room::whole::hidden_strip_for_surface(&editor.project, &sid).is_some() {
+            lumap_session::room::whole::take_off_hidden_strip(editor, &sid);
+            return true;
+        }
+    }
+    false
 }
 
 fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
@@ -960,21 +978,6 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
             }
             None => editor.problem("Add a projector in Rig first."),
         },
-        Tile::Screen => {
-            let mut surfaces = targets(editor, canvas);
-            if surfaces.is_empty() {
-                if let Some(sid) =
-                    proj.and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
-                {
-                    surfaces.push(sid);
-                }
-            }
-            if surfaces.is_empty() {
-                editor.problem("Add a projector in Rig first.");
-            } else {
-                editor.open_screen_picker(surfaces, None, None);
-            }
-        }
         other => {
             let mut surfaces = targets(editor, canvas);
             if surfaces.is_empty() {
@@ -986,6 +989,8 @@ fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
             }
             if surfaces.is_empty() {
                 editor.problem("Add a projector in Rig first.");
+            } else if other == Tile::Screen {
+                editor.open_screen_picker(surfaces, None, None);
             } else {
                 apply_tile_to_surfaces(editor, &other, &surfaces);
             }

@@ -626,7 +626,10 @@ mod tests {
             idea.sentence(&[0]),
             "When someone gets up at night, light the way softly"
         );
-        assert!(!idea.sentence(&[0]).to_ascii_lowercase().contains("blueprint"));
+        assert!(!idea
+            .sentence(&[0])
+            .to_ascii_lowercase()
+            .contains("blueprint"));
         assert!(!idea.sentence(&[0]).to_ascii_lowercase().contains("preset"));
 
         let mut with_cam_project = demo_project();

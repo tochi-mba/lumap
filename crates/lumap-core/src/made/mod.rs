@@ -15,6 +15,7 @@
 mod inputs;
 pub mod one_door;
 pub mod safety;
+pub mod sandbox;
 pub mod sentence_app;
 #[cfg(test)]
 mod tests;

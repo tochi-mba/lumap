@@ -228,9 +228,9 @@ pub fn render_sized(
     if let Some(frame) = moving(kind, t, c, color, AudioPulse::QUIET) {
         return finish_frame(kind, frame);
     }
-    if let Some(frame) =
-        fitted::scene(kind, c, |art| looks::render(kind, t, art, color).map(|f| finish_frame(kind, f)))
-    {
+    if let Some(frame) = fitted::scene(kind, c, |art| {
+        looks::render(kind, t, art, color).map(|f| finish_frame(kind, f))
+    }) {
         return frame;
     }
     let frame = match kind {
@@ -697,6 +697,19 @@ impl FrameSource for GeneratorSource {
     fn set_shown_aspect(&mut self, aspect: Option<f64>) -> bool {
         self.aspect = aspect;
         let size = size_chosen(self.kind, aspect, self.fit);
+        if size == self.size {
+            return false;
+        }
+        self.size = size;
+        self.last_t = None;
+        true
+    }
+    fn set_shown_fit(&mut self, fit: Option<FitMode>) -> bool {
+        if self.fit == fit {
+            return false;
+        }
+        self.fit = fit;
+        let size = size_chosen(self.kind, self.aspect, fit);
         if size == self.size {
             return false;
         }

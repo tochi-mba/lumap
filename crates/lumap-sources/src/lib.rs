@@ -313,6 +313,12 @@ pub trait FrameSource: Send {
     fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
         self.set_shown_aspect(place.map(|p| p.aspect))
     }
+    /// Told how a person chose that pictures sit on the place it is shown in (`None` when
+    /// nobody has: automatic). A tall scene obeys the choice instead of fitting itself; every
+    /// other source ignores it. Returns `true` when that changes the picture it gives.
+    fn set_shown_fit(&mut self, _fit: Option<lumap_core::project::FitMode>) -> bool {
+        false
+    }
     /// Told its own id in the show and whether the place it is shown in is round ([`shown_round`]).
     /// Only *Sing to the door* listens: it asks for what is sung and plucked under that id, and
     /// a round table has other figures than a door. Every other source ignores it.
@@ -480,7 +486,8 @@ pub fn open_source_with(
         SourceKind::Room { .. }
         | SourceKind::Paint { .. }
         | SourceKind::RoomView { .. }
-        | SourceKind::RoomEdges { .. } => Ok(Box::new(StaticSource(Arc::new(Frame::solid(
+        | SourceKind::RoomEdges { .. }
+        | SourceKind::BringToLife(_) => Ok(Box::new(StaticSource(Arc::new(Frame::solid(
             16,
             16,
             [0, 0, 0, 0],
@@ -559,8 +566,8 @@ pub fn open_source_with(
 
 mod shape;
 pub use shape::{
-    pixels_across, shown_aspect, shown_place, shown_round, size_at_aspect, stretched_on,
-    surface_aspect, ShownPlace,
+    chosen_fit, pixels_across, shown_aspect, shown_place, shown_round, size_at_aspect,
+    stretched_on, surface_aspect, ShownPlace,
 };
 mod source_set;
 mod source_set_late;

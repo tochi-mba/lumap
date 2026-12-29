@@ -304,9 +304,21 @@ fn forgetting_an_earlier_lamp_keeps_later_numbers_stable_across_save_and_add() {
         ),
         (None, Some(2), Some(3))
     );
-    assert!(!set(&mut p, "/game/lamp/1/rgb", ParamValue::Text("#ff0000".into())));
-    assert!(set(&mut p, "/game/lamp/2/rgb", ParamValue::Text("#00ff00".into())));
-    assert!(set(&mut p, "/game/lamp/3/rgb", ParamValue::Text("#0000ff".into())));
+    assert!(!set(
+        &mut p,
+        "/game/lamp/1/rgb",
+        ParamValue::Text("#ff0000".into())
+    ));
+    assert!(set(
+        &mut p,
+        "/game/lamp/2/rgb",
+        ParamValue::Text("#00ff00".into())
+    ));
+    assert!(set(
+        &mut p,
+        "/game/lamp/3/rgb",
+        ParamValue::Text("#0000ff".into())
+    ));
     assert_eq!(p.game.lamp("b").and_then(|l| l.rgb), Some([0, 255, 0]));
     assert_eq!(p.game.lamp("c").and_then(|l| l.rgb), Some([0, 0, 255]));
     // A new lamp "d" takes #4 instead of reusing forgotten #1.

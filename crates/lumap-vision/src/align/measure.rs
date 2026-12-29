@@ -1,12 +1,17 @@
 //! Where each side's projected line landed against the object's real edge, in camera pixels.
 
-use super::{median, Side};
+use super::code::{AreaBounds, CodePlan};
+use super::{inset, median, Side};
 use crate::features::prepared::Prepared;
 use crate::features::shapes::{edge_offset_step, Step};
 use crate::image::{Gray, Rgba};
 use crate::lens::LensDistortion;
 use crate::outline::BLOWN;
+use crate::response::CameraResponse;
 use lumap_core::geom::Vec2;
+
+/// Assumed 1-sigma single-edge noise before dual-inset extrapolation amplification (camera px).
+const BASE_EDGE_SIGMA_PX: f64 = 0.02;
 
 /// Samples along a straight side.
 const STRAIGHT_SAMPLES: usize = 16;
@@ -77,6 +82,10 @@ pub enum Why {
     NoLine,
     /// The object is over-exposed along it: a line blooms on white and cannot be placed.
     OverExposed,
+    /// The surface is too narrow for inset-light checking.
+    TooNarrow,
+    /// Observed inset spacing or on/off code disagreed with this surface.
+    WrongTarget,
 }
 
 impl Why {
@@ -89,6 +98,8 @@ impl Why {
             Self::NoEdge => "no_edge",
             Self::NoLine => "no_line",
             Self::OverExposed => "over_exposed",
+            Self::TooNarrow => "too_narrow",
+            Self::WrongTarget => "wrong_target",
         }
     }
 
@@ -101,6 +112,8 @@ impl Why {
             Self::NoEdge => "no edge of the object was found along it",
             Self::NoLine => "its projected line was not seen",
             Self::OverExposed => "the object is over-exposed there, so the line cannot be placed",
+            Self::TooNarrow => "too narrow to check",
+            Self::WrongTarget => "the light fell on something else",
         }
     }
 }
@@ -192,6 +205,353 @@ pub struct Photos<'a> {
     pub lens: Option<LensDistortion>,
 }
 
+/// The coded inset photo pairs for one projector wall.
+pub struct CodedPhotos<'a> {
+    /// `(A, B)` camera frames for each pair index in the [`CodePlan`].
+    pub pairs: &'a [(Gray, Gray)],
+    /// Black reference frame from the room scan (subtracted in linear light when provided).
+    pub black: Option<&'a Gray>,
+    /// Camera response curve used to linearize pixels (gamma 2.2 fallback when `None`).
+    pub response: Option<&'a CameraResponse>,
+    /// Optional lens distortion measured by the scan.
+    pub lens: Option<LensDistortion>,
+}
+
+/// Result of measuring every side of one surface with coded inset light.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CodedReading {
+    /// Per-side checks aligned with the input `sides`.
+    pub checks: Vec<Check>,
+    /// Estimated 1-sigma uncertainty (camera px) per measured side.
+    pub sigma_px: Vec<Option<f64>>,
+}
+
+/// Measures every side of `area_idx` using coded inset photo pairs in linear light.
+pub fn measure_coded(
+    sides: &[Side],
+    area_idx: usize,
+    areas: &[AreaBounds],
+    plan: &CodePlan,
+    frame: (u32, u32),
+    photos: &CodedPhotos<'_>,
+    to_cam: &dyn Fn(Vec2) -> Option<Vec2>,
+    scale_at: &dyn Fn(Vec2) -> Option<f64>,
+    settings: &Settings,
+) -> CodedReading {
+    let outward = winding(sides, to_cam);
+    let cam_of =
+        |side: &Side| -> Vec<Vec2> { side.points.iter().filter_map(|p| to_cam(*p)).collect() };
+    let all_not = |why: Why| CodedReading {
+        checks: sides.iter().map(|s| Check::not(cam_of(s), why)).collect(),
+        sigma_px: vec![None; sides.len()],
+    };
+    let (Some(area), Some(assign)) = (areas.get(area_idx), plan.assignments.get(area_idx)) else {
+        return all_not(Why::NoLine);
+    };
+    let Some((inset_small, inset_large)) = inset::choose_insets(inset::min_width_px(&area.poly))
+    else {
+        return all_not(Why::TooNarrow);
+    };
+    let min_width = inset::min_width_px(&area.poly);
+    if assign.pairs.is_empty() || photos.pairs.len() < plan.pair_count {
+        return all_not(Why::NoLine);
+    }
+    if let Some(Err(why)) = verify_area_code(area_idx, areas, plan, inset_small, photos, to_cam) {
+        return all_not(why);
+    }
+    let ctx = CodedLook {
+        photos,
+        assign_pairs: &assign.pairs,
+        insets: (inset_small, inset_large),
+        min_width,
+        outward,
+        settings,
+        to_cam,
+        scale_at,
+    };
+    let mut checks = Vec::with_capacity(sides.len());
+    let mut sigmas = Vec::with_capacity(sides.len());
+    for side in sides {
+        if side.points.len() < 2 {
+            checks.push(Check::not(Vec::new(), Why::TooShort));
+            sigmas.push(None);
+        } else if on_frame(side, frame, settings.frame_margin) {
+            checks.push(Check::not(cam_of(side), Why::OnFrame));
+            sigmas.push(None);
+        } else {
+            let (check, sigma) = ctx.side(side);
+            checks.push(check);
+            sigmas.push(sigma);
+        }
+    }
+    CodedReading {
+        checks,
+        sigma_px: sigmas,
+    }
+}
+
+fn verify_area_code(
+    area_idx: usize,
+    areas: &[AreaBounds],
+    plan: &CodePlan,
+    inset_small: f64,
+    photos: &CodedPhotos<'_>,
+    to_cam: &dyn Fn(Vec2) -> Option<Vec2>,
+) -> Option<Result<(), Why>> {
+    let area = &areas[area_idx];
+    let inner = inset::inset_polygon(&area.poly, inset_small).unwrap_or_else(|| area.poly.clone());
+    let n = inner.len();
+    if n == 0 {
+        return None;
+    }
+    let centroid = inner.iter().fold(Vec2::ZERO, |acc, p| acc + *p) * (1.0 / n as f64);
+    let mut candidates = vec![centroid];
+    for p in &inner {
+        candidates.push(centroid.lerp(*p, 0.5));
+    }
+    let cam_pts: Vec<Vec2> = candidates
+        .into_iter()
+        .filter(|&p| {
+            !areas.iter().enumerate().any(|(j, other)| {
+                j != area_idx && other.z > area.z && inset::point_in_polygon(p, &other.poly)
+            })
+        })
+        .filter_map(to_cam)
+        .collect();
+    if cam_pts.is_empty() {
+        return None;
+    }
+    let mut observed = Vec::with_capacity(plan.pair_count);
+    let mut max_signal = 0.0_f64;
+    for pair in photos.pairs.iter().take(plan.pair_count) {
+        let diffs: Vec<f64> = cam_pts
+            .iter()
+            .map(|&c| {
+                inset::sample_linear(&pair.0, c, photos.response)
+                    - inset::sample_linear(&pair.1, c, photos.response)
+            })
+            .collect();
+        let med = median(diffs);
+        max_signal = max_signal.max(med.abs());
+        observed.push(med > 0.0);
+    }
+    if max_signal < 1e-4 {
+        return Some(Err(Why::NoLine));
+    }
+    if plan.verify_code(area_idx, &observed) {
+        Some(Ok(()))
+    } else {
+        Some(Err(Why::WrongTarget))
+    }
+}
+
+struct CodedLook<'a> {
+    photos: &'a CodedPhotos<'a>,
+    assign_pairs: &'a [usize],
+    insets: (f64, f64),
+    min_width: f64,
+    outward: f64,
+    settings: &'a Settings,
+    to_cam: &'a dyn Fn(Vec2) -> Option<Vec2>,
+    scale_at: &'a dyn Fn(Vec2) -> Option<f64>,
+}
+
+impl CodedLook<'_> {
+    fn normal(&self, d: Vec2) -> Option<Vec2> {
+        let len = d.length();
+        (len > 1e-9 && len.is_finite()).then(|| Vec2::new(d.y, -d.x) * (self.outward / len))
+    }
+
+    fn sample_crossing(
+        &self,
+        pair_idx: usize,
+        edge: Vec2,
+        n: Vec2,
+        positions: &[f64],
+    ) -> Option<f64> {
+        let pair = self.photos.pairs.get(pair_idx)?;
+        let mut a_lin = Vec::with_capacity(positions.len());
+        let mut b_lin = Vec::with_capacity(positions.len());
+        let mut blk = Vec::with_capacity(positions.len());
+        for &o in positions {
+            let p = edge + n * o;
+            a_lin.push(inset::sample_linear(&pair.0, p, self.photos.response));
+            b_lin.push(inset::sample_linear(&pair.1, p, self.photos.response));
+            let bl = self.photos.black.map_or(0.0, |img| {
+                inset::sample_linear(img, p, self.photos.response)
+            });
+            blk.push(bl);
+        }
+        inset::zero_crossing(&a_lin, &b_lin, &blk, positions)
+    }
+
+    fn offset_at(&self, edge: Vec2, n: Vec2) -> Result<f64, inset::InsetWhy> {
+        let sc = (self.scale_at)(edge)
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(1.0);
+        let (inset_small, inset_large) = self.insets;
+        let reach = self.settings.line_reach.clamp(2.0, 24.0);
+        let inner_cap = -(self.min_width * 0.5 * sc).max(2.0);
+        let window_for = |inset_d: f64| -> Vec<f64> {
+            let center = -inset_d * sc;
+            let lo = (center - reach).max(inner_cap).min(center - 1.0);
+            let hi = center + reach;
+            let step = 0.25_f64.max((hi - lo) / 128.0);
+            let mut pos = Vec::new();
+            let mut o = lo;
+            while o <= hi + 1e-9 {
+                pos.push(o);
+                o += step;
+            }
+            pos
+        };
+        let dual = self.assign_pairs.len() >= 2;
+        let l_small = self.sample_crossing(self.assign_pairs[0], edge, n, &window_for(inset_small));
+        if !dual {
+            let ls = l_small.ok_or(inset::InsetWhy::NoCrossing)?;
+            return inset::estimate_single_inset_edge(ls, inset_small, sc)
+                .ok_or(inset::InsetWhy::NoCrossing);
+        }
+        let l_large = self.sample_crossing(self.assign_pairs[1], edge, n, &window_for(inset_large));
+        let reading = inset::measure_inset_pair(
+            l_small,
+            l_large,
+            -inset_small,
+            -inset_large,
+            sc,
+            BASE_EDGE_SIGMA_PX,
+            true,
+        )?;
+        Ok(reading.edge_pos)
+    }
+
+    fn side(&self, side: &Side) -> (Check, Option<f64>) {
+        let (a, b) = (side.points[0], side.points[side.points.len() - 1]);
+        let (Some(ca), Some(cb)) = ((self.to_cam)(a), (self.to_cam)(b)) else {
+            let cam = [a, b].iter().filter_map(|p| (self.to_cam)(*p)).collect();
+            return (Check::not(cam, Why::NotInCamera), None);
+        };
+        let len = ca.distance(cb);
+        if len.is_nan() || len < SHORTEST {
+            return (Check::not(vec![ca, cb], Why::TooShort), None);
+        }
+        let Some(n) = self.normal(cb - ca) else {
+            return (Check::not(vec![ca, cb], Why::TooShort), None);
+        };
+        let count = if side.straight {
+            STRAIGHT_SAMPLES
+        } else {
+            (len / CURVE_SPACING).ceil().clamp(6.0, 64.0) as usize
+        };
+        let (s0, s1) = if side.straight { MIDDLE } else { (0.05, 0.95) };
+        let probes: Vec<(f64, Vec2)> = (0..count)
+            .filter_map(|k| {
+                let s = s0 + (s1 - s0) * k as f64 / (count - 1).max(1) as f64;
+                (self.to_cam)(side.at(s)).map(|c| (s, c))
+            })
+            .collect();
+        if (probes.len() as f64) < IN_CAMERA * count as f64 {
+            return (Check::not(vec![ca, cb], Why::NotInCamera), None);
+        }
+        let mut samples = Vec::new();
+        let mut mismatches = 0usize;
+        let m = probes.len();
+        for (i, (s, c)) in probes.iter().enumerate() {
+            let local_n = if side.straight {
+                n
+            } else {
+                let d = probes[(i + 1).min(m - 1)].1 - probes[i.saturating_sub(1)].1;
+                self.normal(d).unwrap_or(n)
+            };
+            match self.offset_at(*c, local_n) {
+                Ok(offset) => samples.push(Sample {
+                    s: *s,
+                    edge: *c,
+                    normal: local_n,
+                    offset,
+                }),
+                Err(inset::InsetWhy::ScaleMismatch | inset::InsetWhy::WrongCode) => {
+                    mismatches += 1;
+                }
+                Err(_) => {}
+            }
+        }
+        let cam = if side.straight {
+            vec![ca, cb]
+        } else {
+            probes.iter().map(|p| p.1).collect()
+        };
+        let need = if side.straight { LEAST_STRAIGHT } else { 4 };
+        if samples.len() < need {
+            let why = if mismatches > samples.len() && mismatches > 0 {
+                Why::WrongTarget
+            } else {
+                Why::NoLine
+            };
+            return (Check::not(cam, why), None);
+        }
+        let noise_amp = if self.assign_pairs.len() >= 2 {
+            inset::noise_amplification(self.insets.0, self.insets.1)
+        } else {
+            1.0
+        };
+        finish_coded_side(side.straight, cam, samples, BASE_EDGE_SIGMA_PX * noise_amp)
+    }
+}
+
+fn finish_coded_side(
+    straight: bool,
+    cam: Vec<Vec2>,
+    mut samples: Vec<Sample>,
+    floor_sigma: f64,
+) -> (Check, Option<f64>) {
+    let vals: Vec<f64> = samples.iter().map(|x| x.offset).collect();
+    let sigma = side_sigma(&vals, floor_sigma);
+    if straight {
+        let pairs: Vec<(f64, f64)> = samples.iter().map(|x| (x.s, x.offset)).collect();
+        let (ka, kb) = end_offsets(&pairs);
+        return (
+            Check {
+                cam,
+                result: Measure::Measured(Reading {
+                    median: median(vals),
+                    worst: ka.abs().max(kb.abs()),
+                    ends: Some((ka, kb)),
+                    samples,
+                }),
+            },
+            Some(sigma),
+        );
+    }
+    let raw: Vec<Option<f64>> = samples.iter().map(|x| Some(x.offset)).collect();
+    for (x, o) in samples.iter_mut().zip(running_median(&fill_line(&raw), 2)) {
+        x.offset = o;
+    }
+    let smoothed: Vec<f64> = samples.iter().map(|x| x.offset).collect();
+    (
+        Check {
+            cam,
+            result: Measure::Measured(Reading {
+                median: median(smoothed.clone()),
+                worst: smoothed.iter().map(|v| v.abs()).fold(0.0, f64::max),
+                ends: None,
+                samples,
+            }),
+        },
+        Some(sigma),
+    )
+}
+
+fn side_sigma(offsets: &[f64], floor_sigma: f64) -> f64 {
+    if offsets.len() < 2 {
+        return floor_sigma;
+    }
+    let n = offsets.len() as f64;
+    let mean = offsets.iter().sum::<f64>() / n;
+    let var = offsets.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0);
+    (var.sqrt() / n.sqrt()).max(floor_sigma)
+}
+
 /// Measures every side of one outline. `frame` is the projector's size in pixels; `to_cam`
 /// carries a projector pixel to where the camera sees it (the room scan).
 pub fn measure(
@@ -201,8 +561,25 @@ pub fn measure(
     to_cam: &dyn Fn(Vec2) -> Option<Vec2>,
     settings: &Settings,
 ) -> Vec<Check> {
+    measure_with_response(sides, frame, photos, None, to_cam, settings)
+}
+
+/// Same as [`measure`], linearizing `photos.plain` in `f32` via `response` when provided so
+/// edges are measured in true linear light rather than curved 8-bit brightness.
+pub fn measure_with_response(
+    sides: &[Side],
+    frame: (u32, u32),
+    photos: &Photos<'_>,
+    response: Option<&CameraResponse>,
+    to_cam: &dyn Fn(Vec2) -> Option<Vec2>,
+    settings: &Settings,
+) -> Vec<Check> {
+    let prep = response.map_or_else(
+        || Prepared::grey(photos.plain),
+        |r| Prepared::linear_grey(photos.plain, r),
+    );
     let look = Look {
-        prep: Prepared::grey(photos.plain),
+        prep,
         plain: Gray::from_rgba(photos.plain),
         line: photos.line,
         lens: photos.lens,

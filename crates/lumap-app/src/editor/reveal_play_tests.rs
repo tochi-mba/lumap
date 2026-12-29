@@ -135,6 +135,23 @@ fn a_lamp_is_told_at_once_when_the_pulse_meets_it() {
 }
 
 #[test]
+fn reduce_motion_suppresses_urgent_flashes_and_strikes() {
+    let mut app = lit_app();
+    app.settings.reduce_motion = true;
+    let t0 = Instant::now();
+    give_lamps(&mut app, &[("one", Some(at(0.9, 0.5)))]);
+    app.editor.reveal = Some(with_lamps(&app, t0));
+    for i in 0..270 {
+        let t = i as f32 / 30.0;
+        app.tick_reveal(t0 + secs(t));
+        assert!(
+            !app.resolve_lighting(t0 + secs(t)).1,
+            "calm mode must not send urgent flash/strike bursts at {t}s"
+        );
+    }
+}
+
+#[test]
 fn closing_in_the_middle_leaves_the_lamps_lit_and_no_window_behind() {
     let mut app = lit_app();
     let t0 = Instant::now();

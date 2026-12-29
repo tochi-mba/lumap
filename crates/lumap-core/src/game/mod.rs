@@ -279,6 +279,9 @@ pub struct StageKit {
     /// Room speaker topology, calibrated surface panning matrix, and pointer audio parameters.
     #[serde(default)]
     pub spatial_audio: StageSpatialAudio,
+    /// Pixel dimensions `[width, height]` of `depth.png` when exported with the kit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_size: Option<[u32; 2]>,
 }
 
 /// One physical surface in the exported `stage.json`.
@@ -559,6 +562,7 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         projectors,
         layout_profile: StageLayoutProfile::default(),
         spatial_audio: StageSpatialAudio::default(),
+        depth_size: None,
     };
     kit.layout_profile = build_layout_profile(&kit, Some(project));
     apply_spatial_audio(

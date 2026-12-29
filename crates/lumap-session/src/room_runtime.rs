@@ -53,6 +53,8 @@ pub struct Runtime {
     canvas_maps: HashMap<String, CanvasMap>,
     /// Live Dome over Your Mug instances.
     domes: snow_dome::SnowDomes,
+    /// Shared single-mind runtime for creatures spanning one or more projectors.
+    pub creatures: super::creatures::CreatureMinds,
     /// When true, hands `calm = true` to every live room effect source on sync.
     calm: bool,
 }
@@ -155,6 +157,7 @@ impl Runtime {
         views.sync(editor);
         editor.room_views = views;
         self.domes.sync(editor, vision, &heard, now);
+        self.creatures.sync(editor, &self.lamps, &heard, now);
         let wanted: Vec<(String, SourceKind)> = editor
             .project
             .sources

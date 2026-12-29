@@ -95,7 +95,6 @@ pub fn blur(g: &Gray, sigma: f64) -> Gray {
 
 /// Horizontal and vertical 3x3 Sobel derivatives of an `f32` buffer (`w * h`, edges clamped),
 /// keeping full floating-point precision without 8-bit rounding.
-#[cfg(test)]
 pub(crate) fn sobel_f32(data: &[f32], w: usize, h: usize) -> (Vec<f32>, Vec<f32>) {
     let mut gx = vec![0.0f32; w * h];
     let mut gy = vec![0.0f32; w * h];
@@ -123,7 +122,6 @@ pub(crate) fn sobel_f32(data: &[f32], w: usize, h: usize) -> (Vec<f32>, Vec<f32>
 
 /// Separable Gaussian blur on an `f32` buffer (`w * h`, edges clamped), keeping full
 /// floating-point precision. Reuses [`gaussian_kernel`].
-#[cfg(test)]
 pub(crate) fn blur_f32(data: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
     if !(sigma.is_finite() && sigma > 0.0) || w == 0 || h == 0 || data.len() != w * h {
         return data.to_vec();

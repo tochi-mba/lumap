@@ -508,7 +508,15 @@ pub fn show(
         state.reset_view();
     }
     super::trouble_marks::on_canvas(&painter, &Mapping { rect }, editor, &output_id);
-    attach_projector_trouble_marks(ui, &painter, &Mapping { rect }, editor, actions, &output_id, avail);
+    attach_projector_trouble_marks(
+        ui,
+        &painter,
+        &Mapping { rect },
+        editor,
+        actions,
+        &output_id,
+        avail,
+    );
     if !editor.show_mode && !editor.builtin_game_active() && !companion_consumed {
         let map = Mapping { rect };
         super::canvas_menu::projector(
@@ -809,7 +817,13 @@ fn attach_projector_trouble_marks(
         .surfaces
         .iter()
         .filter(|s| s.output == output_id && s.visible)
-        .filter_map(|s| Some((s.id.clone(), s.warp.clone(), editor.trouble_with(&s.source)?)))
+        .filter_map(|s| {
+            Some((
+                s.id.clone(),
+                s.warp.clone(),
+                editor.trouble_with(&s.source)?,
+            ))
+        })
         .collect();
     for (surface, warp, trouble) in troubled {
         let mut bounds = Rect::NOTHING;
@@ -847,15 +861,25 @@ fn paint_room_trouble_marks(
     };
     let painter = ui.painter_at(avail);
     let to_screen = |c: lumap_core::geom::Vec2| {
-        egui::Pos2::new(rect.min.x + c.x as f32 * rect.width(), rect.min.y + c.y as f32 * rect.height())
+        egui::Pos2::new(
+            rect.min.x + c.x as f32 * rect.width(),
+            rect.min.y + c.y as f32 * rect.height(),
+        )
     };
-    let outputs: Vec<String> = editor.project.outputs.iter().map(|o| o.id.clone()).collect();
+    let outputs: Vec<String> = editor
+        .project
+        .outputs
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
     for out_id in outputs {
         let Some(scan) = editor.scans.get(&out_id) else {
             continue;
         };
         let Some((corr, map, _, _)) = super::panels::steps::map_views::camera_view_for(
-            &scan, &active_view, &editor.project.viewpoints,
+            &scan,
+            &active_view,
+            &editor.project.viewpoints,
         ) else {
             continue;
         };
@@ -869,7 +893,13 @@ fn paint_room_trouble_marks(
             .project
             .surfaces_for_output(&out_id)
             .filter(|s| s.visible)
-            .filter_map(|s| Some((s.id.clone(), s.warp.clone(), editor.trouble_with(&s.source)?)))
+            .filter_map(|s| {
+                Some((
+                    s.id.clone(),
+                    s.warp.clone(),
+                    editor.trouble_with(&s.source)?,
+                ))
+            })
             .collect();
         for (surface, warp, trouble) in troubled {
             let mut bounds = Rect::NOTHING;

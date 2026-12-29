@@ -53,9 +53,9 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
 Wall widgets: *Moon & sun* works out sunrise and sunset for the Ambient scene's location (the
 time zone's guess only when none is set). A *Message board* can be rewritten from the phone
 remote's Show tab, OSC `/source/<id>/text` or `POST /api/widget/message` with `{"text": ...}`
-(and `"source": id` when there are several). The *Weather forecast* card shows what was typed until *Allow internet
-fetch (opt-in)* is on and a *Weather place* is typed: then it fetches the forecast for that place
-from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
+(and `"source": id` when there are several). The *Weather forecast* card shows a quiet picture with no temperature or sky until you type
+weather or turn on *Allow internet fetch (opt-in)* and type a *Weather place*: then it fetches the
+forecast for that place from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
 says how old it is ([when a widget has nothing to
 show](widgets.md#when-a-widget-has-nothing-to-show)). Two requests leave the computer: the place's name, as typed, goes to `geocoding-api.open-meteo.com`,
 which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),

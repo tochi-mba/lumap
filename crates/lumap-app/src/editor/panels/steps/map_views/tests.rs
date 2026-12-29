@@ -163,7 +163,8 @@ fn room_harness(tag: &str) -> Harness<'static, RoomState> {
         .build_ui_state(
             |ui, st: &mut RoomState| {
                 let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 500.0));
-                let _ = draw_seen_from_overlay(ui, rect, rect, &mut st.editor, &st.canvas, &st.scans);
+                let _ =
+                    draw_seen_from_overlay(ui, rect, rect, &mut st.editor, &st.canvas, &st.scans);
                 st.last_guides = edit::last_guides(ui.ctx());
             },
             RoomState {
@@ -191,7 +192,9 @@ fn room_view_side_drag_and_corner_snap_match_canvas() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(2);
-    h.input_mut().events.push(egui::Event::PointerMoved(drag_to));
+    h.input_mut()
+        .events
+        .push(egui::Event::PointerMoved(drag_to));
     h.run_steps(2);
     h.input_mut().events.push(egui::Event::PointerButton {
         pos: drag_to,
@@ -200,8 +203,18 @@ fn room_view_side_drag_and_corner_snap_match_canvas() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(2);
-    let pts = h.state().editor.project.surface("door").unwrap().warp.points();
-    assert!((pts[0].y - pts[1].y).abs() < 1e-3, "top corners stay level: {pts:?}");
+    let pts = h
+        .state()
+        .editor
+        .project
+        .surface("door")
+        .unwrap()
+        .warp
+        .points();
+    assert!(
+        (pts[0].y - pts[1].y).abs() < 1e-3,
+        "top corners stay level: {pts:?}"
+    );
     assert!(pts[0].y > 0.26, "top side moved down: {pts:?}");
 
     // 2. Dragging corner 0 near the horizontal centre line (y = 0.5) snaps and emits SnapGuide.
@@ -215,10 +228,23 @@ fn room_view_side_drag_and_corner_snap_match_canvas() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(2);
-    h.input_mut().events.push(egui::Event::PointerMoved(near_mid));
+    h.input_mut()
+        .events
+        .push(egui::Event::PointerMoved(near_mid));
     h.run_steps(2);
-    let snapped_y = h.state().editor.project.surface("door").unwrap().warp.points()[0].y;
-    assert!((snapped_y - 0.5).abs() < 0.005, "corner should snap to y = 0.5, got {snapped_y}");
+    let snapped_y = h
+        .state()
+        .editor
+        .project
+        .surface("door")
+        .unwrap()
+        .warp
+        .points()[0]
+        .y;
+    assert!(
+        (snapped_y - 0.5).abs() < 0.005,
+        "corner should snap to y = 0.5, got {snapped_y}"
+    );
     assert!(h
         .state()
         .last_guides
@@ -230,7 +256,14 @@ fn room_view_arrow_keys_nudge_active_handle_one_undo_step_each() {
     let mut h = room_harness("room-kittest-arrows");
     h.get_by_label("door view corner 0").click();
     h.run_steps(2);
-    let before = h.state().editor.project.surface("door").unwrap().warp.points()[0];
+    let before = h
+        .state()
+        .editor
+        .project
+        .surface("door")
+        .unwrap()
+        .warp
+        .points()[0];
     let send_key = |h: &mut Harness<'_, RoomState>, key: egui::Key, modifiers: egui::Modifiers| {
         h.input_mut().events.push(egui::Event::Key {
             key,
@@ -242,18 +275,75 @@ fn room_view_arrow_keys_nudge_active_handle_one_undo_step_each() {
         h.run_steps(2);
     };
     send_key(&mut h, egui::Key::ArrowRight, egui::Modifiers::NONE);
-    let after_1 = h.state().editor.project.surface("door").unwrap().warp.points()[0];
+    let after_1 = h
+        .state()
+        .editor
+        .project
+        .surface("door")
+        .unwrap()
+        .warp
+        .points()[0];
     assert!(((after_1.x - before.x) * 1000.0 - 1.0).abs() < 1e-3);
     send_key(&mut h, egui::Key::ArrowDown, egui::Modifiers::SHIFT);
-    let after_10 = h.state().editor.project.surface("door").unwrap().warp.points()[0];
+    let after_10 = h
+        .state()
+        .editor
+        .project
+        .surface("door")
+        .unwrap()
+        .warp
+        .points()[0];
     assert!(((after_10.y - after_1.y) * 500.0 - 10.0).abs() < 1e-3);
     send_key(&mut h, egui::Key::ArrowLeft, egui::Modifiers::ALT);
-    let after_tenth = h.state().editor.project.surface("door").unwrap().warp.points()[0];
+    let after_tenth = h
+        .state()
+        .editor
+        .project
+        .surface("door")
+        .unwrap()
+        .warp
+        .points()[0];
     assert!(((after_tenth.x - after_10.x) * 1000.0 + 0.1).abs() < 1e-3);
     assert!(h.state_mut().editor.undo());
-    assert!((h.state().editor.project.surface("door").unwrap().warp.points()[0].x - after_10.x).abs() < 1e-6);
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .surface("door")
+            .unwrap()
+            .warp
+            .points()[0]
+            .x
+            - after_10.x)
+            .abs()
+            < 1e-6
+    );
     assert!(h.state_mut().editor.undo());
-    assert!((h.state().editor.project.surface("door").unwrap().warp.points()[0].y - after_1.y).abs() < 1e-6);
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .surface("door")
+            .unwrap()
+            .warp
+            .points()[0]
+            .y
+            - after_1.y)
+            .abs()
+            < 1e-6
+    );
     assert!(h.state_mut().editor.undo());
-    assert!((h.state().editor.project.surface("door").unwrap().warp.points()[0].x - before.x).abs() < 1e-6);
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .surface("door")
+            .unwrap()
+            .warp
+            .points()[0]
+            .x
+            - before.x)
+            .abs()
+            < 1e-6
+    );
 }

@@ -109,7 +109,12 @@ fn pet_controls(
     if look.named || ch.named {
         editor.commit();
     }
-    for r in look.dragged.iter().chain(ch.dragged.iter()).chain([&patrol_r]) {
+    for r in look
+        .dragged
+        .iter()
+        .chain(ch.dragged.iter())
+        .chain([&patrol_r])
+    {
         finish_drag(editor, r);
     }
     finish_drag(editor, &pos_r);

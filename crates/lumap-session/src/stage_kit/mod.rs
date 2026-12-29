@@ -2,9 +2,11 @@
 //! `baked_warp.json`, per-output UV warp/blend PNGs, and `LumapBakedWarp.shader`), and the
 //! Complete Game Kit that adds the engine starter packs.
 
+pub mod extras;
 pub mod film_kit;
 mod packs;
 
+pub use extras::{depth_from_scan, export_note, DepthPicture, DEPTH_FILE, ROOM_PHOTO_FILE};
 pub use packs::{pack_files, touchdesigner_script, KitPacks};
 
 use anyhow::Context;
@@ -52,6 +54,10 @@ pub struct GameKitReport {
     pub json: String,
     /// How many projectors got baked warp maps (`0` without the baked warp pack).
     pub baked_outputs: usize,
+    /// True when `depth.png` was written and its size recorded in `stage.json`.
+    pub wrote_depth: bool,
+    /// True when the opt-in `room.jpg` photograph was written.
+    pub wrote_room_photo: bool,
     /// Every file written, under the kit's folder.
     pub files: Vec<PathBuf>,
 }
@@ -59,14 +65,52 @@ pub struct GameKitReport {
 /// Writes the Complete Game Kit into `dir`: `stage.json` (from `kit`, which may carry the room
 /// features and the legibility map the editor knows), `stage_template.png`, the baked warps
 /// when asked, and the chosen engine starter packs in `unity/`, `godot/` and `touchdesigner/`.
+///
+/// Use [`write_game_kit_with_scan`] to include optional `depth.png` or `room.jpg` from a scan.
 pub fn write_game_kit(
     project: &Project,
     kit: &StageKit,
     dir: &Path,
     packs: KitPacks,
 ) -> anyhow::Result<GameKitReport> {
-    let json = write_stage_files(kit, dir)?;
+    write_game_kit_with_scan(project, kit, dir, packs, None)
+}
+
+/// Writes the Complete Game Kit into `dir`, optionally reading `depth.png` and `room.jpg` from
+/// `scan` when explicitly requested via `packs.depth` / `packs.room_photo`.
+pub fn write_game_kit_with_scan(
+    project: &Project,
+    kit: &StageKit,
+    dir: &Path,
+    packs: KitPacks,
+    scan: Option<&crate::scan::ScanData>,
+) -> anyhow::Result<GameKitReport> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let mut kit = kit.clone();
+    kit.depth_size = None;
+    let mut extra_files = Vec::new();
+    let mut wrote_depth = false;
+    let mut wrote_room_photo = false;
+    if packs.depth {
+        if let Some(depth) = scan.and_then(depth_from_scan) {
+            let depth_path = dir.join(DEPTH_FILE);
+            extras::write_depth_png(&depth, &depth_path)?;
+            kit.depth_size = Some([depth.width, depth.height]);
+            extra_files.push(depth_path);
+            wrote_depth = true;
+        }
+    }
+    if packs.room_photo {
+        if let Some(scan) = scan {
+            let photo_path = dir.join(ROOM_PHOTO_FILE);
+            extras::write_room_photo_jpg(&scan.camera_photo(), &photo_path)?;
+            extra_files.push(photo_path);
+            wrote_room_photo = true;
+        }
+    }
+    let json = write_stage_files(&kit, dir)?;
     let mut files = vec![dir.join("stage.json"), dir.join("stage_template.png")];
+    files.extend(extra_files);
     let mut baked_outputs = 0;
     if packs.baked_warp {
         let manifest = write_baked_warp_kit(project, dir)?;
@@ -78,7 +122,11 @@ pub fn write_game_kit(
             files.push(dir.join(&out.blend_file));
         }
     }
-    for (rel, contents) in pack_files(packs, kit, dir) {
+    let readme_extra = extras::readme_lines(wrote_depth, wrote_room_photo);
+    for (rel, mut contents) in pack_files(packs, &kit, dir) {
+        if rel == "README.md" && !readme_extra.is_empty() {
+            contents.push_str(&readme_extra);
+        }
         let path = dir.join(&rel);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
@@ -88,9 +136,11 @@ pub fn write_game_kit(
         files.push(path);
     }
     Ok(GameKitReport {
-        kit: kit.clone(),
+        kit,
         json,
         baked_outputs,
+        wrote_depth,
+        wrote_room_photo,
         files,
     })
 }
@@ -283,5 +333,105 @@ mod tests {
         let readme = std::fs::read_to_string(folder.join("README.md")).unwrap();
         assert!(readme.contains("`touchdesigner/`"), "{readme}");
         assert!(!folder.join("unity").exists());
+    }
+
+    fn scan_with_depth() -> crate::scan::ScanData {
+        use lumap_vision::depth::{CameraPose, StereoRoomCloud};
+        use lumap_vision::stereo_pose::{StereoPose, StereoRoom};
+
+        let scan = crate::scan::leaning_scan("left");
+        let (w, h) = (16u32, 9u32);
+        let mut points = Vec::with_capacity((w * h) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                // Raised box in the right half stands closer to the camera (z = 2.0 vs wall z = 3.0).
+                let z = if x >= 8 && (2..7).contains(&y) { 2.0 } else { 3.0 };
+                let wx = (f64::from(x) - 8.0) * 0.1;
+                let wy = (f64::from(y) - 4.5) * 0.1;
+                points.push(Some([wx, wy, z]));
+            }
+        }
+        let pose = CameraPose {
+            origin: [0.0, 0.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            down: [0.0, -1.0, 0.0],
+            forward: [0.0, 0.0, 1.0],
+            fx: 100.0,
+            fy: 100.0,
+            cx: 8.0,
+            cy: 4.5,
+            lens: None,
+        };
+        scan.set_room3d_for_test(StereoRoom {
+            pose: StereoPose {
+                a: pose,
+                b: CameraPose {
+                    origin: [0.5, 0.0, 0.0],
+                    ..pose
+                },
+                error_px: 0.1,
+            },
+            cloud: StereoRoomCloud {
+                width: w,
+                height: h,
+                points,
+            },
+            metres: None,
+        });
+        scan
+    }
+
+    #[test]
+    fn depth_and_room_photo_are_off_by_default_and_written_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = demo_project();
+        let kit = lumap_core::game::build_stage_kit(&project);
+        let scan = scan_with_depth();
+
+        // Default (ALL) omits both depth.png and room.jpg.
+        let default_dir = dir.path().join("default");
+        let rep0 = write_game_kit_with_scan(&project, &kit, &default_dir, KitPacks::ALL, Some(&scan)).unwrap();
+        assert!(!rep0.wrote_depth);
+        assert!(!rep0.wrote_room_photo);
+        assert!(!default_dir.join(DEPTH_FILE).exists());
+        assert!(!default_dir.join(ROOM_PHOTO_FILE).exists());
+        assert!(!rep0.json.contains("depth_size"));
+
+        // Asking for both writes 16-bit greyscale depth.png matching stage.json and room.jpg.
+        let both_dir = dir.path().join("both");
+        let both = KitPacks {
+            depth: true,
+            room_photo: true,
+            ..KitPacks::NONE
+        };
+        let rep1 = write_game_kit_with_scan(&project, &kit, &both_dir, both, Some(&scan)).unwrap();
+        assert!(rep1.wrote_depth);
+        assert!(rep1.wrote_room_photo);
+        assert!(both_dir.join(DEPTH_FILE).is_file());
+        assert!(both_dir.join(ROOM_PHOTO_FILE).is_file());
+        let parsed: StageKit = serde_json::from_str(&rep1.json).unwrap();
+        assert_eq!(parsed.depth_size, Some([16, 9]));
+        let img = image::open(both_dir.join(DEPTH_FILE)).unwrap().into_luma16();
+        assert_eq!((img.width(), img.height()), (16, 9));
+        // Near box pixel is brighter (higher u16) than wall background pixel.
+        assert!(img.get_pixel(10, 4)[0] > img.get_pixel(2, 1)[0]);
+        let jpg = image::open(both_dir.join(ROOM_PHOTO_FILE)).unwrap();
+        assert_eq!((jpg.width(), jpg.height()), (scan.corr.cam_w, scan.corr.cam_h));
+        let readme = std::fs::read_to_string(both_dir.join("README.md")).unwrap();
+        assert!(readme.contains("depth.png"));
+        assert!(readme.contains("room.jpg"));
+        assert_eq!(
+            export_note(true, true),
+            " with the depth picture and with the room's photo"
+        );
+
+        // Single-view scan without depth skips depth.png cleanly.
+        let flat_dir = dir.path().join("flat");
+        let flat_scan = crate::scan::leaning_scan("left");
+        let rep2 = write_game_kit_with_scan(&project, &kit, &flat_dir, both, Some(&flat_scan)).unwrap();
+        assert!(!rep2.wrote_depth);
+        assert!(!flat_dir.join(DEPTH_FILE).exists());
+        assert!(rep2.wrote_room_photo);
+        assert!(flat_dir.join(ROOM_PHOTO_FILE).is_file());
     }
 }

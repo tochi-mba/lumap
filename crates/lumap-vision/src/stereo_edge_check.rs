@@ -241,7 +241,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn below(&mut self, n: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
         ((self.0 >> 32) as usize) % n
     }
 }
@@ -741,7 +744,11 @@ mod tests {
             if t <= 0.1 {
                 return 20;
             }
-            let rel = [r[0] * t - center[0], r[1] * t - center[1], r[2] * t - center[2]];
+            let rel = [
+                r[0] * t - center[0],
+                r[1] * t - center[1],
+                r[2] * t - center[2],
+            ];
             let u = dot3(rel, level_cam);
             let v = dot3(rel, up_cam);
             if u.abs() < 1.1 && v.abs() < 0.7 {
@@ -757,7 +764,10 @@ mod tests {
         let n_world = [normal_cam[0], -normal_cam[1], normal_cam[2]];
         let (good_room, map) = synth_room_for_plane(w, h, n_world, &k);
         let rolled = check_stereo_room(&good_room, &map, &photo, None, &k);
-        assert!(!rolled.refused(), "Y-flip must accept rolled+yawed wall: {rolled:?}");
+        assert!(
+            !rolled.refused(),
+            "Y-flip must accept rolled+yawed wall: {rolled:?}"
+        );
         assert_eq!(rolled.checked_count(), 1);
 
         // Multi-wall room: replace right half with a second wall rotated 30 deg from the first
@@ -778,9 +788,15 @@ mod tests {
             }
         }
         let multi = check_stereo_room(&multi_room, &map, &photo, None, &k);
-        assert!(multi.checked_count() >= 1, "expected multi-wall check: {multi:?}");
         assert!(
-            multi.faces.iter().any(|s| matches!(s, FaceEdgeStatus::Agreed { .. })),
+            multi.checked_count() >= 1,
+            "expected multi-wall check: {multi:?}"
+        );
+        assert!(
+            multi
+                .faces
+                .iter()
+                .any(|s| matches!(s, FaceEdgeStatus::Agreed { .. })),
             "expected matching wall face to agree in multi-wall room: {multi:?}"
         );
     }

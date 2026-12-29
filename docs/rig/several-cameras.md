@@ -122,6 +122,15 @@ camera with no known delay may still count people, but never places them on the 
 picture twice, lumap skips it, so that a stuck camera ages out instead of being believed for ever. When several cameras
 see the same spot, one that is more than 0.5 s behind the quickest never steers: it only confirms and counts.
 
+**One tracked world for hands and people.** Every proven camera that sees a projector's wall feeds one fused list of
+ephemeral tracks (no faces, no pictures kept; each track is only a number for this visit). When one camera loses sight
+of a hand (for example when covered or blocked), another proven camera that still sees it keeps the hand cursor and
+companion tracking going. lumap scores each camera at the hand's spot using merged scan coverage, hand size in pixels
+(hands under 40 px count less), freshness, exposure, and pose proof. If two cameras disagree beyond their combined
+error for more than 1 second, lumap never averages them: it keeps the steering camera and reports the gap on the status
+line. Left and right handedness are read from each camera's scan map instead of assuming a selfie view, and isolated
+mirror patches are flagged. For beam dimming, an unsure (`Guessed` or `Gone`) track never turns dimming off early.
+
 The reasoning behind the design is in [plans/multi-camera.md](../plans/multi-camera.md).
 
 </details>

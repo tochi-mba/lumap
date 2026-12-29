@@ -4,7 +4,9 @@
 
 use super::auth::{handle_pair, RemoteAuth};
 use super::crowd::{handle_crowd_route, CrowdRouteAction};
-use super::phones::{handle_phones_http, KnownPhoneSummary, PhoneStore, PinRedeemError, PHONES_FULL};
+use super::phones::{
+    handle_phones_http, KnownPhoneSummary, PhoneStore, PinRedeemError, PHONES_FULL,
+};
 use super::roles::RemoteRole;
 use super::room_walk::{handle_room_walk_route, RoomWalkAction};
 use super::routes::ParsedWebRequest;

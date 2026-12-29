@@ -20,6 +20,7 @@ impl ScanSession {
         // photo now would be of a dark room: stop rather than decode black stripes and save
         // them over the scan that worked.
         if editor.project.blackout && matches!(self.phase, Phase::Showing | Phase::Adjust(_)) {
+            self.second_pass.reset();
             self.fail(editor, BLACKOUT_STOPPED);
             return;
         }
@@ -34,6 +35,7 @@ impl ScanSession {
                 self.fail(editor, "Show mode started, so the scan stopped.");
             }
             // Keep the camera running so the sheet can show what it sees while aiming.
+            Phase::Adjust(_) if self.walk.is_active() => self.tick_walk(editor, hub, now),
             Phase::Adjust(_) => self.aim(hub, now),
             Phase::Done | Phase::Failed(_) | Phase::Cancelled => {}
         }
@@ -55,6 +57,7 @@ impl ScanSession {
     #[allow(clippy::too_many_lines)]
     fn show(&mut self, editor: &mut Editor, hub: &mut CameraHub, now: Instant) {
         if editor.show_mode {
+            self.second_pass.reset();
             self.fail(editor, "Show mode started, so the scan stopped.");
             return;
         }
@@ -157,6 +160,30 @@ impl ScanSession {
             self.extras.tick(hub, moment, self.multicam.as_mut());
         }
         if leading || !warm || self.phase != Phase::Showing {
+            return;
+        }
+        if self.second_pass.is_active() {
+            let lag = self.lag.unwrap_or_default();
+            let step = self.second_pass.tick(
+                editor,
+                stream.as_ref(),
+                &id,
+                self.white_gray.as_ref(),
+                self.black_gray.as_ref(),
+                lag,
+                now,
+            );
+            if step == super::second_pass_run::Step::Done {
+                if self.kind != Kind::Drift
+                    && matches!(self.purpose, super::Purpose::Room)
+                    && self.colour_probe.should_run()
+                {
+                    self.colour_probe.begin();
+                } else {
+                    let count = self.code.as_ref().map_or(0, |c| c.frames().len());
+                    self.finish_projector(editor, &id, count, now);
+                }
+            }
             return;
         }
         if self.colour_probe.is_active() {
@@ -395,6 +422,24 @@ impl ScanSession {
                 self.story.verify.begin_closing_wb();
                 return;
             }
+            if self.kind == Kind::Full
+                && matches!(self.purpose, super::Purpose::Room)
+                && self.second_pass.can_start()
+            {
+                if let (Some((_, pw, ph)), Some(white), Some(black)) = (
+                    self.projectors.get(self.current),
+                    self.white_gray.as_ref(),
+                    self.black_gray.as_ref(),
+                ) {
+                    let fp = self.framing.as_ref().map(|f| &f.footprint);
+                    if self
+                        .second_pass
+                        .try_begin_from_wb((*pw, *ph), white, black, None, fp, now)
+                    {
+                        return;
+                    }
+                }
+            }
             if self.kind != Kind::Drift
                 && matches!(self.purpose, Purpose::Room)
                 && self.colour_probe.should_run()
@@ -418,6 +463,7 @@ impl ScanSession {
         self.dimming.next_projector();
         self.dispatch(editor, id);
         self.colour_probe.reset();
+        self.second_pass.reset();
         self.current += 1;
         self.code = None;
         self.decoder = None;
@@ -708,6 +754,7 @@ impl ScanSession {
         self.watch = None;
         self.detail = None;
         self.colour_probe.reset();
+        self.second_pass.reset();
         editor.scan_pattern = None;
     }
 }

@@ -258,10 +258,19 @@ fn real_ffmpeg_maps_pq_grey_ramp_with_dark_shadows_bright_white_and_highlight_ro
     // Diffuse white (203 nits) was 194 with npl=100/hable; lands near SDR white now.
     assert!((238..=252).contains(&got[5]), "203 nit white: {got:?}");
     // Highlights above 203 nits roll off smoothly instead of hard-clipping at diffuse white.
-    assert!(got[6] > got[5] && got[6] <= 254, "300 nit roll-off: {got:?}");
-    assert!(got[7] >= got[6] && got[7] <= 254, "400 nit roll-off: {got:?}");
+    assert!(
+        got[6] > got[5] && got[6] <= 254,
+        "300 nit roll-off: {got:?}"
+    );
+    assert!(
+        got[7] >= got[6] && got[7] <= 254,
+        "400 nit roll-off: {got:?}"
+    );
     assert!(got[8] >= got[7], "1000 nit highlight: {got:?}");
-    assert!(got.windows(2).all(|w| w[1] >= w[0]), "non-monotonic: {got:?}");
+    assert!(
+        got.windows(2).all(|w| w[1] >= w[0]),
+        "non-monotonic: {got:?}"
+    );
 }
 
 #[test]
@@ -296,7 +305,10 @@ fn real_ffmpeg_maps_hlg_grey_ramp_with_dark_shadows_bright_white_and_highlight_r
     assert!((238..=252).contains(&got[4]), "75% HLG white: {got:?}");
     assert!(got[5] > got[4] && got[5] <= 254, "85% roll-off: {got:?}");
     assert!(got[6] >= got[5], "100% highlight: {got:?}");
-    assert!(got.windows(2).all(|w| w[1] >= w[0]), "non-monotonic: {got:?}");
+    assert!(
+        got.windows(2).all(|w| w[1] >= w[0]),
+        "non-monotonic: {got:?}"
+    );
 }
 
 #[test]
@@ -526,12 +538,30 @@ fn cut_short_margin_and_message_are_honest_without_false_alarms() {
             looping,
         })
     };
-    assert!(check(10.0, 10.5, EndReason::ReachedEof, false).is_none(), "audio tail");
-    assert!(check(2.5, 3.0, EndReason::ReachedEof, false).is_none(), "short film rounding");
-    assert!(check(218.0, 220.0, EndReason::ReachedEof, false).is_none(), "within 2% margin");
-    assert!(check(72.0, 220.0, EndReason::StoppedByTrim, false).is_none(), "trim exempt");
-    assert!(check(72.0, 220.0, EndReason::StoppedByCue, false).is_none(), "cue exempt");
-    assert!(check(72.0, 220.0, EndReason::StoppedByUser, false).is_none(), "user stop exempt");
+    assert!(
+        check(10.0, 10.5, EndReason::ReachedEof, false).is_none(),
+        "audio tail"
+    );
+    assert!(
+        check(2.5, 3.0, EndReason::ReachedEof, false).is_none(),
+        "short film rounding"
+    );
+    assert!(
+        check(218.0, 220.0, EndReason::ReachedEof, false).is_none(),
+        "within 2% margin"
+    );
+    assert!(
+        check(72.0, 220.0, EndReason::StoppedByTrim, false).is_none(),
+        "trim exempt"
+    );
+    assert!(
+        check(72.0, 220.0, EndReason::StoppedByCue, false).is_none(),
+        "cue exempt"
+    );
+    assert!(
+        check(72.0, 220.0, EndReason::StoppedByUser, false).is_none(),
+        "user stop exempt"
+    );
     assert!(check(f64::NAN, 10.0, EndReason::ReachedEof, false).is_none());
     assert!(check(1.0, 0.0, EndReason::ReachedEof, false).is_none());
 

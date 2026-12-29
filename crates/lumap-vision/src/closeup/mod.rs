@@ -666,6 +666,96 @@ impl Closeup {
             }
         })
     }
+
+    /// Short close-up sequence for undecided planes/joins: omits coarse stripes because the
+    /// fitted plane already predicts each pixel within a few px, skips 2 px stripes (which never
+    /// read on a 720p camera), and emits up to the 3 finest readable widths shifted by a quarter
+    /// band twice (12 to 18 photos total, capped at `MAX_SHORT_PHOTOS`).
+    #[must_use]
+    pub fn short_shots(&self, readable_widths_px: &[u32]) -> Vec<ShortShot> {
+        short_shots(readable_widths_px)
+    }
+
+    /// Renders one [`ShortShot`] inside this close-up box on its surround.
+    #[must_use]
+    pub fn render_short(&self, shot: ShortShot) -> Gray {
+        render_short_boxes(self.size, &[self], shot)
+    }
+}
+
+/// Maximum number of photos in a short plane-refit sequence (12 to 18 photos across all boxes).
+pub const MAX_SHORT_PHOTOS: usize = 18;
+
+/// One quarter-band shifted pattern in the short plane-refit close-up sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShortShot {
+    /// Stripe direction.
+    pub axis: Axis,
+    /// Stripe width in projector pixels (`>= 4`).
+    pub width_px: u32,
+    /// Quarter-band shift index (`0`, `1`, or `2`).
+    pub shift_quarter: u8,
+    /// True for the inverse pattern of the pair.
+    pub inverted: bool,
+}
+
+/// Builds a short plane-refit shot list (12 to 18 photos): keeps at most the 3 finest readable
+/// widths (`>= 4` px, defaulting to `[16, 8]` when empty) and shifts each by a quarter band
+/// twice so all undecided boxes share one short capture.
+#[must_use]
+pub fn short_shots(readable_widths_px: &[u32]) -> Vec<ShortShot> {
+    let mut widths: Vec<u32> = readable_widths_px
+        .iter()
+        .copied()
+        .filter(|&w| w >= 4)
+        .collect();
+    widths.sort_unstable();
+    widths.dedup();
+    if widths.is_empty() {
+        widths = vec![8, 16];
+    }
+    widths.truncate(3);
+    let mut shots = Vec::with_capacity((widths.len() * 6).min(MAX_SHORT_PHOTOS));
+    for (idx, width_px) in widths.into_iter().enumerate() {
+        let axis = if idx % 2 == 0 { Axis::X } else { Axis::Y };
+        for shift_quarter in 0..3u8 {
+            if shots.len() + 2 > MAX_SHORT_PHOTOS {
+                return shots;
+            }
+            for inverted in [false, true] {
+                shots.push(ShortShot {
+                    axis,
+                    width_px,
+                    shift_quarter,
+                    inverted,
+                });
+            }
+        }
+    }
+    shots
+}
+
+/// Renders one [`ShortShot`] across multiple non-overlapping close-up boxes at once so all
+/// undecided planes are photographed together in a single 12 to 18 photo sequence.
+#[must_use]
+pub fn render_short_boxes(size: (u32, u32), boxes: &[&Closeup], shot: ShortShot) -> Gray {
+    let base_surround = boxes.first().map_or(SURROUND, |b| b.surround);
+    let w = shot.width_px.max(4);
+    let shift = (w * u32::from(shot.shift_quarter)) / 4;
+    Gray::from_fn(size.0, size.1, |x, y| {
+        for b in boxes {
+            let [ax, ay, aw, ah] = b.area;
+            if x >= ax && x < ax + aw && y >= ay && y < ay + ah {
+                let local = match shot.axis {
+                    Axis::X => x - ax,
+                    Axis::Y => y - ay,
+                };
+                let on = (((local + shift) / w) & 1) != 0;
+                return if on ^ shot.inverted { b.level } else { b.low };
+            }
+        }
+        base_surround
+    })
 }
 
 /// How a close-up scan went, for the person who asked for it.

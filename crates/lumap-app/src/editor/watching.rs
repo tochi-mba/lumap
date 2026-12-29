@@ -5,10 +5,12 @@
 use super::camera::CameraHub;
 use super::panels::steps::camera_light::unasked;
 use super::state::ambient_presence::PresenceReading;
-use super::vision::{self, Vision, Wants};
+use super::vision::{self, Seen, Vision, Wants};
 use super::LumapApp;
 use lumap_core::cammap::CamKey;
 use lumap_core::geom::Vec2;
+use lumap_core::project::CameraRole;
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 /// What the parts of the show ask of the cameras in this frame.
@@ -104,7 +106,8 @@ impl LumapApp {
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
         let game = &self.editor.project.game;
-        let game_osc_vision = game.enabled && game.stream_vision && self.editor.game_messages_may_go();
+        let game_osc_vision =
+            game.enabled && game.stream_vision && self.editor.game_messages_may_go();
         let game_vision = game_osc_vision || game_camera;
         let companion = &self.editor.project.companion;
         let companion_vision = companion.enabled
@@ -249,12 +252,92 @@ impl LumapApp {
             self.camera_events(&seen);
         }
         self.hand_cursor(&seen);
+        self.fuse_wall_reports(&seen, now);
         if self.editor.hand_cursor.is_empty() || self.desk_holds_a_corner() {
             self.desk_cursor(now);
         }
         let heard = self.for_the_show(&seen);
         self.stream_game_vision(&heard);
         super::live_camera::presence_reading(&seen, presence, now)
+    }
+
+    /// Feeds fresh main and backup camera reports into [`lumap_session::eyes::RoomFusion`],
+    /// updates [`lumap_session::Editor::people`] / [`lumap_session::Editor::hands`], surfaces any
+    /// persistent camera disagreement sentence on the status line, and keeps the wall hand cursor
+    /// alive through a backup camera when the primary misses the hand.
+    fn fuse_wall_reports(&mut self, main_seen: &Seen, now: Instant) {
+        let scans = self.editor.scans.ready();
+        if scans.is_empty() {
+            return;
+        }
+        let backup = self.live.moved.backup_seen();
+        let now_secs = self.editor.sources.time();
+        let draws_cam = self
+            .editor
+            .project
+            .camera
+            .camera_for(CameraRole::Drawing)
+            .and_then(|d| self.camera.resolve(&d));
+        let mut reports: Vec<&Seen> = Vec::with_capacity(2);
+        if main_seen.at.is_some() {
+            reports.push(main_seen);
+        }
+        if let Some(ref b) = backup {
+            if b.at.is_some() && b.camera != main_seen.camera {
+                reports.push(b);
+            }
+        }
+        let trusted: HashSet<&str> = reports
+            .iter()
+            .filter(|r| !self.live.moved.untrusted(&r.camera))
+            .map(|r| r.camera.as_str())
+            .collect();
+        let allow_cursor = !self.editor.hands.trying && !trusted.is_empty();
+        let mut best_snapshot = None;
+        let mut disagreement: Option<String> = None;
+        let mut fused_cursors: Vec<(String, Vec2, bool)> = Vec::new();
+        for scan in &scans {
+            for r in &reports {
+                let proof_ok = trusted.contains(r.camera.as_str());
+                self.live
+                    .fusion
+                    .take_report(&scan.projector, r, scan, proof_ok);
+            }
+            let snap = self.live.fusion.evaluate_wall(&scan.projector, now).clone();
+            if best_snapshot.is_none() || !snap.people.is_empty() || !snap.hands.is_empty() {
+                best_snapshot = Some(snap);
+            }
+            if allow_cursor {
+                if let Some(fused) = self.live.fusion.best_hand_on(
+                    &scan.projector,
+                    scan,
+                    &reports,
+                    |cam| trusted.contains(cam),
+                    draws_cam.as_deref(),
+                    None,
+                    now,
+                    now_secs,
+                ) {
+                    if let Some(msg) = fused.disagreement.clone() {
+                        disagreement.get_or_insert(msg);
+                    }
+                    fused_cursors.push((scan.projector.clone(), fused.norm_pos, fused.pinching));
+                }
+            }
+        }
+        if let Some(snap) = best_snapshot {
+            self.editor.set_people_snapshot(snap);
+        }
+        if let Some(msg) = disagreement {
+            if self.editor.status != msg {
+                self.editor.status = msg;
+            }
+        }
+        if self.editor.hand_cursor.is_empty() {
+            for (projector, pos, pinching) in fused_cursors {
+                self.editor.hand_cursor.insert(projector, (pos, pinching));
+            }
+        }
     }
 }
 

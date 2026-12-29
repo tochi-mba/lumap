@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [library.md, ../interactive/audience-view.md]
 ---
 # Mote and 3D illusions
@@ -124,11 +124,42 @@ selected surface without replacing what that surface shows).
   dome also sways on the bars of the music, and stirs by itself every minute or two.
 - **Calm:** during the evening wind-down, or with *Reduced motion* on in the wall menu's
   settings, a shake lifts the snow only a little and the dome does not stir by itself.
-- **When the object is gone:** a dome whose object was deleted draws nothing. Select the dome:
-  its card says so, and *Object* takes another one, also on another projector.
+- **When the object is gone:** a dome whose object was deleted cuts to black immediately and
+  draws nothing. Select the dome: its card says *The thing this dome sat on was removed. Put it
+  on another thing, or take the dome off.* with both buttons, and *Object* takes another one,
+  also on another projector. When it returns, it fades up smoothly instead of flashing on.
 - **How bright:** the whole dome gives at most about a tenth of the light of a white wall, however
-  large its object is. Only the running app draws it: in a picture from `lumap render` its place is
-  black.
+  large its object is. Individual pixels softly bend below full white (`78%` peak), an `8x6`
+  block rise limiter keeps brightness from jumping in a single frame, non-finite values fail
+  closed to black, the outer 1-pixel border stays unlit, and settled floor snow tapers smoothly
+  to the dome edges instead of forming a flat white bar. Only the running app draws it: in a
+  picture from `lumap render` its place is black.
 
 Addresses: `/source/<id>/dome_scale`, `falls`, `shake_with_controller`, `matte_surface`, `object`,
 `shake`.
+
+## How creatures move
+
+A creature lives in one place at a time, even when a room uses more than one projector:
+
+- **One mind across projectors:** Each creature is stepped once inside the live runtime, and each
+  projector draws only the part that falls inside its frame. Crossing from one projector to the
+  next leaves no gap and never draws a second copy.
+- **One surface per projector:** Putting the same creature on a second surface of the same
+  projector is refused with *"<Name> is already on this projector (on <Surface>). A creature lives
+  in one place."* Choose *Move it here* to move it, or *Leave it* where it is.
+- **Roads and restarts:** After a scan, the ledges, lips, corners and peaks form one road graph of
+  *walk*, *climb*, *leap* and *hidden* legs. Every leg lasts its real length divided by speed,
+  including hidden legs behind cover, so a creature never jumps straight out of somewhere else.
+  Its place at any hour comes from the date and the hour, so restarting brings it back where it
+  would have been. With no scan, it walks the mapped surfaces' outlines instead, and its card notes
+  that a scan gives it the real shelves.
+- **Hides behind and light pools:** Tick the mapped surfaces a creature can hide behind (surfaces
+  standing off the wall start ticked). When none are ticked, the card tells you what to tick, and
+  the scan's clutter mask is used as a fallback. Because a projector cannot darken a wall, a
+  creature with a shadow carries a soft pool of light fading over at least 120 projector pixels
+  and stopping at depth steps.
+- **Lamp target:** A surface pin named `lamp` sets where a creature watches; otherwise it uses the
+  located controller. Because the controller is located once and not followed, the card says
+  *"The controller was found at <time>. If you moved it, press Locate again."*
+- **Shows and blackout:** During a show, a creature obeys its cue; *Blackout* hides it completely.

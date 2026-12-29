@@ -164,7 +164,7 @@ fn grow_branch(
     if level > 4 || out.len() >= 96 || radius < min_r {
         return;
     }
-    let bend = (hash(seed) - 0.5) * 0.22;
+    let bend = (hash1(seed) - 0.5) * 0.22;
     let dir = angle + bend;
     let margin = 0.08 * c.ax.min(c.ay);
     let end = (
@@ -191,12 +191,12 @@ fn grow_branch(
             3 => (f64::from(k) - 1.0) * spread,
             _ => (f64::from(k) * 2.0 - 1.0) * spread * 0.82,
         };
-        let child_len = len * (0.68 + 0.16 * hash(s + 3));
-        let child_r = radius * (0.64 + 0.08 * hash(s + 5));
+        let child_len = len * (0.68 + 0.16 * hash1(s + 3));
+        let child_r = radius * (0.64 + 0.08 * hash1(s + 5));
         grow_branch(
             out,
             end,
-            dir + fan + (hash(s + 9) - 0.5) * 0.18,
+            dir + fan + (hash1(s + 9) - 0.5) * 0.18,
             child_len,
             child_r,
             spread * 0.94,
@@ -218,22 +218,22 @@ fn bake_leaves(branches: &[Branch], c: &Canvas) -> Vec<LeafSlot> {
     for i in 0..MAX_LEAVES {
         let s = (i as u32).wrapping_mul(73).wrapping_add(19);
         let b = twigs[i % twigs.len()];
-        let along = 0.25 + 0.75 * hash(s + 1);
-        let jitter = (0.03 + 0.06 * hash(s + 2)) * c.ax.min(c.ay);
-        let theta = hash(s + 3) * TAU;
+        let along = 0.25 + 0.75 * hash1(s + 1);
+        let jitter = (0.03 + 0.06 * hash1(s + 2)) * c.ax.min(c.ay);
+        let theta = hash1(s + 3) * TAU;
         let x = (b.a.0 + (b.b.0 - b.a.0) * along + theta.cos() * jitter)
             .clamp(0.05 * c.ax, 0.95 * c.ax);
         let y = (b.a.1 + (b.b.1 - b.a.1) * along + theta.sin() * jitter)
             .clamp(0.05 * c.ay, 0.90 * c.ay);
         leaves.push(LeafSlot {
             at: (x, y),
-            radius: base_leaf * (0.72 + 0.62 * hash(s + 4)),
-            angle: hash(s + 5) * TAU,
-            day_shift: (hash(s + 6) - 0.5) * 28.0,
-            tone: hash(s + 7),
-            phase: hash(s + 8) * TAU,
-            rest_u: (0.12 + 0.76 * hash(s + 9)).clamp(0.05, 0.95),
-            fall_speed: 0.75 + 0.55 * hash(s + 11),
+            radius: base_leaf * (0.72 + 0.62 * hash1(s + 4)),
+            angle: hash1(s + 5) * TAU,
+            day_shift: (hash1(s + 6) - 0.5) * 28.0,
+            tone: hash1(s + 7),
+            phase: hash1(s + 8) * TAU,
+            rest_u: (0.12 + 0.76 * hash1(s + 9)).clamp(0.05, 0.95),
+            fall_speed: 0.75 + 0.55 * hash1(s + 11),
         });
     }
     leaves
@@ -287,13 +287,7 @@ fn active_day(t: f64, tuning: Tuning) -> f64 {
 }
 
 /// Draws one frame of *The tree that knows the date*.
-pub(super) fn draw(
-    t: f64,
-    c: Canvas,
-    color: [f32; 4],
-    pulse: AudioPulse,
-    tuning: Tuning,
-) -> Frame {
+pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, tuning: Tuning) -> Frame {
     let p = pulse.clamped();
     let day = active_day(t, tuning);
     let tree = baked_tree(&c);
@@ -330,22 +324,24 @@ pub(super) fn draw(
 fn draw_branches(c: &Canvas, layer: &mut [[f64; 3]], branches: &[Branch], winter: f64, t: f64) {
     let wide = c.w as usize;
     let tall = c.h as usize;
+    let fw = f64::from(c.w);
+    let fh = f64::from(c.h);
     for b in branches {
         let pad = b.r0.max(b.r1) + 2.0 * c.px;
-        let x0 = ((b.a.0.min(b.b.0) - pad) / c.ax * c.fw).floor().max(0.0) as usize;
-        let x1 = ((b.a.0.max(b.b.0) + pad) / c.ax * c.fw)
+        let x0 = ((b.a.0.min(b.b.0) - pad) / c.ax * fw).floor().max(0.0) as usize;
+        let x1 = ((b.a.0.max(b.b.0) + pad) / c.ax * fw)
             .ceil()
             .min(wide as f64) as usize;
-        let y0 = ((b.a.1.min(b.b.1) - pad) / c.ay * c.fh).floor().max(0.0) as usize;
-        let y1 = ((b.a.1.max(b.b.1) + pad) / c.ay * c.fh)
+        let y0 = ((b.a.1.min(b.b.1) - pad) / c.ay * fh).floor().max(0.0) as usize;
+        let y1 = ((b.a.1.max(b.b.1) + pad) / c.ay * fh)
             .ceil()
             .min(tall as f64) as usize;
         let (dx, dy) = (b.b.0 - b.a.0, b.b.1 - b.a.1);
         let len2 = (dx * dx + dy * dy).max(1e-9);
         for y in y0..y1 {
-            let py = (y as f64 + 0.5) / c.fh * c.ay;
+            let py = (y as f64 + 0.5) / fh * c.ay;
             for x in x0..x1 {
-                let px = (x as f64 + 0.5) / c.fw * c.ax;
+                let px = (x as f64 + 0.5) / fw * c.ax;
                 let s = (((px - b.a.0) * dx + (py - b.a.1) * dy) / len2).clamp(0.0, 1.0);
                 let cx = b.a.0 + dx * s;
                 let cy = b.a.1 + dy * s;
@@ -483,14 +479,7 @@ fn draw_settled_leaves(c: &Canvas, layer: &mut [[f64; 3]], leaves: &[LeafSlot], 
     }
 }
 
-fn draw_robin(
-    c: &Canvas,
-    layer: &mut [[f64; 3]],
-    at: (f64, f64),
-    size: f64,
-    winter: f64,
-    t: f64,
-) {
+fn draw_robin(c: &Canvas, layer: &mut [[f64; 3]], at: (f64, f64), size: f64, winter: f64, t: f64) {
     let bob = (t * 2.2).sin() * 0.06 * size;
     let body_u = (at.0 / c.ax).clamp(0.05, 0.95);
     let body_v = ((at.1 + bob) / c.ay).clamp(0.05, 0.95);
@@ -514,6 +503,11 @@ fn draw_robin(
             layer[i] = mix3(layer[i], col, head * winter);
         }
     });
+}
+
+#[inline]
+fn hash1(seed: u32) -> f64 {
+    hash(i64::from(seed), 0, 0)
 }
 
 #[inline]

@@ -298,11 +298,13 @@ pub enum RoomEffect {
     GlassLagoon,
     /// Draw banks to guide a stream around room features.
     River,
+    /// Cancels the room's colours toward black and white, then blank mist.
+    FadeTheRoom,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -340,6 +342,7 @@ impl RoomEffect {
         Self::KeepShadow,
         Self::Stillness,
         Self::River,
+        Self::FadeTheRoom,
     ];
 
     /// What the library calls it.
@@ -382,6 +385,7 @@ impl RoomEffect {
             Self::SecondAgo => "A second ago",
             Self::KeepShadow => "Keep a shadow",
             Self::Stillness => "Stillness grows",
+            Self::FadeTheRoom => "Fade the Room",
         }
     }
 
@@ -427,6 +431,7 @@ impl RoomEffect {
             Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
             Self::KeepShadow => [0.55, 0.75, 1.0, 1.0],
             Self::Stillness => [0.45, 0.95, 0.5, 1.0],
+            Self::FadeTheRoom => [0.78, 0.78, 0.78, 1.0],
         }
     }
 
@@ -473,6 +478,9 @@ impl RoomEffect {
             // The room itself
             Self::RoomApart => {
                 "Your room, drawn in points of light on top of itself, flies apart and lands again."
+            }
+            Self::FadeTheRoom => {
+                "Your real room turns black and white, then fades away. Needs a dark room and a scan. Do not look into the projector."
             }
         }
     }
@@ -535,6 +543,7 @@ impl RoomEffect {
             Self::SecondAgo => false,
             Self::KeepShadow => false,
             Self::Stillness => true,
+            Self::FadeTheRoom => true,
         }
     }
 
@@ -585,6 +594,7 @@ impl RoomEffect {
             Self::SecondAgo => false,
             Self::KeepShadow => false,
             Self::Stillness => true,
+            Self::FadeTheRoom => false,
         }
     }
 
@@ -629,6 +639,7 @@ impl RoomEffect {
             Self::SecondAgo => false,
             Self::KeepShadow => true,
             Self::Stillness => true,
+            Self::FadeTheRoom => false,
         }
     }
 
@@ -750,6 +761,7 @@ impl RoomEffect {
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
             ],
+            Self::FadeTheRoom => &[ScanLayer::Clutter, ScanLayer::Albedo, ScanLayer::Focus],
         }
     }
 }

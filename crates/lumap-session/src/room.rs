@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 
 #[cfg(test)]
 mod border_tests;
+pub mod creatures;
+pub mod fade;
 pub mod fields;
 mod hand_pen;
 mod keep_shadow;
@@ -524,7 +526,8 @@ fn render_room_effect(
         | RoomEffect::SecondAgo
         | RoomEffect::KeepShadow
         | RoomEffect::Stillness
-        | RoomEffect::River => {}
+        | RoomEffect::River
+        | RoomEffect::FadeTheRoom => {}
     }
 }
 

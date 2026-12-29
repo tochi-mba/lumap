@@ -8,6 +8,7 @@ use super::game_films::{Films, Tile};
 use crate::editor::Editor;
 use eframe::egui::{self, Color32, RichText, Sense};
 use lumap_core::arcade::{colour_name, most_players, shape_name, GameKind, Held};
+use lumap_core::library::{self, Item, Kind};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -157,7 +158,7 @@ fn columns(room: f32, gap: f32) -> usize {
 #[must_use]
 pub fn title(editor: &Editor, tile: Tile) -> String {
     match tile {
-        Tile::Game(kind) => kind.title().to_string(),
+        Tile::Game(kind) => Item::Game(kind).name().to_string(),
         Tile::Own(place) => {
             let own = editor.project.game.own.get(place);
             own.map_or_else(String::new, |own| own.name.clone())
@@ -202,9 +203,11 @@ pub fn play_name(editor: &Editor, tile: Tile) -> String {
 /// The tiles, the button that plays the chosen one, and the way to a game of another engine.
 pub(super) fn tiles(ui: &mut egui::Ui, editor: &mut Editor, films: &mut Films, act: &mut Actions) {
     let own = editor.project.game.own.len();
-    let all: Vec<Tile> = GameKind::ALL
-        .into_iter()
-        .map(Tile::Game)
+    let all: Vec<Tile> = library::of(Kind::Game)
+        .filter_map(|item| match item {
+            Item::Game(kind) => Some(Tile::Game(kind)),
+            _ => None,
+        })
         .chain((0..own).map(Tile::Own))
         .collect();
     let held = editor.game.pads.pads.iter();
@@ -338,7 +341,7 @@ fn start(editor: &mut Editor, tile: Tile) -> bool {
 
 fn blurb(editor: &Editor, tile: Tile) -> String {
     match tile {
-        Tile::Game(kind) => kind.blurb().to_string(),
+        Tile::Game(kind) => Item::Game(kind).line().to_string(),
         Tile::Own(place) => {
             let own = editor.project.game.own.get(place);
             own.map_or_else(String::new, lumap_core::arcade::OwnGame::sentence)
@@ -456,7 +459,12 @@ fn for_whom(kind: GameKind, held: usize) -> String {
 }
 
 /// Reads arrow / Enter / Space navigation keys while a game tile has keyboard focus.
-fn tile_key_action(ui: &egui::Ui, cur: usize, count: usize, across: usize) -> (Option<usize>, bool) {
+fn tile_key_action(
+    ui: &egui::Ui,
+    cur: usize,
+    count: usize,
+    across: usize,
+) -> (Option<usize>, bool) {
     let last = count.saturating_sub(1);
     let (left, right, up, down, enter, space) = ui.input(|i| {
         (

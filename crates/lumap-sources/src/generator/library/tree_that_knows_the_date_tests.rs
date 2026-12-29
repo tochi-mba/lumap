@@ -55,7 +55,10 @@ fn four_dates_look_distinct_and_stay_safe_on_black() {
     let dates = [("jan", &jan), ("apr", &apr), ("jul", &jul), ("oct", &oct)];
     for (name, f) in dates {
         assert!(brightest(f) > 80, "{name} should be visible");
-        assert!(brightest(f) < 235, "{name} must never blow out to full white");
+        assert!(
+            brightest(f) < 235,
+            "{name} must never blow out to full white"
+        );
         assert!(black_share(f) > 0.35, "{name} must keep dark background");
     }
     for i in 0..dates.len() {

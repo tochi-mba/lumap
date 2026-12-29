@@ -375,6 +375,16 @@ impl LumapApp {
                 panels::steps::arcade_banner::request_escape_game(ctx, &mut self.editor);
             } else {
                 let had_tool = !live && self.editor.tool_stage_active();
+                if !live && !had_tool {
+                    let targets = self.editor.selected_surfaces();
+                    if panels::steps::content::wall_apps_ui::stop_active_wall_app(
+                        &mut self.editor,
+                        &targets,
+                        &mut self.panels.library,
+                    ) {
+                        return;
+                    }
+                }
                 self.editor.press_escape(now, Duration::from_secs(2));
                 if !live && !had_tool {
                     self.editor.extra_selected.clear();

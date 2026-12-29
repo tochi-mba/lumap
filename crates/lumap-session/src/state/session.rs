@@ -402,7 +402,8 @@ impl Editor {
             Err(e) => {
                 let notice = autosave::BOTH_FAILED_NOTICE;
                 if matches!(
-                    self.autosave.record_failure(now, notice.into(), false, None),
+                    self.autosave
+                        .record_failure(now, notice.into(), false, None),
                     autosave::FailureEvent::Started
                 ) {
                     log::warn!(
@@ -503,9 +504,7 @@ impl Editor {
         } else {
             Vec::new()
         };
-        let fallback = (!in_fallback)
-            .then(|| self.fallback_target())
-            .flatten();
+        let fallback = (!in_fallback).then(|| self.fallback_target()).flatten();
         // Record the target immediately so a subsequent `drop_autosave` before the writer finishes
         // queues an ordered `RemoveOwned` behind this write instead of missing it.
         if self.autosaved.is_none() {

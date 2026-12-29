@@ -115,12 +115,31 @@ pub fn room_of(project: &Project, base: &Path) -> Option<Project> {
     let mut room = dress(&Mapping::from_project(&bare, PARTY_NAME, "", 0), &scans);
     // The scans were taken with the camera's picture turned this way.
     room.camera.view = project.camera.view;
-    // Keep every side camera that watches a beam so people at the party stay protected.
+    // Keep People walk here zones (40 % cap works with no camera at all).
+    room.walk_areas.clone_from(&project.walk_areas);
+    // Keep every scanned camera role that watches a beam so people at the party stay protected.
+    let has_main_slot = project
+        .camera
+        .views
+        .iter()
+        .any(|v| v.role == lumap_core::project::CameraRole::Main && v.beam_dimming);
+    if project.camera.beam_dimming && !has_main_slot && !project.camera.device.is_empty() {
+        room.camera.device.clone_from(&project.camera.device);
+        room.camera.beam_dimming = true;
+        room.camera.looks_at = project.camera.looks_at;
+    }
     room.camera.views = project
         .camera
         .views
         .iter()
-        .filter(|v| v.role == lumap_core::project::CameraRole::SecondView && v.beam_dimming)
+        .filter(|v| {
+            matches!(
+                v.role,
+                lumap_core::project::CameraRole::Main
+                    | lumap_core::project::CameraRole::SecondView
+                    | lumap_core::project::CameraRole::AudienceView
+            ) && v.beam_dimming
+        })
         .cloned()
         .collect();
     Some(room)
@@ -253,6 +272,58 @@ mod tests {
         assert_eq!(room.camera.views.len(), 1);
         assert_eq!(room.camera.views[0].id, "side-dim");
         assert!(room.camera.views[0].beam_dimming);
+    }
+
+    #[test]
+    fn a_room_keeps_main_audience_beam_dimming_and_walk_areas() {
+        use lumap_core::camview::CameraView;
+        use lumap_core::geom::Vec2;
+        use lumap_core::mask::WalkArea;
+        use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+        let mut show = demo_project();
+        show.camera.device = "Main Cam".into();
+        show.camera.beam_dimming = true;
+        show.camera.views.push(CameraSlot {
+            id: "audience-dim".into(),
+            name: "Audience Dim".into(),
+            kind: CameraKind::Device {
+                device: "Audience Cam".into(),
+            },
+            role: CameraRole::AudienceView,
+            view: CameraView::default(),
+            beam_dimming: true,
+            looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
+        });
+        show.camera.views.push(CameraSlot {
+            id: "audience-off".into(),
+            name: "Audience Off".into(),
+            kind: CameraKind::Device {
+                device: "Audience Off".into(),
+            },
+            role: CameraRole::AudienceView,
+            view: CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
+        });
+        show.walk_areas.push(WalkArea::new(
+            "path",
+            "Path to the sofa",
+            &show.outputs[0].id,
+            vec![
+                Vec2::new(0.1, 0.1),
+                Vec2::new(0.3, 0.1),
+                Vec2::new(0.3, 0.9),
+            ],
+        ));
+        let room = room_of(&show, Path::new(".")).unwrap();
+        assert!(room.camera.beam_dimming);
+        assert_eq!(room.camera.device, "Main Cam");
+        assert_eq!(room.camera.views.len(), 1);
+        assert_eq!(room.camera.views[0].id, "audience-dim");
+        assert_eq!(room.walk_areas.len(), 1);
+        assert_eq!(room.walk_areas[0].name, "Path to the sofa");
     }
 
     #[test]

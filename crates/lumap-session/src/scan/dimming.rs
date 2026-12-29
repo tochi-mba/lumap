@@ -52,7 +52,7 @@ impl Default for Dimming {
 
 impl Dimming {
     /// The level white is shown at.
-    pub(super) fn level(&self) -> u8 {
+    pub(in crate::scan) fn level(&self) -> u8 {
         self.level
     }
 

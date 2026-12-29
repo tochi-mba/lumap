@@ -175,7 +175,9 @@ mod tests {
     use egui_kittest::Harness;
 
     /// The card for `advice`, and what was last pressed on it.
-    fn card(advice: Advice) -> Harness<'static, (Advice, bool, Option<Instant>, Instant, Option<Pressed>)> {
+    fn card(
+        advice: Advice,
+    ) -> Harness<'static, (Advice, bool, Option<Instant>, Instant, Option<Pressed>)> {
         let t0 = Instant::now();
         let mut h = Harness::builder()
             .with_size(egui::vec2(520.0, 240.0))

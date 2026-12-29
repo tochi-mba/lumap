@@ -12,11 +12,7 @@ use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, T
 /// Waits until a control identified by `(role, label)` has settled after scrolling and layout
 /// changes (a long inspector scrolls over several frames and re-wraps text once settled).
 /// Returns its settled rect once two consecutive checks agree inside `content_rect`.
-fn settled_rect(
-    h: &mut Harness<'static, LumapApp>,
-    role: Role,
-    label: &str,
-) -> egui::Rect {
+fn settled_rect(h: &mut Harness<'static, LumapApp>, role: Role, label: &str) -> egui::Rect {
     h.get_by_role_and_label(role, label).scroll_to_me();
     h.run_steps(20);
     let mut last = None;
@@ -49,8 +45,8 @@ fn drag_slider(h: &mut Harness<'static, LumapApp>, label: &str, from_t: f32, to_
         h.hover_at(from);
         h.run_steps(2);
         let live = h.get_by_role_and_label(Role::Slider, label).rect();
-        let shifted = (live.center() - r.center()).length() > 1.0
-            || (live.width() - r.width()).abs() > 1.0;
+        let shifted =
+            (live.center() - r.center()).length() > 1.0 || (live.width() - r.width()).abs() > 1.0;
         if !shifted {
             r = live;
             break;

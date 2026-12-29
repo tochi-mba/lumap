@@ -385,6 +385,59 @@ fn every_widget_respects_text_size_floor_on_wide_tall_and_square() {
 }
 
 #[test]
+fn no_widget_draws_instructions_on_the_wall() {
+    let font = crate::banner::font();
+    let live = WidgetLive::default();
+    let time = WidgetTime::sample();
+    let around = Around {
+        time: &time,
+        light: None,
+        font: font.as_ref(),
+        live: &live,
+    };
+    let forbidden = [
+        "set a date",
+        "yyyy-mm-dd",
+        "choose a ",
+        "type a ",
+        "type the ",
+        "type what ",
+        "in the inspector",
+        "pick one",
+    ];
+    for kind in WidgetKind::ALL {
+        let preset = WidgetConfig::preset(kind);
+        let mut empty = preset.clone();
+        empty.text.clear();
+        empty.path.clear();
+        empty.allow_internet = false;
+        if kind == WidgetKind::Countdown {
+            empty.target_date = "not-a-date".into();
+        }
+        for (label, cfg) in [("preset", &preset), ("empty", &empty)] {
+            let mut motion = Motion::default();
+            let scene = compose(cfg, (448, 288), &around, &mut motion);
+            for (text, _) in scene.text_sizes() {
+                let lower = text.to_ascii_lowercase();
+                for needle in forbidden {
+                    assert!(
+                        !lower.contains(needle),
+                        "{kind:?} ({label}) drew instruction text {text:?} on the wall"
+                    );
+                }
+            }
+        }
+    }
+    let mut bad_date = WidgetConfig::preset(WidgetKind::Countdown);
+    bad_date.target_date = "not-a-date".into();
+    assert_eq!(
+        render_widget_frame(&bad_date, 448, 288, &time, None, font.as_ref()).rgba,
+        render_widget_frame(&bad_date, 448, 288, &time, None, None).rgba,
+        "invalid countdown date must draw only the quiet icon with no words on the wall"
+    );
+}
+
+#[test]
 #[ignore = "1080p frame-time benchmark (run with --release --ignored --nocapture)"]
 #[allow(
     clippy::print_stdout,

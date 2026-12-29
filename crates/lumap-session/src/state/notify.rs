@@ -27,9 +27,9 @@
 //! A notice someone sent on purpose (a test button, the lab, a direct call) skips the
 //! de-duplication and the flood limit, never the rest.
 
-pub mod manners;
 #[path = "focus_duration_ops.rs"]
 mod focus_duration_ops;
+pub mod manners;
 
 use super::Editor;
 use lumap_core::command::Actor;

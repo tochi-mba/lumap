@@ -39,6 +39,167 @@ pub const DELAY_SLOW_MS: u64 = 1000;
 /// Minimum seconds the whole picture stays dimmed at 30 % after movement is seen in
 /// [`DelayMode::ShapeStandingDimMoving`].
 pub const MOVE_HOLD_SECS: f64 = 1.0;
+/// Settling time (s) added to camera lag + slack while probing at 20 % so the 0.1 s ramp from
+/// dark to `PROBE_20` sits cleanly inside the camera's judgement window.
+pub(super) const PROBE_SETTLE_SECS: f64 = 0.25;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum HoldPhase {
+    Idle,
+    Holding,
+    Probing { started_at: f64 },
+}
+
+/// Keeps light off for a while where somebody was seen, then probes at `PROBE_20` (never past
+/// 20 %) until the camera's picture arrives, so nobody standing still is ever flashed in full.
+pub(super) struct Hold {
+    until: Vec<f64>,
+    wait: Vec<f64>,
+    phase: Vec<HoldPhase>,
+    last_cleared: Vec<f64>,
+    relapse: f64,
+    probe_wait: f64,
+    width: usize,
+    height: usize,
+    base_hold: f64,
+    max_hold: f64,
+}
+
+impl Hold {
+    pub(super) fn new(
+        raster: (u32, u32),
+        base_hold: f64,
+        max_hold: f64,
+        relapse: f64,
+        probe_wait: f64,
+    ) -> Self {
+        let (width, height) = (raster.0 as usize, raster.1 as usize);
+        let n = width * height;
+        Self {
+            until: vec![f64::NEG_INFINITY; n],
+            wait: vec![base_hold; n],
+            phase: vec![HoldPhase::Idle; n],
+            last_cleared: vec![f64::NEG_INFINITY; n],
+            relapse,
+            probe_wait,
+            width,
+            height,
+            base_hold,
+            max_hold,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn update(&mut self, seen: &[bool], t: f64) -> Vec<bool> {
+        let verdicts: Vec<Seen> = seen
+            .iter()
+            .map(|&s| if s { Seen::Somebody } else { Seen::Clear })
+            .collect();
+        self.update_with_probe(&verdicts, t).0
+    }
+
+    /// Advances Hold from per-cell verdicts, returning `(dark_mask, probe_mask)`.
+    /// Pixels in `probe_mask` stay capped at 20 % until the camera confirms empty.
+    pub(super) fn update_with_probe(&mut self, verdicts: &[Seen], t: f64) -> (Vec<bool>, Vec<bool>) {
+        let n = self.until.len();
+        let (mut dark_mask, mut probe_mask) = (vec![false; n], vec![false; n]);
+        for (i, &verdict) in verdicts.iter().enumerate() {
+            if verdict == Seen::Somebody {
+                let fresh_hit = match self.phase[i] {
+                    HoldPhase::Holding => t >= self.until[i],
+                    HoldPhase::Probing { .. } | HoldPhase::Idle => true,
+                };
+                if fresh_hit {
+                    let again = match self.phase[i] {
+                        HoldPhase::Probing { started_at } => {
+                            t - started_at < self.probe_wait + self.relapse
+                        }
+                        HoldPhase::Holding => t - self.until[i] < self.relapse,
+                        HoldPhase::Idle => t - self.last_cleared[i] < self.relapse,
+                    };
+                    self.wait[i] = if again {
+                        (self.wait[i] * 2.0).min(self.max_hold)
+                    } else {
+                        self.base_hold
+                    };
+                }
+                self.until[i] = t + self.wait[i];
+                self.phase[i] = HoldPhase::Holding;
+                dark_mask[i] = true;
+                continue;
+            }
+            match self.phase[i] {
+                HoldPhase::Idle => {}
+                HoldPhase::Holding if t >= self.until[i] => {
+                    self.phase[i] = HoldPhase::Probing { started_at: t };
+                    probe_mask[i] = true;
+                }
+                HoldPhase::Holding => dark_mask[i] = true,
+                HoldPhase::Probing { started_at } if t < started_at + self.probe_wait => {
+                    probe_mask[i] = true;
+                }
+                HoldPhase::Probing { .. } if verdict == Seen::Clear => {
+                    self.phase[i] = HoldPhase::Idle;
+                    self.until[i] = f64::NEG_INFINITY;
+                    self.last_cleared[i] = t;
+                }
+                HoldPhase::Probing { .. } => {
+                    self.wait[i] = (self.wait[i] * 2.0).min(self.max_hold);
+                    self.until[i] = t + self.wait[i];
+                    self.phase[i] = HoldPhase::Holding;
+                    dark_mask[i] = true;
+                }
+            }
+        }
+        (dark_mask, probe_mask)
+    }
+
+    /// Remaining hold duration per pixel, dilated by `grow`, keeping held and probing places
+    /// dark if the camera is lost.
+    pub(super) fn remaining_grown(&self, t: f64, grow: usize) -> Vec<f32> {
+        let (w, h) = (self.width, self.height);
+        let mut out = vec![0.0f32; w * h];
+        for (i, &phase) in self.phase.iter().enumerate() {
+            let rem = match phase {
+                HoldPhase::Idle => 0.0,
+                HoldPhase::Holding => (self.until[i] - t).max(0.0) as f32,
+                HoldPhase::Probing { started_at } => {
+                    (started_at + self.probe_wait - t).max(0.0) as f32
+                }
+            };
+            if rem <= 0.0 {
+                continue;
+            }
+            let (x, y) = (i % w, i / w);
+            for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
+                let row = yy * w;
+                for dst in &mut out[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)] {
+                    *dst = dst.max(rem);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Raises `data` to at least `cap` (darkness ceiling) within `grow` pixels of a `true` entry.
+pub(super) fn grow_cap(
+    data: &mut [u8],
+    mask: &[bool],
+    (w, h): (usize, usize),
+    grow: usize,
+    cap: u8,
+) {
+    for (i, _) in mask.iter().enumerate().filter(|(_, d)| **d) {
+        let (x, y) = (i % w, i / w);
+        for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
+            let row = yy * w;
+            for dst in &mut data[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)] {
+                *dst = (*dst).max(cap);
+            }
+        }
+    }
+}
 
 /// What the camera can say about one raster cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

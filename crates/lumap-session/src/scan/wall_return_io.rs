@@ -345,15 +345,7 @@ mod tests {
         let mut shown = Vec::new();
         let mut finished = false;
         for step in 0..COLOUR_SHOTS {
-            assert!(!probe.tick(
-                &mut editor,
-                &stream,
-                "p",
-                (8, 6),
-                200,
-                Duration::ZERO,
-                now
-            ));
+            assert!(!probe.tick(&mut editor, &stream, "p", (8, 6), 200, Duration::ZERO, now));
             let f = editor.scan_pattern.as_ref().unwrap().1.clone();
             shown.push(f.pixel(0, 0));
             // Too soon (100 ms): must still wait.

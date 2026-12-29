@@ -219,7 +219,9 @@ pub fn from_right_angle(
         || !v2.is_finite()
         || !angle_err_rad.is_finite()
         || !prior.focal_px.is_finite()
+        || !prior.error_share.is_finite()
         || prior.focal_px <= 1.0
+        || prior.error_share <= 0.0
     {
         return None;
     }

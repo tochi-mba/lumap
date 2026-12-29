@@ -90,7 +90,10 @@ impl Pinhole {
     fn ray(&self, u: f64, v: f64) -> V3 {
         let dx = (u - f64::from(self.w) * 0.5) / self.focal;
         let dy = (v - f64::from(self.h) * 0.5) / self.focal;
-        norm3(add3(add3(scale3(self.right, dx), scale3(self.up, dy)), self.fwd))
+        norm3(add3(
+            add3(scale3(self.right, dx), scale3(self.up, dy)),
+            self.fwd,
+        ))
     }
 }
 
@@ -145,7 +148,9 @@ fn box_room_z(px: u32, py: u32, w: u32, h: u32) -> f64 {
 
 /// Generates 1:1 shared correspondences for a realistic 1280x720 room with four box/wall depths
 /// (projector 1.2 m behind the cameras) with an optional projector nudge `(axis, angle)`.
-fn box_room_shared(nudge_axis: Option<(V3, f64)>) -> (Correspondence, Correspondence, Vec<SharedPair>) {
+fn box_room_shared(
+    nudge_axis: Option<(V3, f64)>,
+) -> (Correspondence, Correspondence, Vec<SharedPair>) {
     let (w, h) = (1280u32, 720u32);
     let proj = Pinhole::look_at([0.0, 0.0, -1.2], [0.0, 0.0, 3.0], 1800.0, w, h);
     let cam_a = Pinhole::look_at([-0.45, -0.12, 0.0], [0.0, 0.0, 3.0], 1100.0, w, h);
@@ -269,7 +274,11 @@ fn mirror_patch_on_30_degree_wall_is_marked_unsure() {
 fn projector_nudged_1_degree_in_room_with_boxes_is_refused_in_48_of_50() {
     // Baseline: unnudged 3D box room agrees cleanly.
     let (ok_a, ok_b, ok_shared) = box_room_shared(None);
-    assert!(ok_shared.len() >= MIN_SHARED_POINTS, "len={}", ok_shared.len());
+    assert!(
+        ok_shared.len() >= MIN_SHARED_POINTS,
+        "len={}",
+        ok_shared.len()
+    );
     let ok_ag = check_room_agreement(&ok_a, &ok_b, &ok_shared);
     assert_eq!(ok_ag.verdict, AgreementVerdict::Agreed, "{ok_ag:?}");
     assert!(ok_ag.unsure_share < 0.05, "{ok_ag:?}");

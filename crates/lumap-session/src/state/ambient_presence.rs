@@ -532,10 +532,10 @@ impl Editor {
         phone_sign: bool,
         cfg: &PresenceConfig,
     ) {
-        let dt = self
-            .presence
-            .wake_last_now
-            .map_or(0.0, |prev| if now >= prev { now - prev } else { 0.0 });
+        let dt =
+            self.presence
+                .wake_last_now
+                .map_or(0.0, |prev| if now >= prev { now - prev } else { 0.0 });
         self.presence.wake_last_now = Some(now);
         let hour_level = self.project.ambient.level;
         let absent_level = if state == PresenceState::Dark {
@@ -548,15 +548,16 @@ impl Editor {
             return;
         }
         if window_sign {
-            let _ = self
-                .presence
-                .wake_control
-                .on_control(ControlOrigin::EditorPointer, now, hour_level);
+            let _ = self.presence.wake_control.on_control(
+                ControlOrigin::EditorPointer,
+                now,
+                hour_level,
+            );
         } else if phone_sign {
-            let _ = self
-                .presence
-                .wake_control
-                .on_control(ControlOrigin::JoinedPhone, now, hour_level);
+            let _ =
+                self.presence
+                    .wake_control
+                    .on_control(ControlOrigin::JoinedPhone, now, hour_level);
         }
         if matches!(state, PresenceState::Resting | PresenceState::Dark)
             && !window_sign
@@ -583,10 +584,11 @@ impl Editor {
     pub fn window_touched(&mut self) {
         self.presence.window_touches = self.presence.window_touches.wrapping_add(1);
         let now = self.sources.time();
-        let _ =
-            self.presence
-                .wake_control
-                .on_control(ControlOrigin::EditorKey, now, self.project.ambient.level);
+        let _ = self.presence.wake_control.on_control(
+            ControlOrigin::EditorKey,
+            now,
+            self.project.ambient.level,
+        );
         self.person_touched();
     }
 

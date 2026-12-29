@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [camera.md, scan.md]
 ---
 # A phone as the camera
@@ -15,7 +15,9 @@ the phone so that it sees the whole wall.
 2. Choose **Android** or **iPhone**, and do what it says for your computer.
 3. When it finds a new camera, press **Use this phone camera**. If nothing comes up, press
    **Check for phone camera**.
-4. Press **Look through it** and aim the phone, so that every projector's picture is inside the frame.
+4. Press **Look through it** and aim the phone, so that every projector's picture is inside the frame. You can also press **Aim it** (or run **Aim the camera** in `Ctrl+K`) to turn the wall into an aiming screen with steady dots, empty rings, an arrow, and short words until it says **Got it**. Any `Full` or `Room` phone remote page mirrors those marks while aiming runs. While you carry
+   the phone in, the projector shows a still black-and-white grid of square tags with no timing, so a late or stuttering
+   phone still helps lumap learn the room.
 5. In the phone's own settings, set its screen to stay on.
 6. Press **Scan the room**.
 

@@ -105,7 +105,10 @@ fn save_then_drop_autosave_leaves_no_autosave() {
     e.flush_disk_writer();
 
     let auto = autosave::autosave_path(&path);
-    assert!(!auto.exists(), "delete must never overtake the write before it");
+    assert!(
+        !auto.exists(),
+        "delete must never overtake the write before it"
+    );
     assert_eq!(*order.lock().unwrap(), vec!["write", "remove"]);
 }
 
@@ -130,7 +133,10 @@ fn closing_with_write_in_flight_leaves_whole_readable_file() {
     drop(e);
 
     let auto = autosave::autosave_path(&path);
-    assert!(auto.is_file(), "in-flight autosave must finish before close");
+    assert!(
+        auto.is_file(),
+        "in-flight autosave must finish before close"
+    );
     let loaded = Project::load(&auto).expect("autosave must be whole valid TOML");
     assert!((loaded.master - 0.77).abs() < 1e-6);
 }

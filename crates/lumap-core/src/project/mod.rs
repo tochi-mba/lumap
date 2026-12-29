@@ -56,7 +56,7 @@ mod shape_guess;
 pub use shape_guess::{GuessedShape, ShapeGuess};
 
 mod source_def;
-pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
+pub use source_def::{BringToLife, MediaTreatment, ScreenShare, ScreenShows, Source, SourceKind};
 
 pub mod turns;
 pub use turns::Turns;
@@ -905,6 +905,7 @@ mod repair_walk;
 mod rewrite;
 mod rewrite_extra;
 mod room_apart;
+mod room_fade;
 mod room_moment;
 mod room_tuning;
 mod source_types;
@@ -941,6 +942,10 @@ pub use now_playing::{
 };
 pub use rewrite::IdKind;
 pub use room_apart::{ApartTuning, APART_SECONDS};
+pub use room_fade::{
+    FadeStage, FadeTuning, DEFAULT_FADE_LIGHT, DEFAULT_FADE_SECONDS, FADE_LIGHT_RANGE,
+    FADE_SECONDS_RANGE,
+};
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use unknown::parts_lost;

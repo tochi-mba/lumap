@@ -390,7 +390,10 @@ mod tests {
         assert_eq!(pad, "STICK TO CHOOSE - CROSS OR A TO START");
         assert_eq!(Held::Pad.words("TIE - PRESS SPACE"), "TIE - CROSS OR A");
         assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
-        assert_eq!(Held::Phone.words("TIE - PRESS SPACE"), "TIE - PRESS RESTART");
+        assert_eq!(
+            Held::Phone.words("TIE - PRESS SPACE"),
+            "TIE - PRESS RESTART"
+        );
     }
 
     #[test]

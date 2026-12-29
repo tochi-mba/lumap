@@ -30,6 +30,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::RoomApart, comes_apart),
     (RoomEffect::SecondAgo, second_ago),
     (RoomEffect::Stillness, stillness),
+    (RoomEffect::FadeTheRoom, fade_the_room),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -577,6 +578,44 @@ fn stillness(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+fn fade_the_room(img: Rect, out: &mut Vec<Shape>) {
+    // A room split in half: warm colour on the left, black and white on the right.
+    let inner = img.shrink(3.0);
+    let mid = inner.center().x;
+    let left = Rect::from_min_max(inner.min, Pos2::new(mid, inner.max.y));
+    let right = Rect::from_min_max(Pos2::new(mid, inner.min.y), inner.max);
+    out.push(Shape::rect_filled(left, 1.0, Color32::from_rgb(76, 62, 54)));
+    out.push(Shape::rect_filled(
+        right,
+        1.0,
+        Color32::from_rgb(66, 66, 66),
+    ));
+    // Red cushion left, grey cushion right.
+    let lc = Rect::from_min_max(
+        Pos2::new(
+            inner.left() + inner.width() * 0.14,
+            inner.bottom() - inner.height() * 0.42,
+        ),
+        Pos2::new(mid - 2.0, inner.bottom() - 4.0),
+    );
+    let rc = Rect::from_min_max(
+        Pos2::new(mid + 2.0, inner.bottom() - inner.height() * 0.42),
+        Pos2::new(inner.right() - inner.width() * 0.14, inner.bottom() - 4.0),
+    );
+    out.push(Shape::rect_filled(lc, 2.0, Color32::from_rgb(198, 68, 64)));
+    out.push(Shape::rect_filled(
+        rc,
+        2.0,
+        Color32::from_rgb(122, 122, 122),
+    ));
+    out.push(line(
+        Pos2::new(mid, inner.top()),
+        Pos2::new(mid, inner.bottom()),
+        1.2,
+        crate::theme::TEXT,
+    ));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -614,6 +653,7 @@ mod tests {
             RoomEffect::ChristmasRoom,
             RoomEffect::GlassLagoon,
             RoomEffect::SecondAgo,
+            RoomEffect::FadeTheRoom,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }

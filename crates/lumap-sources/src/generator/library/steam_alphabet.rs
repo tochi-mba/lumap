@@ -5,7 +5,7 @@
 //! (lowercase maps to uppercase), `0-9`, and `+ - ! ? . , '`; unsupported characters are omitted
 //! and reported back in [`skipped_notice`].
 
-use super::super::canvas::Canvas;
+use super::super::super::canvas::Canvas;
 use std::f64::consts::PI;
 
 /// Maximum characters accepted for a message on fogged glass.
@@ -93,7 +93,12 @@ fn letter_a_to_m(ch: char) -> Option<Vec<(bool, Vec<Point>)>> {
             d(arc(16, -0.10, 0.0, 0.42, 0.45, -0.5 * PI, 0.5 * PI)),
         ],
         'E' => vec![
-            s(vec![(0.30, -0.45), (-0.30, -0.45), (-0.30, 0.45), (0.32, 0.45)]),
+            s(vec![
+                (0.30, -0.45),
+                (-0.30, -0.45),
+                (-0.30, 0.45),
+                (0.32, 0.45),
+            ]),
             s(vec![(-0.30, 0.0), (0.20, 0.0)]),
         ],
         'F' => vec![
@@ -441,8 +446,7 @@ mod tests {
             for (_, pts) in parts {
                 assert!(pts.len() >= 2, "{ch}");
                 assert!(
-                    pts.iter()
-                        .all(|p| p.0.abs() <= 0.52 && p.1.abs() <= 0.52),
+                    pts.iter().all(|p| p.0.abs() <= 0.52 && p.1.abs() <= 0.52),
                     "{ch}: {pts:?}"
                 );
             }

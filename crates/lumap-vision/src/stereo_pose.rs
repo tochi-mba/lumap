@@ -17,6 +17,12 @@
 
 #[path = "stereo_edge_check.rs"]
 pub mod edge_check;
+#[path = "stereo_multi.rs"]
+pub mod multi;
+pub use multi::{
+    solve_many, solve_many_from_tags, view_from_scan_at, MultiPose, MultiRoom, ViewInput,
+    ViewMatch, MAX_MULTI_VIEW_POINTS,
+};
 
 use crate::calib::focal::{self, FocalEstimate, FocalRefused};
 use crate::correspondence::{Correspondence, ProjectorMap};
@@ -442,7 +448,7 @@ fn camera(lens: &LensDistortion, focal: f64, eye: &Eye, step: Option<&Step>) -> 
 
 /// Where `corr`'s camera sees projector position `p`, finer than any one reading: the readings
 /// round it are averaged. `None` beside a step in the room, where they are of two things.
-fn seen_at(corr: &Correspondence, map: &ProjectorMap, p: Vec2) -> Option<Vec2> {
+pub(crate) fn seen_at(corr: &Correspondence, map: &ProjectorMap, p: Vec2) -> Option<Vec2> {
     let near = map.sample_reading(p)?;
     // `local_map` counts from a pixel's corner and the maps from its middle.
     let (q, j) = local_map(corr, near + Vec2::new(0.5, 0.5), SMOOTH)?;

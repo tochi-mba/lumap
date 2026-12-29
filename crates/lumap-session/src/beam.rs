@@ -34,13 +34,14 @@ pub use lumap_vision::beam_main_watch::{
     MAIN_CAMERA_HELD_NOTE, UNSURE_DIM_NOTE,
 };
 pub use ramp::{
-    both, climb_rise_secs, dark, dim_10, dim_30, window_width_secs, CLEAR, DARK, DIM_10, DIM_30,
-    MAX_FRAME_RISE_STEP_SECS, MAX_SWITCHES_PER_SEC, RECENT_PERSON_SECS, RISE_SECS,
+    both, climb_rise_secs, dark, dim_10, dim_20, dim_30, window_width_secs, CLEAR, DARK, DIM_10,
+    DIM_30, MAX_FRAME_RISE_STEP_SECS, MAX_SWITCHES_PER_SEC, PROBE_20, RECENT_PERSON_SECS,
+    RISE_SECS,
 };
 
 use crate::scan::multicam::AuxScanView;
 use crate::scan::ScanData;
-use judge::{EmptyRoom, Seen};
+use judge::{grow_cap, EmptyRoom, Hold, Seen, PROBE_SETTLE_SECS};
 use lumap_core::geom::Vec2;
 use lumap_render::scene::BeamRaster;
 use lumap_render::Scene;
@@ -279,74 +280,15 @@ pub fn is_weak_projector_view(view: &BeamScanView<'_>) -> bool {
     is_weak_projector_parts(view.white, view.black, view.corr)
 }
 
-/// Keeps light off for a while where somebody was seen (see the module's words).
-struct Hold {
-    /// When light comes (or came) back to each raster pixel.
-    until: Vec<f64>,
-    wait: Vec<f64>,
-    relapse: f64,
-}
-
-impl Hold {
-    fn new(lag: f64) -> Self {
-        let n = RASTER.0 as usize * RASTER.1 as usize;
-        Self {
-            until: vec![f64::NEG_INFINITY; n],
-            wait: vec![HOLD; n],
-            relapse: lag + RELAPSE,
-        }
-    }
-
-    /// The pixels to keep dark at `t` seconds, when somebody is seen in `seen`.
-    fn update(&mut self, seen: &[bool], t: f64) -> Vec<bool> {
-        for (i, seen) in seen.iter().enumerate() {
-            if !*seen {
-                continue;
-            }
-            if t >= self.until[i] {
-                self.wait[i] = if t - self.until[i] < self.relapse {
-                    (self.wait[i] * 2.0).min(HOLD_MAX)
-                } else {
-                    HOLD
-                };
-            }
-            self.until[i] = t + self.wait[i];
-        }
-        self.until.iter().map(|until| *until > t).collect()
-    }
-
-    /// Remaining hold duration per pixel, dilated by `grow` so the full dark patch stays
-    /// protected if the camera is lost while somebody is still held.
-    fn remaining_grown(&self, t: f64, grow: usize) -> Vec<f32> {
-        let (w, h) = (RASTER.0 as usize, RASTER.1 as usize);
-        let mut out = vec![0.0f32; w * h];
-        for (i, &until) in self.until.iter().enumerate() {
-            let rem = (until - t).max(0.0) as f32;
-            if rem <= 0.0 {
-                continue;
-            }
-            let (x, y) = (i % w, i / w);
-            for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
-                let row = yy * w;
-                for dst in &mut out[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)] {
-                    *dst = dst.max(rem);
-                }
-            }
-        }
-        out
-    }
-}
-
 /// Fills `data` with [`DARK`] everywhere within `grow` pixels of a `true` entry in `dark`.
 fn grow_dark(data: &mut [u8], dark_mask: &[bool], grow: usize) {
-    let (w, h) = (RASTER.0 as usize, RASTER.1 as usize);
-    for (i, _) in dark_mask.iter().enumerate().filter(|(_, d)| **d) {
-        let (x, y) = (i % w, i / w);
-        for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
-            let row = yy * w;
-            data[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)].fill(DARK);
-        }
-    }
+    grow_cap(
+        data,
+        dark_mask,
+        (RASTER.0 as usize, RASTER.1 as usize),
+        grow,
+        DARK,
+    );
 }
 
 /// Detail returned by [`Judge::look_detail`].
@@ -378,6 +320,10 @@ impl Judge {
         let lag = (view.lag_ms > 0).then(|| view.lag_ms as f64 / 1000.0);
         let eff_lag = lag.unwrap_or(LAG_UNKNOWN);
         let n = RASTER.0 as usize * RASTER.1 as usize;
+        let probe_wait = match lag {
+            Some(l) => l + LAG_SLACK + PROBE_SETTLE_SECS,
+            None => LAG_UNKNOWN + PROBE_SETTLE_SECS,
+        };
         Some(Self {
             view: SideView::new_from(view)?,
             lag,
@@ -385,7 +331,7 @@ impl Judge {
             grow: grow_cells_for_lag(eff_lag, RASTER.0),
             shown: VecDeque::new(),
             show_only: VecDeque::new(),
-            hold: Hold::new(eff_lag),
+            hold: Hold::new(RASTER, HOLD, HOLD_MAX, eff_lag + RELAPSE, probe_wait),
             prev_seen: vec![false; n],
             move_until: f64::NEG_INFINITY,
         })
@@ -459,8 +405,8 @@ impl Judge {
             self.move_until = t + judge::MOVE_HOLD_SECS;
         }
         self.prev_seen = somebody;
-        let held = self.hold.update(&self.prev_seen, t);
-        let any_held = held.iter().any(|&v| v);
+        let (held, probing) = self.hold.update_with_probe(&verdicts, t);
+        let any_held = held.iter().any(|&v| v) || probing.iter().any(|&v| v);
         let remaining_secs = self.hold.remaining_grown(t, self.grow);
 
         let mut data = vec![CLEAR; w * h];
@@ -477,7 +423,15 @@ impl Judge {
         if very_close {
             data.fill(DIM_10);
         }
-        // Hold's darkness always wins over 30 % and 10 %.
+        // Probe cap (20 %) beats 30 % and CLEAR, never lifts 10 % or 0 %.
+        grow_cap(
+            &mut data,
+            &probing,
+            (w, h),
+            self.grow,
+            PROBE_20,
+        );
+        // Hold's darkness always wins over 20 %, 30 %, and 10 %.
         grow_dark(&mut data, &held, self.grow);
         let raster = BeamRaster::new(RASTER.0, RASTER.1, data)?;
         Some(LookResult {

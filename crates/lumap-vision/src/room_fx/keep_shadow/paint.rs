@@ -369,8 +369,8 @@ impl Shades {
             return;
         }
         self.made = want;
-        self.hot = rgb.map(|c| c * 0.35 + 0.65);
-        self.flood = rgb.map(|c| c * 0.20 + 0.72);
+        self.hot = rgb.map(|c| (c * 0.35 + 0.65).min(0.92));
+        self.flood = rgb.map(|c| (c * 0.20 + 0.72).min(0.92));
         for (i, px) in self.table.iter_mut().enumerate() {
             *px = straight(
                 shade(rgb, i as f32 / (SHADES - 1) as f32 * BRIGHTEST),
@@ -417,21 +417,22 @@ pub(super) fn straight(rgb: [f32; 3], strength: f32) -> [u8; 4] {
     [c(rgb[0]), c(rgb[1]), c(rgb[2]), a]
 }
 
-/// Lays `light` over the straight pixel `px` as light over light, toward white.
+/// Lays `light` over the straight pixel `px` as light over light, capped below full white.
 #[inline]
 pub(super) fn screen(px: &mut [u8], light: [f32; 3]) {
     let a = f32::from(px[3]) / (255.0 * 255.0);
     let mixed: [f32; 3] = std::array::from_fn(|i| {
         let was = f32::from(px[i]) * a;
-        1.0 - (1.0 - was) * (1.0 - light[i].clamp(0.0, 1.0))
+        (1.0 - (1.0 - was) * (1.0 - light[i].clamp(0.0, 1.0))).min(0.94)
     });
     px.copy_from_slice(&straight(mixed, 1.0));
 }
 
-/// Makes the straight pixel `px` at least as bright as `light`, which adds up with nothing.
+/// Makes the straight pixel `px` at least as bright as `light`, which adds up with nothing,
+/// capped below full white.
 #[inline]
 pub(super) fn brighten(px: &mut [u8], light: [f32; 3]) {
     let a = f32::from(px[3]) / (255.0 * 255.0);
-    let most: [f32; 3] = std::array::from_fn(|i| (f32::from(px[i]) * a).max(light[i].min(1.0)));
+    let most: [f32; 3] = std::array::from_fn(|i| (f32::from(px[i]) * a).max(light[i].min(0.94)));
     px.copy_from_slice(&straight(most, 1.0));
 }

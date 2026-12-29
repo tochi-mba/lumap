@@ -220,7 +220,9 @@ fn speech_clip(seconds: f32) -> Vec<f32> {
             phase += hz / SR as f32;
             let env = (std::f32::consts::PI * u).sin();
             let v: f32 = (1..=10)
-                .map(|h| ah(h as f32 * hz) / (h as f32).sqrt() * (TAU * (phase * h as f32).fract()).sin())
+                .map(|h| {
+                    ah(h as f32 * hz) / (h as f32).sqrt() * (TAU * (phase * h as f32).fract()).sin()
+                })
                 .sum();
             *sample = (v * 0.14 * env).clamp(-1.0, 1.0);
         }
@@ -228,9 +230,10 @@ fn speech_clip(seconds: f32) -> Vec<f32> {
         let c_start = end;
         let c_end = (c_start + (gap / 2)).min(total);
         if c_end > c_start {
-            for (dst, n) in out[c_start..c_end]
-                .iter_mut()
-                .zip(noise(c_end - c_start, 0.05, seed | 1))
+            for (dst, n) in
+                out[c_start..c_end]
+                    .iter_mut()
+                    .zip(noise(c_end - c_start, 0.05, seed | 1))
             {
                 *dst += n;
             }
@@ -260,8 +263,9 @@ fn speech_and_door_slam_do_not_move_the_door() {
     for i in 0..n {
         let t = i as f32 / SR as f32;
         let env = (-t * 42.0).exp();
-        slam[SR as usize / 4 + i] =
-            (0.65 * env * (TAU * (75.0 * t).fract()).sin() + 0.35 * env * burst[i]).clamp(-1.0, 1.0);
+        slam[SR as usize / 4 + i] = (0.65 * env * (TAU * (75.0 * t).fract()).sin()
+            + 0.35 * env * burst[i])
+            .clamp(-1.0, 1.0);
     }
     assert!(
         heard(&slam).iter().all(Option::is_none),

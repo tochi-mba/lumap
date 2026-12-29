@@ -10,12 +10,47 @@ use lumap_session::scan::room3d::LensOutcome;
 use lumap_session::state::try_out::STOP_FIRST;
 use lumap_vision::calib::trust::{Knows, Tested, Trust};
 use lumap_vision::calib::upgrade::{DEPTH_NOT_SURE, PARALLEL_FACES_REASON};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Plain-English status shown briefly while full face-and-edge room checks finish in the background.
+const CHECKING_WORDS: &str = "Checking what this scan can measure...";
 
 /// Shows the cached trust verdict and camera lens note for `scan` without recomputing each frame.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, show_mode: bool, actions: &mut Actions) {
     let trust = scan.trust();
     let lens = scan.lens_outcome();
     draw(ui, &trust, &lens, &scan.projector, show_mode, actions);
+}
+
+/// Non-blocking version of [`show`] for live UI panels: returns flat-wall and sparse answers on
+/// frame one, and asks `scan.poll_trust()` to run full face-and-edge checks off the render thread.
+pub(super) fn show_async(
+    ui: &mut egui::Ui,
+    scan: &Arc<ScanData>,
+    show_mode: bool,
+    actions: &mut Actions,
+) {
+    if let Some(trust) = scan.poll_trust() {
+        let lens = scan.lens_outcome();
+        draw(ui, &trust, &lens, &scan.projector, show_mode, actions);
+        return;
+    }
+    egui::Frame::new()
+        .fill(RAISED)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let shown =
+                ui.add(egui::Label::new(RichText::new(CHECKING_WORDS).weak().small()).wrap());
+            shown
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CHECKING_WORDS));
+        });
+    ui.add_space(6.0);
+    ui.ctx().request_repaint_after(Duration::from_millis(80));
 }
 
 fn draw(
@@ -221,6 +256,31 @@ mod tests {
         assert!(h.query_by_label("One flat wall: no depth here.").is_some());
         assert!(h.query_by_label("Scan again").is_none());
         assert!(h.query_by_label("Room measurement details").is_some());
+    }
+
+    #[test]
+    fn show_async_reports_flat_wall_immediately_without_jargon() {
+        let scan = Arc::new(flat_wall_scan());
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 200.0))
+            .build_ui_state(
+                |ui, (scan, act): &mut (Arc<ScanData>, Actions)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    show_async(ui, scan, false, act);
+                },
+                (scan, Actions::default()),
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label("One flat wall: no depth here.").is_some());
+        let lower = CHECKING_WORDS.to_ascii_lowercase();
+        for banned in ["rung", "eigenvalue", "plane", "misfit"] {
+            assert!(!lower.contains(banned), "{banned} found in {lower:?}");
+        }
+        assert!(!CHECKING_WORDS.contains('\u{2014}'));
     }
 
     #[test]

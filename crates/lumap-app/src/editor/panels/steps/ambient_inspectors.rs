@@ -151,7 +151,11 @@ pub fn people_policy_controls(
     );
     if !has_camera {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(NEEDS_CAMERA_MSG).small().color(crate::theme::MUTED));
+            ui.label(
+                RichText::new(NEEDS_CAMERA_MSG)
+                    .small()
+                    .color(crate::theme::MUTED),
+            );
             if ui.small_button("Open Rig").clicked() {
                 state.workspace = super::super::shell::Workspace::Rig;
             }

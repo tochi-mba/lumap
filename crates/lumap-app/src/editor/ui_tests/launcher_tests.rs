@@ -210,8 +210,5 @@ fn keyboard_arrows_move_between_tiles_and_enter_plays_chosen() {
     settle(&mut h);
     h.key_press(Key::Enter);
     settle(&mut h);
-    assert_eq!(
-        h.state().editor.builtin_game_kind(),
-        Some(GameKind::ALL[1])
-    );
+    assert_eq!(h.state().editor.builtin_game_kind(), Some(GameKind::ALL[1]));
 }

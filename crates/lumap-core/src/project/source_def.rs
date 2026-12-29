@@ -247,6 +247,104 @@ pub enum SourceKind {
     Screen(ScreenShare),
     /// Photos and films of the show, one after another on one surface.
     Turns(super::Turns),
+    /// A user picture brought to life against the scanned room (e.g. peeking behind furniture).
+    BringToLife(BringToLife),
+}
+
+/// Which *Bring it to life* treatment runs on a user picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaTreatment {
+    /// Any picture peeks round an upright furniture edge and ducks on movement.
+    #[default]
+    BehindTheWardrobe,
+}
+
+impl MediaTreatment {
+    /// Every treatment offered in the *Bring it to life* Library section.
+    pub const ALL: [Self; 1] = [Self::BehindTheWardrobe];
+
+    /// Plain-English tile and menu label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::BehindTheWardrobe => "Something is behind the wardrobe",
+        }
+    }
+
+    /// Short description for search and hover text.
+    #[must_use]
+    pub const fn blurb(self) -> &'static str {
+        match self {
+            Self::BehindTheWardrobe => {
+                "Any picture hides behind real furniture, peeks round the edge, and ducks when you move"
+            }
+        }
+    }
+
+    /// One-line privacy statement shown beneath the tile.
+    #[must_use]
+    pub const fn keeps_line(self) -> &'static str {
+        match self {
+            Self::BehindTheWardrobe => "Keeps: only where your picture is on the disk.",
+        }
+    }
+
+    /// True when this treatment works best with a room scan.
+    #[must_use]
+    pub const fn needs_scan(self) -> bool {
+        matches!(self, Self::BehindTheWardrobe)
+    }
+}
+
+const fn default_btl_shyness() -> f32 {
+    0.60
+}
+
+const fn default_btl_size() -> f32 {
+    0.25
+}
+
+const fn default_btl_every_seconds() -> f32 {
+    20.0
+}
+
+/// Persistent settings for a *Bring it to life* picture treatment (`kind = "bring_to_life"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BringToLife {
+    /// The projector whose scan and motion it reads.
+    pub projector: String,
+    /// Show source id or relative `<show>.media/` filename of the picture it uses.
+    pub content: String,
+    /// Which treatment runs on the picture.
+    pub treatment: MediaTreatment,
+    /// How eagerly room motion makes it duck (`0.0..=1.0`, default `0.60`).
+    #[serde(default = "default_btl_shyness")]
+    pub shyness: f32,
+    /// Height share of the wall (`0.05..=0.60`, default `0.25`).
+    #[serde(default = "default_btl_size")]
+    pub size: f32,
+    /// Seconds between peek cycles (`5.0..=120.0`, default `20.0`).
+    #[serde(default = "default_btl_every_seconds")]
+    pub every_seconds: f32,
+    /// Which detected hiding edges are enabled; empty means all edges.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hiding_places: Vec<usize>,
+}
+
+impl Default for BringToLife {
+    fn default() -> Self {
+        Self {
+            projector: String::new(),
+            content: String::new(),
+            treatment: MediaTreatment::BehindTheWardrobe,
+            shyness: default_btl_shyness(),
+            size: default_btl_size(),
+            every_seconds: default_btl_every_seconds(),
+            hiding_places: Vec::new(),
+        }
+    }
 }
 
 const fn default_screen_fps() -> u32 {
@@ -423,6 +521,7 @@ impl SourceKind {
             Self::Widget(_) => "widget",
             Self::Screen(_) => "screen",
             Self::Turns(_) => "turns",
+            Self::BringToLife(_) => "bring-to-life",
         }
     }
 
@@ -523,5 +622,42 @@ mod tests {
             ScreenShare::default_called_from_app("chrome.exe"),
             "Chrome".to_string()
         );
+    }
+
+    #[test]
+    fn bring_to_life_round_trips_and_old_source_toml_still_parses() {
+        let legacy: Source = toml::from_str("id = \"old\"\nkind = \"solid\"\ncolor = [1.0, 1.0, 1.0, 1.0]\n").unwrap();
+        assert_eq!(legacy.kind.label(), "solid");
+
+        let minimal: Source = toml::from_str(
+            "id = \"peek\"\nkind = \"bring_to_life\"\nprojector = \"left\"\ncontent = \"cat.png\"\n",
+        )
+        .unwrap();
+        let SourceKind::BringToLife(btl) = &minimal.kind else {
+            panic!("expected bring_to_life source");
+        };
+        assert_eq!(btl.projector, "left");
+        assert_eq!(btl.content, "cat.png");
+        assert_eq!(btl.treatment, MediaTreatment::BehindTheWardrobe);
+        assert!((btl.shyness - 0.60).abs() < 1e-6);
+        assert!((btl.size - 0.25).abs() < 1e-6);
+        assert!((btl.every_seconds - 20.0).abs() < 1e-6);
+        assert!(btl.hiding_places.is_empty());
+        assert_eq!(minimal.kind.label(), "bring-to-life");
+
+        let full = Source {
+            id: "peek".into(),
+            kind: SourceKind::BringToLife(BringToLife {
+                projector: "right".into(),
+                content: "poster".into(),
+                treatment: MediaTreatment::BehindTheWardrobe,
+                shyness: 0.85,
+                size: 0.35,
+                every_seconds: 12.0,
+                hiding_places: vec![0, 2],
+            }),
+        };
+        let toml_text = toml::to_string(&full).unwrap();
+        assert_eq!(toml::from_str::<Source>(&toml_text).unwrap(), full);
     }
 }

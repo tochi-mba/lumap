@@ -198,7 +198,9 @@ fn simple_tile_meta(
             format!("solid:{i}"),
             super::SOLID_PRESETS
                 .get(*i)
-                .map_or("Solid light", |p| p.0)
+                .map_or("Solid light", |p| {
+                    lumap_core::library::Item::SolidLight(p.0).name()
+                })
                 .to_string(),
             None,
         )),
@@ -362,7 +364,8 @@ fn apply_tint_and_strength(base: [f32; 4], hue_shift: f64, how_much: f64) -> [f3
     let tint = lumap_core::tile_remix::tint_for_colour(hue_shift);
     let mix = if hue_shift.abs() < 1e-4 { 0.0 } else { 0.45 };
     let gain = how_much.clamp(0.0, 1.0) as f32;
-    let chan = |b: f32, t: u8| ((b * (1.0 - mix) + (f32::from(t) / 255.0) * mix) * gain).clamp(0.0, 1.0);
+    let chan =
+        |b: f32, t: u8| ((b * (1.0 - mix) + (f32::from(t) / 255.0) * mix) * gain).clamp(0.0, 1.0);
     [
         chan(base[0], tint[0]),
         chan(base[1], tint[1]),
@@ -420,7 +423,8 @@ pub fn panel(ui: &mut egui::Ui, editor: &mut Editor, state: &mut RemixState) {
                     if let Some(updated) = state.open.take() {
                         open = updated;
                     }
-                    editor.status = format!("Kept \"{}\" in {MINE_SECTION}.", open.keep_name.trim());
+                    editor.status =
+                        format!("Kept \"{}\" in {MINE_SECTION}.", open.keep_name.trim());
                 } else if let Some(updated) = state.open.take() {
                     open = updated;
                 }
@@ -438,7 +442,12 @@ pub fn panel(ui: &mut egui::Ui, editor: &mut Editor, state: &mut RemixState) {
     }
 }
 
-fn slider_row(ui: &mut egui::Ui, draft: &mut TileRemix, slider: RemixSlider, addr_id: &str) -> bool {
+fn slider_row(
+    ui: &mut egui::Ui,
+    draft: &mut TileRemix,
+    slider: RemixSlider,
+    addr_id: &str,
+) -> bool {
     let (lo, hi) = slider.range();
     let mut val = draft.get_slider(slider);
     let hover = slider
@@ -492,7 +501,8 @@ pub fn mine_section(
             let [r, g, b] = remix.shelf_tint();
             let swatch = Color32::from_rgb(r, g, b);
             ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
                 ui.painter().rect_filled(rect, 3.0, swatch);
                 if ui
                     .button(&remix.name)

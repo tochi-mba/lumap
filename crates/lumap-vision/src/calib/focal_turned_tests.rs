@@ -352,6 +352,32 @@ fn right_angle_recovers_focal_and_rejects_outliers_or_acute_pairs() {
     // Directions far from 60..120 degrees apart are rejected.
     let acute = from_right_angle(Vec2::new(-100.0, 0.0), Vec2::new(-120.0, 0.0), 0.005, prior);
     assert_eq!(acute, None);
+
+    // Same-side directions inside 60..120 degrees yield a non-positive -(v1 . v2) and are rejected.
+    let same_side = from_right_angle(Vec2::new(100.0, 0.0), Vec2::new(3000.0, 0.0), 0.005, prior);
+    assert_eq!(same_side, None);
+
+    // Invalid prior error shares cannot bypass the 2-sigma outlier guard.
+    for bad_err in [f64::NAN, 0.0, -0.15] {
+        let bad_prior = FocalEstimate {
+            error_share: bad_err,
+            ..prior
+        };
+        assert_eq!(
+            from_right_angle(
+                Vec2::new(-f_true, 0.0),
+                Vec2::new(f_true, 0.0),
+                0.005,
+                bad_prior
+            ),
+            None
+        );
+    }
+
+    // A realistic slightly non-square room pair (763 px vs 896 px guess) stays within 2 sigma.
+    let room =
+        from_right_angle(Vec2::new(-763.0, 0.0), Vec2::new(763.0, 0.0), 0.005, prior).unwrap();
+    assert!((room.focal_px - 763.0).abs() < 1e-6);
 }
 
 #[test]

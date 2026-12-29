@@ -728,7 +728,8 @@ impl FrameSource for ClockSource {
             self.pending_hour_sound = true;
         }
         let (key, at) = art::frame_key(self.look, s);
-        let base = if let Some((_, frame)) = self.drawn.as_ref().filter(|(drawn, _)| *drawn == key) {
+        let base = if let Some((_, frame)) = self.drawn.as_ref().filter(|(drawn, _)| *drawn == key)
+        {
             Arc::clone(frame)
         } else {
             let frame = self.draw(at, t);

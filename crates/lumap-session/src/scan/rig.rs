@@ -438,7 +438,10 @@ impl RigMemory {
         let mut memory: Self = match toml::from_str(&text) {
             Ok(m) => m,
             Err(e) => {
-                log::warn!("rig memory {} ignored (malformed TOML): {e}", path.display());
+                log::warn!(
+                    "rig memory {} ignored (malformed TOML): {e}",
+                    path.display()
+                );
                 return Self::default();
             }
         };

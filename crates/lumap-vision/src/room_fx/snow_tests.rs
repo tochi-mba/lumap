@@ -352,7 +352,11 @@ fn snow_clips_inside_solid_unreached_tv_and_ignores_stairstep_unreached_steps() 
     let people = Gray::new(240, 180);
     let drive = Drive::quiet(&f, &people, 1.0);
     let mut snow = Snowfall::new(&f, 11);
-    assert_eq!(snow.ledges.len(), 1, "only ground fallback, no TV stair-steps");
+    assert_eq!(
+        snow.ledges.len(),
+        1,
+        "only ground fallback, no TV stair-steps"
+    );
     let mut out = Rgba::default();
     for _ in 0..45 {
         snow.step(&drive, DT);

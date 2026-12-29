@@ -120,7 +120,12 @@ pub fn suggest_second_camera(input: &QuickPairInput<'_>) -> QuickPairSuggestion 
                 cam.name
             )
         };
-        let hover = format_hover(&cam.name, input.main_delay_ms, cam.delay_ms, input.main_coverage);
+        let hover = format_hover(
+            &cam.name,
+            input.main_delay_ms,
+            cam.delay_ms,
+            input.main_coverage,
+        );
         return QuickPairSuggestion::TrySecondCamera {
             try_label: format!("Try it: {}", cam.name),
             not_now_label: format!("Not now: {}", cam.name),
@@ -411,10 +416,7 @@ mod tests {
         );
         assert_eq!(
             gain_summary(Some(1200), Some(1300), Some(0.85)),
-            (
-                "It did not help here: delay stayed at 1.3 s.".into(),
-                false
-            )
+            ("It did not help here: delay stayed at 1.3 s.".into(), false)
         );
     }
 

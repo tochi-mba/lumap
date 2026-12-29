@@ -158,7 +158,10 @@ mod tests {
         assert!(!after.hydrate_focus_at(start + ONE_HOUR_SECS + 60));
         assert!(!after.is_focus_active());
         assert!(!read_focus_config(&after.project).enabled);
-        assert_eq!(after.focus_status_line_at(start + ONE_HOUR_SECS), "Room normal");
+        assert_eq!(
+            after.focus_status_line_at(start + ONE_HOUR_SECS),
+            "Room normal"
+        );
 
         // Running session reconciles expiry cleanly at the deadline.
         assert!(e.reconcile_focus_at(start + ONE_HOUR_SECS));

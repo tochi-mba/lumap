@@ -126,4 +126,121 @@ mod tests {
         );
         assert!(dark_after(&mut state, true), "it is still there");
     }
+
+    fn pixel_luminance(p: [u8; 4]) -> f64 {
+        let alpha = f64::from(p[3]) / 255.0;
+        if alpha <= 0.0 {
+            return 0.0;
+        }
+        let part = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        alpha * (0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2]))
+    }
+
+    fn grid_luminance(frame: &lumap_sources::Frame) -> Vec<f64> {
+        const PLACES: usize = 8;
+        const POINTS: usize = 4;
+        let across = PLACES * POINTS;
+        let mut lit = vec![0.0; PLACES * PLACES];
+        for y in 0..across {
+            for x in 0..across {
+                let cx = x * frame.width as usize / across;
+                let cy = y * frame.height as usize / across;
+                let i = (cy * frame.width as usize + cx) * 4;
+                let p = [
+                    frame.rgba[i],
+                    frame.rgba[i + 1],
+                    frame.rgba[i + 2],
+                    frame.rgba[i + 3],
+                ];
+                lit[y / POINTS * PLACES + x / POINTS] += pixel_luminance(p) / (POINTS * POINTS) as f64;
+            }
+        }
+        lit
+    }
+
+    fn max_flashes_per_second(frames: &[Vec<f64>], rate: usize) -> usize {
+        const PLACES: usize = 8;
+        if frames.is_empty() {
+            return 0;
+        }
+        let worst_second = |lit: &[f64]| {
+            let (mut low, mut high) = (lit[0], lit[0]);
+            let mut rising = None;
+            let mut turns = Vec::new();
+            for (i, &v) in lit.iter().enumerate() {
+                (low, high) = (low.min(v), high.max(v));
+                if rising != Some(true) && v - low >= 0.1 && low < 0.8 {
+                    (rising, high) = (Some(true), v);
+                    turns.push(i);
+                } else if rising != Some(false) && high - v >= 0.1 && v < 0.8 {
+                    (rising, low) = (Some(false), v);
+                    turns.push(i);
+                }
+                match rising {
+                    Some(true) => low = v,
+                    Some(false) => high = v,
+                    None => {}
+                }
+            }
+            let in_sec = |i: &usize| turns.iter().filter(|t| (*i..i + rate).contains(t)).count();
+            turns.iter().map(in_sec).max().unwrap_or(0) / 2
+        };
+        let mut worst: Vec<usize> = (0..PLACES * PLACES)
+            .map(|cell| {
+                let series: Vec<f64> = frames.iter().map(|s| s[cell]).collect();
+                worst_second(&series)
+            })
+            .collect();
+        worst.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+        worst[worst.len() / 4]
+    }
+
+    #[test]
+    fn runs_in_every_stage_scene_with_dark_borders_and_safe_flash_rate() {
+        use crate::room_stage::{Run, Scene, Stage, FPS};
+        use lumap_core::project::PHOTOSAFE_FLASHES_PER_SECOND;
+
+        let stage = Stage::new();
+        let limit = PHOTOSAFE_FLASHES_PER_SECOND as usize;
+        for scene in Scene::ALL {
+            let scan = stage.scan(scene);
+            let size = super::super::source_size(Some(scan));
+            let reach = scan.reach_at(size);
+            let mut run = Run::new(&stage, RoomEffect::KeepShadow, scene, None);
+            let mut drew = false;
+            let mut samples = Vec::with_capacity((14 * FPS) as usize);
+            for i in 0..14 * FPS {
+                let frame = run.next_frame();
+                assert_eq!((frame.width, frame.height), size, "{scene:?}");
+                samples.push(grid_luminance(&frame));
+                if i % 3 != 0 {
+                    continue;
+                }
+                for (n, px) in frame.rgba.chunks_exact(4).enumerate() {
+                    let (x, y) = (n as u32 % frame.width, n as u32 / frame.width);
+                    assert!(
+                        px[3] > 0 || px[..3] == [0, 0, 0],
+                        "{scene:?}: clear is not black at ({x}, {y})"
+                    );
+                    if reach.dt.get(x, y) <= reach.band {
+                        assert_eq!(px, [0; 4], "{scene:?}: border lit at ({x}, {y})");
+                    }
+                    drew |= px[3] > 0;
+                }
+            }
+            assert!(drew, "{scene:?}: drew nothing");
+            let flashes = max_flashes_per_second(&samples, FPS as usize);
+            assert!(
+                flashes <= limit,
+                "{scene:?}: {flashes} flashes/s exceeds cap of {limit}"
+            );
+        }
+    }
 }

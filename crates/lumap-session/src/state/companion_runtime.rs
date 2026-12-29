@@ -332,6 +332,33 @@ impl Editor {
                 .motion_at
                 .map(|[x, y]| [(x as f32).clamp(0.0, 1.0), (y as f32).clamp(0.0, 1.0)]);
         }
+        // When the primary camera misses a hand or person, keep following the fused multi-camera
+        // world so covering one camera does not drop companion tracking.
+        let wall_shape = scan.map_or(9.0 / 16.0, |s| {
+            f64::from(s.corr.proj_h) / f64::from(s.corr.proj_w.max(1))
+        });
+        let wall_w = crate::vision::clock::room::PICTURE_WIDTH_M;
+        let wall_h = (wall_w * wall_shape).max(1e-6);
+        let to_wall_norm = |p: Vec2| {
+            [
+                (p.x / wall_w).clamp(0.0, 1.0) as f32,
+                (p.y / wall_h).clamp(0.0, 1.0) as f32,
+            ]
+        };
+        if hand_pos.is_none() {
+            hand_pos = self
+                .hands()
+                .iter()
+                .find(|h| !h.count_only)
+                .map(|h| to_wall_norm(h.drawn));
+        }
+        if presence_pos.is_none() {
+            presence_pos = self
+                .people()
+                .iter()
+                .find(|p| !p.count_only)
+                .map(|p| to_wall_norm(p.drawn));
+        }
         (hand_pos, shadow_hit, presence_pos, spot_pos)
     }
 
@@ -571,11 +598,6 @@ impl Editor {
     }
 
     pub(super) fn push_companion_render_state(&self, now_secs: f64) {
-        let mut guard = self
-            .companion
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
         let cfg = &self.project.companion;
         let fx = &self.companion.turn_effects;
         let life_look = self.life_render_look();
@@ -655,6 +677,11 @@ impl Editor {
             calm: life_look.calm,
             film_playing: life_look.film_playing,
         };
+        let mut guard = self
+            .companion
+            .shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if *guard != next {
             *guard = next;
         }

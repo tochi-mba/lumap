@@ -162,7 +162,7 @@ a surface close to its own shape, a tall scene fills the surface and loses a lit
 a wide wall you see all of it in the middle, with its own soft reflection on each side, fading to
 black. If you press a choice under [Picture shape](surfaces.md#picture-shape), you get that instead:
 *Fill* cuts the scene to cover the surface, *Whole picture* always shows all of it, and *Stretch*
-pulls it to the surface's shape.
+pulls it to the surface's shape. Press *Automatic* to let the scene fit itself again.
 
 ## Edges, walls, nature and the rest
 

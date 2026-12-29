@@ -440,7 +440,11 @@ pub fn extract_joins(planes: &Planes, sigma_k: f64, nearer_sign: f64) -> Vec<Sha
             continue;
         };
         let mid = border.iter().fold(Vec2::ZERO, |acc, &p| acc + p) * (1.0 / border.len() as f64);
-        let Some(step) = r.eyes.step(mid, pa.plane).filter(|s| s.is_finite() && *s > 1e-12) else {
+        let Some(step) = r
+            .eyes
+            .step(mid, pa.plane)
+            .filter(|s| s.is_finite() && *s > 1e-12)
+        else {
             continue;
         };
         let eff_sigma_k = if sigma_k.is_finite() && sigma_k > 0.0 {
@@ -750,7 +754,10 @@ mod tests {
             band: Vec::new(),
         };
         for i in 0..n {
-            let c = Vec2::new(f64::from(i as u32 % cw) + 0.5, f64::from(i as u32 / cw) + 0.5);
+            let c = Vec2::new(
+                f64::from(i as u32 % cw) + 0.5,
+                f64::from(i as u32 / cw) + 0.5,
+            );
             if let Some(p) = room.seen(c).and_then(|hit| room.lit(&hit)) {
                 let p = p + Vec2::new(rng.bell(), rng.bell()) * 0.25;
                 map.proj[i] = [p.x as f32, p.y as f32];
@@ -772,8 +779,18 @@ mod tests {
         );
         // Verify bit-identical shared edge endpoints and valid camera-photo bounds.
         for j in &joins {
-            assert!(j.p0.x >= 0.0 && j.p0.x <= f64::from(cw) && j.p0.y >= 0.0 && j.p0.y <= f64::from(ch));
-            assert!(j.p1.x >= 0.0 && j.p1.x <= f64::from(cw) && j.p1.y >= 0.0 && j.p1.y <= f64::from(ch));
+            assert!(
+                j.p0.x >= 0.0
+                    && j.p0.x <= f64::from(cw)
+                    && j.p0.y >= 0.0
+                    && j.p0.y <= f64::from(ch)
+            );
+            assert!(
+                j.p1.x >= 0.0
+                    && j.p1.x <= f64::from(cw)
+                    && j.p1.y >= 0.0
+                    && j.p1.y <= f64::from(ch)
+            );
         }
     }
 }

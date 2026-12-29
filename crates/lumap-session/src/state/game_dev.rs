@@ -165,6 +165,8 @@ pub struct GameDev {
     pub feed: FeedMeter,
     /// Write `stage.json` again into the last export folder whenever the room changes.
     pub auto_sync: bool,
+    /// Optional suffix describing extra pictures written in the last kit export.
+    pub last_export_note: String,
     /// The `stage.json` last written there.
     pub synced: Option<String>,
     /// When auto-sync may look again.
@@ -247,6 +249,7 @@ impl Editor {
         let kit = self.stage_kit_for_engines();
         let json = crate::stage_kit::write_stage_files(&kit, dir)?;
         self.exported_to(dir, json);
+        self.game.dev.last_export_note.clear();
         self.status = format!(
             "Exported Stage Kit ({}x{}, {surfaces}) to {}",
             kit.canvas_width,
@@ -257,18 +260,55 @@ impl Editor {
         Ok(dir.to_path_buf())
     }
 
-    /// Exports the Complete Game Kit into `dir`: `stage.json` v2, the template, the baked warps
-    /// and the engine packs `packs` asks for.
+    /// Primary ready scan used for optional depth/photo game-kit exports.
+    #[must_use]
+    pub fn primary_scan_for_kit(&self) -> Option<std::sync::Arc<crate::scan::ScanData>> {
+        for out in &self.project.outputs {
+            if out.enabled {
+                if let Some(scan) = self.scans.get(&out.id) {
+                    return Some(scan);
+                }
+            }
+        }
+        self.scans.ready().first().cloned()
+    }
+
+    /// Explains why the game kit's depth checkbox is unavailable, or `None` when depth is ready.
+    #[must_use]
+    pub fn game_kit_depth_note(&self) -> Option<String> {
+        let Some(scan) = self.primary_scan_for_kit() else {
+            return Some("Scan the room first".to_string());
+        };
+        if crate::stage_kit::depth_from_scan(&scan).is_some() {
+            return None;
+        }
+        let reason = scan.room3d_now().says();
+        Some(format!(
+            "This scan has no depth. Scan from a second place to get it. {reason}"
+        ))
+    }
+
+    /// Exports the Complete Game Kit into `dir`: `stage.json` v2, the template, the baked warps,
+    /// the engine packs `packs` asks for, and optional `depth.png` / `room.jpg`.
     pub fn export_game_kit(
         &mut self,
         dir: &Path,
         packs: KitPacks,
     ) -> anyhow::Result<GameKitReport> {
         let kit = self.stage_kit_for_engines();
-        let report = crate::stage_kit::write_game_kit(&self.project, &kit, dir, packs)?;
+        let scan = self.primary_scan_for_kit();
+        let report = crate::stage_kit::write_game_kit_with_scan(
+            &self.project,
+            &kit,
+            dir,
+            packs,
+            scan.as_deref(),
+        )?;
+        let note = crate::stage_kit::export_note(report.wrote_depth, report.wrote_room_photo);
         self.exported_to(dir, report.json.clone());
+        self.game.dev.last_export_note.clone_from(&note);
         self.status = format!(
-            "Exported the Complete Game Kit ({files}, {warps}) to {}",
+            "Exported the Complete Game Kit ({files}, {warps}) to {}{note}",
             dir.display(),
             files = count(report.files.len(), "file"),
             warps = count(report.baked_outputs, "projector warp")

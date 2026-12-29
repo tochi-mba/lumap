@@ -520,7 +520,12 @@ fn game_mode_alone_evaluates_auto_hands_and_streams_hand_osc() {
     }
 
     // With stream_vision ticked, a hand in the picture reaches the OSC listener on the port.
-    let seen = report(cam_name, 1.0, (Some(Shape::Open), START, 0.0), Gesture::Pinch);
+    let seen = report(
+        cam_name,
+        1.0,
+        (Some(Shape::Open), START, 0.0),
+        Gesture::Pinch,
+    );
     app.stream_game_vision(&seen);
     let mut saw_hand_osc = false;
     let mut buf = [0u8; 1024];

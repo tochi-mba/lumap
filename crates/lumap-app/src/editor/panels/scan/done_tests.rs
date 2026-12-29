@@ -417,8 +417,10 @@ fn planes_headline_shows_flat_faces_and_fallback_triggers_scan_again() {
     let good = Summary {
         flat_faces: 5,
         bent_parts: 1,
+        unread_places: 1,
         share: 0.82,
         median_error_px: Some(0.42),
+        face_errors_px: vec![0.31, 0.42, 0.54],
     };
     let mut h_good = egui_kittest::Harness::builder()
         .with_size(egui::vec2(520.0, 420.0))
@@ -450,14 +452,16 @@ fn planes_headline_shows_flat_faces_and_fallback_triggers_scan_again() {
         });
     h_good.run_steps(2);
     assert!(h_good
-        .query_by_label("Found 5 flat faces, 1 curved thing")
+        .query_by_label("Found 5 flat faces, 1 curved thing and 1 place lumap could not read")
         .is_some());
 
     let fallback = Summary {
         flat_faces: 2,
         bent_parts: 0,
+        unread_places: 3,
         share: 0.45,
         median_error_px: Some(1.1),
+        face_errors_px: vec![0.9, 1.3],
     };
     let mut h_fb = egui_kittest::Harness::builder()
         .with_size(egui::vec2(520.0, 420.0))
@@ -618,7 +622,9 @@ fn verdict_and_closing_check_render_word_sentence_and_details() {
             h.run_steps(2);
             assert!(h.query_by_label_contains("Decoded:").is_some());
             assert!(h.query_by_label_contains("Contrast: 40.0 levels").is_some());
-            assert!(h.query_by_label_contains("Lens residual: 0.45 px").is_some());
+            assert!(h
+                .query_by_label_contains("Lens residual: 0.45 px")
+                .is_some());
             assert!(h.query_by_label_contains("Closing check failed").is_some());
         }
     }
@@ -739,5 +745,55 @@ fn fallback_gamma_response_notice_shows_on_done_facts() {
     assert!(
         h.query_by_label(expected).is_some(),
         "missing fallback gamma notice: {expected}"
+    );
+}
+
+#[test]
+fn single_place_carry_walk_shows_honest_one_place_only_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let editor = Editor::new(demo_project(), None);
+    let mut session = ScanSession::start(
+        Kind::Full,
+        &editor,
+        &[],
+        "",
+        dir.path().to_path_buf(),
+        Instant::now(),
+    );
+    session.set_walk_one_place_for_test(true);
+    let scan = lumap_session::scan::leaning_scan("left");
+    let mut pointing = spots::Pointing::default();
+    let mut hovered = None;
+    let mut menu = |_ui: &mut egui::Ui| {};
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(520.0, 420.0))
+        .build_ui(|ui| {
+            if ui.ctx().cumulative_frame_nr() == 0 {
+                crate::theme::apply(ui.ctx());
+            }
+            let about = Facts {
+                session: &session,
+                scan: &scan,
+                places: &[],
+                cut: None,
+                focus_stats: None,
+                took: None,
+                planes: None,
+            };
+            let mut scan_again = false;
+            let _ = facts(
+                ui,
+                &about,
+                &mut pointing,
+                &mut hovered,
+                &mut scan_again,
+                &mut menu,
+            );
+        });
+    h.run_steps(2);
+    let expected = lumap_vision::carry_tags::ONE_PLACE_ONLY_LINE;
+    assert!(
+        h.query_by_label(expected).is_some(),
+        "missing one-place-only notice: {expected}"
     );
 }

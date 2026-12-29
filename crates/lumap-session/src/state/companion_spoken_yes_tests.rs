@@ -31,7 +31,8 @@ fn spoken_yes_approves_ask_raised_by_voice_or_owner() {
     for raiser in [CompanionAsker::Voice, CompanionAsker::Owner] {
         let mut e = make_editor();
         queue_turn_off_ask(&mut e, raiser, 1.0);
-        let handled = e.answer_companion_ask_in_words("yes", TellFrom::Lumap, CompanionAsker::Voice, 2.0);
+        let handled =
+            e.answer_companion_ask_in_words("yes", TellFrom::Lumap, CompanionAsker::Voice, 2.0);
         assert!(handled, "spoken yes should be handled for {raiser:?}");
         assert!(
             e.bus.companion_ask.is_none(),
@@ -58,7 +59,10 @@ fn spoken_yes_does_not_approve_guest_phone_or_outside_ai_ask() {
 
         let handled =
             e.answer_companion_ask_in_words("yes", TellFrom::Lumap, CompanionAsker::Voice, 2.0);
-        assert!(handled, "spoken yes should answer with a message for {raiser:?}");
+        assert!(
+            handled,
+            "spoken yes should answer with a message for {raiser:?}"
+        );
         assert!(
             e.project.companion.enabled,
             "spoken yes must NOT approve an ask raised by {raiser:?}"

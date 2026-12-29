@@ -117,7 +117,11 @@ pub fn unsaved_warnings(dir: &Path, shows: &[PathBuf], now: SystemTime) -> Vec<U
         if age < warn_after {
             continue;
         }
-        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         if texts.iter().any(|t| t.contains(name.as_str())) {
             continue;
         }
@@ -727,7 +731,9 @@ mod tests {
         // At day 24 (6 days left): warns with exact wording.
         let warns = unsaved_warnings(&unsaved, &[], now + Duration::from_secs(24 * 86_400));
         assert_eq!(warns.len(), 1);
-        assert!(warns[0].message.contains("The scan of an unsaved show from"));
+        assert!(warns[0]
+            .message
+            .contains("The scan of an unsaved show from"));
         assert!(warns[0].message.contains("will be removed on"));
         assert!(warns[0].message.contains("Save the show to keep it."));
 

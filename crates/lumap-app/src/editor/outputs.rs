@@ -288,7 +288,8 @@ pub fn show_output_windows(
         // Never dump an AlwaysOnTop borderless window onto the operator's screen when an
         // assigned physical projector is unplugged mid-show; wait to reattach when it returns.
         if waiting_for_monitor(&output, monitors) {
-            if let Some(msg) = desk_behind::unplugged_notice(&desk_behind::load_state(ctx), &id, true)
+            if let Some(msg) =
+                desk_behind::unplugged_notice(&desk_behind::load_state(ctx), &id, true)
             {
                 editor.status = msg;
             }

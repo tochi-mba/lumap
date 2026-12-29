@@ -54,9 +54,10 @@ pub fn was_asked(project: &Project) -> bool {
 
 /// Records that *When do you sleep?* was asked so it does not reopen by itself.
 pub fn mark_asked(project: &mut Project) {
-    project
-        .extra
-        .insert(SLEEP_HOURS_ASKED_KEY.to_string(), toml::Value::Boolean(true));
+    project.extra.insert(
+        SLEEP_HOURS_ASKED_KEY.to_string(),
+        toml::Value::Boolean(true),
+    );
 }
 
 /// Dismisses *When do you sleep?* without changing any night, quiet, or Last Light setting.

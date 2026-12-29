@@ -162,8 +162,7 @@ fn blueprint_ignores_isolated_specks_and_clips_inside_solid_unreached_tv() {
 
     // Isolated 2x2 decode specks alone produce zero lines.
     let specks = Gray::from_fn(160, 90, |x, y| {
-        if ((20..22).contains(&x) && (20..22).contains(&y))
-            || ((110..113).contains(&x) && y == 60)
+        if ((20..22).contains(&x) && (20..22).contains(&y)) || ((110..113).contains(&x) && y == 60)
         {
             255
         } else {

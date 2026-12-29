@@ -82,6 +82,7 @@ enum CommandOp {
     WallSimAllProjectors,
     Save,
     ScanAll,
+    AimCamera,
     OpenCalibrationStudio,
     AlignCheck,
     ToggleCoach,
@@ -169,6 +170,9 @@ fn missing_step(item: &CommandItem, editor: &Editor) -> Option<(Step, &'static s
             vec![Want::ReviewWithCopilot],
         )),
         CommandOp::ScanAll => Some((Step::AddProjector, "scan with it", vec![Want::ScanRoom])),
+        CommandOp::AimCamera if editor.project.outputs.is_empty() => {
+            Some((Step::AddProjector, "aim the camera", Vec::new()))
+        }
         CommandOp::GoLive => Some((Step::AddProjector, "go live", Vec::new())),
         CommandOp::Bus(lumap_core::command::Command::Identify) => {
             Some((Step::AddProjector, "flash its name", Vec::new()))
@@ -339,6 +343,13 @@ fn collect_items(
         .outputs
         .is_empty()
         .then(|| "Add a projector first".into());
+    let no_aim = if editor.show_mode {
+        Some("Leave show mode to aim the camera".into())
+    } else if editor.project.blackout {
+        Some("End blackout to aim the camera".into())
+    } else {
+        no_out.clone()
+    };
     let no_surf = editor
         .project
         .surfaces
@@ -402,6 +413,7 @@ fn collect_items(
         "Undo", "undo history step", Some("Ctrl+Z"), no_undo => Undo;
         "Redo", "redo history step", Some("Ctrl+Y"), no_redo => Redo;
         "Scan the room (every projector)", "scan room every projector", None, no_out.clone() => ScanAll;
+        "Aim the camera", "aim it wall squares camera check", None, no_aim => CommandOp::AimCamera;
         "Open Room Calibration Studio", "room calibration studio scan", None, None => OpenCalibrationStudio;
         "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
         super::first_light::words::START, "first light guided first run new show projector", None, None => CommandOp::FirstLight;
@@ -653,6 +665,10 @@ fn execute(
         CommandOp::LibraryTile(tile) => library_items::execute_tile(&tile, editor, canvas),
         CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
         CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
+        CommandOp::AimCamera => {
+            state.workspace = Workspace::Rig;
+            super::steps::camera::request_aim_start(ctx);
+        }
         other => execute_action(&other, editor, state, actions),
     }
     state.palette.open = false;
@@ -927,6 +943,10 @@ mod tests {
         assert_eq!(find("Blackout:").action_hint, Some("turn off"));
         assert!(items.iter().any(|i| i.label == "Undo"));
         assert!(items.iter().any(|i| i.label == "Redo"));
+        assert_eq!(
+            find("Aim the camera").disabled_reason.as_deref(),
+            Some("End blackout to aim the camera")
+        );
 
         // Every card by its question, and by what it used to be called.
         let sharp = find("Test card: Is it sharp?");

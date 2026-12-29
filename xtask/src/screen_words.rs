@@ -385,7 +385,8 @@ mod tests {
         let other_crate = "[workspace.dependencies]\nother = { features = [\"clipboard\"] }\neframe = { version = \"0.37\", features = [\"accesskit\"] }\n";
         assert!(clipboard_feature(other_crate).is_some());
 
-        let wrong_section = "[dependencies]\neframe = { version = \"0.37\", features = [\"clipboard\"] }\n";
+        let wrong_section =
+            "[dependencies]\neframe = { version = \"0.37\", features = [\"clipboard\"] }\n";
         assert!(clipboard_feature(wrong_section).is_some());
     }
 

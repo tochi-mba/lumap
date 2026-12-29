@@ -334,7 +334,14 @@ fn room_edges_excludes_unreached_interior_and_border_while_keeping_rim() {
     let mut out = Rgba::default();
     light::begin(&mut out, 80, 40);
     // Wide wave passing over the whole frame so every retained edge pixel lights up.
-    light_edges_passed(&mut out, &re, [40.0, 20.0], [1.0, 0.8, 0.4, 1.0], 100.0, 100.0);
+    light_edges_passed(
+        &mut out,
+        &re,
+        [40.0, 20.0],
+        [1.0, 0.8, 0.4, 1.0],
+        100.0,
+        100.0,
+    );
     // Strictly interior TV pixels are excluded.
     for y in 11..=29u32 {
         for x in 26..=54u32 {

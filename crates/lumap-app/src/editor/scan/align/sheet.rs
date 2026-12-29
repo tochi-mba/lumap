@@ -119,7 +119,14 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
         return;
     };
     let proven = report.proven_with(align.scale_mm_per_px, align.stale_after_bump);
-    summary(ui, report, &proven, &align.history, align.stale_after_bump, actions);
+    summary(
+        ui,
+        report,
+        &proven,
+        &align.history,
+        align.stale_after_bump,
+        actions,
+    );
     ui.add_space(6.0);
     sides(ui, report, &proven, align.stale_after_bump);
     ui.add_space(8.0);
@@ -186,9 +193,8 @@ fn summary(
     } else {
         ui.visuals().text_color()
     };
-    let head_label = ui.add(
-        egui::Label::new(RichText::new(&head).strong().color(head_color)).wrap(),
-    );
+    let head_label =
+        ui.add(egui::Label::new(RichText::new(&head).strong().color(head_color)).wrap());
     head_label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &head));
     if !stale && (proven.unsure_count > 0 || proven.proven_count == 0) {
         if ui
@@ -423,7 +429,9 @@ fn sides(ui: &mut egui::Ui, report: &Report, proven: &ProvenReport, stale: bool)
                             ui.label(names.get(c_idx).map_or("", String::as_str));
                             let text = scored.map_or_else(
                                 || offset_text(check),
-                                |sc| format!("{} - {}", verdict_text(sc.verdict), offset_text(check)),
+                                |sc| {
+                                    format!("{} - {}", verdict_text(sc.verdict), offset_text(check))
+                                },
                             );
                             let col =
                                 scored.map_or(theme::MUTED, |sc| verdict_colour(sc.verdict, stale));
@@ -439,5 +447,7 @@ fn sides(ui: &mut egui::Ui, report: &Report, proven: &ProvenReport, stale: bool)
 }
 
 fn row_a11y(resp: &egui::Response, scored: &ScoredSide) {
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &scored.accessible_label));
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Label, true, &scored.accessible_label)
+    });
 }

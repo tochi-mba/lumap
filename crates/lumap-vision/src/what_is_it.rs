@@ -295,9 +295,8 @@ impl WallClassifier {
             let drift = self.ambient_delta[i] * input.gain;
             let e_lo = (f32::from(input.expected_lo[i]) + drift).clamp(0.0, 255.0);
             let e_hi = (f32::from(input.expected_hi[i]) + drift).clamp(0.0, 255.0);
-            let b_fit =
-                ((self.base_black[i] + self.ambient_delta[i]) * input.gain + input.offset)
-                    .clamp(0.0, 255.0);
+            let b_fit = ((self.base_black[i] + self.ambient_delta[i]) * input.gain + input.offset)
+                .clamp(0.0, 255.0);
             if e_lo - b_fit < MIN_CONTRAST {
                 continue;
             }
@@ -377,14 +376,12 @@ impl WallClassifier {
                 continue;
             }
             let has_tex = self.texture_strength[i] >= MIN_TEXTURE;
-            let tol = PATTERN_TOL
-                .min(self.texture_strength[i] * 0.45)
-                .max(2.0);
-            let pattern_fits =
-                has_tex && (obs_hp[i] - self.black_hp[i] * input.gain).abs() <= tol;
+            let tol = PATTERN_TOL.min(self.texture_strength[i] * 0.45).max(2.0);
+            let pattern_fits = has_tex && (obs_hp[i] - self.black_hp[i] * input.gain).abs() <= tol;
             let in_expected = o >= e_lo - NOISE_MARGIN && o <= e_hi + NOISE_MARGIN;
             if in_expected {
-                let tex_erased = has_tex && !pattern_fits && obs_hp[i].abs() < self.black_hp[i].abs() * 0.5;
+                let tex_erased =
+                    has_tex && !pattern_fits && obs_hp[i].abs() < self.black_hp[i].abs() * 0.5;
                 labels[i] = if tex_erased {
                     CellLabel::Body
                 } else {
@@ -432,7 +429,8 @@ impl WallClassifier {
             let mid = 0.5 * (f32::from(input.expected_lo[i]) + f32::from(input.expected_hi[i]));
             let resid = (obs[i] - (mid + drift)) / gain;
             if resid.abs() <= NOISE_MARGIN {
-                self.ambient_delta[i] = (self.ambient_delta[i] + alpha * resid).clamp(-200.0, 200.0);
+                self.ambient_delta[i] =
+                    (self.ambient_delta[i] + alpha * resid).clamp(-200.0, 200.0);
             }
         }
     }
@@ -470,8 +468,8 @@ impl WallClassifier {
                 let offsets: Vec<f32> = cells
                     .iter()
                     .map(|&i| {
-                        let mid =
-                            0.5 * (f32::from(input.expected_lo[i]) + f32::from(input.expected_hi[i]));
+                        let mid = 0.5
+                            * (f32::from(input.expected_lo[i]) + f32::from(input.expected_hi[i]));
                         let drift = self.ambient_delta[i] * input.gain;
                         (obs[i] - (mid + drift)) / input.gain.max(0.1)
                     })

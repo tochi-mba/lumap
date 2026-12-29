@@ -447,7 +447,9 @@ mod tests {
             assert!(d.get_temp::<String>(err_key()).is_none());
             assert!(d.get_temp::<std::time::Instant>(time_key()).is_none());
             assert!(d.get_temp::<PreviewStamp>(stamp_key()).is_none());
-            assert!(d.get_temp::<AsyncPreviewRx<PreviewStamp>>(rx_key()).is_none());
+            assert!(d
+                .get_temp::<AsyncPreviewRx<PreviewStamp>>(rx_key())
+                .is_none());
         });
     }
 
@@ -471,7 +473,10 @@ mod tests {
             });
         let ctx = h.ctx.clone();
         set_camera_off(&ctx, true);
-        assert_eq!(ctx.data(|d| d.get_temp::<bool>(camera_off_key())), Some(true));
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<bool>(camera_off_key())),
+            Some(true)
+        );
         seed_all_preview_keys(&ctx);
 
         h.run();

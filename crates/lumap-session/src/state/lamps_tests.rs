@@ -507,34 +507,61 @@ fn forgotten_lamp_keeps_later_lamp_numbers_through_go_undo_redo_and_mid_fade() {
             role: None,
             values: BTreeMap::new(),
         };
-        cue.values
-            .insert("/game/lamp/1/rgb".into(), ParamValue::Text("#ff0000".into()));
-        cue.values
-            .insert("/game/lamp/2/rgb".into(), ParamValue::Text("#00ff00".into()));
-        cue.values
-            .insert("/game/lamp/3/rgb".into(), ParamValue::Text("#0000ff".into()));
+        cue.values.insert(
+            "/game/lamp/1/rgb".into(),
+            ParamValue::Text("#ff0000".into()),
+        );
+        cue.values.insert(
+            "/game/lamp/2/rgb".into(),
+            ParamValue::Text("#00ff00".into()),
+        );
+        cue.values.insert(
+            "/game/lamp/3/rgb".into(),
+            ParamValue::Text("#0000ff".into()),
+        );
         p.cues.push(cue);
     });
     // Forget A, GO cue, finish fade: B stays green, C stays blue.
     assert!(e.forget_pad(&a));
     assert!(e.cue_go(0, 10.0));
     e.tick_cues(11.0);
-    assert_eq!(e.project.game.lamp(&b).and_then(|l| l.rgb), Some([0, 255, 0]));
-    assert_eq!(e.project.game.lamp(&c).and_then(|l| l.rgb), Some([0, 0, 255]));
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
     // Undo brings A back at #1 with its own colour (never B's green), B and C keep theirs.
     assert!(e.undo());
     assert_eq!(e.project.game.lamp_number(&a), Some(1));
     assert_eq!(e.project.game.lamp_number(&b), Some(2));
     assert_eq!(e.project.game.lamp_number(&c), Some(3));
-    assert_eq!(e.project.game.lamp(&a).and_then(|l| l.rgb), Some([10, 10, 10]));
-    assert_eq!(e.project.game.lamp(&b).and_then(|l| l.rgb), Some([0, 255, 0]));
-    assert_eq!(e.project.game.lamp(&c).and_then(|l| l.rgb), Some([0, 0, 255]));
+    assert_eq!(
+        e.project.game.lamp(&a).and_then(|l| l.rgb),
+        Some([10, 10, 10])
+    );
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
     assert_eq!(e.project.cues[0].values.len(), 3);
     // Redo removes A again while B and C keep their colours.
     assert!(e.redo());
     assert_eq!(e.project.game.lamp(&a), None);
-    assert_eq!(e.project.game.lamp(&b).and_then(|l| l.rgb), Some([0, 255, 0]));
-    assert_eq!(e.project.game.lamp(&c).and_then(|l| l.rgb), Some([0, 0, 255]));
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
 
     // Mid-fade forget: start fade on A/B/C, forget A at t=20.4, finish at t=21.0.
     assert!(e.undo());
@@ -542,8 +569,14 @@ fn forgotten_lamp_keeps_later_lamp_numbers_through_go_undo_redo_and_mid_fade() {
     e.tick_cues(20.4);
     assert!(e.forget_pad(&a));
     e.tick_cues(21.0);
-    assert_eq!(e.project.game.lamp(&b).and_then(|l| l.rgb), Some([0, 255, 0]));
-    assert_eq!(e.project.game.lamp(&c).and_then(|l| l.rgb), Some([0, 0, 255]));
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
 
     // Wall-button / held-rule param target on /game/lamp/3/rgb still drives C.
     let patch = ParamPatch {

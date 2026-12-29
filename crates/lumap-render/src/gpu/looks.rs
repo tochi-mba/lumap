@@ -45,23 +45,99 @@ struct Shader {
     kind: GeneratorKind,
     /// Its `fs_main`, after [`COMMON`].
     wgsl: &'static str,
-    /// How far each of its motions has run at a time in seconds: angles of any size.
-    phases: fn(f64) -> [f64; 4],
+    /// Per-frame values worked out in `f64` and wrapped to each look's own period.
+    phases: fn(f64) -> [f32; 4],
 }
 
 /// Every look the card can draw. A kind that is not here is the processor's.
-const SHADERS: [Shader; 1] = [Shader {
-    kind: GeneratorKind::Plasma,
-    wgsl: include_str!("../shaders/look_plasma.wgsl"),
-    phases: plasma_phases,
-}];
+const SHADERS: [Shader; 7] = [
+    Shader {
+        kind: GeneratorKind::Plasma,
+        wgsl: include_str!("../shaders/look_plasma.wgsl"),
+        phases: plasma_phases,
+    },
+    Shader {
+        kind: GeneratorKind::ColorCycle,
+        wgsl: include_str!("../shaders/look_color_cycle.wgsl"),
+        phases: color_cycle_phases,
+    },
+    Shader {
+        kind: GeneratorKind::Radar,
+        wgsl: include_str!("../shaders/look_radar.wgsl"),
+        phases: radar_phases,
+    },
+    Shader {
+        kind: GeneratorKind::GridPulse,
+        wgsl: include_str!("../shaders/look_grid_pulse.wgsl"),
+        phases: grid_pulse_phases,
+    },
+    Shader {
+        kind: GeneratorKind::EdgeChase,
+        wgsl: include_str!("../shaders/look_edge_chase.wgsl"),
+        phases: edge_chase_phases,
+    },
+    Shader {
+        kind: GeneratorKind::Outline,
+        wgsl: include_str!("../shaders/look_outline.wgsl"),
+        phases: outline_phases,
+    },
+    Shader {
+        kind: GeneratorKind::Scan,
+        wgsl: include_str!("../shaders/look_scan.wgsl"),
+        phases: scan_phases,
+    },
+];
 
 /// The part of each of plasma's four waves that depends on the time.
-fn plasma_phases(t: f64) -> [f64; 4] {
-    [t, -1.3 * t, 0.7 * t, -2.0 * t]
+fn plasma_phases(t: f64) -> [f32; 4] {
+    // Wrapped while there are 64 bits: in the 32 the shader has, a look that has run for
+    // days would move in visible steps, and a quick one sooner.
+    [t, -1.3 * t, 0.7 * t, -2.0 * t].map(|p| p.rem_euclid(TAU) as f32)
 }
 
-fn look_uniforms(look: &LookPicture, phases: fn(f64) -> [f64; 4]) -> LookUniforms {
+/// Hue shift for `ColorCycle`, wrapped to `0..1`.
+fn color_cycle_phases(t: f64) -> [f32; 4] {
+    [(t * 0.1).rem_euclid(1.0) as f32, 0.0, 0.0, 0.0]
+}
+
+/// Sweep angle and three blip echo intensities for `Radar`.
+fn radar_phases(t: f64) -> [f32; 4] {
+    const BLIPS: [(f64, f64); 3] = [(0.22, -0.14), (-0.30, 0.18), (0.11, 0.32)];
+    let sweep = (t * 1.5).rem_euclid(TAU);
+    let echo = |(bx, by): (f64, f64)| {
+        let b_ang = by.atan2(bx).rem_euclid(TAU);
+        let b_behind = (sweep - b_ang).rem_euclid(TAU) / TAU;
+        (1.0 - b_behind).powi(2) as f32
+    };
+    [sweep as f32, echo(BLIPS[0]), echo(BLIPS[1]), echo(BLIPS[2])]
+}
+
+/// Pulse brightness factor in `0..=1` for `GridPulse`.
+fn grid_pulse_phases(t: f64) -> [f32; 4] {
+    let pulse = (t * 2.0).sin().mul_add(0.5, 0.5);
+    [pulse as f32, 0.0, 0.0, 0.0]
+}
+
+/// Perimeter head position in `0..4` for `EdgeChase`.
+fn edge_chase_phases(t: f64) -> [f32; 4] {
+    [(t * 1.2).rem_euclid(4.0) as f32, 0.0, 0.0, 0.0]
+}
+
+/// Breathing border width for `Outline`.
+fn outline_phases(t: f64) -> [f32; 4] {
+    let width = 0.03 + 0.07 * (t * 1.5).sin().mul_add(0.5, 0.5);
+    [width as f32, 0.0, 0.0, 0.0]
+}
+
+/// Across and down sweep bar positions for `Scan`.
+fn scan_phases(t: f64) -> [f32; 4] {
+    let turn = (t * 0.5).rem_euclid(2.0);
+    let across = if turn < 1.5 { turn } else { turn - 2.0 };
+    let down = if turn < 0.5 { turn + 1.0 } else { turn - 1.0 };
+    [across as f32, down as f32, 0.0, 0.0]
+}
+
+fn look_uniforms(look: &LookPicture, phases: fn(f64) -> [f32; 4]) -> LookUniforms {
     let (w, h) = look.size();
     // As `render_live` dims a look with no beat response of its own. 1 while nothing plays.
     let gain = look.pulse.pump();
@@ -77,9 +153,7 @@ fn look_uniforms(look: &LookPicture, phases: fn(f64) -> [f64; 4]) -> LookUniform
     LookUniforms {
         size: [w as f32, h as f32, 0.0, 0.0],
         ink: [part(r * gain), part(g * gain), part(b * gain), part(a)],
-        // Wrapped while there are 64 bits: in the 32 the shader has, a look that has run for
-        // days would move in visible steps, and a quick one sooner.
-        phases: phases(look.time).map(|p| p.rem_euclid(TAU) as f32),
+        phases: phases(look.time),
     }
 }
 
@@ -418,5 +492,15 @@ mod tests {
         );
         let phases = look_uniforms(&look(1e9), plasma_phases).phases;
         assert!(phases.iter().all(|p| (0.0..6.3).contains(p)));
+        let late = 1e9;
+        assert!((0.0..1.0).contains(&color_cycle_phases(late)[0]));
+        let radar = radar_phases(late);
+        assert!((0.0..6.3).contains(&radar[0]));
+        assert!(radar[1..].iter().all(|e| (0.0..=1.0).contains(e)));
+        assert!((0.0..=1.0).contains(&grid_pulse_phases(late)[0]));
+        assert!((0.0..4.0).contains(&edge_chase_phases(late)[0]));
+        assert!((0.03..=0.10).contains(&outline_phases(late)[0]));
+        let scan = scan_phases(late);
+        assert!((-0.5..=1.5).contains(&scan[0]) && (-0.5..=1.5).contains(&scan[1]));
     }
 }

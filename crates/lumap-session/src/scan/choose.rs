@@ -3,9 +3,7 @@
 
 use super::ScanData;
 use lumap_core::geom::Vec2;
-use lumap_vision::room_model::choose::{
-    choose_surfaces, ChoiceResult, ChoiceTuning, FaceSignals,
-};
+use lumap_vision::room_model::choose::{choose_surfaces, ChoiceResult, ChoiceTuning, FaceSignals};
 use lumap_vision::room_model::model::{RoomFace, RoomModel};
 use lumap_vision::room_model::worth_having::{build_finish_sheet, overlap_iou, FinishSheet};
 

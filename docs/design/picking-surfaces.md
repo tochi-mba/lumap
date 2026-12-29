@@ -14,7 +14,9 @@ Everything here is in Design, in the *Tools* menu above the canvas.
 
 ## Use what the scan found
 
-The scan looks for flat areas in the room.
+The scan finds flat faces directly from its light readings first (so a white box on a white wall is found as its own
+face), then adds non-overlapping patches found by colour. When under 60 % of readings lie on flat planes, it falls back
+to what it found by colour and suggests scanning again with less daylight.
 
 1. Open *Tools* and choose *Find surfaces*. The number after it is how many there are. Each shows as a
    dashed outline.

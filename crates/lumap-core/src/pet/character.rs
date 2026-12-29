@@ -423,8 +423,16 @@ impl PetLife {
 
     /// Applies a kind interaction. Works without a camera; ignored under blackout, night sleep,
     /// or while a show cue controls the pet.
-    pub fn interact(&mut self, action: PetInteraction, target_x: Option<f64>, ctx: &PetContext<'_>) {
-        if ctx.blackout || (ctx.in_show && ctx.cue_pose.is_some()) || ctx.night.is_night(ctx.hour_of_day) {
+    pub fn interact(
+        &mut self,
+        action: PetInteraction,
+        target_x: Option<f64>,
+        ctx: &PetContext<'_>,
+    ) {
+        if ctx.blackout
+            || (ctx.in_show && ctx.cue_pose.is_some())
+            || ctx.night.is_night(ctx.hour_of_day)
+        {
             return;
         }
         let goal = clamp01(target_x.unwrap_or(self.position));
@@ -519,11 +527,19 @@ impl PetLife {
     fn pick_next(&mut self, ch: PetCharacter, ctx: &PetContext<'_>) {
         // Follow-up transitions: nap -> stretch, nudge -> guilty.
         if self.state == PetState::Nap {
-            self.transition(PetState::Stretch, 14.0 + 14.0 * (1.0 - ch.energy), self.position);
+            self.transition(
+                PetState::Stretch,
+                14.0 + 14.0 * (1.0 - ch.energy),
+                self.position,
+            );
             return;
         }
         if self.state == PetState::NudgeWidget {
-            self.transition(PetState::Guilty, 24.0 + 20.0 * (1.0 - ch.cheekiness), self.position);
+            self.transition(
+                PetState::Guilty,
+                24.0 + 20.0 * (1.0 - ch.cheekiness),
+                self.position,
+            );
             return;
         }
         let peer = ctx
@@ -531,14 +547,46 @@ impl PetLife {
             .iter()
             .find(|p| (p.position - self.position).abs() <= 0.35);
         let w_nap = 0.25 + 5.2 * (1.0 - ch.energy).powi(2);
-        let w_look = 0.45 + 1.4 * ch.boldness + if ctx.person_present { 0.9 * ch.boldness } else { 0.0 };
-        let w_light = if ctx.lamp_near.is_some() { 0.6 + 2.2 * ch.energy * (0.4 + 0.6 * ch.boldness) } else { 0.0 };
+        let w_look = 0.45
+            + 1.4 * ch.boldness
+            + if ctx.person_present {
+                0.9 * ch.boldness
+            } else {
+                0.0
+            };
+        let w_light = if ctx.lamp_near.is_some() {
+            0.6 + 2.2 * ch.energy * (0.4 + 0.6 * ch.boldness)
+        } else {
+            0.0
+        };
         let w_dance = 0.15 + 2.4 * ch.energy * (0.25 + 0.75 * ctx.music_energy.clamp(0.0, 1.0));
-        let w_hide = 0.15 + 2.6 * (1.0 - ch.boldness) + if ctx.hands_near.is_some() || ctx.person_present { 1.4 * (1.0 - ch.boldness) } else { 0.0 };
-        let w_nudge = if ctx.has_widget { 0.10 + 2.1 * ch.cheekiness * (0.3 + 0.7 * ch.energy) } else { 0.0 };
-        let w_greet_peer = if peer.is_some() { 0.5 + 1.0 * ch.boldness } else { 0.0 };
-        let w_chase_peer = if peer.is_some() { 0.2 + 1.5 * ch.energy } else { 0.0 };
-        let w_heap_sleep = if peer.is_some_and(|p| p.resting) { 0.6 + 1.8 * (1.0 - ch.energy) } else { 0.0 };
+        let w_hide = 0.15
+            + 2.6 * (1.0 - ch.boldness)
+            + if ctx.hands_near.is_some() || ctx.person_present {
+                1.4 * (1.0 - ch.boldness)
+            } else {
+                0.0
+            };
+        let w_nudge = if ctx.has_widget {
+            0.10 + 2.1 * ch.cheekiness * (0.3 + 0.7 * ch.energy)
+        } else {
+            0.0
+        };
+        let w_greet_peer = if peer.is_some() {
+            0.5 + 1.0 * ch.boldness
+        } else {
+            0.0
+        };
+        let w_chase_peer = if peer.is_some() {
+            0.2 + 1.5 * ch.energy
+        } else {
+            0.0
+        };
+        let w_heap_sleep = if peer.is_some_and(|p| p.resting) {
+            0.6 + 1.8 * (1.0 - ch.energy)
+        } else {
+            0.0
+        };
 
         let options = [
             (PetState::Nap, w_nap),
@@ -563,7 +611,13 @@ impl PetLife {
         }
         let target = match next {
             PetState::ChaseLight => ctx.lamp_near.unwrap_or(self.position),
-            PetState::Hide => if self.position < 0.5 { 0.08 } else { 0.92 },
+            PetState::Hide => {
+                if self.position < 0.5 {
+                    0.08
+                } else {
+                    0.92
+                }
+            }
             PetState::GreetPeer | PetState::ChasePeer | PetState::HeapSleep => {
                 peer.map_or(self.position, |p| p.position)
             }

@@ -123,11 +123,7 @@ pub(crate) fn take_handover_rescan(ctx: &egui::Context) -> bool {
 /// Renders a [`HandoverPillInfo`] banner and returns `(put_back_clicked, rescan_clicked)`.
 ///
 /// Never offers `"Scan again"` while `live` is true.
-pub fn handover_banner(
-    ui: &mut egui::Ui,
-    info: &HandoverPillInfo,
-    live: bool,
-) -> (bool, bool) {
+pub fn handover_banner(ui: &mut egui::Ui, info: &HandoverPillInfo, live: bool) -> (bool, bool) {
     let color = if info.stay_dim {
         crate::theme::WARNING
     } else {
@@ -375,7 +371,12 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
         ui.label("lumap uses no camera until you turn it on again.");
         if !photo_state.paths.is_empty() {
             ui.add_space(4.0);
-            scan_photo_controls(ui, scanning, &photo_state, pill_view.announce_for_screen_reader);
+            scan_photo_controls(
+                ui,
+                scanning,
+                &photo_state,
+                pill_view.announce_for_screen_reader,
+            );
         }
     } else {
         ui.add_space(4.0);
@@ -384,7 +385,12 @@ fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: 
                 RichText::new("The film is kept on this computer.").color(crate::theme::WARNING),
             );
         } else if has_scan_photo_line {
-            scan_photo_controls(ui, scanning, &photo_state, pill_view.announce_for_screen_reader);
+            scan_photo_controls(
+                ui,
+                scanning,
+                &photo_state,
+                pill_view.announce_for_screen_reader,
+            );
         } else {
             ui.label(NOT_RECORDED);
         }

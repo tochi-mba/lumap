@@ -484,11 +484,12 @@ fn external_body(
     }
 
     if let Some(dir) = &standing.last_export {
-        ui.label(
-            RichText::new(format!("Game kit saved to {}", dir.display()))
-                .weak()
-                .small(),
+        let line = format!(
+            "Game kit saved to {}{}",
+            dir.display(),
+            editor.game.dev.last_export_note
         );
+        ui.label(RichText::new(line).weak().small());
     }
     super::game_dev_ui::auto_sync(ui, editor);
     super::game_dev_ui::check_my_game(ui, editor);

@@ -84,7 +84,7 @@ pub(super) fn show(
                 proven_banner(ui, proven, actions);
             }
         }
-        trust_ui::show(ui, &scan, editor.show_mode, actions);
+        trust_ui::show_async(ui, &scan, editor.show_mode, actions);
         let (did, said) = result(
             ui,
             editor,
@@ -707,7 +707,7 @@ fn result(
         )
         .clone()
     });
-    let planes_summary = job.lock().ok().and_then(|mut j| j.poll(key, scan).copied());
+    let planes_summary = job.lock().ok().and_then(|mut j| j.poll(key, scan).cloned());
     if planes_summary.is_none() {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(80));

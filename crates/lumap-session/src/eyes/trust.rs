@@ -707,9 +707,7 @@ impl NudgeTracker {
     /// True ONLY when `camera` has been positively confirmed standing still at its scan pose.
     #[must_use]
     pub fn confirmed_still(&self, camera: &str) -> bool {
-        self.verdicts
-            .get(camera)
-            .is_some_and(|v| v.may_place_hands)
+        self.verdicts.get(camera).is_some_and(|v| v.may_place_hands)
     }
 
     /// True ONLY when `camera` is trusted and positively confirmed still for hand handover.

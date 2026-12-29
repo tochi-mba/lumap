@@ -105,7 +105,9 @@ fn windows_show_curtains_and_people_silhouettes() {
     // Pick a window cell that deterministically has both a curtain and a person silhouette.
     let target = (0..cols * rows)
         .map(|idx| (idx % cols, idx / cols))
-        .find(|&(col, row)| hash(col as i64, row as i64, 13) < 0.70 && hash(col as i64, row as i64, 19) < 0.45)
+        .find(|&(col, row)| {
+            hash(col as i64, row as i64, 13) < 0.70 && hash(col as i64, row as i64, 19) < 0.45
+        })
         .unwrap();
     let (col, row) = target;
     let (ci, ri) = (col as i64, row as i64);
@@ -258,7 +260,13 @@ fn hearts_has_two_round_lobes_one_point_and_crisp_outline() {
 #[test]
 fn kaleidoscope_shows_multiple_jewel_hues_with_sharp_facet_edges() {
     for tint in [[1.0, 1.0, 1.0, 1.0], [0.7, 0.5, 1.0, 1.0]] {
-        let f = render(GeneratorKind::Kaleidoscope, 1.2, Canvas::new(256, 256), tint).unwrap();
+        let f = render(
+            GeneratorKind::Kaleidoscope,
+            1.2,
+            Canvas::new(256, 256),
+            tint,
+        )
+        .unwrap();
         let mut bins = [0usize; 12];
         let mut sharp_edges = 0usize;
         for y in 0..256i64 {
@@ -279,8 +287,14 @@ fn kaleidoscope_shows_multiple_jewel_hues_with_sharp_facet_edges() {
             }
         }
         let distinct = bins.iter().filter(|&&n| n > 200).count();
-        assert!(distinct >= 5, "tint {tint:?}: only {distinct} hues ({bins:?})");
-        assert!(sharp_edges > 400, "tint {tint:?}: only {sharp_edges} sharp edges");
+        assert!(
+            distinct >= 5,
+            "tint {tint:?}: only {distinct} hues ({bins:?})"
+        );
+        assert!(
+            sharp_edges > 400,
+            "tint {tint:?}: only {sharp_edges} sharp edges"
+        );
         for (cx, cy) in [(0, 0), (255, 0), (0, 255), (255, 255)] {
             assert_eq!(f.pixel(cx, cy), [0, 0, 0, 255]);
         }
@@ -310,6 +324,9 @@ fn disco_shows_five_hues_in_waves_and_steps_on_the_beat() {
             }
         }
         let distinct = bins.iter().filter(|&&n| n > 300).count();
-        assert!(distinct >= 5, "tint {tint:?}: only {distinct} hues ({bins:?})");
+        assert!(
+            distinct >= 5,
+            "tint {tint:?}: only {distinct} hues ({bins:?})"
+        );
     }
 }

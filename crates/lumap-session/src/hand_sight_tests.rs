@@ -168,7 +168,10 @@ fn covered_lens_is_distinguished_from_a_dark_room() {
     let sight = HandSight::of(&covered, now, Duration::ZERO);
     assert_eq!(sight, HandSight::LensCovered);
     assert_eq!(sight.good(), 0);
-    assert_eq!(sight.words(), "The camera sees nothing: is the lens covered?");
+    assert_eq!(
+        sight.words(),
+        "The camera sees nothing: is the lens covered?"
+    );
 
     let mut dark = report(now, None);
     dark.cannot_see = true;
@@ -194,7 +197,11 @@ fn slow_hands_and_wait_times_prevent_flicker() {
     // Low fps must persist for WAIT_SLOW before switching to Slow.
     assert_eq!(hold.settle(HandSight::Seen, 4.0, t0), HandSight::Seen);
     assert_eq!(
-        hold.settle(HandSight::Seen, 4.0, t0 + WAIT_SLOW - Duration::from_millis(100)),
+        hold.settle(
+            HandSight::Seen,
+            4.0,
+            t0 + WAIT_SLOW - Duration::from_millis(100)
+        ),
         HandSight::Seen
     );
     assert_eq!(
@@ -207,7 +214,11 @@ fn slow_hands_and_wait_times_prevent_flicker() {
     // Recovery >= SLOW_CLEAR_FPS must persist WAIT_SLOW before clearing.
     assert_eq!(hold.settle(HandSight::Seen, 15.0, t1), HandSight::Slow);
     assert_eq!(
-        hold.settle(HandSight::Seen, 15.0, t1 + WAIT_SLOW - Duration::from_millis(100)),
+        hold.settle(
+            HandSight::Seen,
+            15.0,
+            t1 + WAIT_SLOW - Duration::from_millis(100)
+        ),
         HandSight::Slow
     );
     assert_eq!(
@@ -217,7 +228,10 @@ fn slow_hands_and_wait_times_prevent_flicker() {
 
     // Covered lens must persist WAIT_COVERED before switching from Dark to LensCovered.
     let mut hold = SightHold::default();
-    assert_eq!(hold.settle(HandSight::LensCovered, 15.0, t0), HandSight::Dark);
+    assert_eq!(
+        hold.settle(HandSight::LensCovered, 15.0, t0),
+        HandSight::Dark
+    );
     assert_eq!(
         hold.settle(
             HandSight::LensCovered,

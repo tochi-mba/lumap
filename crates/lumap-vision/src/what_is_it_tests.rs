@@ -111,10 +111,7 @@ fn three_hours_of_sunset_give_no_shadow_and_lamp_settles_within_two_seconds() {
     let lamp_obs = Gray {
         width: w,
         height: h,
-        data: base_exp
-            .iter()
-            .map(|&e| e.saturating_add(60))
-            .collect(),
+        data: base_exp.iter().map(|&e| e.saturating_add(60)).collect(),
     };
     let r0 = lamp_clf.classify(&FrameInput {
         observed: &lamp_obs,
@@ -199,7 +196,10 @@ fn dark_content_is_unknown_torch_is_other_light_and_sleeping_person_never_ages_i
         t_secs: 0.1,
         person_mask: None,
     });
-    assert_eq!(torch_report.labels[10 * w as usize + 10], CellLabel::OtherLight);
+    assert_eq!(
+        torch_report.labels[10 * w as usize + 10],
+        CellLabel::OtherLight
+    );
 
     // Person asleep in the beam for 15 minutes never becomes furniture.
     let mut person_obs = Gray {

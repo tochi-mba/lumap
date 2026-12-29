@@ -106,7 +106,11 @@ struct SpeakerState {
 
 impl SpeakerState {
     fn new(seed: u64, index: usize) -> Self {
-        let mut s = mix64(seed ^ ((index as u64).wrapping_add(1).wrapping_mul(0xD6E8_FEB8_6659_FD93)));
+        let mut s = mix64(
+            seed ^ ((index as u64)
+                .wrapping_add(1)
+                .wrapping_mul(0xD6E8_FEB8_6659_FD93)),
+        );
         if s == 0 {
             s = 0x5A5A_A5A5_1234_5678;
         }
@@ -290,6 +294,9 @@ impl LiveSoundscape {
         let swell = SwellState::next(&mut rng, speakers);
         let spot_b = if speakers > 1 { 1 } else { 0 };
         let initial_gain = base_gain(scape);
+        let drip_wait = 0.6 + 1.4 * rng.unit();
+        let crackle_wait = 0.2 + 0.6 * rng.unit();
+        let bird_wait = 1.5 + 3.0 * rng.unit();
         Self {
             scape,
             speakers,
@@ -305,11 +312,11 @@ impl LiveSoundscape {
                 env: 0.0,
                 pitch: 900.0,
                 age: 0.0,
-                wait: 0.6 + 1.4 * rng.unit(),
+                wait: drip_wait,
             },
             crackle: CrackleState {
                 env: 0.0,
-                wait: 0.2 + 0.6 * rng.unit(),
+                wait: crackle_wait,
                 snap: Smooth::new(0.5),
             },
             bird: BirdState {
@@ -319,7 +326,7 @@ impl LiveSoundscape {
                 age: 0.0,
                 pitch: 3000.0,
                 loud: 0.4,
-                wait: 1.5 + 3.0 * rng.unit(),
+                wait: bird_wait,
             },
             crickets: CricketState {
                 speakers: [0, spot_b],
@@ -384,7 +391,11 @@ impl LiveSoundscape {
 
     /// Queues a thunder event at `distance_km` from `origin_speaker`. Respects
     /// [`MIN_THUNDER_GAP_SECS`] and delays arrival by [`THUNDER_SECS_PER_KM`] (`3 s/km`).
-    pub fn trigger_thunder(&mut self, distance_km: f32, origin_speaker: usize) -> Option<ThunderEvent> {
+    pub fn trigger_thunder(
+        &mut self,
+        distance_km: f32,
+        origin_speaker: usize,
+    ) -> Option<ThunderEvent> {
         let dist = distance_km.clamp(0.2, 8.0);
         let min_gap = (MIN_THUNDER_GAP_SECS * RATE as f32) as u64;
         if let Some(last) = self.thunder.last_sample {
@@ -632,7 +643,8 @@ impl LiveSoundscape {
             let phase = (t / (1.45 + 0.23 * i as f32) + self.crickets.phases[i]).fract();
             let singing = if phase < 0.55 { 1.0 } else { 0.0 };
             let pulse = (0.5 + 0.5 * sine(31.0, t)).powi(4);
-            out[i] = sine(self.crickets.pitches[i], t) * pulse * singing * 0.09 * self.crickets.gain;
+            out[i] =
+                sine(self.crickets.pitches[i], t) * pulse * singing * 0.09 * self.crickets.gain;
         }
         out
     }
@@ -740,7 +752,11 @@ mod tests {
 
     #[test]
     fn speaker_beds_are_decorrelated_across_six_speakers() {
-        for scape in [Soundscape::Rain, Soundscape::MorningWind, Soundscape::Hearth] {
+        for scape in [
+            Soundscape::Rain,
+            Soundscape::MorningWind,
+            Soundscape::Hearth,
+        ] {
             let mut live = LiveSoundscape::new(scape, 6, 42);
             let data = live.render_frames(RATE as usize * 8);
             let chans: Vec<Vec<f32>> = (0..6)
@@ -813,8 +829,7 @@ mod tests {
         for _ in 0..(RATE as usize * 20) {
             let mut frame = [0.0; 4];
             wind.next_frame(&mut frame);
-            if wind.bird.chirps_left > 0
-                && speakers_seen.last().copied() != Some(wind.bird.speaker)
+            if wind.bird.chirps_left > 0 && speakers_seen.last().copied() != Some(wind.bird.speaker)
             {
                 speakers_seen.push(wind.bird.speaker);
             }
@@ -844,7 +859,10 @@ mod tests {
 
     #[test]
     fn heard_defaults_and_cpu_budget_helper_match_spec() {
-        assert_eq!(HeardMode::default_for(Soundscape::Rain), HeardMode::AllRound);
+        assert_eq!(
+            HeardMode::default_for(Soundscape::Rain),
+            HeardMode::AllRound
+        );
         assert_eq!(
             HeardMode::default_for(Soundscape::MorningWind),
             HeardMode::AllRound

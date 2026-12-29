@@ -95,7 +95,11 @@ fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
     if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
         return;
     }
-    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
         if px[3] == 0 || !u.is_finite() || u <= 0.0 {
             continue;
         }
@@ -387,13 +391,21 @@ impl Lanterns {
                 (bob[1] - l.hook[1]) / l.string,
             ];
             let along = |k: f32| [bob[0] + down[0] * k, bob[1] + down[1] * k];
-            let line = |out: &mut Rgba, a: [f32; 2], b: [f32; 2], wide: f64, col: [f32; 3], alpha: f32| {
-                light::segment(out, v2(a), v2(b), wide + 1.0, true, |d, _| {
-                    light::tint(col, alpha * light::disc(d, wide), 0.08)
-                });
-            };
+            let line =
+                |out: &mut Rgba, a: [f32; 2], b: [f32; 2], wide: f64, col: [f32; 3], alpha: f32| {
+                    light::segment(out, v2(a), v2(b), wide + 1.0, true, |d, _| {
+                        light::tint(col, alpha * light::disc(d, wide), 0.08)
+                    });
+                };
             // Braided hanging string from the real shelf underside.
-            line(out, l.hook, along(-ry * 0.92), 0.65, mix(rgb, [0.45, 0.34, 0.24], 0.55), 0.72 * strength);
+            line(
+                out,
+                l.hook,
+                along(-ry * 0.92),
+                0.65,
+                mix(rgb, [0.45, 0.34, 0.24], 0.55),
+                0.72 * strength,
+            );
             // Tiny gold knot, cord, and swaying silk tassel (trails slightly behind the swing).
             let trail_x = -(bob[0] - l.hook[0]) * 0.12;
             let tassel_top = along(ry * 0.95);
@@ -405,7 +417,14 @@ impl Lanterns {
                 bob[0] + down[0] * ry * 1.95 + trail_x,
                 bob[1] + down[1] * ry * 1.95,
             ];
-            line(out, tassel_top, tassel_mid, 0.85, [0.92, 0.74, 0.32], 0.82 * strength);
+            line(
+                out,
+                tassel_top,
+                tassel_mid,
+                0.85,
+                [0.92, 0.74, 0.32],
+                0.82 * strength,
+            );
             line(out, tassel_mid, tassel_end, 1.85, rgb, 0.88 * strength);
             let a = unit(1.18 * strength * flicker * (1.0 + 0.35 * l.flare));
             light::radial(out, v2(bob), f64::from(rx.max(ry)) + 1.8, |_, o| {

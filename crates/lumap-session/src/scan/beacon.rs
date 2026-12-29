@@ -221,7 +221,12 @@ impl BeaconScan {
                 if waited >= LIT_SETTLE + lag_wait && seen > *last_seen {
                     *last_seen = seen;
                     if let Some(hit) = latest().and_then(|lit| locate_beacon(dark, &lit)) {
-                        return Step::Next(Ok(place(editor, &self.id, self.device.as_deref(), hit)));
+                        return Step::Next(Ok(place(
+                            editor,
+                            &self.id,
+                            self.device.as_deref(),
+                            hit,
+                        )));
                     }
                 }
                 if waited > LOOK_FOR + lag_wait {

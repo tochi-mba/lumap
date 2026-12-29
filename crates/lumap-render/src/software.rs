@@ -532,7 +532,10 @@ mod tests {
         let joined = cam.join_darker(&walk);
         assert!(joined.pass(0.25, 0.5).abs() < 1e-12, "camera dark wins");
         assert!(joined.pass(0.65, 0.5) <= 0.40 + 1e-12, "walk cap wins");
-        assert!((joined.pass(0.95, 0.5) - 1.0).abs() < 1e-12, "outside clear");
+        assert!(
+            (joined.pass(0.95, 0.5) - 1.0).abs() < 1e-12,
+            "outside clear"
+        );
 
         let white = draw(
             Frame::solid(1, 1, [255, 255, 255, 255]),

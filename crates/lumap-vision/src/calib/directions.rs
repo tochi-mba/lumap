@@ -902,39 +902,34 @@ pub fn polish_directions(
 }
 
 /// Combines guessed focal (`15%` prior error) with any pair of face level directions 60..120
-/// degrees apart using `f^2 = -(v1_xy . v2_xy)` in centered pixel units.
+/// degrees apart via [`super::focal::from_right_angle`] and [`super::focal::combine`], keeping
+/// the 1 degree squareness floor and refusing any single pair more than 2 errors from the guess.
 fn refine_focal_from_levels(
     k: &CameraIntrinsics,
     levels: &[Option<Direction3>],
 ) -> CameraIntrinsics {
-    let mut info = 1.0 / (0.15 * k.focal).powi(2);
-    let mut rhs = k.focal * info;
+    let prior = super::focal::FocalEstimate {
+        focal_px: k.focal,
+        error_share: super::focal::GUESS_ERROR_SHARE,
+        source: super::focal::FocalSource::Guess,
+        k1: None,
+    };
+    let mut combined = prior;
     for i in 0..levels.len() {
         let Some(a) = levels[i] else { continue };
         for b in levels.iter().skip(i + 1).flatten() {
             if a.ray[2].abs() < 1e-3 || b.ray[2].abs() < 1e-3 {
                 continue;
             }
-            let ang = dot3(a.ray, b.ray).clamp(-1.0, 1.0).acos().to_degrees();
-            if !(60.0..=120.0).contains(&ang) {
-                continue;
+            let v1 = Vec2::new(k.focal * a.ray[0] / a.ray[2], k.focal * a.ray[1] / a.ray[2]);
+            let v2 = Vec2::new(k.focal * b.ray[0] / b.ray[2], k.focal * b.ray[1] / b.ray[2]);
+            let angle_err = a.error_rad.hypot(b.error_rad);
+            if let Some(est) = super::focal::from_right_angle(v1, v2, angle_err, prior) {
+                combined = super::focal::combine(combined, est);
             }
-            let (ax, ay) = (k.focal * a.ray[0] / a.ray[2], k.focal * a.ray[1] / a.ray[2]);
-            let (bx, by) = (k.focal * b.ray[0] / b.ray[2], k.focal * b.ray[1] / b.ray[2]);
-            let f2 = -(ax * bx + ay * by);
-            if f2 <= 100.0 || !f2.is_finite() {
-                continue;
-            }
-            let f_est = f2.sqrt();
-            // Include 1 degree prior for "is this corner really square".
-            let sigma_ang = a.error_rad.hypot(b.error_rad).hypot(1.0_f64.to_radians());
-            let sigma_f = (f_est * sigma_ang).max(0.02 * f_est);
-            let w = 1.0 / (sigma_f * sigma_f);
-            info += w;
-            rhs += w * f_est;
         }
     }
-    let focal = (rhs / info).clamp(0.25 * k.focal, 3.0 * k.focal);
+    let focal = combined.focal_px.clamp(0.25 * k.focal, 3.0 * k.focal);
     CameraIntrinsics { focal, ..*k }
 }
 

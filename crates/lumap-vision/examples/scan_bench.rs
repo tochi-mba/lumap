@@ -216,8 +216,7 @@ fn apply_baseline(asked: &Asked, current: &guard::Baseline) -> Result<bool, Stri
         println!("wrote baseline to {}", path.display());
     }
     if let Some(path) = &asked.check_baseline {
-        let text =
-            std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let base = guard::Baseline::parse_toml(&text)?;
         let cmp = guard::compare(&base, current, &guard::Allowance::default());
         println!("{cmp}");

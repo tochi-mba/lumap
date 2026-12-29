@@ -126,11 +126,15 @@ impl LumapApp {
             return;
         };
         let told = reveal.tell(now);
-        self.live.reveal_urgent |= told.urgent;
-        let bit = |n: &usize| n.checked_sub(1).filter(|n| *n < 32).map(|n| 1u32 << n);
-        let struck = told.struck.iter().filter_map(bit).fold(0, |a, b| a | b);
-        if struck != 0 {
-            self.editor.feel_strikes(struck, TAP);
+        if self.settings.reduce_motion {
+            self.live.reveal_urgent = false;
+        } else {
+            self.live.reveal_urgent |= told.urgent;
+            let bit = |n: &usize| n.checked_sub(1).filter(|n| *n < 32).map(|n| 1u32 << n);
+            let struck = told.struck.iter().filter_map(bit).fold(0, |a, b| a | b);
+            if struck != 0 {
+                self.editor.feel_strikes(struck, TAP);
+            }
         }
         if self.editor.project.ambient.sound {
             for _ in &told.locked {

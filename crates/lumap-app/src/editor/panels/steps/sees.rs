@@ -83,6 +83,8 @@ pub struct SeesUi {
     pub none_of: usize,
     /// A scan compares the cameras first while nobody has chosen one.
     pub compares: bool,
+    /// User turned off the controller buzz on **Got it** during **Aim it**.
+    pub aim_buzz_off: bool,
 }
 
 /// The pill's tone.

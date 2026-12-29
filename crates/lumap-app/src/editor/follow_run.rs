@@ -810,7 +810,15 @@ mod tests {
                     .unwrap()
                     .visible
             );
-            assert!(r.app.editor.project.ambient.piece("leaves").unwrap().visible);
+            assert!(
+                r.app
+                    .editor
+                    .project
+                    .ambient
+                    .piece("leaves")
+                    .unwrap()
+                    .visible
+            );
         }
     }
 }

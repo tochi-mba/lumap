@@ -4,7 +4,9 @@
 use crate::editor::panels::{draft_field, PanelState};
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
-use lumap_core::own_app::{read_own_apps, write_own_apps, AppDoes, AppVerb, AppWhere, AppWho, OwnApp};
+use lumap_core::own_app::{
+    read_own_apps, write_own_apps, AppDoes, AppVerb, AppWhere, AppWho, OwnApp,
+};
 use lumap_core::project::CameraRole;
 
 /// The fold with the Wall apps somebody made.
@@ -22,11 +24,7 @@ fn draft_id() -> egui::Id {
 
 /// Renders the collapsible **Make your own app** sentence builder in the Library.
 pub fn section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
-    let has_camera = editor
-        .project
-        .camera
-        .camera_for(CameraRole::Main)
-        .is_some();
+    let has_camera = editor.project.camera.camera_for(CameraRole::Main).is_some();
     let has_pad = !editor.game.pads.pads.is_empty();
     let header = egui::CollapsingHeader::new(MAKE_YOUR_OWN_APP)
         .id_salt("lumap-own-app")
@@ -76,9 +74,11 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             }
             if app.needs_clap_safety_cap() {
                 ui.label(
-                    RichText::new("Clap colour changes are held to 3 a second and never full white.")
-                        .weak()
-                        .small(),
+                    RichText::new(
+                        "Clap colour changes are held to 3 a second and never full white.",
+                    )
+                    .weak()
+                    .small(),
                 );
             }
             buttons(ui, editor, &app, &saved);
@@ -119,8 +119,22 @@ fn sentence_row(ui: &mut egui::Ui, app: &mut OwnApp, has_camera: bool, has_pad: 
             .response
             .labelled_by(who_lbl.id);
         gap(ui, "verb", "", &mut app.verb, &AppVerb::ALL, AppVerb::label);
-        gap(ui, "place", "", &mut app.place, &AppWhere::ALL, AppWhere::label);
-        gap(ui, "does", ",", &mut app.does, &AppDoes::ALL, AppDoes::label);
+        gap(
+            ui,
+            "place",
+            "",
+            &mut app.place,
+            &AppWhere::ALL,
+            AppWhere::label,
+        );
+        gap(
+            ui,
+            "does",
+            ",",
+            &mut app.does,
+            &AppDoes::ALL,
+            AppDoes::label,
+        );
     });
 }
 

@@ -314,8 +314,14 @@ impl NoteFinder {
             }
         }
         let cand = match self.new {
-            Some(mut c) if c.push(key, clear) => c,
-            _ => Candidate::start(key, clear),
+            Some(mut c) => {
+                if c.push(key, clear) {
+                    c
+                } else {
+                    Candidate::start(key, clear)
+                }
+            }
+            None => Candidate::start(key, clear),
         };
         let near = cand.mean_key();
         let leap = self.held.is_some_and(|h| {

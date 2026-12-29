@@ -92,6 +92,21 @@ impl SourceSet {
         self.core.look_sizes = sizes;
     }
 
+    /// Sets per-source update-rate divisors (`2` = half rate, `4` = quarter rate) used to ease
+    /// slow CPU and GPU sources while keeping their last frame visible.
+    pub fn set_rate_divisors(&mut self, divisors: HashMap<String, u32>) {
+        self.core.rate_divisors = divisors
+            .into_iter()
+            .filter_map(|(id, d)| (d > 1).then_some((id, d.min(4))))
+            .collect();
+    }
+
+    /// Current update-rate divisor for `id` (`1` when running at full rate).
+    #[must_use]
+    pub fn rate_divisor(&self, id: &str) -> u32 {
+        self.core.rate_divisors.get(id).copied().unwrap_or(1)
+    }
+
     /// Latest look description for a source id when GPU-look mode produced one.
     #[must_use]
     pub fn look(&self, id: &str) -> Option<&generator::LookPicture> {
@@ -146,6 +161,7 @@ impl SourceSet {
         self.core.late_sources.retain(|s| s != id);
         if let Some(c) = &mut self.content {
             c.state.late_sources.retain(|s| s != id);
+            c.send_cmd(ContentCmd::AcknowledgeLate { id: id.to_string() });
         }
     }
 
@@ -181,6 +197,7 @@ impl SourceSet {
             source_style_overrides: self.core.source_style_overrides.clone(),
             gpu_looks: self.core.gpu_looks,
             look_sizes: self.core.look_sizes.clone(),
+            rate_divisors: self.core.rate_divisors.clone(),
             look_epoch: self.content.as_ref().map_or(0, |c| c.min_global_epoch),
         }
     }

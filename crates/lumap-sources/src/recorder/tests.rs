@@ -837,6 +837,10 @@ fn a_moved_recording_does_not_crop_the_held_frame_twice() {
         }
         out
     };
-    assert_eq!(sizes.len(), 1, "moved recording changed cropped size: {sizes:?}");
+    assert_eq!(
+        sizes.len(),
+        1,
+        "moved recording changed cropped size: {sizes:?}"
+    );
     assert!(sizes[0].0 < W && sizes[0].1 < H, "{sizes:?}");
 }

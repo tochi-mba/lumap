@@ -88,8 +88,8 @@ pub use netcam::{
 pub use netcam_discover::{
     discover_lan_cameras, discover_lan_cameras_with_window, DiscoveredLanCamera,
 };
-pub use netcam_nics::discover_lan_cameras_on_interfaces;
 pub use netcam_moves::REDIRECT_REFUSED_MSG;
+pub use netcam_nics::discover_lan_cameras_on_interfaces;
 pub use netcam_probe::{
     probe_camera, probe_camera_with_config, PortCheck, PortState, ProbeCandidate, ProbeConfig,
     ProbePreview, ProbeReport,

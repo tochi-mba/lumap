@@ -22,10 +22,14 @@ pub struct KitPacks {
     pub godot: bool,
     /// The script that builds a network in `TouchDesigner`.
     pub touchdesigner: bool,
+    /// Export the scan's 16-bit greyscale depth picture (`depth.png`). Off by default.
+    pub depth: bool,
+    /// Export the scan's room photo (`room.jpg`). Off by default; asked about each time.
+    pub room_photo: bool,
 }
 
 impl KitPacks {
-    /// Everything.
+    /// Everything except the optional room depth picture and room photo (both opt-in).
     pub const ALL: Self = Self {
         baked_warp: true,
         unity_builtin: true,
@@ -33,6 +37,8 @@ impl KitPacks {
         unity_hdrp: true,
         godot: true,
         touchdesigner: true,
+        depth: false,
+        room_photo: false,
     };
     /// `stage.json` and the template only.
     pub const NONE: Self = Self {
@@ -42,6 +48,8 @@ impl KitPacks {
         unity_hdrp: false,
         godot: false,
         touchdesigner: false,
+        depth: false,
+        room_photo: false,
     };
 
     /// True when any Unity pipeline is chosen (the shared scripts come with each).
@@ -250,7 +258,10 @@ fn starter_project_files(
         }
     }
     if let Err(issues) = validate_starter_manifest(&manifest) {
-        log::warn!("starter project validation issues for {prefix}: {}", issues.join("; "));
+        log::warn!(
+            "starter project validation issues for {prefix}: {}",
+            issues.join("; ")
+        );
         return Vec::new();
     }
     manifest
@@ -366,7 +377,11 @@ mod tests {
         let dir = Path::new(".");
 
         let all = pack_files(KitPacks::ALL, &kit, dir);
-        let find = |p: &str| all.iter().find(|(path, _)| path == p).map(|(_, c)| c.as_str());
+        let find = |p: &str| {
+            all.iter()
+                .find(|(path, _)| path == p)
+                .map(|(_, c)| c.as_str())
+        };
 
         let manifest = find("unity-project/Packages/manifest.json").unwrap();
         assert!(manifest.contains(lumap_core::game_kit_starter::KLAKSPOUT_REGISTRY_URL));

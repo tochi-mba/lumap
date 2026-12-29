@@ -523,7 +523,10 @@ mod tests {
         assert!((est.cm_per_unit - 165.0).abs() < 1e-9);
         assert!(!est.about);
         assert_eq!(est.confidence, 1.0);
-        assert_eq!(est.format_label("Door", 0.46, 1.2, Unit::Cm), "Door, 76 x 198 cm");
+        assert_eq!(
+            est.format_label("Door", 0.46, 1.2, Unit::Cm),
+            "Door, 76 x 198 cm"
+        );
     }
 
     #[test]

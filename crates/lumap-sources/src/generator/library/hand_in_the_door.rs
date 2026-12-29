@@ -132,7 +132,11 @@ fn eval_hand(px: f64, py: f64, ox: f64, oy: f64, mirror: f64, scale: f64) -> f64
     ];
     for (a, b, r0, r1, shaft_peak, tip_peak) in fingers {
         h = smax(h, capsule(x, y, a, b, r0, r1, shaft_peak), 0.065);
-        h = smax(h, dome(x, y, b[0], b[1], r1 * 1.05, r1 * 1.12, tip_peak), 0.045);
+        h = smax(
+            h,
+            dome(x, y, b[0], b[1], r1 * 1.05, r1 * 1.12, tip_peak),
+            0.045,
+        );
     }
     h.clamp(0.0, 1.0)
 }
@@ -143,7 +147,11 @@ fn eval_paw(px: f64, py: f64, ox: f64, oy: f64, scale: f64) -> f64 {
     let y = (py - oy) / scale;
     let mut h = dome(x, y, 0.0, 0.14, 0.30, 0.24, 0.78);
     // Soft wrist fade behind the main pad.
-    h = smax(h, capsule(x, y, [0.0, 0.20], [0.0, 0.56], 0.22, 0.17, 0.45), 0.12);
+    h = smax(
+        h,
+        capsule(x, y, [0.0, 0.20], [0.0, 0.56], 0.22, 0.17, 0.45),
+        0.12,
+    );
     // Four rounded toe beans rising above the main pad so they show first.
     let toes = [
         (-0.27, -0.14, 0.115, 0.135, 0.96),

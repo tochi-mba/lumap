@@ -158,14 +158,20 @@ pub fn start_page(
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
                         }
                         if !cfg!(test) {
-                            let warns = cached_2s(ui.ctx(), "lumap-unsaved-warns", settings.recent.len(), || {
-                                let shows = crate::autosave::with_autosaves(settings.existing_recent());
-                                lumap_session::scan::home::unsaved_warnings(
-                                    &lumap_session::scan::home::unsaved_dir(),
-                                    &shows,
-                                    std::time::SystemTime::now(),
-                                )
-                            });
+                            let warns = cached_2s(
+                                ui.ctx(),
+                                "lumap-unsaved-warns",
+                                settings.recent.len(),
+                                || {
+                                    let shows =
+                                        crate::autosave::with_autosaves(settings.existing_recent());
+                                    lumap_session::scan::home::unsaved_warnings(
+                                        &lumap_session::scan::home::unsaved_dir(),
+                                        &shows,
+                                        std::time::SystemTime::now(),
+                                    )
+                                },
+                            );
                             crate::editor::room_ask::unsaved_warnings_card(ui, &warns, actions);
                         }
                         ui.add_space(16.0);
@@ -636,9 +642,12 @@ fn recent_card(
         let previews = recent_preview::load(ui.ctx(), &visible_paths);
         let limited: Vec<std::path::PathBuf> =
             settings.recent.iter().take(limit).cloned().collect();
-        let groups = cached_2s(ui.ctx(), "lumap-welcome-room-groups", limited.clone(), || {
-            crate::editor::room_ask::group_recent_by_room(&limited, None)
-        });
+        let groups = cached_2s(
+            ui.ctx(),
+            "lumap-welcome-room-groups",
+            limited.clone(),
+            || crate::editor::room_ask::group_recent_by_room(&limited, None),
+        );
         for (group_title, paths) in &groups {
             ui.label(
                 RichText::new(group_title)

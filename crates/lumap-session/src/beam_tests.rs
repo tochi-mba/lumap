@@ -110,9 +110,19 @@ fn a_change_on_the_wall_is_held_at_thirty_percent_while_the_camera_catches_up() 
         .contains(&DARK));
 }
 
+fn new_hold(lag: f64) -> Hold {
+    Hold::new(
+        RASTER,
+        HOLD,
+        HOLD_MAX,
+        lag + RELAPSE,
+        lag + LAG_SLACK + PROBE_SETTLE_SECS,
+    )
+}
+
 #[test]
 fn light_comes_back_slowly_and_slower_to_somebody_who_stayed() {
-    let mut hold = Hold::new(LAG);
+    let mut hold = new_hold(LAG);
     let n = RASTER.0 as usize * RASTER.1 as usize;
     let (somebody, nobody) = (vec![true; n], vec![false; n]);
     assert!(!hold.update(&nobody, 0.0)[0]);
@@ -202,7 +212,7 @@ fn self_rising_hold_never_keeps_a_pixel_brighter_than_thirty_percent() {
 
 #[test]
 fn alternating_30fps_detection_never_switches_more_than_three_times_per_second() {
-    let mut hold = Hold::new(0.1);
+    let mut hold = new_hold(0.1);
     let mut state = ramp::RasterRamp::new_dark();
     let n = RASTER.0 as usize * RASTER.1 as usize;
     let somebody = vec![true; n];
@@ -627,6 +637,163 @@ fn the_same_picture_again_is_no_news() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(watch.judge("wall", &scan, Instant::now()).is_none());
+}
+
+/// Drawn room where a person blocks the beam (staying at ambient black `20`).
+fn room_blocking(light: u8, somebody: bool) -> Gray {
+    let wall = 20 + (180 * u16::from(light) / 255) as u8;
+    Gray::from_fn(160, 90, |x, y| {
+        if somebody && (70..90).contains(&x) && (25..65).contains(&y) {
+            20
+        } else {
+            wall
+        }
+    })
+}
+
+#[test]
+fn someone_standing_still_for_three_minutes_never_exceeds_twenty_percent() {
+    for lag_s in [0.1_f64, 0.64, 1.5] {
+        let lag_ms = (lag_s * 1000.0).round() as u64;
+        let climb_secs = climb_rise_secs(window_width_secs(lag_ms));
+        let mut j = Judge::new(&side_with_lag(lag_s)).unwrap();
+        let mut state = ramp::RasterRamp::new_dark();
+        let show = flat(255);
+        // Start from a steady lit room already running before the person arrives at t = 0.
+        let _ = state.step_unclamped(&ramp::dim_to(CLEAR), RISE_SECS, None);
+        let dt = 0.05;
+        for step in -40..=0 {
+            let t = f64::from(step) * dt;
+            j.note_with_show(t, &show, &show);
+        }
+        let mut detected_at: Option<f64> = None;
+        let mut max_pass_after_detect = 0.0_f64;
+        let mut saw_dark_after_probe = false;
+        let mut saw_probe = false;
+        let mut prev_lit = true;
+        let mut switches = 0usize;
+        // 180 seconds (3 minutes) with the person standing still the entire time.
+        for step in 1..=3600 {
+            let t = f64::from(step) * dt;
+            let cur = state.current();
+            let light = (cur.pass(0.5, 0.5) * 255.0).round() as u8;
+            j.note_with_show(t, &flat(light), &show);
+            let obs_t = t - lag_s;
+            let obs_light = if obs_t <= 0.0 {
+                255
+            } else {
+                light_at(&j, obs_t)
+            };
+            let obs = room_blocking(obs_light, obs_t >= 0.0);
+            if let Some(detail) = j.look_detail(t, &obs) {
+                let out =
+                    state.step_paced(&detail.raster, dt, Some(&detail.self_rising), climb_secs);
+                let p = out.pass(0.5, 0.5);
+                if detected_at.is_none() && p <= 0.01 {
+                    detected_at = Some(t);
+                }
+                if let Some(det) = detected_at {
+                    assert!(
+                        p <= 0.20 + 1e-6,
+                        "lag {lag_s}s: person flashed to {:.1}% at t={t:.2}s (detected at {det:.2}s)",
+                        p * 100.0
+                    );
+                    max_pass_after_detect = max_pass_after_detect.max(p);
+                    if p > 0.05 {
+                        saw_probe = true;
+                    } else if saw_probe {
+                        saw_dark_after_probe = true;
+                    }
+                    let lit = p > 0.10;
+                    if lit != prev_lit {
+                        switches += 1;
+                        prev_lit = lit;
+                    }
+                }
+            }
+        }
+        assert!(detected_at.is_some(), "lag {lag_s}s: person never detected");
+        assert!(
+            saw_dark_after_probe,
+            "lag {lag_s}s: probe never returned to dark"
+        );
+        let switches_per_sec = switches as f64 / 180.0;
+        assert!(
+            switches_per_sec <= MAX_SWITCHES_PER_SEC,
+            "lag {lag_s}s: switched {switches_per_sec:.2}/s (> {MAX_SWITCHES_PER_SEC})"
+        );
+    }
+}
+
+#[test]
+fn light_returns_within_a_few_seconds_after_person_leaves() {
+    for lag_s in [0.1_f64, 0.64, 1.5] {
+        let lag_ms = (lag_s * 1000.0).round() as u64;
+        let climb_secs = climb_rise_secs(window_width_secs(lag_ms));
+        let mut j = Judge::new(&side_with_lag(lag_s)).unwrap();
+        let mut state = ramp::RasterRamp::new_dark();
+        let show = flat(255);
+        let _ = state.step_unclamped(&ramp::dim_to(CLEAR), RISE_SECS, None);
+        let dt = 0.05;
+        for step in -40..=0 {
+            j.note_with_show(f64::from(step) * dt, &show, &show);
+        }
+        let mut detected_at: Option<f64> = None;
+        let mut cleared_at: Option<f64> = None;
+        for step in 1..=320 {
+            let t = f64::from(step) * dt;
+            let cur = state.current();
+            let light = (cur.pass(0.5, 0.5) * 255.0).round() as u8;
+            j.note_with_show(t, &flat(light), &show);
+            let obs_t = t - lag_s;
+            let obs_light = if obs_t <= 0.0 {
+                255
+            } else {
+                light_at(&j, obs_t)
+            };
+            // Person stands during [0.0, 2.0), then leaves.
+            let somebody = (0.0..2.0).contains(&obs_t);
+            let obs = room_blocking(obs_light, somebody);
+            if let Some(detail) = j.look_detail(t, &obs) {
+                let out =
+                    state.step_paced(&detail.raster, dt, Some(&detail.self_rising), climb_secs);
+                let p = out.pass(0.5, 0.5);
+                if detected_at.is_none() && p <= 0.01 {
+                    detected_at = Some(t);
+                }
+                if detected_at.is_some() && detail.raster.pass(0.5, 0.5) > 0.99 {
+                    cleared_at = Some(t);
+                    break;
+                }
+            }
+        }
+        let det = detected_at.unwrap_or_else(|| panic!("lag {lag_s}s: never detected"));
+        let clr = cleared_at.unwrap_or_else(|| panic!("lag {lag_s}s: never cleared after leaving"));
+        let after_hold = clr - (det + HOLD);
+        assert!(
+            after_hold <= lag_s + LAG_SLACK + PROBE_SETTLE_SECS + 0.5,
+            "lag {lag_s}s: cleared {after_hold:.2}s after hold expired"
+        );
+    }
+}
+
+#[test]
+fn probe_stays_dark_if_camera_is_unsure_or_lost_mid_probe() {
+    let mut hold = new_hold(0.64);
+    let n = RASTER.0 as usize * RASTER.1 as usize;
+    let somebody = vec![Seen::Somebody; n];
+    let unsure = vec![Seen::CannotTell; n];
+    let (dark0, probe0) = hold.update_with_probe(&somebody, 1.0);
+    assert!(dark0[0] && !probe0[0]);
+    // At hold expiry, pixel enters Probing (never CLEAR).
+    let (dark1, probe1) = hold.update_with_probe(&unsure, 1.0 + HOLD + 0.01);
+    assert!(!dark1[0] && probe1[0]);
+    // While probing, remaining_grown stays > 0 so a lost camera keeps the patch dark.
+    assert!(hold.remaining_grown(1.0 + HOLD + 0.1, 3)[0] > 0.0);
+    // After waiting the full camera lag with CannotTell, Hold drops back to dark (D1).
+    let after_wait = 1.0 + HOLD + 0.01 + 0.64 + LAG_SLACK + PROBE_SETTLE_SECS + 0.05;
+    let (dark2, probe2) = hold.update_with_probe(&unsure, after_wait);
+    assert!(dark2[0] && !probe2[0]);
 }
 
 #[test]

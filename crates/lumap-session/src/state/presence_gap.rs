@@ -196,10 +196,10 @@ impl Editor {
             self.presence.return_fade_last = Some(now);
             return;
         }
-        let dt = self
-            .presence
-            .return_fade_last
-            .map_or(0.0, |prev| if now >= prev { now - prev } else { 0.0 });
+        let dt =
+            self.presence
+                .return_fade_last
+                .map_or(0.0, |prev| if now >= prev { now - prev } else { 0.0 });
         self.presence.return_fade_last = Some(now);
         let underlying = self.ambient.presence_output().shown_level();
         // If someone walked in and the underlying level rose above the fade, hand over smoothly.

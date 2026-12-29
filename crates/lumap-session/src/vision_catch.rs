@@ -76,7 +76,9 @@ impl Shadows {
                         t_secs: t,
                         person_mask: None,
                     });
-                    report.cell_shares.insert(s.projector.clone(), judged.shares);
+                    report
+                        .cell_shares
+                        .insert(s.projector.clone(), judged.shares);
                     if let Some(notice) = judged.furniture_added {
                         report.furniture_notices.push((s.projector.clone(), notice));
                     }
@@ -283,7 +285,10 @@ mod tests {
             shadows.judge(&grey, (&expect, Some(&exp)), &wants, t, &mut report);
             assert!(report.caught.is_empty(), "sunset shadow at t={t}");
             assert!(
-                report.shadows.get("left").is_some_and(|m| m.data.iter().all(|&p| p == 0)),
+                report
+                    .shadows
+                    .get("left")
+                    .is_some_and(|m| m.data.iter().all(|&p| p == 0)),
                 "sunset mask lit at t={t}"
             );
         }
@@ -301,6 +306,9 @@ mod tests {
         let mut r2 = Seen::default();
         lamp_shadows.judge(&lamp, (&expect, Some(&exp)), &wants, 2.0, &mut r2);
         assert!(!r2.light_changed());
-        assert!(r2.shadows.get("left").is_some_and(|m| m.data.iter().all(|&p| p == 0)));
+        assert!(r2
+            .shadows
+            .get("left")
+            .is_some_and(|m| m.data.iter().all(|&p| p == 0)));
     }
 }

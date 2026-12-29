@@ -36,12 +36,30 @@ fn asks_once_for_changed_displays_and_never_during_a_live_show() {
     let e = editor_in("bedroom");
     let sid = e.session_id;
     let d1 = vec!["HDMI-1".to_string()];
-    assert!(!maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &d1, true));
+    assert!(!maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &d1,
+        true
+    ));
     assert!(!is_asked(sid));
-    assert!(maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &d1, false));
+    assert!(maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &d1,
+        false
+    ));
     assert!(is_asked(sid));
     // Same display set does not re-raise on the next frame.
-    assert!(!maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &d1, false));
+    assert!(!maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &d1,
+        false
+    ));
     clear_session(sid);
 }
 
@@ -49,13 +67,18 @@ fn asks_once_for_changed_displays_and_never_during_a_live_show() {
 fn yes_answer_confirms_room_and_dismisses_card() {
     let e = editor_in("bedroom");
     let sid = e.session_id;
-    maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &["D1".into()], false);
+    maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &["D1".into()],
+        false,
+    );
     let mut h = card(e);
     assert!(h.query_by_label("Is this still Bedroom?").is_some());
-    assert!(
-        h.query_by_label("The screens plugged in are not the ones lumap knows for Bedroom.")
-            .is_some()
-    );
+    assert!(h
+        .query_by_label("The screens plugged in are not the ones lumap knows for Bedroom.")
+        .is_some());
     h.get_by_label("Yes, this is Bedroom").click();
     h.run_steps(2);
     assert!(h.query_by_label("Is this still Bedroom?").is_none());
@@ -67,9 +90,17 @@ fn yes_answer_confirms_room_and_dismisses_card() {
 fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
     let e = editor_in("bedroom");
     let sid = e.session_id;
-    maybe_ask(sid, "bedroom", RoomWhy::DifferentWall, &["D1".into()], false);
+    maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DifferentWall,
+        &["D1".into()],
+        false,
+    );
     let mut h = card(e);
-    assert!(h.query_by_label("The camera sees a different wall.").is_some());
+    assert!(h
+        .query_by_label("The camera sees a different wall.")
+        .is_some());
     h.get_by_label("A new room").click();
     h.run_steps(2);
     assert!(h.query_by_label("What do you call this room?").is_some());
@@ -77,19 +108,18 @@ fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
     // Empty name is refused.
     h.get_by_label("Use this name").click();
     h.run_steps(2);
-    assert!(
-        h.query_by_label("Give the room a name, for example Living room")
-            .is_some()
-    );
+    assert!(h
+        .query_by_label("Give the room a name, for example Living room")
+        .is_some());
 
     // Existing room name is refused.
-    h.get_by_label("What do you call this room?").type_text("Bedroom");
+    h.get_by_label("What do you call this room?")
+        .type_text("Bedroom");
     h.get_by_label("Use this name").click();
     h.run_steps(2);
-    assert!(
-        h.query_by_label("There is already a room called that. Use it?")
-            .is_some()
-    );
+    assert!(h
+        .query_by_label("There is already a room called that. Use it?")
+        .is_some());
 
     // Valid new room switches, leaves undo step, and offers Scan this projector.
     h.input_mut().events.push(egui::Event::Key {
@@ -107,7 +137,8 @@ fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(1);
-    h.get_by_label("What do you call this room?").type_text("Studio");
+    h.get_by_label("What do you call this room?")
+        .type_text("Studio");
     h.get_by_label("Use this name").click();
     h.run_steps(2);
     assert_eq!(read_room_id(&h.state().project).as_deref(), Some("studio"));
@@ -121,7 +152,13 @@ fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
 fn escape_defers_with_room_not_confirmed_and_answer_now() {
     let e = editor_in("bedroom");
     let sid = e.session_id;
-    maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &["D1".into()], false);
+    maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &["D1".into()],
+        false,
+    );
     let mut h = card(e);
     h.input_mut().events.push(egui::Event::Key {
         key: egui::Key::Escape,
@@ -143,7 +180,13 @@ fn escape_defers_with_room_not_confirmed_and_answer_now() {
 fn pick_known_room_switches_without_guessing_and_camera_copy_matches() {
     let e = editor_in("bedroom");
     let sid = e.session_id;
-    maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &["D1".into()], false);
+    maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &["D1".into()],
+        false,
+    );
     let mut h = card(e);
     h.get_by_label("Another room I have used").click();
     h.run_steps(2);
@@ -162,7 +205,13 @@ fn pick_known_room_switches_without_guessing_and_camera_copy_matches() {
 fn live_show_hides_room_card() {
     let mut e = editor_in("bedroom");
     let sid = e.session_id;
-    maybe_ask(sid, "bedroom", RoomWhy::DisplaysChanged, &["D1".into()], false);
+    maybe_ask(
+        sid,
+        "bedroom",
+        RoomWhy::DisplaysChanged,
+        &["D1".into()],
+        false,
+    );
     e.show_mode = true;
     let h = card(e);
     assert!(h.query_by_label("Is this still Bedroom?").is_none());
@@ -184,7 +233,10 @@ fn groups_recent_shows_by_room_with_current_first_and_no_room_last() {
     let plain = save("plain.lumap.toml", None);
     let attic = save("attic.lumap.toml", Some("attic"));
     let bed = save("bed.lumap.toml", Some("bedroom"));
-    let groups = group_recent_by_room(&[plain.clone(), attic.clone(), bed.clone()], Some("bedroom"));
+    let groups = group_recent_by_room(
+        &[plain.clone(), attic.clone(), bed.clone()],
+        Some("bedroom"),
+    );
     let titles: Vec<&str> = groups.iter().map(|(t, _)| t.as_str()).collect();
     assert_eq!(titles, vec!["Bedroom", "Attic", "No room yet"]);
     assert_eq!(groups[0].1, vec![bed]);

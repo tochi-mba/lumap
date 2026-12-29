@@ -44,7 +44,13 @@ fn fingerprint_hides_device_name_and_separates_sizes() {
 #[test]
 fn only_rung_one_records_and_at_most_three_entries_are_kept() {
     let mut mem = RigMemory::default();
-    assert!(!mem.record_camera("test-phone-alpha", 1280, 720, sample_cam(900.0, 0.02, 1), false));
+    assert!(!mem.record_camera(
+        "test-phone-alpha",
+        1280,
+        720,
+        sample_cam(900.0, 0.02, 1),
+        false
+    ));
     assert!(mem.latest_camera("test-phone-alpha", 1280, 720).is_none());
 
     for day in 1..=5_u64 {
@@ -58,7 +64,10 @@ fn only_rung_one_records_and_at_most_three_entries_are_kept() {
     }
     let cam_entries = mem.camera_entries("test-phone-alpha", 1280, 720);
     assert_eq!(cam_entries.len(), MAX_ENTRIES);
-    assert_eq!(cam_entries.iter().map(|e| e.date_day).collect::<Vec<_>>(), vec![5, 4, 3]);
+    assert_eq!(
+        cam_entries.iter().map(|e| e.date_day).collect::<Vec<_>>(),
+        vec![5, 4, 3]
+    );
 
     // Invalid entry is refused even on rung 1.
     let mut bad = sample_cam(f64::NAN, 0.0, 6);
@@ -137,12 +146,24 @@ fn save_load_hides_names_ignores_corrupt_or_old_files_and_forgets() {
     let cam_id = "test-phone-secret-name";
     let proj_id = "test-proj-secret-id";
     assert!(mem.record_camera(cam_id, 1280, 720, sample_cam(911.0, 0.03, 100), true));
-    assert!(mem.record_projector(proj_id, 1920, 1080, sample_proj(1500.0, 1350.0, 2.5, 100), true));
+    assert!(mem.record_projector(
+        proj_id,
+        1920,
+        1080,
+        sample_proj(1500.0, 1350.0, 2.5, 100),
+        true
+    ));
     mem.save_to(&path).unwrap();
 
     let raw = std::fs::read_to_string(&path).unwrap();
-    assert!(!raw.contains(cam_id), "camera name must never appear in rig.toml");
-    assert!(!raw.contains(proj_id), "projector id must never appear in rig.toml");
+    assert!(
+        !raw.contains(cam_id),
+        "camera name must never appear in rig.toml"
+    );
+    assert!(
+        !raw.contains(proj_id),
+        "projector id must never appear in rig.toml"
+    );
     assert!(raw.contains(&fingerprint(cam_id, 1280, 720)));
 
     let loaded = RigMemory::load_from(&path);

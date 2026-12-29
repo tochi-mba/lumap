@@ -411,7 +411,11 @@ color = [1.0, 0.8, 0.6, 1.0]
 wide = true
 "#;
         let project = super::super::Project::from_toml(old_toml).unwrap();
-        let src = project.sources.iter().find(|s| s.id == "hall_clock").unwrap();
+        let src = project
+            .sources
+            .iter()
+            .find(|s| s.id == "hall_clock")
+            .unwrap();
         let SourceKind::Clock {
             face,
             seconds,

@@ -65,8 +65,14 @@ fn press_shows_fingertips_then_palm_then_retreats() {
         changed_pixels(&draw(8.0, c, WARM, AudioPulse::QUIET, Some(0.0)), &flat),
     ];
     assert_eq!(strip[0], 0, "flat before press");
-    assert!(strip[1] > 0 && strip[1] < strip[2], "fingertips emerge first: {strip:?}");
-    assert!(strip[2] < strip[3], "palm fills after fingertips: {strip:?}");
+    assert!(
+        strip[1] > 0 && strip[1] < strip[2],
+        "fingertips emerge first: {strip:?}"
+    );
+    assert!(
+        strip[2] < strip[3],
+        "palm fills after fingertips: {strip:?}"
+    );
     assert_eq!(strip[4], 0, "flat again after retreat");
 }
 
@@ -80,7 +86,11 @@ fn all_three_poses_render_distinctly_and_never_full_white() {
     assert_ne!(one.rgba, paws.rgba);
     assert_ne!(two.rgba, paws.rgba);
     for frame in [&one, &two, &paws] {
-        assert!(max_channel(frame) <= 220, "max too bright: {}", max_channel(frame));
+        assert!(
+            max_channel(frame) <= 220,
+            "max too bright: {}",
+            max_channel(frame)
+        );
     }
 }
 

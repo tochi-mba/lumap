@@ -454,7 +454,10 @@ mod tests {
         let masked = without_titles(&editor, tree);
         assert_eq!(masked[0].label, TITLE_KEPT);
         assert_eq!(masked[1].label, format!("Open {TITLE_KEPT} now"));
-        assert_eq!(masked[1].value.as_deref(), Some("Re: (the title of a window)"));
+        assert_eq!(
+            masked[1].value.as_deref(),
+            Some("Re: (the title of a window)")
+        );
         assert_eq!(masked[2].label, format!("My {TITLE_KEPT} {TITLE_KEPT}"));
         assert_eq!(masked[3].label, format!("Café {TITLE_KEPT}"));
         assert_eq!(masked[4].label, "Cancel");
@@ -479,7 +482,13 @@ mod tests {
                 ..Default::default()
             };
             let mut out = ctx.run_ui(raw, |ui| {
-                show_picker_window(ui.ctx(), &mut app.editor, monitors, Some(r"\\.\DISPLAY1"), thumbs);
+                show_picker_window(
+                    ui.ctx(),
+                    &mut app.editor,
+                    monitors,
+                    Some(r"\\.\DISPLAY1"),
+                    thumbs,
+                );
             });
             out.textures_delta.clear();
             app.lab.tick(app, ctx, std::time::Instant::now());
@@ -552,8 +561,7 @@ mod tests {
         let click_rx = app
             .lab
             .submit(LabRequest::UiInput(UiEvent::ClickAt { x, y }));
-        let Reply::Json(_) =
-            pump_picker_until(&mut app, &ctx, &monitors, &mut thumbs, &click_rx)
+        let Reply::Json(_) = pump_picker_until(&mut app, &ctx, &monitors, &mut thumbs, &click_rx)
         else {
             panic!("expected JSON click reply");
         };

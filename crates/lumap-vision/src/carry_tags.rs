@@ -6,8 +6,14 @@
 //! genuine parallax or rotation, tracks the 2-second hold-still auto-start countdown, and
 //! suggests switching to [`LARGE_DOT`] tags when small tags are hard to read.
 
-use crate::tags::{Tag, DOT, LARGE_DOT};
+use crate::letters::glyph;
+use crate::tags::{Tag, TagGrid, DOT, LARGE_DOT};
+use crate::Rgba;
 use lumap_core::geom::{Homography, Vec2};
+
+/// Default projector light level for the carry-the-camera tag wall (under full brightness so
+/// nobody carrying a phone past the lens is dazzled; ~58% of the frame is lit).
+pub const CARRY_LIGHT_LEVEL: u8 = 180;
 
 /// Minimum tags required in a frame before keeping it or staying on small tags.
 pub const MIN_TAGS_PER_VIEW: usize = 12;
@@ -392,6 +398,121 @@ impl CarrySession {
     }
 }
 
+/// Renders the still tag grid at `light.min(CARRY_LIGHT_LEVEL)` with the calm bottom banner
+/// carrying [`CARRY_WALL_LINE`] (or [`HOLD_STILL_LINE`] with a filling progress ring once
+/// `hold_still_progress > 0.0`).
+#[must_use]
+pub fn render_carry_wall(grid: &TagGrid, light: u8, hold_still_progress: f32) -> Rgba {
+    let capped = light.min(CARRY_LIGHT_LEVEL);
+    let gray = grid.draw(capped);
+    let mut out = Rgba::new(gray.width, gray.height);
+    for (i, &g) in gray.data.iter().enumerate() {
+        let idx = i * 4;
+        out.data[idx..idx + 4].copy_from_slice(&[g, g, g, 255]);
+    }
+    let (w, h) = (out.width as i32, out.height as i32);
+    let band_min = 40.min(h);
+    let band_h = (h * 11 / 100).clamp(band_min, h);
+    let y0 = h - band_h;
+    let back = [10_u8, 14, 11, 240];
+    let text_col = [244_u8, 247, 240, 255];
+    let ring_col = [94_u8, 226, 134, 255];
+    let ring_bg = [58_u8, 70, 62, 255];
+    fill_wall_rect(&mut out, 0, y0, w, band_h, back);
+
+    let progress = hold_still_progress.clamp(0.0, 1.0);
+    let line = if progress > 0.0 {
+        HOLD_STILL_LINE.to_ascii_uppercase()
+    } else {
+        CARRY_WALL_LINE.to_ascii_uppercase()
+    };
+    let reserve_ring = if progress > 0.0 { band_h } else { 0 };
+    let usable_w = (w - reserve_ring - 24).max(60);
+    let max_chars = line.len().max(1) as i32;
+    let scale = ((usable_w / (max_chars * 6)).min(band_h / 11)).clamp(1, 6);
+    let text_cx = w / 2 - reserve_ring / 2;
+    let text_cy = y0 + band_h / 2;
+    draw_wall_text(&mut out, &line, text_cx, text_cy, scale, text_col);
+    if progress > 0.0 {
+        let r_out = (band_h as f32 * 0.36).max(10.0);
+        let r_in = (r_out * 0.68).max(6.0);
+        let cx = text_cx as f32 + (max_chars * 3 * scale) as f32 + r_out + 18.0;
+        let cy = text_cy as f32;
+        draw_progress_ring(&mut out, (cx, cy), r_in, r_out, progress, ring_bg, ring_col);
+    }
+    out
+}
+
+fn fill_wall_rect(out: &mut Rgba, x0: i32, y0: i32, w: i32, h: i32, color: [u8; 4]) {
+    let xs = x0.max(0) as u32;
+    let ys = y0.max(0) as u32;
+    let xe = (x0 + w).min(out.width as i32).max(0) as u32;
+    let ye = (y0 + h).min(out.height as i32).max(0) as u32;
+    for y in ys..ye {
+        for x in xs..xe {
+            out.set(x, y, color);
+        }
+    }
+}
+
+fn draw_wall_text(out: &mut Rgba, text: &str, cx: i32, cy: i32, scale: i32, color: [u8; 4]) {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.is_empty() {
+        return;
+    }
+    let advance = 6 * scale;
+    let total_w = chars.len() as i32 * advance - scale;
+    let start_x = cx - total_w / 2;
+    let start_y = cy - (7 * scale) / 2;
+    for (idx, c) in chars.iter().enumerate() {
+        let Some(rows) = glyph(*c) else { continue };
+        let gx = start_x + idx as i32 * advance;
+        for (row, bits) in rows.iter().enumerate() {
+            for col in 0..5 {
+                if (bits >> (4 - col)) & 1 != 0 {
+                    fill_wall_rect(
+                        out,
+                        gx + col * scale,
+                        start_y + row as i32 * scale,
+                        scale,
+                        scale,
+                        color,
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn draw_progress_ring(
+    out: &mut Rgba,
+    (cx, cy): (f32, f32),
+    r_in: f32,
+    r_out: f32,
+    progress: f32,
+    bg: [u8; 4],
+    fg: [u8; 4],
+) {
+    let (r_in2, r_out2) = (r_in * r_in, r_out * r_out);
+    let x0 = (cx - r_out).floor().max(0.0) as u32;
+    let y0 = (cy - r_out).floor().max(0.0) as u32;
+    let x1 = ((cx + r_out).ceil() as u32).min(out.width);
+    let y1 = ((cy + r_out).ceil() as u32).min(out.height);
+    let sweep = progress * std::f32::consts::TAU;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let dx = x as f32 + 0.5 - cx;
+            let dy = y as f32 + 0.5 - cy;
+            let d2 = dx * dx + dy * dy;
+            if d2 >= r_in2 && d2 <= r_out2 {
+                // Angle clockwise from 12 o'clock (0..TAU).
+                let angle = dx.atan2(-dy).rem_euclid(std::f32::consts::TAU);
+                out.set(x, y, if angle <= sweep { fg } else { bg });
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -508,5 +629,29 @@ mod tests {
         assert!(!s.ready_to_start(11.5));
         assert!((s.hold_still_progress(11.0) - 0.5).abs() < 1e-5);
         assert!(s.ready_to_start(12.0));
+    }
+
+    #[test]
+    fn render_carry_wall_caps_brightness_draws_ring_and_keeps_tags_readable() {
+        let grid = TagGrid::new((1920, 1080), DOT).unwrap();
+        let calm = render_carry_wall(&grid, 255, 0.0);
+        assert_eq!((calm.width, calm.height), (1920, 1080));
+        let top_left = calm.get(0, 0);
+        assert_eq!(top_left[0], CARRY_LIGHT_LEVEL);
+
+        let gray = crate::image::Gray {
+            width: calm.width,
+            height: calm.height,
+            data: calm.data.chunks_exact(4).map(|p| p[0]).collect(),
+        };
+        let tags = grid.read(&gray);
+        assert!(
+            tags.len() >= 150,
+            "expected >= 150 tags, got {}",
+            tags.len()
+        );
+
+        let counting = render_carry_wall(&grid, CARRY_LIGHT_LEVEL, 0.75);
+        assert_ne!(calm.data, counting.data);
     }
 }

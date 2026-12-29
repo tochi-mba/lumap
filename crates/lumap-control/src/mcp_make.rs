@@ -116,7 +116,11 @@ pub fn handle(
     }
 
     let body = if thing.line.is_empty() {
-        format!("I made a {} called \"{}\". Keep it?", thing.kind.name(), thing.name)
+        format!(
+            "I made a {} called \"{}\". Keep it?",
+            thing.kind.name(),
+            thing.name
+        )
     } else {
         format!("I made \"{}\": {}. Keep it?", thing.name, thing.line)
     };
@@ -162,7 +166,9 @@ fn validate_request(args: &Value, allow_shaders: bool) -> Result<MadeThing, Stri
         .map(str::trim)
         .unwrap_or_default();
     if name.is_empty() || name.chars().count() > MAX_NAME {
-        return Err(format!("Give it a name between 1 and {MAX_NAME} characters."));
+        return Err(format!(
+            "Give it a name between 1 and {MAX_NAME} characters."
+        ));
     }
     let line = args
         .get("line")
@@ -177,8 +183,8 @@ fn validate_request(args: &Value, allow_shaders: bool) -> Result<MadeThing, Stri
     if recipe.is_empty() {
         return Err("The recipe is empty: include blocks, a preset, or settings.".to_string());
     }
-    let serialized = serde_json::to_string(recipe)
-        .map_err(|e| format!("Could not read the recipe: {e}."))?;
+    let serialized =
+        serde_json::to_string(recipe).map_err(|e| format!("Could not read the recipe: {e}."))?;
     if serialized.len() > MAX_RECIPE_BYTES {
         return Err("That recipe is too large. Keep it under 16 KB.".to_string());
     }
@@ -204,8 +210,8 @@ fn validate_request(args: &Value, allow_shaders: bool) -> Result<MadeThing, Stri
         lumap_core::made::FORM_VERSION,
         kind.name()
     );
-    let thing = MadeThing::from_toml(&toml_text)
-        .map_err(|e| format!("Could not make that: {e}"))?;
+    let thing =
+        MadeThing::from_toml(&toml_text).map_err(|e| format!("Could not make that: {e}"))?;
     Ok(thing)
 }
 

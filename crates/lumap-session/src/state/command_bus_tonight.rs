@@ -376,7 +376,9 @@ impl Editor {
             Command::AddSurface { .. } | Command::StoreCue { .. } | Command::MapRoom { .. }
         );
         if creates_thing && !approved && !self.project.companion.allow_make_things {
-            return Err("Turn on Make things in Meet your companion before I create new things.".into());
+            return Err(
+                "Turn on Make things in Meet your companion before I create new things.".into(),
+            );
         }
         match self.companion_verdict(
             asker,

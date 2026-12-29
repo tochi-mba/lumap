@@ -573,8 +573,13 @@ fn warm_room_places_by_part_skipping_switch_and_hidden() {
         (wall_id.clone(), SurfacePart::Stage),
         (read_id.clone(), SurfacePart::ReadingPlace),
     ]);
-    let made =
-        lay_atmosphere_with_parts(&mut p, AmbientPreset::WarmRoom, &flat, When::default(), &parts);
+    let made = lay_atmosphere_with_parts(
+        &mut p,
+        AmbientPreset::WarmRoom,
+        &flat,
+        When::default(),
+        &parts,
+    );
     assert!(made >= 2);
     assert_eq!(p.ambient.pieces[0].surface, wall_id);
     assert!(p

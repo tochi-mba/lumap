@@ -279,6 +279,20 @@ fn response_curve_and_fallback_notice_persist_across_save_and_load() {
     ));
     assert_eq!(measured.notice(), None);
     assert!(!measured.used_fallback);
+    scan.stats.response = Some(measured.clone());
+    scan.save(&color).unwrap();
+    let reloaded = ScanData::load("wall", dir.path()).unwrap();
+    let resp_info = reloaded.stats.response.as_ref().unwrap();
+    let curve = resp_info.to_camera_response();
+    assert_eq!(curve.source, ResponseSource::Measured);
+    assert!((curve.edge_pull_px - 0.08).abs() < 1e-9);
+    assert!((resp_info.error_with_pull(0.12) - 0.20).abs() < 1e-9);
+    let mid_got = f64::from(curve.linearize(128));
+    let mid_want = (128.0_f64 / 255.0).powf(2.0);
+    assert!(
+        (mid_got - mid_want).abs() < 0.02,
+        "reconstructed curve mid {mid_got:.3} vs {mid_want:.3}"
+    );
 }
 
 #[test]

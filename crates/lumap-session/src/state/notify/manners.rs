@@ -590,10 +590,9 @@ fn load_entry(entry: &mut MannersEntry, now_secs: f64, now_unix: i64, local_secs
         return;
     };
     let saved = match std::fs::read_to_string(&path) {
-        Ok(text) => lumap_core::companion_hush::CompanionHushState::load_optional(
-            Some(Ok(&text)),
-            now_unix,
-        ),
+        Ok(text) => {
+            lumap_core::companion_hush::CompanionHushState::load_optional(Some(Ok(&text)), now_unix)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             lumap_core::companion_hush::CompanionHushState::load_optional(None, now_unix)
         }
@@ -607,7 +606,9 @@ fn load_entry(entry: &mut MannersEntry, now_secs: f64, now_unix: i64, local_secs
         log::warn!("{}", lumap_core::companion_hush::CORRUPT_QUIET_NOTE);
     }
     entry.saved = saved;
-    entry.manners.apply_hush_state(&entry.saved, now_secs, now_unix);
+    entry
+        .manners
+        .apply_hush_state(&entry.saved, now_secs, now_unix);
     let rem = entry.saved.remaining_hush_secs(now_unix);
     entry.manners.hush_until_wall_mins = if rem > 0 {
         local_secs.map(|ls| (((u64::from(ls) + rem) / 60) % 1440) as u16)
@@ -730,10 +731,15 @@ impl Editor {
             lumap_core::companion::manners::DEFAULT_HUSH_SECS
         };
         let dur_u64 = dur.round() as u64;
-        with_manners_saved(self.session_id, now_secs, local_secs_since_midnight, |m, saved| {
-            m.hush_with_source(duration_secs, now_secs, local_secs_since_midnight, source);
-            saved.hush_for_secs(now_unix, dur_u64);
-        });
+        with_manners_saved(
+            self.session_id,
+            now_secs,
+            local_secs_since_midnight,
+            |m, saved| {
+                m.hush_with_source(duration_secs, now_secs, local_secs_since_midnight, source);
+                saved.hush_for_secs(now_unix, dur_u64);
+            },
+        );
         self.silence_companion_now(now_secs);
         true
     }
@@ -828,16 +834,29 @@ mod restart_tests {
 
         let mut second = fresh_editor();
         second.use_companion_manners_in_at(dir.path(), 0.0, t0);
-        assert_eq!(second.companion_manners().talk_policy, TalkPolicy::NowAndThen);
+        assert_eq!(
+            second.companion_manners().talk_policy,
+            TalkPolicy::NowAndThen
+        );
 
         // Corrupt file fails quiet instead of unexpectedly talking.
-        std::fs::write(dir.path().join(COMPANION_MANNERS_FILE), "talk_policy = [bad").unwrap();
+        std::fs::write(
+            dir.path().join(COMPANION_MANNERS_FILE),
+            "talk_policy = [bad",
+        )
+        .unwrap();
         let mut third = fresh_editor();
         third.use_companion_manners_in_at(dir.path(), 0.0, t0);
         assert!(third.companion_manners().is_hidden());
-        assert_eq!(third.companion_manners().talk_policy, TalkPolicy::NeverSpeaks);
+        assert_eq!(
+            third.companion_manners().talk_policy,
+            TalkPolicy::NeverSpeaks
+        );
         third.call_companion_back();
         assert!(!third.companion_manners().is_hidden());
-        assert_eq!(third.companion_manners().talk_policy, TalkPolicy::OnlyWhenAsked);
+        assert_eq!(
+            third.companion_manners().talk_policy,
+            TalkPolicy::OnlyWhenAsked
+        );
     }
 }

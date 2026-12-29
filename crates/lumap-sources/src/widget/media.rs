@@ -149,7 +149,10 @@ fn pitch_color(accent: Rgb, pitch: f32, loud: f32) -> Rgb {
 
 /// Ink tinted by `pitch` (`0.0..=1.0`) and `loud` (`0.0..=1.0`), never full white.
 fn pitch_ink(c: &Ctx<'_, '_>, pitch: f32, loud: f32, alpha: f32) -> Ink {
-    Ink::new(pitch_color(c.look.accent, pitch, loud), alpha.clamp(0.0, 0.86))
+    Ink::new(
+        pitch_color(c.look.accent, pitch, loud),
+        alpha.clamp(0.0, 0.86),
+    )
 }
 
 /// Draws a thick, calm flat horizontal line across `area` when nothing plays.
@@ -302,15 +305,15 @@ pub(crate) fn vinyl(c: &mut Ctx<'_, '_>) {
     let label_alpha = if playing { 0.54 + 0.12 * hit } else { 0.42 };
     let label = pitch_ink(c, 0.25 + 0.15 * hit, p.env, label_alpha).glow(0.18, 4.0);
     c.canvas.disc(gx, gy, r * 0.34, label);
-    c.canvas
-        .ring(gx, gy, r * 0.34, 1.6 * s, c.text_ink(0.55));
+    c.canvas.ring(gx, gy, r * 0.34, 1.6 * s, c.text_ink(0.55));
     c.canvas.line(
         (gx + r * 0.10 * turn.cos(), gy + r * 0.10 * turn.sin()),
         (gx + r * 0.28 * turn.cos(), gy + r * 0.28 * turn.sin()),
         2.4 * s,
         c.text_ink(0.84),
     );
-    c.canvas.ring(gx, gy, r * 0.045 + 1.0, 1.4 * s, c.text_ink(0.7));
+    c.canvas
+        .ring(gx, gy, r * 0.045 + 1.0, 1.4 * s, c.text_ink(0.7));
     // Tonearm: parked outside the edge when idle, else tracking the track's groove.
     let through = if playing {
         live.track
@@ -338,7 +341,11 @@ pub(crate) fn vinyl(c: &mut Ctx<'_, '_>) {
 
 /// Thirty-six thick, pitch-coloured spokes round a ring; rests as a flat line when quiet.
 pub(crate) fn radial(c: &mut Ctx<'_, '_>) {
-    let has_words = c.live.track.as_ref().is_some_and(|t| !t.title.trim().is_empty())
+    let has_words = c
+        .live
+        .track
+        .as_ref()
+        .is_some_and(|t| !t.title.trim().is_empty())
         || !c.cfg.text.trim().is_empty();
     let place = track_words(c, false);
     if is_music_quiet(c) {
@@ -370,8 +377,12 @@ pub(crate) fn radial(c: &mut Ctx<'_, '_>) {
         let inner = r0 + 4.0;
         let outer = inner + reach * v;
         let ink = pitch_ink(c, pitch, v, 0.58 + 0.24 * v).glow(0.18, 3.0);
-        c.canvas
-            .line((gx + ca * inner, gy + sa * inner), (gx + ca * outer, gy + sa * outer), bar_w, ink);
+        c.canvas.line(
+            (gx + ca * inner, gy + sa * inner),
+            (gx + ca * outer, gy + sa * outer),
+            bar_w,
+            ink,
+        );
     }
 }
 
@@ -394,7 +405,10 @@ pub(crate) fn oscilloscope(c: &mut Ctx<'_, '_>) {
     let bass = c.live.pulse.clamped().bass;
     let s = c.look.stroke;
     let t = c.time.elapsed as f32;
-    for (steps, lag, width, alpha, glow) in [(64_usize, 0.11_f32, 2.8_f32, 0.28_f32, false), (96, 0.0, 4.6, 0.78, true)] {
+    for (steps, lag, width, alpha, glow) in [
+        (64_usize, 0.11_f32, 2.8_f32, 0.28_f32, false),
+        (96, 0.0, 4.6, 0.78, true),
+    ] {
         let phase = (t - lag) * 0.6 + bass * 1.4;
         let point = |k: usize| {
             let u = k as f32 / steps as f32 * TAU;
@@ -425,7 +439,10 @@ fn band_trace(c: &mut Ctx<'_, '_>, bands: &Bands) {
     let total = bands.iter().sum::<f32>().max(1e-3);
     let s = c.look.stroke;
     let t = c.time.elapsed as f32;
-    for (steps, lag, width, alpha, glow) in [(48_usize, 0.11_f32, 2.8_f32, 0.28_f32, false), (72, 0.0, 5.0, 0.80, true)] {
+    for (steps, lag, width, alpha, glow) in [
+        (48_usize, 0.11_f32, 2.8_f32, 0.28_f32, false),
+        (72, 0.0, 5.0, 0.80, true),
+    ] {
         let point = |k: usize| {
             let u = k as f32 / steps as f32;
             let wave: f32 = bands
@@ -576,12 +593,16 @@ fn lyric_bar(c: &mut Ctx<'_, '_>, bar_x: f32, bar_y: f32, bar_w: f32, progress: 
     let s = c.look.stroke;
     let hit = calm_hit(c);
     if c.look.fine {
-        c.canvas
-            .line((bar_x, bar_y), (bar_x + bar_w, bar_y), 2.2 * s, c.soft_ink(0.24));
+        c.canvas.line(
+            (bar_x, bar_y),
+            (bar_x + bar_w, bar_y),
+            2.2 * s,
+            c.soft_ink(0.24),
+        );
     }
     let end = (bar_x + bar_w * progress.clamp(0.0, 1.0)).max(bar_x + 2.0);
-    let ink = pitch_ink(c, 0.3 + 0.3 * progress, 0.65 + 0.2 * hit, 0.80 + 0.06 * hit)
-        .glow(0.20, 4.0);
+    let ink =
+        pitch_ink(c, 0.3 + 0.3 * progress, 0.65 + 0.2 * hit, 0.80 + 0.06 * hit).glow(0.20, 4.0);
     c.canvas.line((bar_x, bar_y), (end, bar_y), 4.6 * s, ink);
     c.canvas.disc(end, bar_y, 5.2 * s, ink);
 }
@@ -647,7 +668,14 @@ pub(crate) fn kinetic(c: &mut Ctx<'_, '_>) {
         }
         if let Some(next_text) = next {
             let (nx, ny) = under.at(align, 0.70);
-            c.line(next_text, (nx, ny), SMALL * 1.15, under.w, align, c.soft_ink(0.62));
+            c.line(
+                next_text,
+                (nx, ny),
+                SMALL * 1.15,
+                under.w,
+                align,
+                c.soft_ink(0.62),
+            );
         }
         return;
     }
@@ -657,7 +685,13 @@ pub(crate) fn kinetic(c: &mut Ctx<'_, '_>) {
     if let Some(prev_text) = prev {
         let p_area = shift_clamped(prev_band, -enter * prev_band.h * 0.25, body);
         let p_alpha = 0.56 - 0.26 * enter;
-        c.block(prev_text, p_area, (SECOND, LEAST), align, c.soft_ink(p_alpha));
+        c.block(
+            prev_text,
+            p_area,
+            (SECOND, LEAST),
+            align,
+            c.soft_ink(p_alpha),
+        );
     }
     let active_ink = if is_title {
         c.soft_ink(0.84)
@@ -678,7 +712,13 @@ pub(crate) fn kinetic(c: &mut Ctx<'_, '_>) {
     if let Some(next_text) = next {
         let n_area = shift_clamped(next_band, travel * 0.55, body);
         let n_alpha = 0.48 + 0.24 * enter;
-        c.block(next_text, n_area, (SECOND, LEAST), align, c.soft_ink(n_alpha));
+        c.block(
+            next_text,
+            n_area,
+            (SECOND, LEAST),
+            align,
+            c.soft_ink(n_alpha),
+        );
     }
 }
 

@@ -7,6 +7,7 @@ use super::content::{add_tile, grid, matches_query, Tile};
 use super::library_menu::LibraryMenu;
 use crate::editor::panels::PanelState;
 use eframe::egui;
+use lumap_core::library::{self, Item, Kind};
 use lumap_core::project::{
     widget::{WidgetConfig, WidgetKind},
     BannerLook, ClockFace, DeviceStatus, NowPlaying, PictureFrame, Project, SourceKind,
@@ -60,22 +61,8 @@ impl WidgetGroup {
     }
 }
 
-/// The presets that are not room widgets: the music, the devices, the clocks and the
-/// notifications, in library order.
-const FIXED: [WidgetPreset; 12] = [
-    WidgetPreset::NowPlaying,
-    WidgetPreset::DeviceStatus,
-    WidgetPreset::ClockPulse,
-    WidgetPreset::ClockOrbit,
-    WidgetPreset::ClockAnalog,
-    WidgetPreset::ClockDigital,
-    WidgetPreset::ClockWords,
-    WidgetPreset::ClockSplitFlap,
-    WidgetPreset::ClockSunHorizon,
-    WidgetPreset::ClockBauhaus,
-    WidgetPreset::Notifications,
-    WidgetPreset::NoticeGlow,
-];
+/// Number of built-in widgets that are not room widgets (clocks, music, devices, notifications).
+const BUILTIN_WIDGET_COUNT: usize = 12;
 
 /// Ready-to-drop live widgets offered in the Content Library: the clocks, the music, the
 /// devices and the notifications, then every room widget kind.
@@ -100,20 +87,75 @@ pub enum WidgetPreset {
 impl WidgetPreset {
     /// Every widget preset, in library order: built from [`WidgetKind::ALL`], so a new room
     /// widget kind gets its tile by itself.
-    pub const ALL: [Self; FIXED.len() + WidgetKind::ALL.len()] = {
-        let mut all = [Self::NowPlaying; FIXED.len() + WidgetKind::ALL.len()];
+    pub const ALL: [Self; BUILTIN_WIDGET_COUNT + WidgetKind::ALL.len()] = {
+        let builtins = [
+            Self::NowPlaying,
+            Self::DeviceStatus,
+            Self::ClockPulse,
+            Self::ClockOrbit,
+            Self::ClockAnalog,
+            Self::ClockDigital,
+            Self::ClockWords,
+            Self::ClockSplitFlap,
+            Self::ClockSunHorizon,
+            Self::ClockBauhaus,
+            Self::Notifications,
+            Self::NoticeGlow,
+        ];
+        let mut all = [Self::NowPlaying; BUILTIN_WIDGET_COUNT + WidgetKind::ALL.len()];
         let mut i = 0;
-        while i < FIXED.len() {
-            all[i] = FIXED[i];
+        while i < BUILTIN_WIDGET_COUNT {
+            all[i] = builtins[i];
             i += 1;
         }
         let mut k = 0;
         while k < WidgetKind::ALL.len() {
-            all[FIXED.len() + k] = Self::Widget(WidgetKind::ALL[k]);
+            all[BUILTIN_WIDGET_COUNT + k] = Self::Widget(WidgetKind::ALL[k]);
             k += 1;
         }
         all
     };
+
+    /// The shared shelf entry in [`lumap_core::library`] for this widget preset.
+    #[must_use]
+    pub const fn library_item(self) -> Item {
+        match self {
+            Self::NowPlaying => Item::NowPlaying,
+            Self::DeviceStatus => Item::DeviceStatus,
+            Self::ClockPulse => Item::Clock(ClockFace::Pulse),
+            Self::ClockOrbit => Item::Clock(ClockFace::Orbit),
+            Self::ClockAnalog => Item::Clock(ClockFace::Analog),
+            Self::ClockDigital => Item::Clock(ClockFace::Digital),
+            Self::ClockWords => Item::Clock(ClockFace::Word),
+            Self::ClockSplitFlap => Item::Clock(ClockFace::SplitFlip),
+            Self::ClockSunHorizon => Item::Clock(ClockFace::SolarHorizon),
+            Self::ClockBauhaus => Item::Clock(ClockFace::Bauhaus),
+            Self::Notifications => Item::Notifications,
+            Self::NoticeGlow => Item::NoticeGlow,
+            Self::Widget(kind) => Item::Widget(kind),
+        }
+    }
+
+    /// Converts a [`Kind::Widget`] entry from [`lumap_core::library`] into its [`WidgetPreset`].
+    #[must_use]
+    pub const fn from_library_item(item: Item) -> Option<Self> {
+        match item {
+            Item::NowPlaying => Some(Self::NowPlaying),
+            Item::DeviceStatus => Some(Self::DeviceStatus),
+            Item::Clock(ClockFace::Pulse) => Some(Self::ClockPulse),
+            Item::Clock(ClockFace::Orbit) => Some(Self::ClockOrbit),
+            Item::Clock(ClockFace::Analog) => Some(Self::ClockAnalog),
+            Item::Clock(ClockFace::Digital) => Some(Self::ClockDigital),
+            Item::Clock(ClockFace::Word) => Some(Self::ClockWords),
+            Item::Clock(ClockFace::SplitFlip) => Some(Self::ClockSplitFlap),
+            Item::Clock(ClockFace::SolarHorizon) => Some(Self::ClockSunHorizon),
+            Item::Clock(ClockFace::Bauhaus) => Some(Self::ClockBauhaus),
+            Item::Notifications => Some(Self::Notifications),
+            Item::NoticeGlow => Some(Self::NoticeGlow),
+            Item::Widget(kind) => Some(Self::Widget(kind)),
+            _ => None,
+        }
+    }
 
     /// Which group this widget belongs to in the Content Library.
     #[must_use]
@@ -165,50 +207,16 @@ impl WidgetPreset {
         }
     }
 
-    /// Tile label.
+    /// Tile label, read from [`lumap_core::library::Item::name`].
     #[must_use]
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Widget(kind) => kind.label(),
-            Self::NowPlaying => "Now playing",
-            Self::DeviceStatus => "Battery & Wi-Fi",
-            Self::ClockPulse => "Pulse clock",
-            Self::ClockOrbit => "Orbit clock",
-            Self::ClockAnalog => "Clock with hands",
-            Self::ClockDigital => "Clock with digits",
-            Self::ClockWords => "Word clock",
-            Self::ClockSplitFlap => "Split flap clock",
-            Self::ClockSunHorizon => "Sun horizon clock",
-            Self::ClockBauhaus => "Bauhaus clock",
-            Self::Notifications => "Notifications banner",
-            Self::NoticeGlow => "Notifications glow",
-        }
+        self.library_item().name()
     }
 
-    /// Hover hint explaining where the widget works best.
+    /// Hover hint explaining where the widget works best, read from [`lumap_core::library::Item::line`].
     #[must_use]
     pub fn blurb(self) -> &'static str {
-        match self {
-            Self::Widget(kind) => kind.description(),
-            Self::NowPlaying => {
-                "Shows the song playing on this computer, live sound bars, and speaker volume."
-            }
-            Self::DeviceStatus => {
-                "Live battery, Wi-Fi signal, and linked phone battery drawn cleanly in light."
-            }
-            Self::ClockPulse => "Clean hours, minutes, and a breathing seconds pulse for a wall or recess.",
-            Self::ClockOrbit => "Minimalist orbital ring clock ticking down the minute in gold.",
-            Self::ClockAnalog => "Classic illuminated clock hands for round bowls, doors, or frames.",
-            Self::ClockDigital => "Crisp digital readout that adapts to tall or wide surfaces.",
-            Self::ClockWords => "Spells the time in lit words on a soft board of letters, to five minutes.",
-            Self::ClockSplitFlap => "Amber split-flap cards that flip at each minute, wide for a shelf.",
-            Self::ClockSunHorizon => "The day's arc of daylight with the sun riding it, and the time beneath.",
-            Self::ClockBauhaus => "A Swiss poster: an oversized hour, a dial wedge and a minute bar, wide.",
-            Self::Notifications => {
-                "Scrolls incoming computer notifications across a dark band with optional framed photos."
-            }
-            Self::NoticeGlow => "Ambient halo that swells gently on a far surface whenever a notification arrives.",
-        }
+        self.library_item().line()
     }
 
     /// Whether lowercase `query` matches this widget's name, group, blurb, or old aliases.
@@ -377,8 +385,8 @@ pub(super) fn render_section(
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let matching: Vec<WidgetPreset> = WidgetPreset::ALL
-        .into_iter()
+    let matching: Vec<WidgetPreset> = library::of(Kind::Widget)
+        .filter_map(WidgetPreset::from_library_item)
         .filter(|p| p.matches_search(query))
         .collect();
     if matching.is_empty() {
@@ -490,7 +498,20 @@ mod tests {
                 other => panic!("{kind:?}: {other:?}"),
             }
         }
-        assert_eq!(WidgetPreset::ALL.len(), FIXED.len() + WidgetKind::ALL.len());
+        assert_eq!(
+            WidgetPreset::ALL.len(),
+            BUILTIN_WIDGET_COUNT + WidgetKind::ALL.len()
+        );
+        let from_library: Vec<WidgetPreset> = library::of(Kind::Widget)
+            .filter_map(WidgetPreset::from_library_item)
+            .collect();
+        assert_eq!(from_library, WidgetPreset::ALL);
+        for preset in WidgetPreset::ALL {
+            assert_eq!(
+                WidgetPreset::from_library_item(preset.library_item()),
+                Some(preset)
+            );
+        }
     }
 
     #[test]
@@ -542,7 +563,7 @@ mod tests {
         // Avoid "tiles" jargon in Split flap clock blurb while keeping it searchable.
         assert!(!WidgetPreset::ClockSplitFlap.blurb().contains("tiles"));
         assert!(WidgetPreset::ClockSplitFlap.matches_search("tiles"));
-        for preset in FIXED {
+        for preset in &WidgetPreset::ALL[..BUILTIN_WIDGET_COUNT] {
             let blurb = preset.blurb().to_ascii_lowercase();
             for jargon in ["hud", "tiles", "scope", "kinetic"] {
                 assert!(

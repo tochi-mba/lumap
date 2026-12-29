@@ -489,7 +489,16 @@ impl Score {
             let since = t - FLASH;
             let burst = self.burst(since);
             let travelling = hue_round(since * 0.35 + lamp.met.unwrap_or(2.0) * 0.12);
-            let calm = light::tint(travelling, 0.62, 0.0);
+            let (base, level) = if self.calm {
+                let k = ramp(0.0, 0.6, since);
+                let col: [f32; 3] =
+                    std::array::from_fn(|c| own[c] + (travelling[c] - own[c]) * k);
+                let start = if lamp.met.is_some() { 0.5 } else { 0.0 };
+                (col, start + (0.62 - start) * k)
+            } else {
+                (travelling, 0.62)
+            };
+            let calm = light::tint(base, level, 0.0);
             return std::array::from_fn(|c| (calm[c] + (1.0 - calm[c]) * burst) * ends);
         }
         let Some(met) = lamp.met else {
@@ -498,10 +507,10 @@ impl Score {
         let age = t - met;
         if age < 0.0 {
             // The point of light wakes at the one the pulse starts from.
-            let wakes = if met < PULSE + 0.05 {
-                0.55 * ramp(WAKE, PULSE, t).powi(2)
-            } else {
+            let wakes = if self.calm || met >= PULSE + 0.05 {
                 0.0
+            } else {
+                0.55 * ramp(WAKE, PULSE, t).powi(2)
             };
             return hue(0.0).map(|c| c * wakes);
         }
@@ -512,12 +521,16 @@ impl Score {
             (-(age - 0.12).max(0.0) / 0.22).exp()
         };
         let rise = if self.calm { ramp(0.0, 0.6, age) } else { 1.0 };
-        let near: f32 = lamp
-            .flickers
-            .iter()
-            .map(|(at, k)| k * flash(t - at, 0.03, 0.16))
-            .sum();
-        let level = (0.5 + 0.3 * near.min(1.0)) * rise * breath(met, t);
+        let near: f32 = if self.calm {
+            0.0
+        } else {
+            lamp.flickers
+                .iter()
+                .map(|(at, k)| k * flash(t - at, 0.03, 0.16))
+                .sum()
+        };
+        let dip = if self.calm { 1.0 } else { breath(met, t) };
+        let level = (0.5 + 0.3 * near.min(1.0)) * rise * dip;
         std::array::from_fn(|c| {
             let settled = own[c] * level;
             settled + (1.0 - settled) * burst
@@ -527,25 +540,28 @@ impl Score {
     /// The one flash, `since` seconds after it began.
     fn burst(&self, since: f32) -> f32 {
         if self.calm {
-            0.3 * flash(since, 0.6, 0.6)
+            0.0
         } else {
             flash((since - 0.12).max(since.min(0.03)), 0.03, 0.22)
         }
     }
 
-    /// The lamps the pulse meets after `from` and up to `to` seconds in.
+    /// The lamps the pulse meets after `from` and up to `to` seconds in. Empty under calm mode.
     #[must_use]
     pub fn struck(&self, from: f32, to: f32) -> Vec<usize> {
+        if self.calm {
+            return Vec::new();
+        }
         let met = |l: &Lamp| l.met.is_some_and(|m| m > from && m <= to);
         (0..self.lamps.len())
             .filter(|i| met(&self.lamps[*i]))
             .collect()
     }
 
-    /// Whether every lamp goes off after `from` and up to `to` seconds in.
+    /// Whether every lamp goes off after `from` and up to `to` seconds in. Never under calm mode.
     #[must_use]
     pub fn flashes(&self, from: f32, to: f32) -> bool {
-        FLASH > from && FLASH <= to
+        !self.calm && FLASH > from && FLASH <= to
     }
 
     /// What locks on after `from` and up to `to` seconds in: how far across all of the

@@ -100,6 +100,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::ChristmasRoom
             | RoomEffect::RoomApart
             | RoomEffect::SecondAgo
+            | RoomEffect::FadeTheRoom
     )
 }
 
@@ -107,6 +108,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
 #[derive(Default)]
 pub(super) struct LightFx {
     second_ago: Option<lumap_vision::room_fx::SecondAgo>,
+    fade: Option<super::fade::FadeRoom>,
     fields: Option<Arc<RoomFields>>,
     /// The effect's own time in seconds, real time scaled by its speed.
     pub(super) clock: f64,
@@ -274,20 +276,7 @@ pub(super) fn render(
             portals.render(out, &fields, &drive);
             portals.take_strikes()
         }
-        RoomEffect::ChristmasRoom => {
-            let tuning = frame.tuning.sane();
-            let signals = &inputs.signals;
-            let evening = Evening {
-                look: tuning.christmas,
-                clock: signals.clock,
-                quiet: signals.quiet,
-            };
-            let (look, clutter) = (&evening.look, tuning.respect_clutter);
-            fx.christmas
-                .get_or_insert_with(|| ChristmasRoom::new(&fields, look, clutter, 24))
-                .render(out, &fields, &drive, &evening);
-            0
-        }
+        RoomEffect::ChristmasRoom => render_christmas(fx, out, inputs, &fields, &drive, frame.tuning),
         RoomEffect::SecondAgo => {
             let effect = fx
                 .second_ago
@@ -295,24 +284,61 @@ pub(super) fn render(
             effect.render(out, &fields, &drive, inputs.backdrop.as_deref());
             0
         }
-        RoomEffect::RoomApart => {
-            let t = frame.tuning.sane().apart;
-            let look = ApartLook {
-                wild: t.wildness,
-                amount: t.points,
-                own_colours: t.room_colors,
-                second: t.second_color,
-                apart: t.apart_seconds,
-            };
-            let scan = inputs.scan.as_deref();
-            let apart = fx.apart.get_or_insert_with(|| come_apart(scan, &fields));
-            apart.render(out, &fields, &drive, &look);
-            LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
+        RoomEffect::FadeTheRoom => {
+            fx.fade
+                .get_or_insert_with(super::fade::FadeRoom::default)
+                .render(out, inputs, &fields, &drive, frame.tuning, size);
             0
         }
+        RoomEffect::RoomApart => render_apart(fx, out, inputs, &fields, &drive, frame.tuning),
         _ => 0,
     };
     strike(struck);
+}
+
+fn render_christmas(
+    fx: &mut LightFx,
+    out: &mut Rgba,
+    inputs: &Inputs,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    raw_tuning: &RoomTuning,
+) -> u32 {
+    let tuning = raw_tuning.sane();
+    let signals = &inputs.signals;
+    let evening = Evening {
+        look: tuning.christmas,
+        clock: signals.clock,
+        quiet: signals.quiet,
+    };
+    let (look, clutter) = (&evening.look, tuning.respect_clutter);
+    fx.christmas
+        .get_or_insert_with(|| ChristmasRoom::new(fields, look, clutter, 24))
+        .render(out, fields, drive, &evening);
+    0
+}
+
+fn render_apart(
+    fx: &mut LightFx,
+    out: &mut Rgba,
+    inputs: &Inputs,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    raw_tuning: &RoomTuning,
+) -> u32 {
+    let t = raw_tuning.sane().apart;
+    let look = ApartLook {
+        wild: t.wildness,
+        amount: t.points,
+        own_colours: t.room_colors,
+        second: t.second_color,
+        apart: t.apart_seconds,
+    };
+    let scan = inputs.scan.as_deref();
+    let apart = fx.apart.get_or_insert_with(|| come_apart(scan, fields));
+    apart.render(out, fields, drive, &look);
+    LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
+    0
 }
 
 /// The rain of `text` in the app's own font, over the ledges of the scan.

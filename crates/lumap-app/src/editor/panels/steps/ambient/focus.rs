@@ -213,7 +213,9 @@ fn focus_duration_row(
 ) {
     let quiet = editor.quiet_hours();
     let morning = format_morning_hour(&quiet);
-    let current = cfg.effective_choice().unwrap_or(FocusChoice::UntilTurnedOff);
+    let current = cfg
+        .effective_choice()
+        .unwrap_or(FocusChoice::UntilTurnedOff);
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
         ui.label("How long");
@@ -459,7 +461,13 @@ mod tests {
         let _ = ed.receive_notice(NoticeOrigin::System, note, None, 1.0);
         assert!(ed.focus_config().safety_sources.is_empty());
         assert_eq!(
-            ed.dispatch_wall_toast("Smoke alarm", "Kitchen", [255, 80, 80], 2000, Instant::now()),
+            ed.dispatch_wall_toast(
+                "Smoke alarm",
+                "Kitchen",
+                [255, 80, 80],
+                2000,
+                Instant::now()
+            ),
             WallToastOutcome::CornerDot
         );
 

@@ -379,7 +379,9 @@ fn camera_pill_tells_the_truth_during_scan_and_do_not_keep_photos_skips_camera_p
         r#"The camera is busy until it is released with {"do": "camera", "busy": false}."#,
     );
     assert_eq!(sanitized, crate::editor::live::BUSY);
-    assert!(!lumap_core::camera_recording_truth::contains_json_leak(&sanitized));
+    assert!(!lumap_core::camera_recording_truth::contains_json_leak(
+        &sanitized
+    ));
 
     // Restore default setting for other tests sharing LUMAP_CONFIG_DIR.
     lumap_session::settings::Settings::default().save();

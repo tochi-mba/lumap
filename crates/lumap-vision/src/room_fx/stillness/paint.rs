@@ -139,12 +139,16 @@ pub(super) fn lay(out: &mut Rgba, picture: Picture<'_>, how: &Laid, colours: &Co
             }
             let u = x * cos + y * sin + middle;
             let v = (y * cos - x * sin) / how.flat + middle;
-            let point =
-                if d2 <= petal_reach * petal_reach && u >= 0.0 && v >= 0.0 && u < last && v < last {
-                    between(picture, u, v).map(|c| c * how.solid)
-                } else {
-                    [0.0; 4]
-                };
+            let point = if d2 <= petal_reach * petal_reach
+                && u >= 0.0
+                && v >= 0.0
+                && u < last
+                && v < last
+            {
+                between(picture, u, v).map(|c| c * how.solid)
+            } else {
+                [0.0; 4]
+            };
             let cover = point[3];
             let o = (py * w + px) * 4;
             let Some(to) = out.data.get_mut(o..o + 4) else {

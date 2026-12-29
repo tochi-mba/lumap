@@ -41,10 +41,7 @@ pub fn sound_temp(file: &Path) -> PathBuf {
 
 /// Sidecar marker path for a recorder-owned part file `part`.
 pub fn marker_for(part: &Path) -> PathBuf {
-    let mut name = part
-        .file_name()
-        .unwrap_or(part.as_os_str())
-        .to_os_string();
+    let mut name = part.file_name().unwrap_or(part.as_os_str()).to_os_string();
     name.push(MARKER_SUFFIX);
     part.with_file_name(name)
 }
@@ -532,7 +529,10 @@ mod tests {
         assert_eq!(leftovers(&fake, dir.path(), later), 0);
         assert_eq!(std::fs::read(&foreign).unwrap(), b"foreign film");
         assert!(foreign_empty.exists());
-        assert_eq!(std::fs::read(&foreign_named_like_take).unwrap(), b"user film");
+        assert_eq!(
+            std::fs::read(&foreign_named_like_take).unwrap(),
+            b"user film"
+        );
         assert_eq!(std::fs::read(&card_part).unwrap(), b"card pull bytes");
         assert_eq!(std::fs::read(&foreign_sound).unwrap(), b"user tmp");
         assert_eq!(std::fs::read(&orphan_sound).unwrap(), b"no silent film");

@@ -8,6 +8,13 @@
 //! A solved field is accepted only when held-out observations improve by at least
 //! [`MIN_IMPROVEMENT_SHARE`] (10%); otherwise the identity field is returned with plain words.
 
+#[path = "steady_edges.rs"]
+pub mod edges;
+pub use edges::{
+    edge_residual_correlation, evidence_a_from_pair, evidence_b_split_pair, jump_clearance_mask,
+    StripePairRef,
+};
+
 use crate::shift::{high_pass, sample_f32_bilinear};
 use lumap_core::geom::Vec2;
 
@@ -377,11 +384,13 @@ fn lucas_kanade_tile(
     if x1 <= x0 + 4 || y1 <= y0 + 4 {
         return None;
     }
+    let stride = if w.max(h) >= 640 { 2 } else { 1 };
+    let min_lam = 25.0 / f64::from((stride * stride) as u32);
     let (mut dx, mut dy) = (0.0_f64, 0.0_f64);
     for _ in 0..4 {
         let (mut a00, mut a01, mut a11, mut b0, mut b1) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        for y in y0..=y1 {
-            for x in x0..=x1 {
+        for y in (y0..=y1).step_by(stride) {
+            for x in (x0..=x1).step_by(stride) {
                 let i = y * wu + x;
                 let gx = 0.5 * f64::from(reference[i + 1] - reference[i - 1]);
                 let gy = 0.5 * f64::from(reference[i + wu] - reference[i - wu]);
@@ -403,7 +412,7 @@ fn lucas_kanade_tile(
         let disc = ((a00 - a11) * (a00 - a11) + 4.0 * a01 * a01).sqrt();
         let lam_min = 0.5 * (trace - disc);
         let lam_max = 0.5 * (trace + disc);
-        if lam_min < 25.0 || det <= 1e-6 || lam_max / lam_min.max(1e-9) > 25.0 {
+        if lam_min < min_lam || det <= 1e-6 || lam_max / lam_min.max(1e-9) > 25.0 {
             return None;
         }
         let sx = -(a11 * b0 - a01 * b1) / det;

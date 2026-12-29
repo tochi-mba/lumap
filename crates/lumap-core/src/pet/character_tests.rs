@@ -181,7 +181,10 @@ fn interactions_work_without_camera_and_peers_and_cheeky_behave() {
         }
     }
     assert!(seen_social, "expected social interaction with peer");
-    assert!(seen_guilty, "expected cheeky pet to look guilty after nudge");
+    assert!(
+        seen_guilty,
+        "expected cheeky pet to look guilty after nudge"
+    );
 }
 
 #[test]

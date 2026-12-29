@@ -483,7 +483,10 @@ mod tests {
         alert.text = "Door: Open".into();
         let no_font_frame = render_widget_frame(&alert, 448, 288, &time, None, None);
         let mid_alpha = no_font_frame.rgba[((144 * 448 + 224) * 4 + 3) as usize];
-        assert_eq!(mid_alpha, 0, "interior of alert tile must stay dark (no filled panel)");
+        assert_eq!(
+            mid_alpha, 0,
+            "interior of alert tile must stay dark (no filled panel)"
+        );
         let mut src = held(alert);
         let first = src.frame(1.0).unwrap();
         for t in [1.3, 1.6, 2.0, 3.5, 5.0] {
@@ -556,9 +559,15 @@ mod tests {
             .iter()
             .filter(|(s, _)| !(s.len() == 1 && s.chars().all(|c| c.is_ascii_digit())))
             .count();
-        assert!(non_digit_lines <= 2, "habit non-digit lines: {habit_items:?}");
+        assert!(
+            non_digit_lines <= 2,
+            "habit non-digit lines: {habit_items:?}"
+        );
         for (text, size) in &habit_items {
-            assert!(*size >= floor, "habit drew {text:?} at {size:.2}px < {floor:.2}px");
+            assert!(
+                *size >= floor,
+                "habit drew {text:?} at {size:.2}px < {floor:.2}px"
+            );
         }
 
         let mut agenda_cfg = WidgetConfig::preset(WidgetKind::DayAgenda);
@@ -571,7 +580,10 @@ mod tests {
             .count();
         assert!(prose_lines <= 3, "agenda prose lines: {agenda_items:?}");
         for (text, size) in &agenda_items {
-            assert!(*size >= floor, "agenda drew {text:?} at {size:.2}px < {floor:.2}px");
+            assert!(
+                *size >= floor,
+                "agenda drew {text:?} at {size:.2}px < {floor:.2}px"
+            );
         }
 
         let mut tiles_cfg = WidgetConfig::preset(WidgetKind::StatusTiles);
@@ -580,7 +592,10 @@ mod tests {
         let tiles_items = tiles_scene.text_sizes();
         assert!(tiles_items.len() <= 2, "tile lines: {tiles_items:?}");
         for (text, size) in &tiles_items {
-            assert!(*size >= floor, "tile drew {text:?} at {size:.2}px < {floor:.2}px");
+            assert!(
+                *size >= floor,
+                "tile drew {text:?} at {size:.2}px < {floor:.2}px"
+            );
         }
     }
 
@@ -611,7 +626,11 @@ mod tests {
             let s2 = compose(&cfg, (448, 288), &around, &mut motion);
             let f2 = stage.paint(s2, (448, 288), font.as_ref(), peak_of(&cfg), (0, 0));
             assert_eq!(stage.painted(), 0, "{:?} repainted while idle", cfg.kind);
-            assert!(Arc::ptr_eq(&f1, &f2), "{:?} did not reuse Arc frame", cfg.kind);
+            assert!(
+                Arc::ptr_eq(&f1, &f2),
+                "{:?} did not reuse Arc frame",
+                cfg.kind
+            );
         }
     }
 }

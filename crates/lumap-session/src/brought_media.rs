@@ -209,7 +209,14 @@ mod tests {
     #[test]
     fn resolve_in_show_rejects_traversal_and_absolute_paths() {
         let show = Path::new("/shows/demo.lumap.toml");
-        for bad in ["", "  ", "../secret.png", "sub/a.png", "sub\\a.png", "/etc/passwd"] {
+        for bad in [
+            "",
+            "  ",
+            "../secret.png",
+            "sub/a.png",
+            "sub\\a.png",
+            "/etc/passwd",
+        ] {
             assert_eq!(resolve_in_show(show, bad), None, "must reject {bad:?}");
         }
         assert_eq!(

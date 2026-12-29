@@ -380,34 +380,92 @@ fn slow_source_name(editor: &Editor, id: &str) -> String {
     }
 }
 
-/// Shows the first late source (``"<Name> is slow here"``) with a safe "Lighter" step-down button.
-fn slow_look_notice(ui: &mut egui::Ui, editor: &Editor) {
+fn ease_stage_for_divisor(divisor: u32) -> lumap_core::slow_looks::EaseStage {
+    match divisor {
+        0 | 1 => lumap_core::slow_looks::EaseStage::Full,
+        2 => lumap_core::slow_looks::EaseStage::HalfResHalfRate,
+        _ => lumap_core::slow_looks::EaseStage::QuarterRate,
+    }
+}
+
+fn can_lower_screen_fps(editor: &Editor, id: &str) -> bool {
+    matches!(
+        editor.project.source(id).map(|s| &s.kind),
+        Some(lumap_core::project::SourceKind::Screen(share)) if share.fps > 15
+    )
+}
+
+/// Renders the slowest late source notice (``"<Name> is slow here"``) with a **Lighter** button,
+/// backed by [`lumap_core::slow_looks::build_slow_report`]. Returns `true` when rendered.
+pub(super) fn slow_look_pill(ui: &mut egui::Ui, editor: &Editor) -> bool {
     let late = editor.sources.late_sources();
-    let Some(id) = late.first() else {
-        return;
+    if late.is_empty() {
+        return false;
+    }
+    let heavy = editor.sources.heaviest_sources(usize::MAX);
+    let timings: Vec<lumap_core::slow_looks::SourceTiming> = late
+        .iter()
+        .map(|id| {
+            let draw_ms = heavy
+                .iter()
+                .find_map(|(hid, ms)| (*hid == id.as_str()).then_some(f64::from(*ms)))
+                .unwrap_or(0.0);
+            lumap_core::slow_looks::SourceTiming {
+                id: id.clone(),
+                display_name: slow_source_name(editor, id),
+                draw_ms,
+                is_late: true,
+                stage: ease_stage_for_divisor(editor.sources.rate_divisor(id)),
+            }
+        })
+        .collect();
+    let report = lumap_core::slow_looks::build_slow_report(&timings, f64::MAX);
+    let Some(notice) = report.notice else {
+        return false;
     };
-    let name = slow_source_name(editor, id);
-    let tip = if late.len() == 1 {
-        format!("{name} is taking longer than a frame to draw here.")
+    let tip = if report.slow_ids.len() == 1 {
+        notice.detail.clone()
     } else {
-        let all: Vec<String> = late.iter().map(|s| slow_source_name(editor, s)).collect();
-        format!("Slow here: {}", all.join(", "))
+        let all: Vec<String> = report
+            .slow_ids
+            .iter()
+            .map(|s| slow_source_name(editor, s))
+            .collect();
+        format!("{}\nSlow here: {}", notice.detail, all.join(", "))
     };
     ui.label(
-        RichText::new(format!("{name} is slow here"))
+        RichText::new(&notice.headline)
             .color(crate::theme::WARNING)
             .family(crate::theme::strong_family()),
     )
     .on_hover_text(tip);
-    let hover = if editor.show_mode {
+    let can_click = notice.can_step_lighter || can_lower_screen_fps(editor, &notice.primary_id);
+    let hover = if !can_click {
+        notice.detail.as_str()
+    } else if editor.show_mode {
         "Reduce frame load safely while live (keeps the show running)."
     } else {
         "Step this source down to draw lighter here."
     };
-    if ui.small_button("Lighter").on_hover_text(hover).clicked() {
+    if ui
+        .add_enabled(can_click, egui::Button::new(notice.action_label).small())
+        .on_hover_text(hover)
+        .clicked()
+    {
         ui.ctx().data_mut(|d| {
-            d.insert_temp(egui::Id::unique("lumap.lighter_source"), id.clone());
+            d.insert_temp(
+                egui::Id::unique("lumap.lighter_source"),
+                notice.primary_id.clone(),
+            );
         });
+    }
+    true
+}
+
+/// Shows the slowest late source (``"<Name> is slow here"``) with a safe "Lighter" step-down button.
+fn slow_look_notice(ui: &mut egui::Ui, editor: &Editor) {
+    if !slow_look_pill(ui, editor) {
+        return;
     }
     super::dialogs::help_topics::why_link_button(
         ui,
@@ -647,5 +705,174 @@ mod tests {
         h.get_by_label(expected).click();
         h.run_steps(2);
         assert!(h.query_by_label("Refused OSC messages").is_some());
+    }
+
+    #[test]
+    fn slow_source_shows_named_notice_and_lighter_queues_step_down() {
+        struct SlowOnce(bool);
+        impl lumap_sources::FrameSource for SlowOnce {
+            fn frame(&mut self, _t: f64) -> Option<std::sync::Arc<lumap_sources::Frame>> {
+                if self.0 {
+                    std::thread::sleep(std::time::Duration::from_millis(18));
+                    self.0 = false;
+                }
+                Some(std::sync::Arc::new(lumap_sources::Frame::solid(
+                    2,
+                    2,
+                    [0, 0, 0, 255],
+                )))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let mut editor = Editor::new(demo_project(), None);
+        editor.project.sources.push(lumap_core::project::Source {
+            id: "winter".into(),
+            kind: lumap_core::project::SourceKind::Generator {
+                pattern: lumap_core::project::GeneratorKind::Aurora,
+                speed: 1.0,
+                color: [1.0; 4],
+                audio_reactive: false,
+                beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
+            },
+        });
+        let expected_label = format!(
+            "{} is slow here",
+            lumap_core::project::GeneratorKind::Aurora.label()
+        );
+        editor
+            .sources
+            .insert("winter".into(), Box::new(SlowOnce(true)));
+        editor.sources.poll();
+        assert!(editor.sources.is_late("winter"));
+
+        let rig = StatusRig {
+            editor,
+            canvas: CanvasState::default(),
+            pace: crate::editor::pace::Pace::default(),
+            banner: crate::update::flow::Banner::None,
+            moved: crate::editor::moved::Watch::default(),
+            actions: Actions::default(),
+            cpu: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 80.0))
+            .build_ui_state(
+                |ui, r: &mut StatusRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let sctx = StatusBarCtx {
+                        editor: &r.editor,
+                        canvas: &r.canvas,
+                        pace: &r.pace,
+                        now: Instant::now(),
+                        banner: &r.banner,
+                        moved: &r.moved,
+                        keeping_room: false,
+                        workspace: Workspace::Design,
+                        selection: &Selection::None,
+                        info_hint: None,
+                        cpu: None,
+                    };
+                    status_bar(ui, &sctx, &mut r.actions);
+                },
+                rig,
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label(expected_label.as_str()).is_some());
+        h.get_by_label("Lighter").click();
+        h.run_steps(1);
+        let queued = h
+            .ctx
+            .data(|d| d.get_temp::<String>(egui::Id::unique("lumap.lighter_source")));
+        assert_eq!(queued.as_deref(), Some("winter"));
+    }
+
+    #[test]
+    fn slow_source_at_quarter_rate_disables_lighter_button() {
+        struct SlowOnce(bool);
+        impl lumap_sources::FrameSource for SlowOnce {
+            fn frame(&mut self, _t: f64) -> Option<std::sync::Arc<lumap_sources::Frame>> {
+                if self.0 {
+                    std::thread::sleep(std::time::Duration::from_millis(18));
+                    self.0 = false;
+                }
+                Some(std::sync::Arc::new(lumap_sources::Frame::solid(
+                    2,
+                    2,
+                    [0, 0, 0, 255],
+                )))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+
+        let mut editor = Editor::new(demo_project(), None);
+        editor.project.sources.push(lumap_core::project::Source {
+            id: "winter".into(),
+            kind: lumap_core::project::SourceKind::Generator {
+                pattern: lumap_core::project::GeneratorKind::Aurora,
+                speed: 1.0,
+                color: [1.0; 4],
+                audio_reactive: false,
+                beats_per_cycle: None,
+                dial: None,
+                restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
+            },
+        });
+        editor
+            .sources
+            .insert("winter".into(), Box::new(SlowOnce(true)));
+        editor
+            .sources
+            .set_rate_divisors(std::collections::HashMap::from([("winter".into(), 4)]));
+        editor.sources.poll();
+        let rig = StatusRig {
+            editor,
+            canvas: CanvasState::default(),
+            pace: crate::editor::pace::Pace::default(),
+            banner: crate::update::flow::Banner::None,
+            moved: crate::editor::moved::Watch::default(),
+            actions: Actions::default(),
+            cpu: None,
+        };
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 80.0))
+            .build_ui_state(
+                |ui, r: &mut StatusRig| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let sctx = StatusBarCtx {
+                        editor: &r.editor,
+                        canvas: &r.canvas,
+                        pace: &r.pace,
+                        now: Instant::now(),
+                        banner: &r.banner,
+                        moved: &r.moved,
+                        keeping_room: false,
+                        workspace: Workspace::Design,
+                        selection: &Selection::None,
+                        info_hint: None,
+                        cpu: None,
+                    };
+                    status_bar(ui, &sctx, &mut r.actions);
+                },
+                rig,
+            );
+        h.run_steps(2);
+        assert!(h.get_by_label("Lighter").accesskit_node().is_disabled());
     }
 }

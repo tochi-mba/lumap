@@ -38,6 +38,8 @@ pub struct Hands {
     pub game_port_consent: GamePortConsent,
     /// Where the open show came from (`None` fails closed as [`ShowOrigin::External`]).
     pub game_show_origin: Option<ShowOrigin>,
+    /// Multi-camera fused tracked people and hands snapshot for this visit.
+    pub world: crate::vision_people::PeopleSnapshot,
     /// The last wipe, while it can be undone.
     wiped: Option<Wiped>,
 }
@@ -69,6 +71,41 @@ impl Hands {
 }
 
 impl Editor {
+    /// Returns the fused tracked people currently visible to any proven camera.
+    #[must_use]
+    pub fn people(&self) -> &[crate::vision_people::PersonView] {
+        &self.hands.world.people
+    }
+
+    /// Returns the fused tracked hands currently visible to any proven camera.
+    #[must_use]
+    pub fn hands(&self) -> &[crate::vision_people::HandView] {
+        &self.hands.world.hands
+    }
+
+    /// Returns the full multi-camera people/hands snapshot (including disagreement notice).
+    #[must_use]
+    pub fn people_snapshot(&self) -> &crate::vision_people::PeopleSnapshot {
+        &self.hands.world
+    }
+
+    /// Updates the fused multi-camera people/hands snapshot read by companion, dimming, and OSC.
+    pub fn set_people_snapshot(&mut self, snapshot: crate::vision_people::PeopleSnapshot) {
+        self.hands.world = snapshot;
+    }
+
+    /// True while beam dimming must stay held by any `Seen`, `Guessed`, or `Gone` person track.
+    #[must_use]
+    pub fn keep_dimmed_by_people(&self) -> bool {
+        self.hands.world.keep_dimmed()
+    }
+
+    /// Formats `/people/...` OSC messages from the latest fused snapshot.
+    #[must_use]
+    pub fn people_osc_messages(&self) -> Vec<(String, lumap_core::params::ParamValue)> {
+        crate::vision_people::people_osc_messages(&self.hands.world)
+    }
+
     /// Returns true when hand signs are enabled (zones keep working either way).
     #[must_use]
     pub fn hands_enabled(&self) -> bool {

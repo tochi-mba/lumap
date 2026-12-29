@@ -25,6 +25,8 @@ const STDIN_QUEUE_CAP: usize = 64;
 const DEFAULT_STALL_TIMEOUT: Duration = Duration::from_secs(2);
 /// Delay before trying to respawn the helper after unexpected exit or stall.
 const RETRY_COOLDOWN: Duration = Duration::from_secs(3);
+/// How long cached helper availability stays fresh before re-checking the filesystem.
+const AVAILABILITY_TTL: Duration = Duration::from_secs(5);
 /// Minimum interval between rate-limited queue-full warnings in the log.
 const DROP_WARN_INTERVAL: Duration = Duration::from_secs(5);
 /// Calm plain-English notice emitted when the microphone helper stops accepting control lines.
@@ -252,6 +254,7 @@ pub struct SystemMicStt {
     closing: ClosingState,
     stall_timeout: Duration,
     ptt_active: bool,
+    availability_cache: Mutex<Option<(Option<String>, Instant, bool)>>,
 }
 
 impl Default for SystemMicStt {
@@ -273,6 +276,7 @@ impl SystemMicStt {
             closing,
             stall_timeout: DEFAULT_STALL_TIMEOUT,
             ptt_active: false,
+            availability_cache: Mutex::new(None),
         }
     }
 
@@ -439,7 +443,18 @@ impl MicSttBridge for SystemMicStt {
         self.running.load(Ordering::Acquire)
     }
     fn is_available(&self) -> bool {
-        Self::resolve_command(None).is_some()
+        let env_cmd = std::env::var("LUMAP_STT_CMD").ok();
+        {
+            let cache = lock_unpoisoned(&self.availability_cache);
+            if let Some((cached_env, at, ok)) = cache.as_ref() {
+                if *cached_env == env_cmd && at.elapsed() < AVAILABILITY_TTL {
+                    return *ok;
+                }
+            }
+        }
+        let ok = Self::resolve_command(None).is_some();
+        *lock_unpoisoned(&self.availability_cache) = Some((env_cmd, Instant::now(), ok));
+        ok
     }
 }
 

@@ -86,7 +86,13 @@ impl OrganState {
 
     fn target_bands(&self, t: f64, pulse: AudioPulse) -> Bands {
         if let Some(b) = self.raw_bands {
-            return b.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 });
+            return b.map(|v| {
+                if v.is_finite() {
+                    v.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            });
         }
         if pulse.is_quiet() {
             return [0.0; BANDS];
@@ -154,7 +160,7 @@ fn bored_lick(index: usize, count: usize, t: f64) -> f64 {
 }
 
 /// Renders one pure frame of the Flame organ.
-pub(super) fn draw(
+pub(crate) fn draw(
     t: f64,
     c: Canvas,
     color: [f32; 4],
@@ -237,8 +243,8 @@ fn draw_flame(
             let blue_zone = (1.0 - smoothstep(0.08, 0.38 + 0.16 * (1.0 - hot), up))
                 * body.sqrt()
                 * (0.55 + 0.35 * (1.0 - up));
-            let heat = (body.sqrt() * (1.0 - 0.72 * up.powf(1.2)) * (0.28 + 0.72 * hot))
-                .clamp(0.0, 0.88);
+            let heat =
+                (body.sqrt() * (1.0 - 0.72 * up.powf(1.2)) * (0.28 + 0.72 * hot)).clamp(0.0, 0.88);
             let warm_mix = smoothstep(0.14, 0.44, up) * (0.20 + 0.80 * hot);
             let warm = blackbody(heat);
             let blue = [0.16 * blue_zone, 0.48 * blue_zone, 0.92 * blue_zone];

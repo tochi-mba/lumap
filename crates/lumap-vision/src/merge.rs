@@ -216,7 +216,9 @@ fn collect_shared_observations(
             let at = pixel_near(p, pw, ph);
             let c_idx = (cy * cam0.cam_w + cx) as usize;
             let conf = cam0.confidence.get(c_idx).copied().unwrap_or(128);
-            let mirror = cam0_mirror.and_then(|m| m.get(c_idx).copied()).unwrap_or(false);
+            let mirror = cam0_mirror
+                .and_then(|m| m.get(c_idx).copied())
+                .unwrap_or(false);
             let replace = cam0_best
                 .get(&at)
                 .is_none_or(|&(prev_conf, _, _)| conf > prev_conf);
@@ -241,7 +243,9 @@ fn collect_shared_observations(
             }
             let c_idx = (cy * camk.cam_w + cx) as usize;
             let conf = camk.confidence.get(c_idx).copied().unwrap_or(128);
-            let mirror = camk_mirror.and_then(|m| m.get(c_idx).copied()).unwrap_or(false);
+            let mirror = camk_mirror
+                .and_then(|m| m.get(c_idx).copied())
+                .unwrap_or(false);
             let replace = camk_best
                 .get(&at)
                 .is_none_or(|&(prev_conf, _, _)| conf > prev_conf);
@@ -390,8 +394,9 @@ fn mirror_flags(view: &CameraViewInput<'_>) -> Vec<bool> {
             let white = view.white.get(cx, cy);
             let black = view.black.at(i64::from(cx), i64::from(cy));
             let unread = view.unread.map_or(0, |u| u.get(cx, cy));
-            flags[idx] =
-                white >= trouble::CLIPPED || (unread >= 4 && unread != trouble::UNLIT) || black > 180;
+            flags[idx] = white >= trouble::CLIPPED
+                || (unread >= 4 && unread != trouble::UNLIT)
+                || black > 180;
         }
     }
     flags

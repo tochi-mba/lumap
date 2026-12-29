@@ -190,7 +190,10 @@ impl GameConfig {
                     .lamps
                     .iter()
                     .enumerate()
-                    .map(|(i, l)| l.number.map_or(i + 1, |n| usize::try_from(n).unwrap_or(i + 1)))
+                    .map(|(i, l)| {
+                        l.number
+                            .map_or(i + 1, |n| usize::try_from(n).unwrap_or(i + 1))
+                    })
                     .max()
                     .unwrap_or(0)
                     + 1;

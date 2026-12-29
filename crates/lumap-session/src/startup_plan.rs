@@ -130,7 +130,11 @@ mod tests {
         apply_restore_plan(&mut editor, &plan);
         assert!(editor.project.camera.device.is_empty());
         assert_eq!(
-            editor.project.camera.camera_for(CameraRole::Main).as_deref(),
+            editor
+                .project
+                .camera
+                .camera_for(CameraRole::Main)
+                .as_deref(),
             Some("Role Main Camera")
         );
 

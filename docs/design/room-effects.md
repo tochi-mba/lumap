@@ -350,6 +350,32 @@ near you.
 Move in front of the projector to see rings trace where you have just been. The effect uses the
 tracked silhouettes and fades the older positions.
 
+## Keep a shadow
+
+*Keep a shadow* (also referred to as *Keep your shadow*) paints the wall in glow-in-the-dark light.
+A ring of light closes for 4 seconds while everyone holds still, the wall fills softly with light
+(holding until a delayed camera has seen it), and when the light fades back down each person's
+shadow stays dark on the glowing wall. New poses lie over older, fainter ones.
+
+After about 9 seconds each kept figure scratches its head, turns sideways, and walks off to stand
+in line along the longest level ledge (or along the foot of the wall when there is no ledge) at a
+fifth of its height. Up to 12 people are taken in one pose and up to 30 figures stay in memory; when
+the line is full, the oldest figure walks off. Kept outlines live only in memory and are forgotten
+when lumap closes.
+
+- **Without a camera:** the room's own shadows stay. A crossing lamp sweeps the wall now and then
+  and charges it, located controllers charge it in their own colours from where they stand, and a
+  held trigger or a torch writes on it.
+- **Camera expectations:** everything drawn comes from shapes already taken, never the live mask
+  of the moment, so the effect's whole picture stays inside what the camera expects and kept dark
+  shapes are never re-detected as people.
+- **Safety:** the charging wash rises slowly (`0.8` s), falls slowly (`1.3` s), never starts twice
+  within `8` real seconds regardless of *Speed* or repeated triggers, and caps light below pure
+  white (`0.94` effective channel ceiling, `0.92` on the closing ring and hot tint). Press `E`, use
+  **Big moment now**, or send `/source/<id>/moment` to start a ring by hand.
+- **Not yet wired here:** a separate pool-only mode, configurable countdown/count/walk-off controls,
+  and saving kept outlines inside the show file are not part of this build.
+
 ## Christmas room
 
 *Christmas room* dresses your own room in light. Strings of small lights run along the shelves, round
@@ -502,3 +528,22 @@ wooden foot round one mapped object, such as a mug on a shelf. Its snow lies on 
 top edge and flies up when you shake a controller, press *Shake dome*, set `/source/<id>/shake` or
 pass a hand through it.
 See [Mote and 3D illusions](creatures-and-illusions.md#dome-over-your-mug).
+
+## Fade the Room
+
+*Fade the Room* (Design > *Library*, under *Light* and *Room FX*) uses a dark room scan to shine
+inverse-coloured light across the wall so real colours drain toward black and white and, in *Blank*
+mode, pale doors and darker walls sink toward an even grey mist.
+
+- **Measured colours or fallback**: when a scan includes `wall_return.bin` (measured by the six
+  plain colour photos at the end of a scan), *Fade the Room* uses that 3x3 colour-return map
+  directly. Older scans without `wall_return.bin` still work by falling back cleanly to the scan's
+  colour photo and showing a plain-English note suggesting a fresh scan.
+- **Settings**: *How far* (*Colour*, *Black and white*, or *Blank*; default *Black and white*),
+  *Time to fade* (`5` to `120 s`, default `40 s`), *Light level* (`20` to `80 %`, default `45 %`),
+  and *People keep their colour* (on by default; shines plain soft light on people seen by the
+  camera). Each setting has a parameter address under `/source/<id>/` (`fade_stage`,
+  `fade_seconds`, `fade_light_level`, `people_keep_colour`) and supports undo and MIDI learn.
+- **Safety and ambient light**: the level stays between `20` and `80 %` (never full white) with
+  fades of five seconds or longer so nothing flashes. When the scan's black frame is too bright, a
+  warning reminds you to close the curtains. Do not look into the projector.

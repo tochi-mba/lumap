@@ -282,12 +282,12 @@ fn drawer_header(
             if ui.small_button("Close Co-Pilot").clicked() {
                 assistant.open = false;
             }
-            let prefix = if lumap_session::assistant_prices::is_known_model(&settings.assistant.model)
-            {
-                "about"
-            } else {
-                "guess"
-            };
+            let prefix =
+                if lumap_session::assistant_prices::is_known_model(&settings.assistant.model) {
+                    "about"
+                } else {
+                    "guess"
+                };
             let run_label = format!(
                 "{prefix} ${:.2} / ${:.2}",
                 assistant.cost_usd, settings.assistant.max_budget_usd
@@ -349,9 +349,8 @@ fn action_bar(
     enter: bool,
 ) {
     ui.horizontal_wrapped(|ui| {
-        let can_ask = settings.assistant.enabled
-            && !assistant.running
-            && !assistant.prompt.trim().is_empty();
+        let can_ask =
+            settings.assistant.enabled && !assistant.running && !assistant.prompt.trim().is_empty();
         let ask = ui
             .add_enabled(can_ask, egui::Button::new("Ask"))
             .on_disabled_hover_text(if !settings.assistant.enabled {
@@ -367,7 +366,10 @@ fn action_bar(
         }
         let has_chat = !assistant.conversation.is_empty() || !assistant.steps.is_empty();
         if ui
-            .add_enabled(has_chat && !assistant.running, egui::Button::new("New chat").small())
+            .add_enabled(
+                has_chat && !assistant.running,
+                egui::Button::new("New chat").small(),
+            )
             .on_hover_text("Clear this conversation and start fresh with no prior context.")
             .clicked()
         {

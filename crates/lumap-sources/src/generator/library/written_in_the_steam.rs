@@ -338,7 +338,10 @@ pub(super) fn draw_text(
     let Some((strokes, half, skipped)) = plan_text(text, &c)? else {
         return Ok((draw(t, c, color, pulse, dial), Vec::new()));
     };
-    Ok((render_strokes(t, c, color, pulse, dial, &strokes, half), skipped))
+    Ok((
+        render_strokes(t, c, color, pulse, dial, &strokes, half),
+        skipped,
+    ))
 }
 
 /// Draws the look, its dial (how many minutes the mist takes to come back) at `dial`. The slow

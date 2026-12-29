@@ -55,8 +55,25 @@ fn costs() -> Vec<(GeneratorKind, std::time::Duration)> {
 fn generator_costs() {
     let mut all = costs();
     all.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
+    eprintln!("{:>11}  {:>11}  kind (native / 2x)", "native", "2x");
     for (kind, t) in all {
-        eprintln!("{:>8.2} ms  {kind:?}", t.as_secs_f64() * 1000.0);
+        let (w, h) = native_size(kind);
+        let t2 = (0..5)
+            .map(|i| {
+                let start = std::time::Instant::now();
+                let frame = render_sized(kind, 1.0 + f64::from(i) * 0.37, [1.0; 4], w * 2, h * 2);
+                std::hint::black_box(frame);
+                start.elapsed()
+            })
+            .min()
+            .unwrap();
+        eprintln!(
+            "{:>8.2} ms  {:>8.2} ms  {kind:?} ({w}x{h} / {}x{})",
+            t.as_secs_f64() * 1000.0,
+            t2.as_secs_f64() * 1000.0,
+            w * 2,
+            h * 2
+        );
     }
     // A look with its dial, one that knows the hour, and the drawing helpers.
     for (what, t) in helpers::costs() {
@@ -448,7 +465,10 @@ fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_keeps_its_own(
     assert_eq!(g.size(), expected_wide);
     let tall = g.frame(1.0).unwrap();
     assert_eq!((tall.width, tall.height), expected_wide);
-    assert!(g.set_shown_aspect(Some(2.0)), "wider place widens the fitted canvas");
+    assert!(
+        g.set_shown_aspect(Some(2.0)),
+        "wider place widens the fitted canvas"
+    );
     assert_eq!(
         g.size(),
         fitted::size(native_size(GeneratorKind::PaperForest), 2.0, None)

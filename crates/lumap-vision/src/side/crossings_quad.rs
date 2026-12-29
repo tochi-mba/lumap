@@ -587,17 +587,17 @@ mod tests {
             })
             .collect();
         let empty: [Vec2; 0] = [];
-        let quad = assemble_quad_from_sides(
-            &sides,
-            &fallback,
-            Some(&[&arc_tl, &empty, &empty, &empty]),
-        );
+        let quad =
+            assemble_quad_from_sides(&sides, &fallback, Some(&[&arc_tl, &empty, &empty, &empty]));
         assert!(quad.corners[0].distance(Vec2::new(0.0, 0.0)) < 1e-6);
         let QuadCornerKind::Rounded { radius_px, .. } = quad.kinds[0] else {
             panic!("expected Rounded corner, got {:?}", quad.kinds[0]);
         };
         assert!((radius_px - r).abs() < 1.0, "radius={radius_px}, want {r}");
-        assert_eq!(quad.rounding_label().as_deref(), Some("Rounded corners: 10 px (measured)"));
+        assert_eq!(
+            quad.rounding_label().as_deref(),
+            Some("Rounded corners: 10 px (measured)")
+        );
     }
 
     #[test]
@@ -675,9 +675,17 @@ mod tests {
         let radii = [10.0, 10.0, 10.0, 10.0];
         assert!(inside_rounded_quad(Vec2::new(50.0, 40.0), &corners, &radii));
         assert!(!inside_rounded_quad(Vec2::new(1.0, 1.0), &corners, &radii));
-        assert!(!inside_rounded_quad(Vec2::new(99.0, 79.0), &corners, &radii));
+        assert!(!inside_rounded_quad(
+            Vec2::new(99.0, 79.0),
+            &corners,
+            &radii
+        ));
         assert!(inside_rounded_quad(Vec2::new(5.0, 5.0), &corners, &radii));
-        assert!(!inside_rounded_quad(Vec2::new(-1.0, 40.0), &corners, &radii));
+        assert!(!inside_rounded_quad(
+            Vec2::new(-1.0, 40.0),
+            &corners,
+            &radii
+        ));
     }
 
     #[test]
@@ -709,23 +717,10 @@ mod tests {
             let sides = refit_sides_excluding_corners(&[&top, &right, &bottom, &left], trim + 1.0)
                 .unwrap_or_else(|| panic!("r={r}: expected refitted sides"));
             let c0 = arc_samples(fallback[0], r, r, std::f64::consts::PI, r);
-            let c1 = arc_samples(
-                fallback[1],
-                140.0 - r,
-                r,
-                -std::f64::consts::FRAC_PI_2,
-                r,
-            );
+            let c1 = arc_samples(fallback[1], 140.0 - r, r, -std::f64::consts::FRAC_PI_2, r);
             let c2 = arc_samples(fallback[2], 140.0 - r, 100.0 - r, 0.0, r);
-            let c3 = arc_samples(
-                fallback[3],
-                r,
-                100.0 - r,
-                std::f64::consts::FRAC_PI_2,
-                r,
-            );
-            let quad =
-                assemble_quad_from_sides(&sides, &fallback, Some(&[&c0, &c1, &c2, &c3]));
+            let c3 = arc_samples(fallback[3], r, 100.0 - r, std::f64::consts::FRAC_PI_2, r);
+            let quad = assemble_quad_from_sides(&sides, &fallback, Some(&[&c0, &c1, &c2, &c3]));
             assert!(quad.is_convex, "r={r}");
             assert!(!quad.has_guessed_corner(), "r={r}: {:?}", quad.kinds);
             for (i, (got, want)) in quad.corners.iter().zip(fallback.iter()).enumerate() {
@@ -742,7 +737,10 @@ mod tests {
                     );
                 } else {
                     let QuadCornerKind::Rounded { radius_px, .. } = quad.kinds[i] else {
-                        panic!("r={r} corner {i}: expected Rounded, got {:?}", quad.kinds[i]);
+                        panic!(
+                            "r={r} corner {i}: expected Rounded, got {:?}",
+                            quad.kinds[i]
+                        );
                     };
                     assert!(
                         (radius_px - r).abs() < 1.0,

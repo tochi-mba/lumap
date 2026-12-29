@@ -226,9 +226,9 @@ impl RoomFields {
             if chosen.len() >= max_count {
                 break;
             }
-            let far_enough = chosen
-                .iter()
-                .all(|prev| (prev.at[0] - cand.at[0]).hypot(prev.at[1] - cand.at[1]) >= min_spacing);
+            let far_enough = chosen.iter().all(|prev| {
+                (prev.at[0] - cand.at[0]).hypot(prev.at[1] - cand.at[1]) >= min_spacing
+            });
             if far_enough {
                 chosen.push(cand);
             }
@@ -320,7 +320,13 @@ impl RoomFields {
         let max_walk = (params.radius * 2.5).max(8.0);
         for peak in &self.anchors.peaks {
             let grad = self.relief_grad.sample(peak.at[0], peak.at[1]);
-            let mut dirs = [[1.0_f32, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0], [0.0, 0.0]];
+            let mut dirs = [
+                [1.0_f32, 0.0],
+                [-1.0, 0.0],
+                [0.0, 1.0],
+                [0.0, -1.0],
+                [0.0, 0.0],
+            ];
             let gl = grad[0].hypot(grad[1]);
             let dir_count = if gl.is_finite() && gl > 1e-4 {
                 dirs[4] = [-grad[0] / gl, -grad[1] / gl];
@@ -337,7 +343,12 @@ impl RoomFields {
         }
     }
 
-    fn walk_to_relief_rim(&self, start: [f32; 2], dir: [f32; 2], max_walk: f32) -> Option<[f32; 2]> {
+    fn walk_to_relief_rim(
+        &self,
+        start: [f32; 2],
+        dir: [f32; 2],
+        max_walk: f32,
+    ) -> Option<[f32; 2]> {
         let mut d = 1.0_f32;
         let mut saw_high = self.relief.sample(start[0], start[1]) >= 0.12;
         while d <= max_walk {

@@ -267,6 +267,8 @@ Before trusting any size or depth from a scan, lumap says how much the scan coul
 
 If a scan contradicts itself, lumap refuses its sizes with **This scan does not agree with itself, so lumap does not trust its sizes.** and offers **Scan again**. lumap also checks fitted walls against straight edges in the room photo: if they disagree by more than 3 degrees, shapes stay flat rather than guessing wrong depth, while featureless walls with no straight edges stay unchecked.
 
+For single-view scans and fallback results, lumap evaluates the room's flat faces, straight photo edges, and the camera's honest lens uncertainty on a background thread (and keeps that verdict beside the room), while flat walls and sparse scans answer right away without delaying the results sheet. Multi-view scans wait for the camera lens check to finish before grading the room so a measured lens is never replaced by a guess.
+
 ## When the end of the light cannot be found
 
 Room effects fade out before the place where the projector's light ends. When the camera read less than
@@ -276,12 +278,9 @@ again.
 
 ## How the scan checks itself
 
-When a scan ends, lumap looks over what it read, and checks the worst places again close up: at most six, in about four minutes. The sheet
-says which places and how long is left. **Skip the close-up checks** stops them. To turn them off, untick
-**Check unsure places close up after a scan** in Settings.
+When a scan ends, lumap looks over what it read and, when doubtful cells exist, runs **one short second pass** of at most 20 photos over the whole picture (about 40 to 50 seconds). The sheet says *Looking again at the parts lumap is not sure of* with the time left; **Stop scanning** keeps the scan as it was before the pass, and blackout or starting a show ends it immediately. If somebody walks through the light and breaks a pair's sum check, the sheet says *Something moved. Taking that photo again.* once and repeats the pair. A second round runs automatically only if it would improve at least 2 % of the lit area (two rounds at most).
 
-**Look closer** in a surface's inspector checks that one surface close up whenever the room is not showing. Reading the
-close-up photos runs in the background so the window keeps responding (*reading close-up...*).
+The by-hand close-up checks stay available for a single surface or box: **Look closer** in a surface's inspector checks that one surface close up whenever the room is not showing. Reading the close-up photos runs in the background so the window keeps responding (*reading close-up...*).
 
 <details>
 <summary>How it works</summary>
@@ -506,10 +505,15 @@ decoded share (camera pixels and projector coverage; 70 % or more of the project
 mean contrast (12 levels or more is usable), lens residual (`rms_after` in px; under 1 px is sharp), precision in projector px,
 suspect stripe pairs, and any closing check mismatch.
 
-While decoding, lumap checks whether the camera's picture slid between photos (`steady` in `scan.toml`) and undoes smooth
-per-pair shifts only when held-out observations improve by at least 10 %. Otherwise the photos are left untouched and the
-scan card notes *The camera's picture was steady: nothing to correct* or *The picture slid, but lumap could not measure it safely*
-(a quiet detail, not a warning).
+While decoding, lumap checks every stripe pair for smooth per-pair camera slide tied to the white photo frame (`steady` in `scan.toml`).
+Round 1 compares the stripe-free sum `P_k/g + Q_k/h` against `white + black` per 64 px node (Evidence B) and splits a pair into
+separate pattern and inverse fields only when bar-interior Evidence B shifts differ by more than 0.2 camera px. Round 2 combines
+Evidence B with stripe zero-crossings at least 8 camera px from depth jumps (Evidence A, using a leave-one-pair-out local plane
+from neighbouring bar interiors), solved jointly with Tukey robust weights and bending regularization, and re-decodes only when a
+pair's field changed by more than 0.02 camera px. Accepted fields also align colour stripe frames before building the clean photo,
+and `scan.toml` records `pair_shifts_px`, `pairs_split`, `rounds`, and `evidence_a_edges`. A field is applied only when held-out
+observations improve by at least 10 %; otherwise the photos are left untouched and the scan card notes *The camera's picture was
+steady: nothing to correct* or *The picture slid, but lumap could not measure it safely* (a quiet detail, not a warning).
 
 </details>
 
@@ -537,13 +541,18 @@ few straight edges, lumap falls back cleanly to camera-view squaring.
 
 ## How lumap learns your phone's lens
 
-lumap starts from a guess for your phone's lens (scaled to the picture's size), then refines it from right angles in
-the room and from a second scan taken after turning the phone slightly while the projector stood still. To give lumap
+lumap starts from a guess for your phone's lens (0.70 of the picture's width on 16:9, scaled by
+the diagonal for other shapes, with 15 % error), then refines it from pairs of level directions
+60 to 120 degrees apart (ignoring any single pair more than 2 errors from the guess) and from a
+second scan taken after turning the phone slightly while the projector stood still. To give lumap
 a second angle, nudge the phone and scan again.
 
 Until the lens is measured, sizes and shapes say **about**. Once a second scan measures it, the finish sheet says:
 *"lumap now knows this camera's lens. Sizes are right to about 3 %."* If the projector moved between the two scans,
-lumap refuses the lens update quietly without changing the scan, and notes it under **Room measurement details**.
+lumap refuses the lens update quietly without changing the scan, and notes it under **Room measurement details**:
+*"The projector moved between the two scans, so the lens was not measured."* Experts see the reading in the same
+section, for example *"Lens: 911 px, +/- 1.3 %, from a turned phone"*. Estimates are keyed by camera and picture
+size, so a zoom or crop change is treated as a separate camera.
 
 ## The flat faces of the room
 
@@ -744,3 +753,29 @@ surface rather than one spot:
   of 255) is not falsely called glare.
 - **Fallback camera response**: when too few clear edges exist to fit the camera's tone curve,
   lumap falls back to gamma `2.2` and shows the fallback notice on the finished scan sheet.
+
+## Coded inset-light alignment check
+
+The alignment check in `lumap-vision::align::{code, inset, measure}` replaces single-line edge
+detection with paired inset-light frames so neighbouring surfaces never bleed together and
+depth-edge or paint-colour jumps cancel out:
+
+1. **Graph colouring**: flattened surfaces (ordered by `z`) closer than `16` projector pixels
+   form a proximity graph coloured smallest-last. Planar rooms need at most six colours, each
+   mapped to a distinct 2-of-4 pair code (four pairs, eight photos). Extra colours beyond six
+   receive pair `0` plus one dedicated pair so dual-inset separation holds bidirectionally.
+   Rooms with one to three colours use one pair per colour and fall back to the scan's local
+   scale for zero-inset extrapolation.
+2. **Paired inverse frames**: each pair projects frame `A` (lit inset polygons at an
+   exposure-safe level capped below white, dim base elsewhere) and frame `B` (exact inverse).
+   If a lit face clips at or above `BLOWN`, that pair repeats once at half contrast above base.
+3. **Linear-light zero crossing**: for every sample along a side, both frames are linearized
+   (using the camera response curve or gamma `2.2` fallback), the scan's black frame is
+   subtracted, and the zero crossing of `(A - B) / (A + B)` gives each inset edge on the
+   object's own face.
+4. **Extrapolation and guards**: dual insets (`6` and `14` px, or `3` and `6` px for surfaces
+   `16` to `40` px wide) extrapolate via `(far * l_near - near * l_far) / (far - near)`.
+   Readings are rejected when the observed gap disagrees with the scan scale outside
+   `0.5..=1.5` or when the surface's interior on/off pattern disagrees with its assigned code
+   (*the light fell on something else*). Surfaces narrower than `16` px report *too narrow to
+   check*.

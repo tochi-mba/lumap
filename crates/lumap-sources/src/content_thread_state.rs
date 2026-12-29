@@ -103,6 +103,7 @@ impl WorkerState {
         self.core.time = req.time;
         self.core.gpu_looks = req.gpu_looks;
         self.core.look_sizes.clone_from(&req.look_sizes);
+        self.core.rate_divisors.clone_from(&req.rate_divisors);
         if !req.gpu_looks {
             self.looks.clear();
         }
@@ -234,6 +235,7 @@ impl WorkerState {
                 self.core.opened_kinds.remove(&id);
                 self.core.source_ms.remove(&id);
                 self.core.post_memo.remove(&id);
+                self.core.rate_divisors.remove(&id);
                 self.late_sources.retain(|s| s != &id);
                 ControlFlow::Dirty
             }
@@ -314,6 +316,10 @@ impl WorkerState {
                 }
                 ControlFlow::Continue
             }
+            ContentCmd::AcknowledgeLate { id } => {
+                self.late_sources.retain(|s| s != &id);
+                ControlFlow::Dirty
+            }
             ContentCmd::PollNow { req, only, reply } => {
                 let single = only.as_ref().map(|id| HashSet::from([id.clone()]));
                 self.wait_for_in_flight(shared, single.as_ref().or(req.shown.as_ref()));
@@ -369,13 +375,22 @@ impl WorkerState {
     #[allow(clippy::too_many_lines)]
     pub(super) fn dispatch_tick(&mut self, req: &TickRequest, shared: &Arc<Shared>) {
         self.apply_tick_settings(req);
+        self.core.poll_seq = self.core.poll_seq.wrapping_add(1);
         self.batch_seq += 1;
         let batch = self.batch_seq;
         let ids: Vec<String> = self.core.sources.keys().cloned().collect();
         let mut look_jobs = Vec::new();
         let mut media_jobs = Vec::new();
+        let mut skipped_late = Vec::new();
         for id in ids {
             let shown_flag = req.shown.as_ref().is_none_or(|s| s.contains(&id));
+            let has_cached = self.cache.contains_key(&id) || self.looks.contains_key(&id);
+            if self.core.should_skip_for_rate(&id, has_cached) {
+                if self.late_sources.iter().any(|late| late == &id) {
+                    skipped_late.push(id);
+                }
+                continue;
+            }
             let Some(src) = self.core.sources.get_mut(&id) else {
                 continue;
             };
@@ -383,10 +398,7 @@ impl WorkerState {
                 self.core.source_ms.remove(&id);
                 continue;
             }
-            if src.rests()
-                && (self.cache.contains_key(&id) || self.looks.contains_key(&id))
-                && !shown_flag
-            {
+            if src.rests() && has_cached && !shown_flag {
                 src.rest(self.core.time);
                 self.core.source_ms.remove(&id);
                 continue;
@@ -485,6 +497,7 @@ impl WorkerState {
             .values()
             .filter(|m| m.batch <= batch && !m.pending_remove)
             .map(|m| m.id.clone())
+            .chain(skipped_late)
             .collect();
         self.late_sources.sort();
         self.late_sources.dedup();

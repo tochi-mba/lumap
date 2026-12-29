@@ -236,6 +236,30 @@ fn neither_the_wall_nor_a_lamp_flashes_more_than_three_times_a_second() {
 }
 
 #[test]
+fn calm_mode_has_no_strikes_flashes_flicker_or_lamp_jumps() {
+    let score = Score::new(&Cast {
+        calm: true,
+        ..cast()
+    });
+    assert!(score.struck(0.0, LENGTH).is_empty());
+    assert!(!score.flashes(0.0, LENGTH));
+    // Starting lamp stays dark until met instead of waking then snapping back to 0.
+    assert_eq!(score.lamp(1, PULSE - 0.05), [0.0; 3]);
+    for lamp in 0..5 {
+        let mut prev = score.lamp(lamp, 0.0);
+        for i in 1..(LENGTH * 60.0) as u32 {
+            let cur = score.lamp(lamp, i as f32 / 60.0);
+            let step = (0..3).map(|c| (cur[c] - prev[c]).abs()).fold(0.0, f32::max);
+            assert!(
+                step < 0.05,
+                "lamp {lamp} jumped by {step} at frame {i}: {prev:?} -> {cur:?}"
+            );
+            prev = cur;
+        }
+    }
+}
+
+#[test]
 fn nothing_is_drawn_within_the_border_of_the_light() {
     let border = 24;
     let found = vec![square(30.0, 30.0, 60.0)];

@@ -440,7 +440,9 @@ mod tests {
 
     #[test]
     fn companion_view_response_reports_no_recent_ask_and_refusal_reasons() {
-        use super::{companion_view_response, companion_view_unavailable_reason, NO_RECENT_ASK_REASON};
+        use super::{
+            companion_view_response, companion_view_unavailable_reason, NO_RECENT_ASK_REASON,
+        };
         use crate::web::RemoteState;
         use std::io::Read;
         use std::sync::Mutex;

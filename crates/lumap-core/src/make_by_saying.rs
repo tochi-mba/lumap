@@ -470,11 +470,11 @@ impl SaySession {
             }
             MakeOutcome::Refused(why) => return SayOutcome::Refused(why),
         };
-        let (blocks, mask_parts) = match extract_readable_recipe(&thing, prompt, answer.contains_shader)
-        {
-            Ok(parsed) => parsed,
-            Err(why) => return SayOutcome::Refused(why),
-        };
+        let (blocks, mask_parts) =
+            match extract_readable_recipe(&thing, prompt, answer.contains_shader) {
+                Ok(parsed) => parsed,
+                Err(why) => return SayOutcome::Refused(why),
+            };
         let summary = describe_recipe(&thing, &blocks, mask_parts.as_ref());
         let mut session = DraftSession::open(thing, MakeStep::Describe);
         session.set_preview_on_wall(true);
@@ -518,12 +518,7 @@ impl SaySession {
             }
         }
         let blocks_val = (!self.blocks.is_empty()).then(|| {
-            toml::Value::Array(
-                self.blocks
-                    .iter()
-                    .map(RecipeBlock::to_toml_value)
-                    .collect(),
-            )
+            toml::Value::Array(self.blocks.iter().map(RecipeBlock::to_toml_value).collect())
         });
         let Some(draft) = &mut self.draft else {
             return Err("Describe what you want first, then ask for changes.");
@@ -591,7 +586,13 @@ impl SaySession {
         } else {
             luma_pixels
                 .iter()
-                .map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 })
+                .map(|v| {
+                    if v.is_finite() {
+                        v.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                })
                 .sum::<f64>()
                 / luma_pixels.len() as f64
         };

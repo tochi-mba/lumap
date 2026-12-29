@@ -170,7 +170,11 @@ fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
     if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
         return;
     }
-    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
         if px[3] == 0 || !u.is_finite() || u <= 0.0 {
             continue;
         }
@@ -216,10 +220,9 @@ fn steps_of(fields: &RoomFields) -> Vec<(f32, f32, f32)> {
     ranked.sort_by(|a, b| b.3.total_cmp(&a.3));
     let mut out: Vec<(f32, f32, f32)> = Vec::new();
     for (x0, x1, y, _) in ranked {
-        if let Some(m) = out
-            .iter_mut()
-            .find(|m| (m.2 - y).abs() <= 4.0 * unit && x0 <= m.1 + 8.0 * unit && x1 >= m.0 - 8.0 * unit)
-        {
+        if let Some(m) = out.iter_mut().find(|m| {
+            (m.2 - y).abs() <= 4.0 * unit && x0 <= m.1 + 8.0 * unit && x1 >= m.0 - 8.0 * unit
+        }) {
             let (lw, rw) = ((m.1 - m.0).max(1.0), (x1 - x0).max(1.0));
             (m.0, m.1, m.2) = (m.0.min(x0), m.1.max(x1), (m.2 * lw + y * rw) / (lw + rw));
         } else if out.len() < MAX_POOLS - 1 {

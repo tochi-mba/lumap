@@ -33,6 +33,7 @@ pub(super) fn live_input_tiles(
     show_cam: bool,
     show_screen: bool,
 ) {
+    use lumap_core::library::Item;
     if show_cam {
         super::content::add_tile(
             ui,
@@ -40,8 +41,8 @@ pub(super) fn live_input_tiles(
             menu,
             clicked,
             super::content::Tile::Camera,
-            "Camera",
-            "Live camera video feed",
+            Item::Camera.name(),
+            Item::Camera.line(),
             |_| None,
         );
     }
@@ -52,8 +53,8 @@ pub(super) fn live_input_tiles(
             menu,
             clicked,
             super::content::Tile::Screen,
-            SCREEN_TILE_NAME,
-            SCREEN_TILE_HINT,
+            Item::Screen.name(),
+            Item::Screen.line(),
             |_| None,
         );
     }
@@ -136,7 +137,7 @@ pub fn show_picker_window(
     let mut clicked_restore: Option<u64> = None;
     let mut apply_to: Option<Vec<String>> = None;
 
-    egui::Window::new(SCREEN_TILE_NAME)
+    egui::Window::new(lumap_core::library::Item::Screen.name())
         .id(egui::Id::unique("lumap-screens-picker"))
         .open(&mut keep_open)
         .resizable(true)

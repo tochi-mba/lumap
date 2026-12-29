@@ -29,7 +29,8 @@ place with a short tag saying what it needs:
 
 Press a tile once to start the wall app on the selected surface (or on the projector when it
 covers the whole wall). The tile reads **On**. Press it again, or press `Esc`, to stop it.
-Drawings stay with the show so you do not lose what you made.
+Drawings stay with the show so you do not lose what you made; lumap says *Your drawing is kept
+in this show.*
 
 If something a wall app needs is missing, the tile says so before you click:
 

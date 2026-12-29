@@ -245,8 +245,7 @@ mod tests {
         let mut h = egui_kittest::Harness::builder()
             .with_size(egui::Vec2::new(420.0, 640.0))
             .build_ui_state(
-                move |ui,
-                      (ed, ps, cv, act): &mut (Editor, PanelState, CanvasState, Actions)| {
+                move |ui, (ed, ps, cv, act): &mut (Editor, PanelState, CanvasState, Actions)| {
                     if !applied {
                         crate::theme::apply(ui.ctx());
                         applied = true;

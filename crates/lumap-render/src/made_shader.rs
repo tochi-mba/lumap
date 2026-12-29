@@ -1,7 +1,8 @@
 //! A person's own shader file, read and checked before any graphics card sees it.
 //!
 //! **Nothing in lumap calls this yet, on purpose.** What a made shader draws has to pass the one
-//! limiter at the output (`todo/made-things-stay-safe.md`), and that is not in place. Reading a
+//! limiter at the output (`crate::output_safety`, using `lumap_core::made::safety`) and the
+//! capability/time-bound checks (`lumap_core::made::sandbox`). Reading a
 //! shader cannot tell whether it flashes: only the output limiter can hold that, and this module
 //! does not. Nor can it tell how slow the shader is, or whether a loop in it ever ends.
 //!

@@ -27,10 +27,23 @@ stripe pair lights 45% to 55% of rows on 720, 768, 800, 1080, 1200 and 2160-row 
 still decode via `GrayCode::with_balanced_top(false)`. The half-lit white/black patchwork pair remains reasoned-only,
 for rig comparison.
 
+Status, 2026-12-29: carry-the-camera tag tracking and multi-view calibration (`tags-while-you-carry-the-camera`) are
+wired across `lumap_vision::tags`, `lumap_vision::carry_tags` (including calm wall rendering capped under full
+brightness), `lumap_vision::stereo_pose::solve_many` (Schur-complement multi-view bundle adjustment with one shared
+lens, six pose numbers per view, free 3x4 projector matrix, Huber weights, and stray rejection),
+`lumap_session::scan::walk_views` (background worker reading 4 pictures/s, small-to-large tag fallback, 2 s
+hold-still auto-start), and the scan aiming and finish sheets. Physical rig verification of the walk remains pending.
+
 Status, 2026-12-20: the first step of stage three is built (`depth-for-every-reading`, ADR 0010). One two-view rule and
 one lens bend are fitted for the whole room in `lens::fit_from_scan_with_photo` and kept in `scan.toml`; every reading gets
 a relief `k` with its error, readings that cannot be right are flagged (`ReliefMap::misread`), and the results show the
 relief as **Grey by depth**. Nothing reads the flags yet: stage two's second pass (`one-second-pass`) is where they go.
+
+Status, 2026-12-29: stage four's automatic plane finder (`planes-that-count-themselves`) is wired end to end through
+`facets::Planes` (seed-based CAPE growing, cell labels `Plane` / `Curved` / `Mixed` / `Unread`, connected unread count,
+and per-face residuals), `find::in_scan_with_planes` (geometry-first offers with non-overlapping colour patches after),
+`scan::planes_job` (off-thread summary with the 60 % colour fallback), and the scan result sheet (**Found N flat faces,
+M curved things and K places lumap could not read**, with per-face miss in projector px under **Scan details**).
 
 Scanning again is built (`scan/rematch.rs`, `scan/rematch_surfaces.rs`): faces of the two scans are paired, a surface goes
 with the face it lies on by the map from the face's old outline to its new one, a doubtful pair is asked, and what cannot be
@@ -63,6 +76,7 @@ Several studies found the same thing from different sides. Each is built once:
 | Error of a reading | built: `reading_error.rs`, ADR 0013; first used by `wall-fit-gets-the-scans-own-errors` | planes, edges, sizes, proof |
 | The room's two-view rule and the lens bend | `depth-for-every-reading` (built: `lens::fit_from_scan_with_photo`, `TwoViewRule`, `ReliefMap`) | stages three to eight |
 | Room `up` and per-face `level` rays | `straight-on-by-the-rooms-own-edges` (`calib/directions.rs`) | planes, squaring on the wall, focal estimation |
+| Phone camera lens learning | `the-phones-focal-length` (built: `calib/focal.rs`, `stereo_pose.rs`, `scan/room3d.rs`, `trust_ui.rs`, ADR 0021; `directions.rs` reuses `from_right_angle` and `combine`) | depth from one scan, sizes, trust verdicts |
 | Camera and projector in 3D | `depth-from-one-scan`; from two scans `stereo_pose.rs` | planes, sizes, touch |
 | Flat against curved | `flat-or-curved-the-readings-decide` | planes, proof |
 | The line of a side, its error and its rivals | `one-line-for-each-side` | corners, solve, proof |
@@ -70,7 +84,7 @@ Several studies found the same thing from different sides. Each is built once:
 | The solver | `one-solve-for-the-whole-room` | surfaces, proof, corrections by hand |
 | What belongs to what | `object-tree` | names, cut-outs, choice of surfaces |
 | What is kept on disk | `one-model-of-the-room` (`room.toml`) | every screen, every rescan |
-| Extra photos | `one-second-pass` | clipped, coarse, glowing and undecided places |
+| Extra photos | built: `one-second-pass` (`second_pass.rs`, `second_pass_render.rs`, `second_pass_run.rs`) | clipped, coarse, glowing, step and undecided-plane cells |
 | One more look prompt & phone photo door | `one-more-look-only-when-it-helps` (`next_look_decide.rs`, `next_look_ui.rs`, `web/photo_upload.rs`) | scan results, `phone-page-is-a-camera`, phone filming |
 | Is it right on the wall? | `the-proof-pass` | score, spill, margins |
 | A test room with known answers | `scan-bench`, the same room as `drawn-room-with-people` | every task here |
@@ -93,6 +107,16 @@ Several studies found the same thing from different sides. Each is built once:
   within 0.15 px with a mean shift under 0.05 px. Still to check: saved `room.scan` photos (under 0.8 px from their
   smooth patch) and a fine grid on a real wall, which need the rig.
 
+- **Hold the picture still** (`steady.rs`, `steady_edges.rs`, `graycode_clean.rs`, `scan/data_steady.rs`): every stripe pair
+  gets a smooth 64 px node slide field tied to the white photo frame. Round 1 checks Evidence B (`P_k/g + Q_k/h` against
+  `white + black`) and splits a pair into separate pattern and inverse fields only when bar-interior shifts diverge by over
+  0.2 camera px. Round 2 extracts Evidence A stripe zero-crossings at least 8 camera px from depth jumps using a
+  leave-one-pair-out local plane, solves jointly with Tukey IRLS and bending regularization, re-decodes only when a field
+  changes by over 0.02 camera px, and warps accepted colour stripe pairs before building the clean photo. Held-out
+  observations must improve by at least 10 %; otherwise the photos stay untouched with a quiet note in scan details, and
+  `scan.toml` records per-pair field sizes (`pair_shifts_px`, `pairs_split`, `rounds`, `evidence_a_edges`). Still to check
+  by hand on the rig: saved-scan edge correlation under 0.2 on the two original tapes and two new tapes, plus before/after
+  bench timing.
 - **An error on every reading, first part** (`reading_error.rs`, `graycode_error.rs`): every reading the
   decoder makes gets two errors (across and down, projector px) and a chance of being plain wrong, saved as
   `cam2proj-error.png` beside `cam2proj.png` (`scan/light.rs` carries it through reload, shift, turn and
@@ -143,6 +167,17 @@ Several studies found the same thing from different sides. Each is built once:
   camera settings; `ScanSession::read_again` puts them through the same `workers::read` as a scan, so the same lumap
   gives the same readings bit for bit and a changed one can be compared on a real room. Not kept: the frames a
   photo is the median of, and what extra cameras saw.
+- **One clean photo in true light** (`response.rs`, `clean.rs`, `graycode_clean.rs`, `features/prepared.rs`,
+  `align/measure.rs`): the decoder learns an 8-piece monotone brightness curve from half-lit stripe pixels and checks it
+  with the swap test (excluding pixels above 245 and gating gradients by measured noise, with 4x3 local gamma strengths
+  when pull varies by more than 0.3 px and a gamma 2.2 fallback under 200 usable edges). `Prepared` now exposes `f32`
+  linear-light gradients in production builds (`Prepared::linear_grey`, `Prepared::from_linear_f32`,
+  `Prepared::from_rgb16`), and `align::measure_with_response` measures edges in true linear light. `CleanPhotoBuilder`
+  refines per-pair shifts with Gauss-Newton least squares on the image gradient, ignores shifts under 0.1 px, drops
+  pairs over 4 px, skips clipped samples when tracking direct-light maxima, and saves the trimmed-mean 16-bit RGB
+  `clean.png` when scan photos are kept (older scans fall back silently to `camera.png`). `ResponseInfo` round-trips
+  through `scan.toml` with `to_camera_response()` and `error_with_pull()`. Still to check: saved `room.scan` swap-test
+  pulls and white-box wall rim (try-out card on the rig).
 
 ## Build order
 

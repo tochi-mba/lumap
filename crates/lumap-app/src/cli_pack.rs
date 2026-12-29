@@ -29,7 +29,13 @@ pub struct PackArgs {
 /// Runs `lumap pack`, printing the pack summary and exiting 1 if files are missing unless
 /// `--allow-missing` is given.
 pub fn run(args: &PackArgs) -> anyhow::Result<ExitCode> {
-    pack_to(&args.show, &args.out, args.zip, args.with_scan, args.allow_missing)
+    pack_to(
+        &args.show,
+        &args.out,
+        args.zip,
+        args.with_scan,
+        args.allow_missing,
+    )
 }
 
 fn pack_to(

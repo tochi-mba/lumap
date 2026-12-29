@@ -132,7 +132,8 @@ impl PieceAsideState {
     }
 
     fn average_blocked(&mut self, t_secs: f64, blocked_share: f32) -> f32 {
-        self.samples.push_back((t_secs, blocked_share.clamp(0.0, 1.0)));
+        self.samples
+            .push_back((t_secs, blocked_share.clamp(0.0, 1.0)));
         while self
             .samples
             .front()
@@ -185,13 +186,7 @@ impl PieceAsideState {
             .is_some_and(|&(first, _)| t_secs - first >= BLOCK_WINDOW_SECS - 1e-3);
 
         match self.phase {
-            AsidePhase::Home => self.step_home(
-                t_secs,
-                window_full,
-                avg,
-                is_message,
-                safe_map,
-            ),
+            AsidePhase::Home => self.step_home(t_secs, window_full, avg, is_message, safe_map),
             AsidePhase::FadingOutToAside => self.step_fading_out_to_aside(dt_secs, safe_map),
             AsidePhase::Aside => self.step_aside(t_secs, dt_secs, blocked),
             AsidePhase::FadingOutToHome => self.step_fading_out_to_home(dt_secs),
@@ -367,7 +362,9 @@ impl StepAsideRuntime {
     /// Plain-English inspector status text for `piece_id`, if currently aside.
     #[must_use]
     pub fn status_text(&self, piece_id: &str) -> Option<&'static str> {
-        self.pieces.get(piece_id).and_then(PieceAsideState::status_text)
+        self.pieces
+            .get(piece_id)
+            .and_then(PieceAsideState::status_text)
     }
 }
 
@@ -383,7 +380,13 @@ impl Editor {
     /// True when the show has a scan for the projector showing `source_id` and a camera report.
     #[must_use]
     pub fn camera_sees_wall_for_source(&self, source_id: &str) -> bool {
-        let Some(piece) = self.project.ambient.pieces.iter().find(|p| p.source == source_id) else {
+        let Some(piece) = self
+            .project
+            .ambient
+            .pieces
+            .iter()
+            .find(|p| p.source == source_id)
+        else {
             return false;
         };
         let Some(surface) = self.project.surface(&piece.surface) else {
@@ -440,7 +443,12 @@ impl Editor {
                 [c.x as f32, c.y as f32]
             });
             let rect = piece.zone.map_or([0.35, 0.30, 0.65, 0.60], |z| {
-                [z.x as f32, z.y as f32, (z.x + z.w) as f32, (z.y + z.h) as f32]
+                [
+                    z.x as f32,
+                    z.y as f32,
+                    (z.x + z.w) as f32,
+                    (z.y + z.h) as f32,
+                ]
             });
             let output = self
                 .project

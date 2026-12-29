@@ -588,3 +588,39 @@ fn from_normal_and_up_handles_floor_ceiling_and_degenerate_inputs() {
         None
     );
 }
+
+#[test]
+fn refine_focal_from_levels_rejects_single_pair_over_two_sigma_from_guess() {
+    let k = CameraIntrinsics::guess(960, 540);
+    let make_dir = |ray: [f64; 3]| {
+        Some(Direction3 {
+            ray: norm3(ray),
+            error_rad: 0.005,
+            cov: [[0.0; 3]; 3],
+            inliers: 4,
+            total_length: 400.0,
+        })
+    };
+
+    // Implied f = 950 px vs 672 px guess (+41%, over 2 * 15% = 30%): must stay at the guess.
+    let ratio_bad = 950.0 / k.focal;
+    let rejected = refine_focal_from_levels(
+        &k,
+        &[
+            make_dir([-ratio_bad, 0.0, 1.0]),
+            make_dir([ratio_bad, 0.0, 1.0]),
+        ],
+    );
+    assert!((rejected.focal - k.focal).abs() < 1e-6);
+
+    // Opposite projective z sign with implied f = 570 px (-15.2%, within 2 sigma): accepted.
+    let ratio_ok = 570.0 / k.focal;
+    let accepted = refine_focal_from_levels(
+        &k,
+        &[
+            make_dir([ratio_ok, 0.0, -1.0]),
+            make_dir([ratio_ok, 0.0, 1.0]),
+        ],
+    );
+    assert!(accepted.focal < k.focal && accepted.focal > 565.0);
+}

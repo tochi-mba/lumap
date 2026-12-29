@@ -149,6 +149,10 @@ fn draw_guidance(
     actions: &mut Actions,
 ) {
     let view = session.aim_view().or(session.framing());
+    if let Some(walk) = session.walk_status(Instant::now()) {
+        draw_walk_guidance(ui, &walk, actions);
+        return;
+    }
     let blocking = view.is_some_and(|v| v.problems.iter().any(Problem::is_blocking));
     let show_mode = super::super::dialogs::help_topics::is_show_mode(ui.ctx());
     let outputs_open = super::super::dialogs::help_topics::has_open_outputs(ui.ctx());
@@ -223,7 +227,10 @@ fn draw_guidance(
     if let Some(far) = far.filter(|_| !advice.iter().any(|a| a.starts_with("Come closer:"))) {
         ui.add(egui::Label::new(far).wrap());
     }
-    let bars = session.aim_view().or(session.framing()).and_then(Framing::bars);
+    let bars = session
+        .aim_view()
+        .or(session.framing())
+        .and_then(Framing::bars);
     if let Some(bars) = bars.filter(|bars| !advice.contains(bars)) {
         ui.add(egui::Label::new(bars).wrap());
     }
@@ -245,6 +252,88 @@ fn draw_guidance(
     );
     ui.add_space(8.0);
     guidance_buttons(ui, editor, hub, blocking, actions);
+}
+
+fn draw_walk_guidance(
+    ui: &mut egui::Ui,
+    walk: &lumap_session::scan::walk_views::WalkStatus,
+    actions: &mut Actions,
+) {
+    let tone = if walk.hold_still_progress > 0.0 {
+        SIGNAL
+    } else {
+        TEXT
+    };
+    ui.horizontal(|ui| {
+        if walk.hold_still_progress > 0.0 {
+            draw_hold_ring(ui, walk.hold_still_progress);
+        }
+        let resp = ui.add(
+            egui::Label::new(
+                RichText::new(walk.message)
+                    .family(crate::theme::strong_family())
+                    .size(17.0)
+                    .color(tone),
+            )
+            .wrap(),
+        );
+        resp.ctx.accesskit_node_builder(resp.id, |node| {
+            node.set_role(egui::accesskit::Role::Status);
+            node.set_live(egui::accesskit::Live::Polite);
+            node.set_label(walk.message);
+        });
+    });
+    ui.add_space(4.0);
+    let detail = if walk.tags_seen == 0 {
+        "Point the camera at the black and white squares on the wall.".to_string()
+    } else {
+        format!(
+            "Seeing {} tags ({} {} kept).",
+            walk.tags_seen,
+            walk.kept_views,
+            if walk.kept_views == 1 {
+                "view"
+            } else {
+                "views"
+            }
+        )
+    };
+    ui.add(egui::Label::new(RichText::new(detail).weak().small()).wrap());
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if crate::theme::primary_button(ui, "Scan")
+            .on_hover_text("Start scanning right away without waiting for the countdown.")
+            .clicked()
+        {
+            actions.scan_accept = true;
+        }
+        if ui
+            .button("Stop scanning")
+            .on_hover_text("Stop the walk and cancel the scan. Nothing changes.")
+            .clicked()
+        {
+            actions.scan_cancel = true;
+        }
+    });
+}
+
+fn draw_hold_ring(ui: &mut egui::Ui, progress: f32) {
+    let size = 24.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    let center = rect.center();
+    let r = size * 0.42;
+    let painter = ui.painter();
+    painter.circle_stroke(center, r, Stroke::new(3.0, crate::theme::LINE));
+    let steps = 28usize;
+    let sweep = progress.clamp(0.0, 1.0) * std::f32::consts::TAU;
+    let pts: Vec<egui::Pos2> = (0..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let angle = -std::f32::consts::FRAC_PI_2 + sweep * t;
+            egui::pos2(center.x + r * angle.cos(), center.y + r * angle.sin())
+        })
+        .collect();
+    painter.add(egui::Shape::line(pts, Stroke::new(3.0, SIGNAL)));
 }
 
 fn guidance_buttons(
@@ -475,4 +564,89 @@ fn cut_off(painter: &egui::Painter, picture: Rect, side: Side) {
     // From inside the picture towards the side, stopping short of the bar.
     let from = tip - way * (ARROW + THICK + 12.0);
     painter.arrow(from, way * ARROW, Stroke::new(3.0, LIVE));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use lumap_core::geom::Vec2;
+    use lumap_core::project::demo_project;
+    use lumap_vision::carry_tags::{CARRY_WALL_LINE, HOLD_STILL_LINE};
+    use lumap_vision::tags::Tag;
+    use std::time::Duration;
+
+    fn sample_tags() -> Vec<Tag> {
+        (0..16u32)
+            .map(|id| {
+                let px = f64::from(id % 4) * 100.0 + 50.0;
+                let py = f64::from(id / 4) * 100.0 + 50.0;
+                let quad = [
+                    Vec2::new(px, py),
+                    Vec2::new(px + 40.0, py),
+                    Vec2::new(px + 40.0, py + 40.0),
+                    Vec2::new(px, py + 40.0),
+                ];
+                Tag {
+                    number: id,
+                    projector: quad,
+                    camera: quad,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn carry_walk_shows_accessible_sentence_and_starts_after_two_seconds_still() {
+        let mut editor = Editor::new(demo_project(), None);
+        let id = editor.project.outputs[0].id.clone();
+        let t0 = Instant::now();
+        let dir = std::env::temp_dir().join("lumap-adjust-walk-test");
+        let mut session = ScanSession::start(
+            lumap_session::scan::Kind::Full,
+            &editor,
+            &[id],
+            "cam",
+            dir,
+            t0,
+        );
+        session.start_walk(&mut editor, t0);
+        assert!(session.walk_status(t0).is_some());
+        assert_eq!(session.walk_status(t0).unwrap().message, CARRY_WALL_LINE);
+
+        session.feed_walk_tags_for_test(&mut editor, &sample_tags(), t0);
+        let t1 = t0 + Duration::from_secs(1);
+        session.feed_walk_tags_for_test(&mut editor, &sample_tags(), t1);
+        let st = session.walk_status(t1).unwrap();
+        assert_eq!(st.message, HOLD_STILL_LINE);
+        assert!(st.hold_still_progress > 0.0);
+
+        let mut out = Actions::default();
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(520.0, 260.0))
+            .build_ui(|ui| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                }
+                draw_walk_guidance(ui, &st, &mut out);
+            });
+        h.run_steps(2);
+        assert!(h.query_by_label(HOLD_STILL_LINE).is_some());
+        assert!(h.query_by_label("Scan").is_some());
+        assert!(h.query_by_label("Stop scanning").is_some());
+        let has_live_status = h
+            .query_all_by_role(egui::accesskit::Role::Status)
+            .any(|n| n.accesskit_node().live() == egui::accesskit::Live::Polite);
+        assert!(has_live_status);
+        drop(h);
+        assert!(!out.scan_accept);
+        assert!(!out.scan_cancel);
+
+        // Holding still for 2 seconds starts the scan automatically with no click.
+        let t2 = t0 + Duration::from_secs(2);
+        session.feed_walk_tags_for_test(&mut editor, &sample_tags(), t2);
+        assert_eq!(session.phase(), &lumap_session::scan::Phase::Showing);
+        assert!(session.walk_one_place_line().is_some());
+    }
 }

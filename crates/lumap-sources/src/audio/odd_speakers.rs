@@ -368,10 +368,7 @@ impl StereoResampler {
             }
             self.pos += step;
         }
-        self.prev = [
-            input[last * CHANNELS],
-            input[last * CHANNELS + 1],
-        ];
+        self.prev = [input[last * CHANNELS], input[last * CHANNELS + 1]];
         self.pos = (self.pos - in_frames as f64).clamp(-1.0, 1.0);
     }
 }
@@ -388,8 +385,8 @@ impl DelayLine {
     /// Creates a delay line holding back `delay_ms` (clamped to `0..=MAX_HOLD_MS`).
     #[must_use]
     pub fn new(delay_ms: f64) -> Self {
-        let frames = ((delay_ms.clamp(0.0, MAX_HOLD_MS) / 1000.0) * f64::from(SAMPLE_RATE))
-            .round() as usize;
+        let frames =
+            ((delay_ms.clamp(0.0, MAX_HOLD_MS) / 1000.0) * f64::from(SAMPLE_RATE)).round() as usize;
         let cap = (frames + 1).max(1);
         Self {
             buf: vec![0.0; cap * CHANNELS],
@@ -577,9 +574,7 @@ impl MultiOutputDispatcher {
     /// Writes one stereo `f32` block per output (indexed by slot), updating drift correction,
     /// applying hold-back delay and failover crossfades.
     pub fn write_block(&mut self, per_output: &[Vec<f32>]) {
-        let frames = per_output
-            .first()
-            .map_or(0, |b| b.len() / CHANNELS);
+        let frames = per_output.first().map_or(0, |b| b.len() / CHANNELS);
         let dt_secs = frames as f64 / f64::from(SAMPLE_RATE);
         let ref_played = self.reference_played();
         let mut mix = vec![vec![0.0_f32; frames * CHANNELS]; self.slots.len()];
@@ -615,10 +610,9 @@ impl MultiOutputDispatcher {
             if slot.sink.is_none() {
                 continue;
             }
-            if let (Some(target), Some(actual)) = (
-                ref_played,
-                slot.sink.as_ref().and_then(|s| s.played()),
-            ) {
+            if let (Some(target), Some(actual)) =
+                (ref_played, slot.sink.as_ref().and_then(|s| s.played()))
+            {
                 let need_snap = slot.drift.update(target - actual, dt_secs);
                 if need_snap && stereo_rms(&mix[i]) < QUIET_RMS_THRESHOLD {
                     slot.drift.integral = 0.0;

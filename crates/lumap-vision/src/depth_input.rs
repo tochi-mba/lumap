@@ -684,7 +684,7 @@ pub struct DepthIngestState {
     pub active: bool,
     /// Last active sensor family.
     pub sensor: Option<SensorKind>,
-    /// Last arrival time in monotonic seconds.
+    /// Last arrival time in monotonic seconds of real sensor data (never heartbeats alone).
     pub last_seen_s: Option<f64>,
     /// True after a watchdog timeout has fallen back to standard webcam mode.
     pub fell_back: bool,
@@ -698,6 +698,11 @@ pub struct DepthIngestState {
     pub touches: Vec<BridgeTouch>,
     /// Latest bridge-reported viewer head pose.
     pub viewer: Option<BridgeViewerPose>,
+    last_mask_seen_s: Option<f64>,
+    hand_seen_s: Vec<(u32, f64)>,
+    joint_seen_s: Vec<((u32, u32), f64)>,
+    touch_seen_s: Vec<(String, f64)>,
+    viewer_seen_s: Option<f64>,
 }
 
 fn upsert<T>(vec: &mut Vec<T>, item: T, cap: usize, same: impl Fn(&T) -> bool) {
@@ -708,61 +713,164 @@ fn upsert<T>(vec: &mut Vec<T>, item: T, cap: usize, same: impl Fn(&T) -> bool) {
     }
 }
 
+fn is_stale(seen_s: f64, now_s: f64) -> bool {
+    (now_s - seen_s) >= WATCHDOG_TIMEOUT_SECS
+}
+
 impl DepthIngestState {
     /// Records a validated depth/silhouette frame at `now_s`.
     pub fn ingest_frame(&mut self, frame: DepthMaskFrame, now_s: f64) {
-        if !frame.is_valid() {
+        if !frame.is_valid() || !now_s.is_finite() {
             return;
         }
         self.active = true;
         self.fell_back = false;
         self.sensor = Some(frame.sensor);
         self.last_seen_s = Some(now_s);
+        self.last_mask_seen_s = Some(now_s);
         self.latest_mask = Some(frame);
     }
 
     /// Records a validated bridge OSC packet at `now_s`.
+    ///
+    /// A [`BridgePacket::Heartbeat`] never refreshes sensor data timestamps or keeps stale masks,
+    /// hands, joints, touches, or viewer poses alive. Zero-confidence hands/joints and released
+    /// touches are removed immediately.
     pub fn ingest_packet(&mut self, packet: BridgePacket, now_s: f64) {
-        self.active = true;
-        self.fell_back = false;
-        self.last_seen_s = Some(now_s);
+        if !now_s.is_finite() {
+            return;
+        }
         match packet {
             BridgePacket::Heartbeat => {}
-            BridgePacket::Viewer(pose) => self.viewer = pose.seen.then_some(pose),
+            BridgePacket::Viewer(pose) => {
+                if pose.seen {
+                    self.mark_data_seen(now_s);
+                    self.viewer = Some(pose);
+                    self.viewer_seen_s = Some(now_s);
+                } else {
+                    self.viewer = None;
+                    self.viewer_seen_s = None;
+                }
+            }
             BridgePacket::Hand(hand) => {
+                if hand.confidence <= 0.0 {
+                    self.hands.retain(|h| h.id != hand.id);
+                    self.hand_seen_s.retain(|(id, _)| *id != hand.id);
+                    return;
+                }
+                self.mark_data_seen(now_s);
                 upsert(&mut self.hands, hand, MAX_BRIDGE_HANDS, |h| h.id == hand.id);
+                upsert(
+                    &mut self.hand_seen_s,
+                    (hand.id, now_s),
+                    MAX_BRIDGE_HANDS,
+                    |(id, _)| *id == hand.id,
+                );
                 self.hands.sort_by_key(|h| h.id);
             }
             BridgePacket::BodyJoint(j) => {
+                let key = (j.body_id, j.joint_index);
+                if j.confidence <= 0.0 {
+                    self.joints
+                        .retain(|x| (x.body_id, x.joint_index) != key);
+                    self.joint_seen_s.retain(|(k, _)| *k != key);
+                    return;
+                }
+                self.mark_data_seen(now_s);
                 upsert(
                     &mut self.joints,
                     j,
                     MAX_BRIDGE_BODIES * MAX_JOINTS_PER_BODY,
-                    |x| x.body_id == j.body_id && x.joint_index == j.joint_index,
+                    |x| (x.body_id, x.joint_index) == key,
+                );
+                upsert(
+                    &mut self.joint_seen_s,
+                    (key, now_s),
+                    MAX_BRIDGE_BODIES * MAX_JOINTS_PER_BODY,
+                    |(k, _)| *k == key,
                 );
             }
             BridgePacket::Touch(t) => {
                 let id = t.id.clone();
+                if !t.touching {
+                    self.touches.retain(|x| x.id != id);
+                    self.touch_seen_s.retain(|(k, _)| *k != id);
+                    return;
+                }
+                self.mark_data_seen(now_s);
                 upsert(&mut self.touches, t, MAX_BRIDGE_TOUCHES, |x| x.id == id);
+                upsert(
+                    &mut self.touch_seen_s,
+                    (id.clone(), now_s),
+                    MAX_BRIDGE_TOUCHES,
+                    |(k, _)| *k == id,
+                );
             }
         }
     }
 
-    /// Advances the 1.5 s watchdog at `now_s`. Returns `true` when it transitions from active to
-    /// fallback because frames stopped arriving.
+    fn mark_data_seen(&mut self, now_s: f64) {
+        self.active = true;
+        self.fell_back = false;
+        self.last_seen_s = Some(now_s);
+    }
+
+    fn prune_stale(&mut self, now_s: f64) {
+        if self.last_mask_seen_s.is_some_and(|t| is_stale(t, now_s)) {
+            self.latest_mask = None;
+            self.last_mask_seen_s = None;
+        }
+        self.hand_seen_s.retain(|(_, t)| !is_stale(*t, now_s));
+        let fresh_hands = &self.hand_seen_s;
+        self.hands
+            .retain(|h| fresh_hands.iter().any(|(id, _)| *id == h.id));
+
+        self.joint_seen_s.retain(|(_, t)| !is_stale(*t, now_s));
+        let fresh_joints = &self.joint_seen_s;
+        self.joints.retain(|j| {
+            fresh_joints
+                .iter()
+                .any(|(k, _)| *k == (j.body_id, j.joint_index))
+        });
+
+        self.touch_seen_s.retain(|(_, t)| !is_stale(*t, now_s));
+        let fresh_touches = &self.touch_seen_s;
+        self.touches
+            .retain(|t| fresh_touches.iter().any(|(id, _)| *id == t.id));
+
+        if self.viewer_seen_s.is_some_and(|t| is_stale(t, now_s)) {
+            self.viewer = None;
+            self.viewer_seen_s = None;
+        }
+    }
+
+    /// Advances the 1.5 s watchdog at `now_s`. Drops individually stale masks, hands, joints,
+    /// touches, and viewer poses, and returns `true` when the whole sensor transitions from active
+    /// to fallback because real sensor data stopped arriving.
     pub fn tick_watchdog(&mut self, now_s: f64) -> bool {
+        if !now_s.is_finite() {
+            return false;
+        }
         let Some(last) = self.last_seen_s else {
             return false;
         };
-        if self.active && (now_s - last) >= WATCHDOG_TIMEOUT_SECS {
+        if self.active && is_stale(last, now_s) {
             self.active = false;
             self.fell_back = true;
             self.latest_mask = None;
+            self.last_mask_seen_s = None;
             self.hands.clear();
+            self.hand_seen_s.clear();
             self.joints.clear();
+            self.joint_seen_s.clear();
             self.touches.clear();
+            self.touch_seen_s.clear();
             self.viewer = None;
+            self.viewer_seen_s = None;
             return true;
+        }
+        if self.active {
+            self.prune_stale(now_s);
         }
         false
     }
@@ -774,7 +882,7 @@ impl DepthIngestState {
             let label = self.sensor.unwrap_or(SensorKind::Generic).label();
             format!("{label} active (dark-room tracking)")
         } else if self.fell_back {
-            "External depth sensor stopped answering; switched back to standard webcam tracking."
+            "The depth sensor stopped answering; switched back to standard webcam tracking."
                 .to_string()
         } else {
             "Using standard webcam tracking".to_string()
@@ -801,15 +909,15 @@ impl DepthIngestState {
         self.tick_watchdog(now_s)
     }
 
-    /// Returns silhouette presence `(energy, centroid)` while active, for dark rooms.
+    /// Returns silhouette presence `(energy, centroid)` while active and a non-empty mask is
+    /// present. An empty or stale mask returns `None` so it never overwrites webcam presence.
     #[must_use]
     pub fn fallback_presence(&self) -> Option<(f64, Option<Vec2>)> {
-        if !self.active {
+        if !self.active || self.last_mask_seen_s.is_none() {
             return None;
         }
-        self.latest_mask
-            .as_ref()
-            .map(DepthMaskFrame::presence_from_silhouette)
+        let (energy, centre) = self.latest_mask.as_ref()?.presence_from_silhouette();
+        (energy > 0.0).then_some((energy, centre))
     }
 
     /// Snapshots current depth mask, 3D bridge hands, touches, viewer pose, and status.
@@ -865,130 +973,5 @@ impl DepthReport {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    fn encode_osc_test(addr: &str, args: &[f32]) -> Vec<u8> {
-        let mut buf = Vec::new();
-        for s in [addr, &format!(",{}", "f".repeat(args.len()))] {
-            buf.extend_from_slice(s.as_bytes());
-            buf.push(0);
-            while buf.len() % 4 != 0 {
-                buf.push(0);
-            }
-        }
-        for &a in args {
-            buf.extend_from_slice(&a.to_be_bytes());
-        }
-        buf
-    }
-
-    #[test]
-    fn roundtrips_kinect_v1_640x480_and_v2_512x424_frames() {
-        for (sensor, (w, h)) in [
-            (SensorKind::KinectV1, KINECT_V1_SIZE),
-            (SensorKind::KinectV2, KINECT_V2_SIZE),
-        ] {
-            let px = (w * h) as usize;
-            let mut sil = vec![0u8; px];
-            sil[100] = 255;
-            sil[px - 1] = 180;
-            let depth: Vec<u16> = (0..px).map(|i| (1200 + (i % 500)) as u16).collect();
-            let frame = DepthMaskFrame {
-                width: w,
-                height: h,
-                silhouette: sil,
-                depth_mm: Some(depth),
-                sensor,
-                timestamp_ms: 42_000,
-            };
-            let wire = encode_depth_frame(&frame).unwrap();
-            assert_eq!(decode_depth_frame(&wire).unwrap(), frame);
-        }
-    }
-
-    #[test]
-    fn rejects_malformed_absurd_truncated_and_oversized_packets() {
-        assert_eq!(
-            decode_depth_frame(b"short"),
-            Err(DepthDecodeError::TooShort)
-        );
-        let mut bad_magic = vec![0u8; HEADER_BYTES];
-        bad_magic[0..4].copy_from_slice(b"NOPE");
-        assert_eq!(
-            decode_depth_frame(&bad_magic),
-            Err(DepthDecodeError::BadMagic)
-        );
-        let mut wire = encode_depth_frame(&DepthMaskFrame::new(4, 4, vec![255; 16])).unwrap();
-        let mut bad_ver = wire.clone();
-        bad_ver[4..6].copy_from_slice(&99u16.to_le_bytes());
-        assert_eq!(
-            decode_depth_frame(&bad_ver),
-            Err(DepthDecodeError::UnsupportedVersion(99))
-        );
-        let mut absurd = wire.clone();
-        absurd[8..12].copy_from_slice(&99_999u32.to_le_bytes());
-        assert_eq!(
-            decode_depth_frame(&absurd),
-            Err(DepthDecodeError::InvalidDimensions(99_999, 4))
-        );
-        wire.pop();
-        assert!(matches!(
-            decode_depth_frame(&wire),
-            Err(DepthDecodeError::LengthMismatch(..))
-        ));
-        assert_eq!(
-            decode_depth_frame(&vec![0u8; MAX_PAYLOAD_BYTES + 1]),
-            Err(DepthDecodeError::PayloadTooLarge(MAX_PAYLOAD_BYTES + 1))
-        );
-    }
-
-    #[test]
-    fn converts_silhouette_to_clutter_rects_beam_dimming_and_presence() {
-        let mut sil = vec![0u8; 32 * 18];
-        for y in 6..12 {
-            sil[y * 32 + 10..y * 32 + 16].fill(255);
-        }
-        let frame = DepthMaskFrame::new(32, 18, sil);
-        let rects = frame.silhouette_clutter_rects(16, 9, 0.25);
-        assert!(!rects.is_empty() && rects.iter().all(|r| r[2] > 0.0 && r[3] > 0.0));
-        let beam = frame.to_beam_dimming_mask(32, 18, 1);
-        assert_eq!((beam[5 * 32 + 9], beam[0]), (255, 0));
-        let (energy, centre) = frame.presence_from_silhouette();
-        let c = centre.unwrap();
-        assert!(energy > 0.1 && (c.x - 0.4).abs() < 0.15 && (c.y - 0.5).abs() < 0.15);
-    }
-
-    #[test]
-    fn decodes_bridge_osc_and_enforces_watchdog_fallback() {
-        let touch_pkt = encode_osc_test("/lumap/bridge/touch/wall", &[0.3, 0.7, 0.02, 1.0]);
-        let decoded_touch = decode_bridge_osc_packet(&touch_pkt).unwrap();
-        assert!(matches!(
-            decoded_touch,
-            BridgePacket::Touch(BridgeTouch { touching: true, .. })
-        ));
-        let viewer_pkt =
-            encode_osc_test("/lumap/bridge/viewer/0", &[0.1, 1.5, 2.3, 0.2, -0.1, 1.0]);
-        assert!(matches!(
-            decode_bridge_osc_packet(&viewer_pkt).unwrap(),
-            BridgePacket::Viewer(BridgeViewerPose { seen: true, .. })
-        ));
-        let bad_nan = encode_osc_test("/lumap/bridge/touch/wall", &[f32::NAN, 0.5, 0.01, 1.0]);
-        assert_eq!(
-            decode_bridge_osc_packet(&bad_nan),
-            Err(BridgeOscError::NonFiniteValue)
-        );
-        assert_eq!(
-            parse_bridge_osc("/lumap/bridge/body/99/joint/0", &[0.5, 0.5, 1.0, 1.0]),
-            Err(BridgeOscError::IndexOutOfRange)
-        );
-        let mut ingest = DepthIngestState::default();
-        ingest.ingest_frame(DepthMaskFrame::new(4, 4, vec![255; 16]), 10.0);
-        ingest.ingest_packet(decoded_touch, 10.0);
-        assert!(ingest.active && !ingest.tick_watchdog(11.0));
-        assert!(ingest.tick_watchdog(10.0 + WATCHDOG_TIMEOUT_SECS));
-        assert!(!ingest.active && ingest.fell_back && ingest.latest_mask.is_none());
-        assert!(ingest.touches.is_empty() && ingest.status_text().contains("webcam"));
-    }
-}
+#[path = "depth_input_tests.rs"]
+mod tests;

@@ -13,7 +13,10 @@ Timers, a calendar, the weather and other live panels for the wall.
   *Photos*, *This computer*, *Notifications*). Each group header can be reached and folded by
   keyboard. *Device status* is now named *Battery & Wi-Fi*; searching for `Device status` still
   finds it. Click a tile to put it on the selected surfaces (or on every surface of the projector
-  when none is selected), or drag it onto a surface.
+  when none is selected), or drag it onto a surface. Placing a widget tile on a second surface
+  makes a second widget with its own settings; use *Show this one here too* in the inspector to
+  share one widget across surfaces. Dragging a widget tile onto a surface that is too small or too
+  blurry is refused with the reason.
   Right-click a tile for *Apply to selected surfaces*, *Apply to all on this projector*, *Add to
   Ambient scene* and *Inspect settings...*. The *Creatures & 3D* filter holds *Mote Pet* and the
   3D illusions; the *Looks* filter holds the looks.
@@ -82,13 +85,13 @@ nothing burns into a lamp or a panel. Bright colours are softly capped to stay w
 | Widget | What it shows | Its own settings and addresses |
 |---|---|---|
 | *Timer & Pomodoro* | A focus timer with a ring, then a break; at zero it shows *Done* for 4 s and names what comes next, and a plain timer stops at zero until reset | *Minutes* (1 to 90), *Break minutes* (0 makes a plain timer), *Celebrate at the end*, *Start the next one by itself*, *Start timer* / *Pause timer*, *Reset timer*; `minutes`, `break_minutes`, `paused`, `reset` |
-| *Countdown* | Days and hours to a date, hours, minutes and seconds on the last day, a calm 6 s arrival celebration, then *Since ...* counting up | *Target date* (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time, or `New Year` for the next one, as a new countdown starts), *Celebrate at the end*; `target_date` |
+| *Countdown* | Days and hours to a date, hours, minutes and seconds on the last day, a calm 6 s arrival celebration, then *Since ...* counting up | *Target date* (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time, or `New Year` for the next one, as a new countdown starts), *Pick a date* calendar and time picker (keyboard-navigable with *Previous month*, *Next month*, day buttons, *Include time* and *Apply date and time*, plus quick presets), *Celebrate at the end*; `target_date` |
 | *Moon & sun* | Tonight's moon as it is lit (with a slow evening turn on the lit limb), its name, sunrise and sunset | None. Worked out on the computer for the show's place, or a guess from the time zone when none is set |
 | *Photo frame* | The PNG and JPEG photos of a folder, in number order (2 before 10), crossing over with a slow drift and fade | *Local folder / file* with *Browse...*, *Seconds per photo*; `photo_seconds` |
-| *Quote of the day* | One line of *Text*, a new one at local midnight | One quote per line; a name after ` -- ` |
-| *To-do list* | Up to six items with open items first in file order, then done ones, and `"+N more"` when not all fit; `[x]` ticked, `[ ]`, `-` or `*` open | *Local folder / file* for a text file, else *Text* |
-| *Message board* | One note in large letters | *Text*; the phone remote shows the note and can send a new one |
-| *Weather forecast* | Temperature, sky and a bar per hour | *Text* as typed (`14 C Clear sky`, hourly numbers on the next line); *Allow internet fetch (opt-in)* and *Weather place* |
+| *Quote of the day* | One line of *Text*, a new one at local midnight (quiet picture when empty) | One quote per line; a name after ` -- ` |
+| *To-do list* | Up to six items with open items first in file order, then done ones, and `"+N more"` when not all fit; `[x]` ticked, `[ ]`, `-` or `*` open | *Local folder / file* for a text file, else *Text* (inspector shows `Showing 6 of N: M still to do.`; each item has a checkbox that writes `[x]` or `[ ]` back to the typed lines as one undo step, or to the local file with *Undo last file tick*) |
+| *Message board* | One note in large letters (quiet picture when empty) | *Text*; the phone remote shows the note and can send a new one |
+| *Weather forecast* | Temperature, sky and a bar per hour (quiet picture with no digits until typed or fetched) | *Text* as typed (`14 C Clear sky`, hourly numbers on the next line); *Allow internet fetch (opt-in)* and *Weather place* |
 | *Audio scope* | Moves with the music lumap hears, drawn thick enough to read at 3 m and coloured by pitch and loudness (never full white, flash-safe at fast tempos). When nothing plays, the record stands still and reads *Nothing playing* and the scopes rest as a flat line; long song titles cut with `...` and scroll slowly | *Widget mode*: *Vinyl platter*, *Radial spectrum*, *Oscilloscope ribbon*, *VU meters* |
 | *Habit grid* | Twelve weeks of check-ins as dots, with the streak (up to three lines, fading changes over one second) | *Check in today* / *Undo today's check-in*; `checkin` (`YYYY-MM-DD`, a leading `-` takes a day back), `POST /api/widget/habit` |
 | *Day agenda* | Today's events on a timeline and what is next (up to three lines, fading changes over one second) | `09:00-10:00 Title` lines, or an `.ics` file in *Local folder / file* |
@@ -114,14 +117,21 @@ exception: the wall says what it waits for and how old its forecast is (below).
 - *Photo frame* with no folder, a missing folder or no PNG/JPEG in it: a picture frame. A photo
   that will not decode is skipped.
 - *To-do list*, *Day agenda*, *Kinetic lyrics*: a file that cannot be read falls back to the
-  typed *Text*. A changed file is read again within about two seconds.
-- *Countdown* with a date it cannot read: a clock at rest, and the inspector says how to write one.
+  typed *Text*. An empty file (or a to-do file with only bare `[ ]`/`[x]` marks) shows the quiet
+  picture on the wall and *This file is empty.* in the inspector. A changed file is read again
+  within about two seconds.
+- *Quote of the day* with no lines: quotation marks at rest, nothing invented.
+- *Countdown* with a date it cannot read: a clock at rest with no words on the wall; beside
+  *Target date*, the inspector says *That is not a date. Pick one, or type 2027-01-01.*
 - *Moon & sun* on a day the sun does not rise or set there: *No sunrise today*.
 - *Message board* with no note: a speech bubble. *Status tiles* with none: a short list.
 - *Habit grid* with no check-in yet: the dots alone.
 - *System HUD*: empty gauges until the first reading, and on a system it cannot read.
-- *Weather forecast* with *Allow internet fetch (opt-in)* on: *Type the place the weather is
-  for* until a place is typed, *Fetching the weather for \<place>...* until the first forecast.
+- *Weather forecast* with nothing typed and *Allow internet fetch (opt-in)* off: a quiet sun and
+  cloud picture with no temperature or sky, and *No weather yet. Tick Allow internet fetch, or type
+  today's weather below.* in the inspector. With *Allow internet fetch (opt-in)* on: *Type the
+  place the weather is for* until a place is typed, *Fetching the weather for \<place>...* until
+  the first forecast.
   When a new one cannot be had, the last one stays. After an hour and a half it says from when it
   is (*as of 14:20*, *as of yesterday 14:20*) and is drawn fainter; hours that have passed leave
   the bars. After two days the wall shows only *--*. The reason is never on the wall: it is in the

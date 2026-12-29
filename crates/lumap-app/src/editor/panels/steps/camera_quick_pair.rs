@@ -75,9 +75,12 @@ fn unused_cameras(editor: &Editor, main_key: &str, names: &[String]) -> Vec<Unus
         .iter()
         .filter(|n| n.as_str() != main_key)
         .filter(|n| {
-            !editor.project.camera.views.iter().any(|v| {
-                matches!(&v.kind, CameraKind::Device { device } if device == *n)
-            })
+            !editor
+                .project
+                .camera
+                .views
+                .iter()
+                .any(|v| matches!(&v.kind, CameraKind::Device { device } if device == *n))
         })
         .map(|name| UnusedCamera {
             name: name.clone(),
@@ -98,11 +101,7 @@ pub(super) fn row(
 ) {
     let main_key = editor.project.camera.main_camera();
     let main_delay_ms = editor.scans.timing(&main_key).map(|t| t.as_ms());
-    let main_coverage = editor
-        .scans
-        .ready()
-        .first()
-        .map(|s| s.coverage());
+    let main_coverage = editor.scans.ready().first().map(|s| s.coverage());
 
     if let Some((slot_id, before_ms)) = ui
         .ctx()
@@ -118,7 +117,8 @@ pub(super) fn row(
         {
             show_measured_result(ui, editor, &slot, before_ms, main_coverage);
         } else {
-            ui.ctx().data_mut(|d| d.remove::<(String, Option<u64>)>(added_slot_key(editor)));
+            ui.ctx()
+                .data_mut(|d| d.remove::<(String, Option<u64>)>(added_slot_key(editor)));
         }
     }
 
@@ -179,7 +179,8 @@ fn render_suggestion(
             not_now_label,
         } => {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(sentence).small()).on_hover_text(hover);
+                ui.label(RichText::new(sentence).small())
+                    .on_hover_text(hover);
                 let try_btn = ui.small_button("Try it");
                 let try_a11y = try_label.clone();
                 try_btn.widget_info(move || {
@@ -278,8 +279,11 @@ mod tests {
         }
         let mut ed = Editor::new(p, None);
         ed.open_outputs.push(ed.project.outputs[0].id.clone());
-        ed.scans
-            .note_lag("Phone cam (qp test)", Duration::from_millis(1600), How::Scan);
+        ed.scans.note_lag(
+            "Phone cam (qp test)",
+            Duration::from_millis(1600),
+            How::Scan,
+        );
         let rig = Arc::new(FakeRig::new(vec![
             FakeCamera::solid("Phone cam (qp test)", 64, 36, [40, 40, 40, 255]),
             FakeCamera::solid("Laptop webcam (qp test)", 64, 36, [60, 60, 60, 255]),
@@ -308,8 +312,11 @@ mod tests {
         let mut p2 = demo_project();
         p2.camera.device = "Phone cam (qp test)".into();
         let mut ed2 = Editor::new(p2, None);
-        ed2.scans
-            .note_lag("Phone cam (qp test)", Duration::from_millis(1600), How::Scan);
+        ed2.scans.note_lag(
+            "Phone cam (qp test)",
+            Duration::from_millis(1600),
+            How::Scan,
+        );
         let mut h2 = egui_kittest::Harness::builder()
             .with_size(egui::Vec2::new(1400.0, 900.0))
             .build_ui_state(|ui, a: &mut crate::editor::LumapApp| a.frame(ui), app(ed2));

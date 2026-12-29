@@ -222,7 +222,8 @@ fn barber_pole_pixel(u: f64, v: f64, t: f64, c: Canvas) -> [f64; 3] {
     let ambient = 0.16 + 0.84 * diffuse;
     let spec = ((clamped_nx * -0.32 + nz * 0.94).max(0.0)).powf(24.0) * 0.38;
     let rim = (1.0 - nz).powf(2.6) * 0.24 * (0.25 + 0.75 * clamped_nx.max(0.0));
-    let glass = std::array::from_fn(|i| (band[i] * ambient + spec + PERI[i] * rim).clamp(0.0, 0.94));
+    let glass =
+        std::array::from_fn(|i| (band[i] * ambient + spec + PERI[i] * rim).clamp(0.0, 0.94));
     // Brushed metallic amber end caps top and bottom so the cylinder reads as a mounted pole.
     let cap_edge = 0.075;
     let in_cap = cover(cap_edge - v, c.dv).max(cover(v - (1.0 - cap_edge), c.dv));
@@ -266,10 +267,12 @@ fn infinite_shaft_pixel(u: f64, v: f64, t: f64, inv_ln: f64, c: Canvas) -> [f64;
     } else {
         0.64
     };
-    let wall_col = mix(DEEP_BLUE, rib_col, 0.42).map(|p| p * bounce * panel * corner_ao * face_gain);
+    let wall_col =
+        mix(DEEP_BLUE, rib_col, 0.42).map(|p| p * bounce * panel * corner_ao * face_gain);
     let frame_col = rib_col.map(|p| p * ring * (0.85 + 0.15 * corner_ao));
     let strut_col = mix(PERI, WHITE, 0.25).map(|p| p * seam * (0.18 + 0.55 * ring));
-    let lit: [f64; 3] = std::array::from_fn(|i| (wall_col[i] + frame_col[i] + strut_col[i]).min(0.95));
+    let lit: [f64; 3] =
+        std::array::from_fn(|i| (wall_col[i] + frame_col[i] + strut_col[i]).min(0.95));
     // Full visibility on outer walls (`d >= 0.61`) fading into luminous mist at the core.
     let vis = (d * 1.65).clamp(0.0, 1.0).powf(0.85);
     let mist_tint = mix(PERI, AMBER, 0.5 + 0.25 * (t * 0.35).sin());
@@ -610,7 +613,10 @@ mod tests {
                 px[0] > 80 && px[0] < 130 && px[0].abs_diff(px[2]) < 15
             })
             .count();
-        assert!(mortar_hits >= 14, "expected 16 rows of mortar, got {mortar_hits}");
+        assert!(
+            mortar_hits >= 14,
+            "expected 16 rows of mortar, got {mortar_hits}"
+        );
     }
 
     #[test]
@@ -667,7 +673,10 @@ mod tests {
                 }
             }
         }
-        assert!(warm > 50 && cool > 50, "expected front/back depth: warm={warm} cool={cool}");
+        assert!(
+            warm > 50 && cool > 50,
+            "expected front/back depth: warm={warm} cool={cool}"
+        );
     }
 
     #[test]
@@ -678,13 +687,20 @@ mod tests {
         let row = foot_y.round().clamp(0.0, 255.0) as i64;
         let left = feet.pixel((0.32 * 256.0) as i64, row);
         let right = feet.pixel((0.68 * 256.0) as i64, row);
-        assert!(left[0] > left[2] && right[2] > right[0], "{left:?} {right:?}");
+        assert!(
+            left[0] > left[2] && right[2] > right[0],
+            "{left:?} {right:?}"
+        );
 
         // Lilac chaser: softer dark corners than the glowing ring halo.
-        let chaser = super::super::render_sized(GeneratorKind::LilacChaser, 0.2, [1.0; 4], 256, 256);
+        let chaser =
+            super::super::render_sized(GeneratorKind::LilacChaser, 0.2, [1.0; 4], 256, 256);
         let corner = chaser.pixel(6, 6);
         let ring = chaser.pixel(128, 212);
-        assert!(ring[0] > corner[0] + 40, "ring {ring:?} vs corner {corner:?}");
+        assert!(
+            ring[0] > corner[0] + 40,
+            "ring {ring:?} vs corner {corner:?}"
+        );
 
         // Waterfall: during the pause at t=10.5 the warm golden focal lantern glows at centre.
         let paused = super::super::render_sized(GeneratorKind::Waterfall, 10.5, [1.0; 4], 256, 256);

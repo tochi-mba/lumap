@@ -81,7 +81,11 @@ impl Baseline {
         let mut all = Report::default();
         let mut rows = Vec::with_capacity(reports.len() + 1);
         for (preset, report) in reports {
-            rows.push(Row::from_table(preset.name(), &report.table, report.shares()));
+            rows.push(Row::from_table(
+                preset.name(),
+                &report.table,
+                report.shares(),
+            ));
             all.join(report.clone());
         }
         rows.push(Row::from_table("all", &all.table, all.shares()));
@@ -175,7 +179,10 @@ impl Baseline {
             } else if key == "rooms" {
                 rooms = Some(unquote(val, line_no + 1)?);
             } else {
-                return Err(format!("line {}: unknown top-level key `{key}`", line_no + 1));
+                return Err(format!(
+                    "line {}: unknown top-level key `{key}`",
+                    line_no + 1
+                ));
             }
         }
         if let Some(b) = current.take() {
@@ -324,11 +331,46 @@ fn check_row(out: &mut Vec<Violation>, b: &Row, n: &Row, a: &Allowance) {
         n.faces_found as f64,
         a.faces_lost as f64,
     );
-    push_drop(out, r, "within_1px", b.within_1px, n.within_1px, a.within_px);
-    push_drop(out, r, "within_2px", b.within_2px, n.within_2px, a.within_px);
-    push_drop(out, r, "within_5px", b.within_5px, n.within_5px, a.within_px);
-    push_rise(out, r, "corner_mid_px", b.corner_mid_px, n.corner_mid_px, a.corner_px);
-    push_rise(out, r, "corner_p90_px", b.corner_p90_px, n.corner_p90_px, a.corner_px);
+    push_drop(
+        out,
+        r,
+        "within_1px",
+        b.within_1px,
+        n.within_1px,
+        a.within_px,
+    );
+    push_drop(
+        out,
+        r,
+        "within_2px",
+        b.within_2px,
+        n.within_2px,
+        a.within_px,
+    );
+    push_drop(
+        out,
+        r,
+        "within_5px",
+        b.within_5px,
+        n.within_5px,
+        a.within_px,
+    );
+    push_rise(
+        out,
+        r,
+        "corner_mid_px",
+        b.corner_mid_px,
+        n.corner_mid_px,
+        a.corner_px,
+    );
+    push_rise(
+        out,
+        r,
+        "corner_p90_px",
+        b.corner_p90_px,
+        n.corner_p90_px,
+        a.corner_px,
+    );
     push_rise(
         out,
         r,
@@ -337,7 +379,14 @@ fn check_row(out: &mut Vec<Violation>, b: &Row, n: &Row, a: &Allowance) {
         n.size_err_mid_pct,
         a.size_err_pct,
     );
-    push_rise(out, r, "spill_p90_mm", b.spill_p90_mm, n.spill_p90_mm, a.spill_mm);
+    push_rise(
+        out,
+        r,
+        "spill_p90_mm",
+        b.spill_p90_mm,
+        n.spill_p90_mm,
+        a.spill_mm,
+    );
 }
 
 /// Compares `now` against `base` using `allowance`.

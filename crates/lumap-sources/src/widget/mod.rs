@@ -67,7 +67,7 @@ pub use memory_pin::{
 pub use quiet::{advice, letters_left_out};
 pub use samples::preview_frame;
 pub use source::WidgetSource;
-pub use words::{todo_items, weather, Weather};
+pub use words::{todo_items, todo_ordered, weather, TodoList, Weather, MAX_TODO_SHOWN};
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);

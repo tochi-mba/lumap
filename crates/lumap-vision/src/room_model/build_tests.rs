@@ -826,11 +826,17 @@ fn slanted_edges_snap_shared_line_to_stronger_measurement_without_shifting_clean
     let wall_poly = clean.face_polygon(&clean.face[0]).unwrap();
     assert_eq!(wall_poly.len(), 4);
     for got in &wall_poly {
-        assert!(clean_wall.iter().any(|w| got.distance(*w) < 1e-6), "{got:?}");
+        assert!(
+            clean_wall.iter().any(|w| got.distance(*w) < 1e-6),
+            "{got:?}"
+        );
     }
     let door_poly = clean.face_polygon(&clean.face[1]).unwrap();
     assert_eq!(door_poly.len(), 4);
     for got in &door_poly {
-        assert!(clean_door.iter().any(|w| got.distance(*w) < 1e-6), "{got:?}");
+        assert!(
+            clean_door.iter().any(|w| got.distance(*w) < 1e-6),
+            "{got:?}"
+        );
     }
 }

@@ -231,7 +231,10 @@ fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dy
             .name("lumap-ffplay".into())
             .spawn(move || follow(stderr, &heard));
     }
-    Ok(Box::new(FfplayVoice { child, heard }))
+    Ok(Box::new(FfplayVoice {
+        child: Some(child),
+        heard,
+    }))
 }
 
 /// The real player sending its sound to one named output instead of the default one: `ffplay`
@@ -319,7 +322,7 @@ pub(super) fn follow(mut stderr: impl Read, heard: &Mutex<Option<(Instant, f64)>
 }
 
 struct FfplayVoice {
-    child: Child,
+    child: Option<Child>,
     heard: Arc<Mutex<Option<(Instant, f64)>>>,
 }
 
@@ -331,14 +334,23 @@ impl Voice for FfplayVoice {
     }
 
     fn finished(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+        self.child
+            .as_mut()
+            .is_none_or(|child| !matches!(child.try_wait(), Ok(None)))
     }
 }
 
 impl Drop for FfplayVoice {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        let _ = child.kill();
+        let _ = std::thread::Builder::new()
+            .name("lumap-ffplay-reaper".into())
+            .spawn(move || {
+                let _ = child.wait();
+            });
     }
 }
 
@@ -960,5 +972,21 @@ mod tests {
         let ffplay_on = FfplayOn::new("Speakers (Wireless Controller)");
         assert_eq!(ffplay_on.device, "Speakers (Wireless Controller)");
         assert!(Ffplay.on_device("Speakers (Wireless Controller)").is_some());
+    }
+
+    #[test]
+    fn dropping_ffplay_voice_never_waits_for_the_child() {
+        use crate::live_input::{background, os::{host_platform, HostPlatform}};
+        let (prog, args): (&str, &[&str]) = if host_platform() == HostPlatform::Windows {
+            ("cmd", &["/C", "ping -n 30 127.0.0.1 >nul"])
+        } else {
+            ("sh", &["-c", "sleep 30"])
+        };
+        let child = background(prog).args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let mut voice = FfplayVoice { child: Some(child), heard: Arc::new(Mutex::new(None)) };
+        assert!(!voice.finished());
+        let start = Instant::now();
+        drop(voice);
+        assert!(start.elapsed() < Duration::from_millis(200));
     }
 }

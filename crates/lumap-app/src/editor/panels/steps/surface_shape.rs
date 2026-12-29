@@ -409,7 +409,10 @@ fn curved(
             .on_disabled_hover_text(LOCKED_HOVER_HINT);
         let differs = (state.mesh_cols, state.mesh_rows) != (b.cols, b.rows);
         if ui
-            .add_enabled(differs && !locked, egui::Button::new("Apply patches").small())
+            .add_enabled(
+                differs && !locked,
+                egui::Button::new("Apply patches").small(),
+            )
             .on_hover_text("More or fewer points. The shape stays.")
             .on_disabled_hover_text(if locked {
                 LOCKED_HOVER_HINT

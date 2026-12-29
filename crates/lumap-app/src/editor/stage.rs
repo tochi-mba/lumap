@@ -767,18 +767,40 @@ pub(super) fn paint_trouble_mark(
     let max_x = (place.clip.right() - size.x - 4.0).max(min_x);
     let max_y = (place.clip.bottom() - size.y - 4.0).max(min_y);
     let c = place.bounds.center();
-    let tl = Pos2::new((c.x - size.x * 0.5).clamp(min_x, max_x), (c.y - size.y * 0.5).clamp(min_y, max_y));
+    let tl = Pos2::new(
+        (c.x - size.x * 0.5).clamp(min_x, max_x),
+        (c.y - size.y * 0.5).clamp(min_y, max_y),
+    );
     let pill = Rect::from_min_size(tl, size);
     if place.draw {
         painter.rect_filled(pill, 4.0, crate::theme::INK);
-        painter.rect_stroke(pill, 4.0, Stroke::new(1.2, accent), egui::StrokeKind::Inside);
-        let ir = Rect::from_min_size(Pos2::new(pill.left() + pad_x, pill.center().y - icon_side * 0.5), Vec2::splat(icon_side));
+        painter.rect_stroke(
+            pill,
+            4.0,
+            Stroke::new(1.2, accent),
+            egui::StrokeKind::Inside,
+        );
+        let ir = Rect::from_min_size(
+            Pos2::new(pill.left() + pad_x, pill.center().y - icon_side * 0.5),
+            Vec2::splat(icon_side),
+        );
         crate::theme::icons::paint_icon(painter, ir, crate::theme::icons::Icon::Warning, accent);
-        painter.galley(Pos2::new(ir.right() + gap, pill.center().y - galley.size().y * 0.5), galley, accent);
+        painter.galley(
+            Pos2::new(ir.right() + gap, pill.center().y - galley.size().y * 0.5),
+            galley,
+            accent,
+        );
     }
     let a11y = trouble_mark_label(place.surface, &trouble.why);
-    let is_file = editor.project.source(&trouble.id).is_some_and(|s| s.kind.path().is_some());
-    let hover = if is_file { format!("{}\nClick to find the missing file.", trouble.said()) } else { trouble.said() };
+    let is_file = editor
+        .project
+        .source(&trouble.id)
+        .is_some_and(|s| s.kind.path().is_some());
+    let hover = if is_file {
+        format!("{}\nClick to find the missing file.", trouble.said())
+    } else {
+        trouble.said()
+    };
     let id = ui.make_persistent_id(("trouble-mark", place.scope, place.surface));
     let resp = ui.interact(pill, id, Sense::click()).on_hover_text(hover);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &a11y));
@@ -787,7 +809,10 @@ pub(super) fn paint_trouble_mark(
     }
     editor.extra_selected.clear();
     if is_file {
-        editor.selection = Selection::Surface { id: place.surface.to_owned(), mask: None };
+        editor.selection = Selection::Surface {
+            id: place.surface.to_owned(),
+            mask: None,
+        };
         actions.relink_source = Some(trouble.id.clone());
     } else {
         editor.selection = Selection::Source(trouble.id.clone());
@@ -811,16 +836,35 @@ fn draw_stage_trouble_marks(
             .project
             .surfaces_for_output(out_id)
             .filter(|s| s.visible)
-            .filter_map(|s| Some((s.id.clone(), s.warp.clone(), editor.trouble_with(&s.source)?)))
+            .filter_map(|s| {
+                Some((
+                    s.id.clone(),
+                    s.warp.clone(),
+                    editor.trouble_with(&s.source)?,
+                ))
+            })
             .collect();
         for (surface, warp, trouble) in troubled {
-            super::handles_draw::draw_wireframe(&clipped, &map, &warp, &[], None, crate::theme::LIVE);
+            super::handles_draw::draw_wireframe(
+                &clipped,
+                &map,
+                &warp,
+                &[],
+                None,
+                crate::theme::LIVE,
+            );
             let mut bounds = Rect::NOTHING;
             for p in warp.points() {
                 bounds.extend_with(map.to_screen(p));
             }
             if bounds.is_finite() {
-                let place = TroublePlace { scope: "stage", surface: &surface, bounds, clip, draw: true };
+                let place = TroublePlace {
+                    scope: "stage",
+                    surface: &surface,
+                    bounds,
+                    clip,
+                    draw: true,
+                };
                 clicked |= paint_trouble_mark(ui, painter, editor, actions, &trouble, place);
             }
         }
@@ -922,12 +966,22 @@ mod tests {
         use egui_kittest::kittest::{NodeT, Queryable};
         use lumap_core::project::{demo_project, Placement, Source, SourceKind};
         let fmt = wgpu::TextureFormat::Bgra8Unorm;
-        for view in [CanvasView::Projector, CanvasView::WholeRoom, CanvasView::Stage] {
+        for view in [
+            CanvasView::Projector,
+            CanvasView::WholeRoom,
+            CanvasView::Stage,
+        ] {
             let mut project = demo_project();
-            project.outputs[1].placement = Some(Placement { monitor: "DISPLAY1".into(), x: 0, y: 0 });
+            project.outputs[1].placement = Some(Placement {
+                monitor: "DISPLAY1".into(),
+                x: 0,
+                y: 0,
+            });
             project.sources.push(Source {
                 id: "poster".into(),
-                kind: SourceKind::Image { path: "no-such-folder/poster.png".into() },
+                kind: SourceKind::Image {
+                    path: "no-such-folder/poster.png".into(),
+                },
             });
             project.surface_mut("logo").unwrap().source = "poster".into();
             let mut ed = Editor::new(project, None);
@@ -939,28 +993,52 @@ mod tests {
                 ed.poll_sources(false);
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            ed.scans.put(lumap_session::scan::map_room::scan_of("right", &[]));
+            ed.scans
+                .put(lumap_session::scan::map_room::scan_of("right", &[]));
             assert!(ed.trouble_with("poster").is_some());
-            let mons = vec![MonitorInfo { name: "DISPLAY1".into(), x: 0, y: 0, width: 1920, height: 1080, scale: 1.0 }];
-            let st = CanvasState { view, output: Some("right".into()), ..CanvasState::default() };
-            let mut h = egui_kittest::Harness::builder().with_size(Vec2::new(1200.0, 720.0)).build_ui_state(
-                move |ui, (ed, st, act): &mut (Editor, CanvasState, Actions)| {
-                    if st.is_stage() {
-                        show(ui, ed, st, &mons, Some("DISPLAY1"), fmt, act);
-                    } else {
-                        show_canvas(ui, ed, st, fmt, act);
-                    }
-                },
-                (ed, st, Actions::default()),
-            );
+            let mons = vec![MonitorInfo {
+                name: "DISPLAY1".into(),
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                scale: 1.0,
+            }];
+            let st = CanvasState {
+                view,
+                output: Some("right".into()),
+                ..CanvasState::default()
+            };
+            let mut h = egui_kittest::Harness::builder()
+                .with_size(Vec2::new(1200.0, 720.0))
+                .build_ui_state(
+                    move |ui, (ed, st, act): &mut (Editor, CanvasState, Actions)| {
+                        if st.is_stage() {
+                            show(ui, ed, st, &mons, Some("DISPLAY1"), fmt, act);
+                        } else {
+                            show_canvas(ui, ed, st, fmt, act);
+                        }
+                    },
+                    (ed, st, Actions::default()),
+                );
             h.run_steps(3);
             let node = h.get_by_label_contains("logo: ");
             assert!(node.rect().width() >= 40.0 && node.rect().height() >= 18.0);
             node.click();
             h.run_steps(2);
             let (ed, _, act) = h.state();
-            assert_eq!(act.relink_source.as_deref(), Some("poster"), "view {view:?}");
-            assert_eq!(ed.selection, Selection::Surface { id: "logo".into(), mask: None });
+            assert_eq!(
+                act.relink_source.as_deref(),
+                Some("poster"),
+                "view {view:?}"
+            );
+            assert_eq!(
+                ed.selection,
+                Selection::Surface {
+                    id: "logo".into(),
+                    mask: None
+                }
+            );
         }
     }
 }

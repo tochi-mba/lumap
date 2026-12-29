@@ -11,7 +11,6 @@ mod chooser;
 mod comeback;
 mod copilot;
 mod display_ask;
-mod room_ask;
 mod displays;
 pub mod docs_reference;
 #[cfg(test)]
@@ -54,6 +53,7 @@ mod prop_tests;
 mod put_back;
 mod record;
 mod reveal_play;
+mod room_ask;
 pub(crate) mod room_canvas;
 mod room_file;
 mod rule_feeds;
@@ -811,8 +811,10 @@ impl LumapApp {
     pub fn perform_without_saving(&mut self, action: Pending) {
         let given_up = self.editor.give_up_autosaves();
         if self.perform(action) {
-            given_up
-                .remove_unless_on_offer_with(self.editor.recovery.as_ref(), &self.editor.disk_writer);
+            given_up.remove_unless_on_offer_with(
+                self.editor.recovery.as_ref(),
+                &self.editor.disk_writer,
+            );
         } else {
             self.editor.autosaved = given_up.autosaved;
         }

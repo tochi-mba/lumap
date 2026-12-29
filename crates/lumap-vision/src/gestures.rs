@@ -57,6 +57,8 @@ const POSE_ON: f64 = 0.65;
 const POSE_OFF: f64 = 0.35;
 /// What a pose that is not held long enough yet reads at most: under the half that counts.
 pub const NOT_YET: f64 = 0.49;
+/// Minimum tracker confidence accepted for starting or advancing a sign.
+pub const MIN_HAND_SCORE: f64 = 0.60;
 /// A hand slower than this, in palms a second, is nearly still: a sign is held.
 const STILL: f64 = 1.3;
 /// The same for the open hand, which nothing but its stillness tells from one that talks.
@@ -247,10 +249,14 @@ impl GestureClassifier {
     }
 
     /// Readings for the hand seen at time `t` (seconds, increasing), one per gesture in
-    /// [`Gesture::ALL`] order. Without a hand (or with a degenerate one) everything stays as it
-    /// was for [`SIGN_LETS_GO`] and then reads zero; the next hand starts afresh. A hand that is
-    /// carried on over pictures that missed it changes nothing.
+    /// [`Gesture::ALL`] order. Without a hand (or with a degenerate, low-confidence, or
+    /// non-finite one) everything stays as it was for [`SIGN_LETS_GO`] and then reads zero; the
+    /// next hand starts afresh. A hand that is carried on over pictures that missed it changes
+    /// nothing. A non-finite timestamp changes nothing.
     pub fn update(&mut self, hand: Option<&HandPose>, t: f64) -> Vec<GestureReading> {
+        if !t.is_finite() {
+            return readings_vec(self.as_it_was());
+        }
         if let Some(other) = hand.filter(|h| h.track != self.track) {
             self.forget();
             self.track = other.track;
@@ -263,21 +269,24 @@ impl GestureClassifier {
             // When the tracker gives it up, it has been waited for long enough already.
             self.gone.get_or_insert(t);
             self.as_it_was()
-        } else if let Some(shape) = hand.and_then(Shape::measure) {
+        } else if let Some(shape) = hand
+            .filter(|h| h.score.is_finite() && h.score >= MIN_HAND_SCORE)
+            .and_then(Shape::measure)
+        {
             self.gone = None;
             self.classify(&shape, t)
         } else {
-            let gone = *self.gone.get_or_insert(t);
-            if t - gone >= SIGN_LETS_GO {
-                self.forget();
-            }
-            self.as_it_was()
+            self.miss(t)
         };
-        Gesture::ALL
-            .iter()
-            .zip(readings)
-            .map(|(&gesture, value)| GestureReading { gesture, value })
-            .collect()
+        readings_vec(readings)
+    }
+
+    fn miss(&mut self, t: f64) -> [f64; 7] {
+        let gone = *self.gone.get_or_insert(t);
+        if t - gone >= SIGN_LETS_GO {
+            self.forget();
+        }
+        self.as_it_was()
     }
 
     /// The shape the hand has held for a moment without making a sign, and what it lacks.
@@ -425,6 +434,15 @@ impl GestureClassifier {
             ..Self::default()
         };
     }
+}
+
+/// Packages readings in [`Gesture::ALL`] order.
+fn readings_vec(readings: [f64; 7]) -> Vec<GestureReading> {
+    Gesture::ALL
+        .iter()
+        .zip(readings)
+        .map(|(&gesture, value)| GestureReading { gesture, value })
+        .collect()
 }
 
 /// Whether `at` was no longer than `long` seconds before `t`.

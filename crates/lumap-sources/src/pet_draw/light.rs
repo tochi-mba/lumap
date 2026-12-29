@@ -238,14 +238,10 @@ impl Dye<'_> {
             if dist(glow_star) >= 0.55 {
                 glow_star
             } else {
-                [
-                    [1.0, 0.94, 0.35],
-                    [0.45, 0.95, 1.0],
-                    WHITE,
-                ]
-                .into_iter()
-                .max_by(|a, b| dist(*a).total_cmp(&dist(*b)))
-                .unwrap_or(WHITE)
+                [[1.0, 0.94, 0.35], [0.45, 0.95, 1.0], WHITE]
+                    .into_iter()
+                    .max_by(|a, b| dist(*a).total_cmp(&dist(*b)))
+                    .unwrap_or(WHITE)
             }
         } else if self.build.pattern == PetPattern::Stripes {
             // Stripes go deeper, not paler, so that they part from the belly.

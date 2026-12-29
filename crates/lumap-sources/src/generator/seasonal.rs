@@ -122,8 +122,16 @@ fn draw_cherry_branch(dots: &mut [[f64; 3]], t: f64, c: &Canvas, hit: f64) {
         (pt(0.03, 0.22), pt(0.24, 0.21 + sway * 0.4), 0.013),
         (pt(0.24, 0.21 + sway * 0.4), pt(0.46, 0.27 + sway), 0.010),
         (pt(0.46, 0.27 + sway), pt(0.62, 0.22 + sway * 1.3), 0.0065),
-        (pt(0.26, 0.22 + sway * 0.5), pt(0.36, 0.35 + sway * 1.1), 0.006),
-        (pt(0.39, 0.25 + sway * 0.8), pt(0.50, 0.14 + sway * 1.2), 0.0055),
+        (
+            pt(0.26, 0.22 + sway * 0.5),
+            pt(0.36, 0.35 + sway * 1.1),
+            0.006,
+        ),
+        (
+            pt(0.39, 0.25 + sway * 0.8),
+            pt(0.50, 0.14 + sway * 1.2),
+            0.0055,
+        ),
     ];
     for (a, b, rad) in segments {
         let lo_u = ((a.0.min(b.0) - rad) / c.ax + 0.5).clamp(0.0, 1.0);
@@ -132,7 +140,10 @@ fn draw_cherry_branch(dots: &mut [[f64; 3]], t: f64, c: &Canvas, hit: f64) {
         let hi_v = ((a.1.max(b.1) + rad) / c.ay + 0.5).clamp(0.0, 1.0);
         let pad = 2.0 * c.px;
         let mid = ((lo_u + hi_u) * 0.5, (lo_v + hi_v) * 0.5);
-        let reach = ((hi_u - lo_u) * 0.5 * c.ax + pad, (hi_v - lo_v) * 0.5 * c.ay + pad);
+        let reach = (
+            (hi_u - lo_u) * 0.5 * c.ax + pad,
+            (hi_v - lo_v) * 0.5 * c.ay + pad,
+        );
         let px = c.px;
         c.around(mid, reach, |i, dx, dy| {
             let (wx, wy) = (dx + (mid.0 - 0.5) * c.ax, dy + (mid.1 - 0.5) * c.ay);

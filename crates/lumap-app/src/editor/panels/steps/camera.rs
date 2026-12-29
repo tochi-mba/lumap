@@ -20,6 +20,7 @@ pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 pub const MORE: &str = "More for this camera";
 
 pub(crate) use super::camera_aim::paint_aim_overlay;
+pub(in crate::editor) use super::camera_aim::request_start as request_aim_start;
 #[cfg(test)]
 pub(crate) use super::camera_scan::BLACKOUT_SCAN_HINT;
 pub(crate) use super::camera_scan::{time_each, why_not};

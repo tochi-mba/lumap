@@ -16,28 +16,33 @@ pub const FALLBACK_SENTENCE: &str =
                                      helps.";
 
 /// Summary of the reading-based [`Planes`] found for one scan.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     /// Number of connected flat faces found.
     pub flat_faces: usize,
     /// Number of curved / bent parts found.
     pub bent_parts: usize,
+    /// Number of connected regions (`>= 3` cells) lumap could not read.
+    pub unread_places: usize,
     /// Share of all valid readings (`0.0..=1.0`) lying on some flat plane.
     pub share: f64,
     /// Median plane residual across flat planes in projector pixels (for expert details).
     pub median_error_px: Option<f64>,
+    /// Residual error in projector pixels for each flat plane (for expert details).
+    pub face_errors_px: Vec<f64>,
 }
 
 impl Summary {
     /// Summarizes a computed [`Planes`] result.
     #[must_use]
     pub fn from_planes(planes: &Planes) -> Self {
-        let mut errs: Vec<f64> = planes
-            .flat
-            .iter()
-            .map(|p| p.error_px)
+        let face_errors_px: Vec<f64> = planes
+            .face_errors_px()
+            .into_iter()
+            .map(|(_, e)| e)
             .filter(|e| e.is_finite())
             .collect();
+        let mut errs = face_errors_px.clone();
         errs.sort_by(f64::total_cmp);
         let median_error_px = if errs.is_empty() {
             None
@@ -52,8 +57,10 @@ impl Summary {
         Self {
             flat_faces: planes.faces.len(),
             bent_parts: planes.bent.len(),
+            unread_places: planes.unread_places(),
             share: planes.share.clamp(0.0, 1.0),
             median_error_px,
+            face_errors_px,
         }
     }
 
@@ -63,8 +70,10 @@ impl Summary {
         Self {
             flat_faces: 0,
             bent_parts: 0,
+            unread_places: 0,
             share: 0.0,
             median_error_px: None,
+            face_errors_px: Vec::new(),
         }
     }
 
@@ -81,11 +90,21 @@ impl Summary {
             return FALLBACK_SENTENCE.to_string();
         }
         let faces = count(self.flat_faces, "flat face");
-        if self.bent_parts == 0 {
-            format!("Found {faces}")
-        } else {
-            let bent = count(self.bent_parts, "curved thing");
-            format!("Found {faces}, {bent}")
+        let mut rest = Vec::with_capacity(2);
+        if self.bent_parts > 0 {
+            rest.push(count(self.bent_parts, "curved thing"));
+        }
+        if self.unread_places > 0 {
+            rest.push(format!(
+                "{} lumap could not read",
+                count(self.unread_places, "place")
+            ));
+        }
+        match rest.as_slice() {
+            [] => format!("Found {faces}"),
+            [one] => format!("Found {faces}, {one}"),
+            [first, second] => format!("Found {faces}, {first} and {second}"),
+            _ => format!("Found {faces}"),
         }
     }
 }
@@ -166,8 +185,10 @@ mod tests {
         let good = Summary {
             flat_faces: 9,
             bent_parts: 0,
+            unread_places: 0,
             share: 0.85,
             median_error_px: Some(0.4),
+            face_errors_px: vec![0.4],
         };
         assert!(!good.is_fallback());
         assert_eq!(good.headline(), "Found 9 flat faces");
@@ -175,17 +196,48 @@ mod tests {
         let mixed = Summary {
             flat_faces: 1,
             bent_parts: 2,
+            unread_places: 0,
             share: 0.60,
             median_error_px: Some(0.5),
+            face_errors_px: vec![0.5],
         };
         assert!(!mixed.is_fallback());
         assert_eq!(mixed.headline(), "Found 1 flat face, 2 curved things");
 
+        let with_unread = Summary {
+            flat_faces: 9,
+            bent_parts: 2,
+            unread_places: 1,
+            share: 0.78,
+            median_error_px: Some(0.45),
+            face_errors_px: vec![0.35, 0.45, 0.55],
+        };
+        assert!(!with_unread.is_fallback());
+        assert_eq!(
+            with_unread.headline(),
+            "Found 9 flat faces, 2 curved things and 1 place lumap could not read"
+        );
+
+        let unread_only = Summary {
+            flat_faces: 4,
+            bent_parts: 0,
+            unread_places: 2,
+            share: 0.72,
+            median_error_px: Some(0.4),
+            face_errors_px: vec![0.4],
+        };
+        assert_eq!(
+            unread_only.headline(),
+            "Found 4 flat faces, 2 places lumap could not read"
+        );
+
         let fallback = Summary {
             flat_faces: 4,
             bent_parts: 1,
+            unread_places: 3,
             share: 0.59,
             median_error_px: Some(1.2),
+            face_errors_px: vec![1.2],
         };
         assert!(fallback.is_fallback());
         assert_eq!(fallback.headline(), FALLBACK_SENTENCE);

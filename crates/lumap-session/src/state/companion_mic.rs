@@ -290,6 +290,7 @@ struct HubState {
     listening_mood_active: bool,
     last_models_check: Option<Instant>,
     cached_models: Option<VoiceModelStage>,
+    models_probe: Option<Arc<Mutex<Option<VoiceModelStage>>>>,
 }
 
 impl HubState {
@@ -477,19 +478,37 @@ impl CompanionMicHub {
         }) {
             return st;
         }
-        if self
-            .s
-            .last_models_check
-            .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
-            || self.s.cached_models.is_none()
-        {
-            (self.s.cached_models, self.s.last_models_check) =
-                (Some(inspect_voice_models_any()), Some(Instant::now()));
+        let mut probe_done = None;
+        if let Some(probe) = &self.s.models_probe {
+            if let Ok(mut ready) = probe.try_lock() {
+                probe_done = ready.take();
+            }
         }
-        self.s
-            .cached_models
-            .clone()
-            .unwrap_or_else(inspect_voice_models_any)
+        if let Some(found) = probe_done {
+            self.s.cached_models = Some(found);
+            self.s.models_probe = None;
+        }
+        if self.s.models_probe.is_none()
+            && self
+                .s
+                .last_models_check
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
+        {
+            self.s.last_models_check = Some(Instant::now());
+            let probe = Arc::new(Mutex::new(None));
+            let bg = Arc::clone(&probe);
+            if std::thread::Builder::new()
+                .name("lumap-voice-models-check".into())
+                .spawn(move || {
+                    let found = inspect_voice_models_any();
+                    *bg.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+                })
+                .is_ok()
+            {
+                self.s.models_probe = Some(probe);
+            }
+        }
+        self.s.cached_models.clone().unwrap_or_default()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -590,8 +609,6 @@ impl Editor {
             }
             if let Some(over) = &e.models_override {
                 snap.models = over.clone();
-            } else if matches!(snap.models, VoiceModelStage::Missing { .. }) {
-                snap.models = inspect_voice_models_any();
             }
             snap
         })

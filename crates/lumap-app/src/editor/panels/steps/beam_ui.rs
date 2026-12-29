@@ -77,7 +77,8 @@ pub fn beam_row(
         .checkbox(&mut on, format!("Beam dimming with {}", slot.id))
         .on_hover_text(
             "Turns the projector's light off where this camera sees somebody in the beam. It is \
-             as late as the camera is, and the projector goes dark when the camera stops.",
+             as late as the camera is; if the camera stops after judging, the picture dims to \
+             30 % (dark until its first picture arrives).",
         )
         .changed()
     {

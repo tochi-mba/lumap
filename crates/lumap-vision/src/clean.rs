@@ -186,16 +186,24 @@ impl CleanPhotoBuilder {
             .zip(q.data.chunks_exact(4))
             .enumerate()
         {
-            if pp[0] >= CLIP_RAW || pp[1] >= CLIP_RAW || pp[2] >= CLIP_RAW {
+            let p_clip = pp[0] >= CLIP_RAW || pp[1] >= CLIP_RAW || pp[2] >= CLIP_RAW;
+            let q_clip = qp[0] >= CLIP_RAW || qp[1] >= CLIP_RAW || qp[2] >= CLIP_RAW;
+            if p_clip {
                 self.clipped_counts[i] = self.clipped_counts[i].saturating_add(1);
             }
-            if qp[0] >= CLIP_RAW || qp[1] >= CLIP_RAW || qp[2] >= CLIP_RAW {
+            if q_clip {
                 self.clipped_counts[i] = self.clipped_counts[i].saturating_add(1);
             }
             let pr = [0, 1, 2].map(|c| response.linearize(pp[c]) * inv_p);
             let qr = [0, 1, 2].map(|c| response.linearize(qp[c]) * inv_q);
             sum_rgb[i] = [0, 1, 2].map(|c| 0.5 * (pr[c] + qr[c]));
-            diff_rgb[i] = [0, 1, 2].map(|c| (pr[c] - qr[c]).abs());
+            // Leave clipped samples out of direct-light maxima so blown highlights cannot fake
+            // strong direct projector light.
+            diff_rgb[i] = if p_clip || q_clip {
+                [0.0; 3]
+            } else {
+                [0, 1, 2].map(|c| (pr[c] - qr[c]).abs())
+            };
             let y = 0.2126 * sum_rgb[i][0] + 0.7152 * sum_rgb[i][1] + 0.0722 * sum_rgb[i][2];
             luma.data[i] = (y * 255.0).round().clamp(0.0, 255.0) as u8;
         }
@@ -246,14 +254,104 @@ impl CleanPhotoBuilder {
         let Some(s) = shift::estimate(ref_img, luma, reach) else {
             return (0.0, 0.0, true, false);
         };
-        let dist = s.distance();
-        if s.sure() && dist > MAX_SHIFT_PX {
-            (s.dx, s.dy, false, false)
-        } else if s.sure() && dist >= IGNORE_SHIFT_PX {
-            (s.dx, s.dy, true, false)
+        if !s.sure() {
+            return (0.0, 0.0, true, false);
+        }
+        let (dx, dy) = refine_shift_ls(ref_img, luma, s.dx, s.dy);
+        let dist = dx.hypot(dy);
+        if dist > MAX_SHIFT_PX {
+            (dx, dy, false, false)
+        } else if dist >= IGNORE_SHIFT_PX {
+            (dx, dy, true, false)
         } else {
             (0.0, 0.0, true, false)
         }
+    }
+}
+
+/// Refines a coarse translation `(init_dx, init_dy)` using iterative Gauss-Newton least squares
+/// on the reference image's central-difference gradient (Lucas-Kanade alignment). Keeps the
+/// initial shift whenever the system is ill-conditioned, leaves [`MAX_SHIFT_PX`], or fails to
+/// reduce residual error.
+fn refine_shift_ls(ref_img: &Gray, cur_img: &Gray, init_dx: f64, init_dy: f64) -> (f64, f64) {
+    let (w, h) = (ref_img.width, ref_img.height);
+    if w < 12 || h < 12 || cur_img.width != w || cur_img.height != h {
+        return (init_dx, init_dy);
+    }
+    let cur_f32: Vec<f32> = cur_img.data.iter().map(|&v| f32::from(v)).collect();
+    let ref_f32: Vec<f32> = ref_img.data.iter().map(|&v| f32::from(v)).collect();
+    let wu = w as usize;
+    let hu = h as usize;
+    let (mut dx, mut dy) = (init_dx, init_dy);
+    let mut best_err = shift_rms(&ref_f32, &cur_f32, w, h, dx, dy);
+    let stride = if wu.max(hu) > 256 { 2 } else { 1 };
+    for _ in 0..5 {
+        let (mut h00, mut h01, mut h11, mut b0, mut b1) = (0.0_f64, 0.0, 0.0, 0.0, 0.0);
+        for y in (2..hu.saturating_sub(2)).step_by(stride) {
+            let row = y * wu;
+            for x in (2..wu.saturating_sub(2)).step_by(stride) {
+                let i = row + x;
+                let gx = 0.5 * f64::from(ref_f32[i + 1] - ref_f32[i - 1]);
+                let gy = 0.5 * f64::from(ref_f32[i + wu] - ref_f32[i - wu]);
+                if gx * gx + gy * gy < 4.0 {
+                    continue;
+                }
+                let fx = x as f64 + 0.5 + dx;
+                let fy = y as f64 + 0.5 + dy;
+                let Some(warped) = sample_f32_bilinear(&cur_f32, w, h, fx, fy) else {
+                    continue;
+                };
+                let err = f64::from(ref_f32[i]) - warped;
+                h00 += gx * gx;
+                h01 += gx * gy;
+                h11 += gy * gy;
+                b0 += gx * err;
+                b1 += gy * err;
+            }
+        }
+        let det = h00 * h11 - h01 * h01;
+        if det <= 1e-6 || !det.is_finite() {
+            break;
+        }
+        let step_x = ((h11 * b0 - h01 * b1) / det).clamp(-0.75, 0.75);
+        let step_y = ((-h01 * b0 + h00 * b1) / det).clamp(-0.75, 0.75);
+        if step_x.hypot(step_y) < 1e-3 {
+            break;
+        }
+        let (cand_dx, cand_dy) = (dx + step_x, dy + step_y);
+        let cand_err = shift_rms(&ref_f32, &cur_f32, w, h, cand_dx, cand_dy);
+        if cand_err + 1e-5 < best_err && cand_dx.hypot(cand_dy) <= MAX_SHIFT_PX + 2.0 {
+            dx = cand_dx;
+            dy = cand_dy;
+            best_err = cand_err;
+        } else {
+            break;
+        }
+    }
+    (dx, dy)
+}
+
+fn shift_rms(ref_f32: &[f32], cur_f32: &[f32], w: u32, h: u32, dx: f64, dy: f64) -> f64 {
+    let (wu, hu) = (w as usize, h as usize);
+    let stride = if wu.max(hu) > 256 { 2 } else { 1 };
+    let (mut sum_sq, mut count) = (0.0_f64, 0usize);
+    for y in (2..hu.saturating_sub(2)).step_by(stride) {
+        let row = y * wu;
+        for x in (2..wu.saturating_sub(2)).step_by(stride) {
+            let fx = x as f64 + 0.5 + dx;
+            let fy = y as f64 + 0.5 + dy;
+            let Some(warped) = sample_f32_bilinear(cur_f32, w, h, fx, fy) else {
+                continue;
+            };
+            let diff = f64::from(ref_f32[row + x]) - warped;
+            sum_sq += diff * diff;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        f64::INFINITY
+    } else {
+        (sum_sq / count as f64).sqrt()
     }
 }
 
@@ -438,5 +536,135 @@ mod tests {
         let dropped = builder.push_pair(&far, &far, 1.0, 1.0, 32, &resp, None);
         assert!(!dropped.kept);
         assert_eq!(builder.finish().pairs_used, 1);
+    }
+
+    #[test]
+    fn ls_gradient_refinement_recovers_subpixel_shift_under_01_px() {
+        let (w, h) = (96u32, 64u32);
+        let resp = CameraResponse::linear();
+        let make = |sx: f64, sy: f64| {
+            rgba_solid(w, h, |x, y| {
+                let fx = f64::from(x) - sx;
+                let fy = f64::from(y) - sy;
+                let v = (120.0
+                    + 55.0 * (fx * 0.17).sin() * (fy * 0.15).cos()
+                    + 40.0 * ((fx * 0.11 - fy * 0.13).cos()))
+                .round()
+                .clamp(0.0, 255.0) as u8;
+                [v, v, v]
+            })
+        };
+        let ref_img = make(0.0, 0.0);
+        let mut builder = CleanPhotoBuilder::new(w, h);
+        assert!(
+            builder
+                .push_pair(&ref_img, &ref_img, 1.0, 1.0, 32, &resp, None)
+                .kept
+        );
+        for (tx, ty) in [(0.37, -0.62), (-1.25, 0.85)] {
+            let shifted = make(tx, ty);
+            let got = builder.push_pair(&shifted, &shifted, 1.0, 1.0, 32, &resp, None);
+            assert!(got.kept);
+            assert!(
+                (got.dx - tx).abs() < 0.1 && (got.dy - ty).abs() < 0.1,
+                "want ({tx:.2}, {ty:.2}), got ({:.3}, {:.3})",
+                got.dx,
+                got.dy
+            );
+        }
+        let tiny = make(0.03, -0.02);
+        let ignored = builder.push_pair(&tiny, &tiny, 1.0, 1.0, 32, &resp, None);
+        assert!(ignored.kept);
+        assert!((ignored.dx).abs() < 1e-9 && (ignored.dy).abs() < 1e-9);
+    }
+
+    #[test]
+    fn twenty_two_pairs_halve_faint_side_spread_and_halves_agree() {
+        let (w, h) = (64u32, 48u32);
+        let resp = CameraResponse::linear();
+        let edge_x = 32.3_f64;
+        let base_val = |x: u32| -> f64 {
+            let t = (f64::from(x) - edge_x) / 1.2;
+            let s = 1.0 / (1.0 + (-t * 2.0).exp());
+            110.0 + 18.0 * s
+        };
+        let noisy_pair = |seed: u32| -> (Rgba, Rgba) {
+            let mk = |salt: u32| {
+                rgba_solid(w, h, |x, y| {
+                    let hval = (x.wrapping_mul(37)
+                        ^ y.wrapping_mul(91)
+                        ^ seed.wrapping_mul(131)
+                        ^ salt.wrapping_mul(17))
+                        % 19;
+                    let q = (base_val(x) + hval as f64 - 9.0).round().clamp(0.0, 255.0) as u8;
+                    [q, q, q]
+                })
+            };
+            (mk(1), mk(2))
+        };
+        let edge_positions = |img: &Rgba| -> Vec<f64> {
+            let wu = w as usize;
+            (4..h as usize - 4)
+                .map(|y| {
+                    let (mut best_x, mut best_g) = (wu / 2, -1.0_f64);
+                    for x in 20..44 {
+                        let l = f64::from(img.data[(y * wu + x - 1) * 4]);
+                        let r = f64::from(img.data[(y * wu + x + 1) * 4]);
+                        let g = (r - l).abs();
+                        if g > best_g {
+                            best_g = g;
+                            best_x = x;
+                        }
+                    }
+                    let gl = (f64::from(img.data[(y * wu + best_x) * 4])
+                        - f64::from(img.data[(y * wu + best_x - 2) * 4]))
+                    .abs();
+                    let gr = (f64::from(img.data[(y * wu + best_x + 2) * 4])
+                        - f64::from(img.data[(y * wu + best_x) * 4]))
+                    .abs();
+                    let denom = gl - 2.0 * best_g + gr;
+                    let off = if denom.abs() < 1e-6 {
+                        0.0
+                    } else {
+                        (0.5 * (gl - gr) / denom).clamp(-0.5, 0.5)
+                    };
+                    best_x as f64 + off
+                })
+                .collect()
+        };
+        let std_dev = |vals: &[f64]| -> f64 {
+            let mean = vals.iter().sum::<f64>() / vals.len() as f64;
+            let var = vals.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / vals.len() as f64;
+            var.sqrt()
+        };
+        let mut full = CleanPhotoBuilder::new(w, h);
+        let mut half_a = CleanPhotoBuilder::new(w, h);
+        let mut half_b = CleanPhotoBuilder::new(w, h);
+        let mut single_std = 0.0;
+        for k in 0..22u32 {
+            let (p, q) = noisy_pair(k);
+            if k == 0 {
+                single_std = std_dev(&edge_positions(&p));
+            }
+            let _ = full.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
+            if k < 11 {
+                let _ = half_a.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
+            } else {
+                let _ = half_b.push_pair(&p, &q, 1.0, 1.0, 32, &resp, None);
+            }
+        }
+        let clean_std = std_dev(&edge_positions(&full.finish().clean_rgba8()));
+        assert!(
+            clean_std < single_std * 0.5,
+            "expected faint-side spread < 0.5x single photo: clean={clean_std:.3}, single={single_std:.3}"
+        );
+        let ea = edge_positions(&half_a.finish().clean_rgba8());
+        let eb = edge_positions(&half_b.finish().clean_rgba8());
+        let mut gaps: Vec<f64> = ea.iter().zip(&eb).map(|(a, b)| (a - b).abs()).collect();
+        gaps.sort_by(f64::total_cmp);
+        let med = gaps[gaps.len() / 2];
+        let p90 = gaps[gaps.len() * 9 / 10];
+        assert!(med < 0.1, "two halves median gap={med:.3}");
+        assert!(p90 < 0.3, "two halves p90 gap={p90:.3}");
     }
 }

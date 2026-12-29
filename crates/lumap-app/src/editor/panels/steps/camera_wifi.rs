@@ -16,11 +16,11 @@ use super::camera::CamerasUiState;
 use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{redact_url, CameraKind, CameraRole, WifiCamProtocol};
 use lumap_sources::live_input::actioncam_wifi::{self as wifi, WifiAdapter, WifiNetwork};
+use lumap_sources::live_input::camera::netcam_discover::DEFAULT_DISCOVERY_WINDOW;
 use lumap_sources::live_input::camera::{
     discover_lan_cameras, discover_lan_cameras_on_interfaces, probe_camera, probe_remembered,
     CameraCredentials, DiscoveredLanCamera, ProbePreview, ProbeReport,
 };
-use lumap_sources::live_input::camera::netcam_discover::DEFAULT_DISCOVERY_WINDOW;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 
@@ -99,11 +99,7 @@ impl Default for WifiTools {
                     if lan_ips.is_empty() {
                         discover_lan_cameras(None)
                     } else {
-                        discover_lan_cameras_on_interfaces(
-                            &lan_ips,
-                            DEFAULT_DISCOVERY_WINDOW,
-                            true,
-                        )
+                        discover_lan_cameras_on_interfaces(&lan_ips, DEFAULT_DISCOVERY_WINDOW, true)
                     }
                 }
             },

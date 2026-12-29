@@ -174,18 +174,41 @@ impl CoralEdge {
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u64) -> Self {
         let (out_w, out_h) = (fields.width, fields.height);
-        let gw = if out_w == 0 { 0 } else { (out_w as usize).min(SIM_WIDTH) };
-        let gh = if out_w == 0 || out_h == 0 { 0 } else {
+        let gw = if out_w == 0 {
+            0
+        } else {
+            (out_w as usize).min(SIM_WIDTH)
+        };
+        let gh = if out_w == 0 || out_h == 0 {
+            0
+        } else {
             ((gw as f32 * out_h as f32 / out_w as f32).round() as usize).clamp(1, SIM_WIDTH)
         };
         let (n, mut rng, mut ribbons) = (gw * gh, Rng::new(seed), Vec::with_capacity(MAX_RIBBONS));
         seed_ribbons(fields, gw, gh, &mut rng, &mut ribbons);
-        while ribbons.len() < MAX_RIBBONS { ribbons.push(Ribbon::empty(true)); }
+        while ribbons.len() < MAX_RIBBONS {
+            ribbons.push(Ribbon::empty(true));
+        }
         Self {
-            out_w, out_h, gw, gh, seed, rng, time: 0.0, active: true, fade: 0.0,
-            pulse: 0.0, pulse_cooldown: 0.0, last_hit: 0.0, branch_cooldown: 0.8,
-            wall_luma: mean_luma(fields), ribbons, scratch: Vec::with_capacity(MAX_NODES),
-            raster: vec![0.0; n], limited: vec![0.0; n], cap: BlockCap::new(),
+            out_w,
+            out_h,
+            gw,
+            gh,
+            seed,
+            rng,
+            time: 0.0,
+            active: true,
+            fade: 0.0,
+            pulse: 0.0,
+            pulse_cooldown: 0.0,
+            last_hit: 0.0,
+            branch_cooldown: 0.8,
+            wall_luma: mean_luma(fields),
+            ribbons,
+            scratch: Vec::with_capacity(MAX_NODES),
+            raster: vec![0.0; n],
+            limited: vec![0.0; n],
+            cap: BlockCap::new(),
         }
     }
 
@@ -361,13 +384,25 @@ impl CoralEdge {
 
     fn advance_ribbon_length(&mut self, r_idx: usize, speed: f32, ideal_len: f32, dt: f32) {
         let r = &mut self.ribbons[r_idx];
-        let rate = if r.is_branch { 0.55 + 2.4 * speed + self.pulse * 1.4 } else { 0.8 + 3.6 * speed + self.pulse * 2.0 };
+        let rate = if r.is_branch {
+            0.55 + 2.4 * speed + self.pulse * 1.4
+        } else {
+            0.8 + 3.6 * speed + self.pulse * 2.0
+        };
         r.split_accum += rate * dt;
-        let cap_n = if r.is_branch { MAX_NODES / 2 + 8 } else { MAX_NODES };
+        let cap_n = if r.is_branch {
+            MAX_NODES / 2 + 8
+        } else {
+            MAX_NODES
+        };
         while r.split_accum >= 1.0 {
             r.split_accum -= 1.0;
             if r.receding {
-                if r.nodes.len() > MIN_NODES.min(BRANCH_START_NODES) { r.nodes.pop(); } else { r.receding = false; }
+                if r.nodes.len() > MIN_NODES.min(BRANCH_START_NODES) {
+                    r.nodes.pop();
+                } else {
+                    r.receding = false;
+                }
             } else if r.nodes.len() >= cap_n {
                 r.receding = true;
             } else {
@@ -377,35 +412,70 @@ impl CoralEdge {
     }
 
     fn maybe_bud_branch(&mut self, drive: &Drive<'_>) -> bool {
-        let Some(slot) = self.ribbons.iter().position(|r| r.nodes.is_empty()) else { return false; };
+        let Some(slot) = self.ribbons.iter().position(|r| r.nodes.is_empty()) else {
+            return false;
+        };
         let (max_gx, max_gy) = ((self.gw - 3) as f32, (self.gh - 3) as f32);
         let mut choice: Option<([f32; 2], [f32; 2])> = None;
-        for parent in self.ribbons.iter().filter(|r| !r.is_branch && r.nodes.len() >= 18) {
+        for parent in self
+            .ribbons
+            .iter()
+            .filter(|r| !r.is_branch && r.nodes.len() >= 18)
+        {
             let pick = 2 + (self.rng.next_u32() as usize) % (parent.nodes.len() - 4);
-            let (p, a, b) = (parent.nodes[pick], parent.nodes[pick - 1], parent.nodes[pick + 1]);
+            let (p, a, b) = (
+                parent.nodes[pick],
+                parent.nodes[pick - 1],
+                parent.nodes[pick + 1],
+            );
             let (tx, ty) = (b[0] - a[0], b[1] - a[1]);
             let tl = tx.hypot(ty).max(1e-4);
             let sign = if self.rng.f32() < 0.5 { 1.0 } else { -1.0 };
             for s in [sign, -sign] {
                 let n = [-ty / tl * s, tx / tl * s];
                 let ok = (1..=4).all(|k| {
-                    let q = [p[0] + n[0] * (k as f32 * 2.2), p[1] + n[1] * (k as f32 * 2.2)];
-                    q[0] >= 2.0 && q[1] >= 2.0 && q[0] <= max_gx && q[1] <= max_gy && !is_blocked_grid(q, self.gw, self.gh, drive)
+                    let q = [
+                        p[0] + n[0] * (k as f32 * 2.2),
+                        p[1] + n[1] * (k as f32 * 2.2),
+                    ];
+                    q[0] >= 2.0
+                        && q[1] >= 2.0
+                        && q[0] <= max_gx
+                        && q[1] <= max_gy
+                        && !is_blocked_grid(q, self.gw, self.gh, drive)
                 });
-                if ok { choice = Some((p, n)); break; }
+                if ok {
+                    choice = Some((p, n));
+                    break;
+                }
             }
-            if choice.is_some() { break; }
+            if choice.is_some() {
+                break;
+            }
         }
-        let Some((origin, n)) = choice else { return false; };
+        let Some((origin, n)) = choice else {
+            return false;
+        };
         let branch = &mut self.ribbons[slot];
-        branch.nodes.clear(); branch.receding = false; branch.split_accum = 0.0; branch.is_branch = true;
+        branch.nodes.clear();
+        branch.receding = false;
+        branch.split_accum = 0.0;
+        branch.is_branch = true;
         for i in 0..BRANCH_START_NODES {
             let (d, wob) = (2.0 + i as f32 * 1.1, (i as f32 * 0.9).sin() * 0.6);
-            let q = [(origin[0] + n[0] * d - n[1] * wob).clamp(2.0, max_gx), (origin[1] + n[1] * d + n[0] * wob).clamp(2.0, max_gy)];
-            if is_blocked_grid(q, self.gw, self.gh, drive) { break; }
+            let q = [
+                (origin[0] + n[0] * d - n[1] * wob).clamp(2.0, max_gx),
+                (origin[1] + n[1] * d + n[0] * wob).clamp(2.0, max_gy),
+            ];
+            if is_blocked_grid(q, self.gw, self.gh, drive) {
+                break;
+            }
             branch.nodes.push(q);
         }
-        if branch.nodes.len() < 4 { branch.nodes.clear(); return false; }
+        if branch.nodes.len() < 4 {
+            branch.nodes.clear();
+            return false;
+        }
         true
     }
 
@@ -506,7 +576,10 @@ fn subdivide_one(nodes: &mut Vec<[f32; 2]>, scratch: &mut Vec<[f32; 2]>, ideal_l
     let Some(i) = best_i else {
         return;
     };
-    let mid = [0.5 * (nodes[i][0] + nodes[i + 1][0]), 0.5 * (nodes[i][1] + nodes[i + 1][1])];
+    let mid = [
+        0.5 * (nodes[i][0] + nodes[i + 1][0]),
+        0.5 * (nodes[i][1] + nodes[i + 1][1]),
+    ];
     scratch.clear();
     scratch.extend_from_slice(&nodes[..=i]);
     scratch.push(mid);
@@ -546,7 +619,10 @@ fn push_seed_seg(
     if !apart {
         return;
     }
-    let (sx, sy) = (fields.width as f32 / gw as f32, fields.height as f32 / gh as f32);
+    let (sx, sy) = (
+        fields.width as f32 / gw as f32,
+        fields.height as f32 / gh as f32,
+    );
     let (nx, ny) = (-dy / len, dx / len);
     let mut r = Ribbon::empty(false);
     for i in 0..MIN_NODES {
@@ -567,11 +643,21 @@ fn seed_ribbons(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng, out: &
     if gw < 6 || gh < 6 || fields.width == 0 || fields.height == 0 {
         return;
     }
-    let (sx, sy) = (gw as f32 / fields.width as f32, gh as f32 / fields.height as f32);
+    let (sx, sy) = (
+        gw as f32 / fields.width as f32,
+        gh as f32 / fields.height as f32,
+    );
     let clamp_g = |p: [f32; 2]| {
-        [(p[0] * sx).clamp(3.0, (gw - 4) as f32), (p[1] * sy).clamp(3.0, (gh - 4) as f32)]
+        [
+            (p[0] * sx).clamp(3.0, (gw - 4) as f32),
+            (p[1] * sy).clamp(3.0, (gh - 4) as f32),
+        ]
     };
-    let mut rails: Vec<_> = fields.anchors.rails().filter(|r| r.length() >= 14.0).collect();
+    let mut rails: Vec<_> = fields
+        .anchors
+        .rails()
+        .filter(|r| r.length() >= 14.0)
+        .collect();
     rails.sort_by(|a, b| (b.length() * b.score).total_cmp(&(a.length() * a.score)));
     for rail in rails {
         let shift = if px_open(fields, rail.at(0.5)[0], rail.at(0.5)[1]) {
@@ -583,7 +669,10 @@ fn seed_ribbons(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng, out: &
             fields,
             (gw, gh),
             rng,
-            (clamp_g([rail.a[0] + shift[0], rail.a[1] + shift[1]]), clamp_g([rail.b[0] + shift[0], rail.b[1] + shift[1]])),
+            (
+                clamp_g([rail.a[0] + shift[0], rail.a[1] + shift[1]]),
+                clamp_g([rail.b[0] + shift[0], rail.b[1] + shift[1]]),
+            ),
             out,
         );
     }
@@ -622,7 +711,11 @@ fn seed_ribbons(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng, out: &
                 if fields.edge_dt.data[y * wu + x] <= 1.0 {
                     let g = fields.edge_grad.sample(x as f32 + 0.5, y as f32 + 0.5);
                     let len = g[0].hypot(g[1]);
-                    let (tx, ty) = if len > 0.1 { (-g[1] / len, g[0] / len) } else { (1.0, 0.0) };
+                    let (tx, ty) = if len > 0.1 {
+                        (-g[1] / len, g[0] / len)
+                    } else {
+                        (1.0, 0.0)
+                    };
                     let a = [x as f32 - tx * 14.0, y as f32 - ty * 14.0];
                     let b = [x as f32 + tx * 14.0, y as f32 + ty * 14.0];
                     push_seed_seg(fields, (gw, gh), rng, (clamp_g(a), clamp_g(b)), out);
@@ -632,7 +725,13 @@ fn seed_ribbons(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng, out: &
     }
     if out.is_empty() {
         let ay = gh as f32 * (0.44 + 0.12 * rng.f32());
-        push_seed_seg(fields, (gw, gh), rng, ([gw as f32 * 0.28, ay], [gw as f32 * 0.72, ay]), out);
+        push_seed_seg(
+            fields,
+            (gw, gh),
+            rng,
+            ([gw as f32 * 0.28, ay], [gw as f32 * 0.72, ay]),
+            out,
+        );
     }
 }
 
@@ -653,18 +752,27 @@ fn orient(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f64 {
 
 fn on_segment(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> bool {
     const EPS: f32 = 1e-5;
-    p[0] <= a[0].max(b[0]) + EPS && p[0] >= a[0].min(b[0]) - EPS
-        && p[1] <= a[1].max(b[1]) + EPS && p[1] >= a[1].min(b[1]) - EPS
+    p[0] <= a[0].max(b[0]) + EPS
+        && p[0] >= a[0].min(b[0]) - EPS
+        && p[1] <= a[1].max(b[1]) + EPS
+        && p[1] >= a[1].min(b[1]) - EPS
 }
 
 fn segments_intersect(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> bool {
     const EPS: f64 = 1e-9;
-    if a[0].max(b[0]) < c[0].min(d[0]) - 1e-5 || c[0].max(d[0]) < a[0].min(b[0]) - 1e-5
-        || a[1].max(b[1]) < c[1].min(d[1]) - 1e-5 || c[1].max(d[1]) < a[1].min(b[1]) - 1e-5
+    if a[0].max(b[0]) < c[0].min(d[0]) - 1e-5
+        || c[0].max(d[0]) < a[0].min(b[0]) - 1e-5
+        || a[1].max(b[1]) < c[1].min(d[1]) - 1e-5
+        || c[1].max(d[1]) < a[1].min(b[1]) - 1e-5
     {
         return false;
     }
-    let (o1, o2, o3, o4) = (orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b));
+    let (o1, o2, o3, o4) = (
+        orient(a, b, c),
+        orient(a, b, d),
+        orient(c, d, a),
+        orient(c, d, b),
+    );
     ((o1 > EPS && o2 < -EPS || o1 < -EPS && o2 > EPS)
         && (o3 > EPS && o4 < -EPS || o3 < -EPS && o4 > EPS))
         || (o1.abs() <= EPS && on_segment(a, b, c))
@@ -689,11 +797,17 @@ fn is_blocked_grid(p: [f32; 2], gw: usize, gh: usize, drive: &Drive<'_>) -> bool
     }
     let (fx, fy) = (p[0] / gw as f32 * w as f32, p[1] / gh as f32 * h as f32);
     let (px, py) = ((fx as u32).min(w - 1), (fy as u32).min(h - 1));
-    if drive.people.width == w && drive.people.height == h && drive.people.is_consistent() && drive.people.get(px, py) > 0 {
+    if drive.people.width == w
+        && drive.people.height == h
+        && drive.people.is_consistent()
+        && drive.people.get(px, py) > 0
+    {
         return true;
     }
-    if (!drive.fields.unreached_mask.data.is_empty() && drive.fields.unreached_mask.sample(fx, fy) >= 0.5)
-        || (!drive.fields.reach.fade.data.is_empty() && drive.fields.reach.fade.sample(fx, fy) <= 0.25)
+    if (!drive.fields.unreached_mask.data.is_empty()
+        && drive.fields.unreached_mask.sample(fx, fy) >= 0.5)
+        || (!drive.fields.reach.fade.data.is_empty()
+            && drive.fields.reach.fade.sample(fx, fy) <= 0.25)
     {
         return true;
     }
@@ -701,18 +815,34 @@ fn is_blocked_grid(p: [f32; 2], gw: usize, gh: usize, drive: &Drive<'_>) -> bool
     drive.respect_clutter
         && drive.fields.clutter_keep.width == w
         && drive.fields.clutter_keep.height == h
-        && drive.fields.clutter_keep.data.get(idx).copied().unwrap_or(1.0) < 0.25
+        && drive
+            .fields
+            .clutter_keep
+            .data
+            .get(idx)
+            .copied()
+            .unwrap_or(1.0)
+            < 0.25
 }
 
 fn sanitize_dt(dt: f32) -> f32 {
-    if dt.is_finite() { dt.clamp(0.0, 0.25) } else { 0.0 }
+    if dt.is_finite() {
+        dt.clamp(0.0, 0.25)
+    } else {
+        0.0
+    }
 }
 
 fn mean_luma(fields: &RoomFields) -> f32 {
     if fields.albedo_luma.data.is_empty() {
         return 0.4;
     }
-    let sum: f64 = fields.albedo_luma.data.iter().map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 }).sum();
+    let sum: f64 = fields
+        .albedo_luma
+        .data
+        .iter()
+        .map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 })
+        .sum();
     (sum / fields.albedo_luma.data.len() as f64) as f32
 }
 
@@ -735,11 +865,21 @@ fn upsample_rgba(
     }
     let defaults = [0.96_f32, 0.56, 0.48];
     let [cr, cg, cb] = std::array::from_fn(|i| {
-        if look.colour[i].is_finite() { look.colour[i].clamp(0.0, 1.0) } else { defaults[i] }
+        if look.colour[i].is_finite() {
+            look.colour[i].clamp(0.0, 1.0)
+        } else {
+            defaults[i]
+        }
     });
-    let people_ok = drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
-    let clutter_ok = drive.respect_clutter && drive.fields.clutter_keep.width == w && drive.fields.clutter_keep.height == h && drive.fields.clutter_keep.data.len() == wu * hu;
-    let unreached_ok = drive.fields.unreached_mask.width == w && drive.fields.unreached_mask.height == h && drive.fields.unreached_mask.data.len() == wu * hu;
+    let people_ok =
+        drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
+    let clutter_ok = drive.respect_clutter
+        && drive.fields.clutter_keep.width == w
+        && drive.fields.clutter_keep.height == h
+        && drive.fields.clutter_keep.data.len() == wu * hu;
+    let unreached_ok = drive.fields.unreached_mask.width == w
+        && drive.fields.unreached_mask.height == h
+        && drive.fields.unreached_mask.data.len() == wu * hu;
     let (scale_x, scale_y) = (gw as f32 / wu as f32, gh as f32 / hu as f32);
     let (max_x, max_y) = ((gw - 1) as f32, (gh - 1) as f32);
     for y in 0..hu {
@@ -794,7 +934,11 @@ mod tests {
 
     const SIZE: (u32, u32) = (160, 90);
 
-    fn fields_with(albedo: u8, edge_box: Option<[u32; 4]>, clutter: Option<[u32; 4]>) -> RoomFields {
+    fn fields_with(
+        albedo: u8,
+        edge_box: Option<[u32; 4]>,
+        clutter: Option<[u32; 4]>,
+    ) -> RoomFields {
         let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [albedo, albedo, albedo, 255]);
         let (mut off_wall, mut edges) = (Field::new(SIZE.0, SIZE.1), Gray::new(SIZE.0, SIZE.1));
         if let Some([x0, y0, x1, y1]) = edge_box {
@@ -808,9 +952,16 @@ mod tests {
             }
         }
         let mut fields = RoomFields::compute(&Layers {
-            size: SIZE, edges: &edges, off_wall: &off_wall, steps: &Gray::new(SIZE.0, SIZE.1),
-            unreached: &Gray::new(SIZE.0, SIZE.1), features: &[], photo: &photo, blur: None,
-            projector_per_px: 1.0, reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
+            size: SIZE,
+            edges: &edges,
+            off_wall: &off_wall,
+            steps: &Gray::new(SIZE.0, SIZE.1),
+            unreached: &Gray::new(SIZE.0, SIZE.1),
+            features: &[],
+            photo: &photo,
+            blur: None,
+            projector_per_px: 1.0,
+            reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
         });
         if let Some([x0, y0, x1, y1]) = clutter {
             for y in y0..y1 {
@@ -856,7 +1007,11 @@ mod tests {
         let mut out = Rgba::default();
         for _ in 0..360 {
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
-            assert!(!fx.has_self_crossing(), "ribbon crossed itself at t={}", fx.time);
+            assert!(
+                !fx.has_self_crossing(),
+                "ribbon crossed itself at t={}",
+                fx.time
+            );
         }
         assert!(fx.node_count() > start_n, "expected ribbon to grow");
     }
@@ -865,7 +1020,11 @@ mod tests {
     fn stays_black_on_borders_clutter_and_people() {
         let fields = fields_with(90, None, Some([40, 20, 70, 70]));
         let people = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
-            if (95..125).contains(&x) && (15..75).contains(&y) { 255 } else { 0 }
+            if (95..125).contains(&x) && (15..75).contains(&y) {
+                255
+            } else {
+                0
+            }
         });
         let drive = Drive::quiet(&fields, &people, 1.0);
         let (mut fx, mut out) = (CoralEdge::new(&fields, 7), Rgba::default());
@@ -905,27 +1064,51 @@ mod tests {
         for i in 0..600 {
             let pulse = if i % 3 == 0 { 1.0 } else { 0.0 };
             let drive = Drive {
-                fields: &fields, people: &people, raw_beat: pulse, beat: pulse, trigger: pulse,
-                audio: 1.0, intensity: 1.0, respect_clutter: true,
-                real_dt: Some(1.0 / 30.0), lamps: crate::room_fx::Lamps::default(),
+                fields: &fields,
+                people: &people,
+                raw_beat: pulse,
+                beat: pulse,
+                trigger: pulse,
+                audio: 1.0,
+                intensity: 1.0,
+                respect_clutter: true,
+                real_dt: Some(1.0 / 30.0),
+                lamps: crate::room_fx::Lamps::default(),
             };
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
-            let (mut means, mut counts) = ([0.0f32; BLOCK_COLS * BLOCK_ROWS], [0u32; BLOCK_COLS * BLOCK_ROWS]);
+            let (mut means, mut counts) = (
+                [0.0f32; BLOCK_COLS * BLOCK_ROWS],
+                [0u32; BLOCK_COLS * BLOCK_ROWS],
+            );
             for (idx, px) in out.data.chunks_exact(4).enumerate() {
                 let cell = block_cell(idx, wu, hu);
-                means[cell] += (0.2126 * f32::from(px[0]) + 0.7152 * f32::from(px[1]) + 0.0722 * f32::from(px[2])) / 255.0;
+                means[cell] += (0.2126 * f32::from(px[0])
+                    + 0.7152 * f32::from(px[1])
+                    + 0.0722 * f32::from(px[2]))
+                    / 255.0;
                 counts[cell] += 1;
             }
-            for (m, &cnt) in means.iter_mut().zip(&counts) { if cnt > 0 { *m /= cnt as f32; } }
+            for (m, &cnt) in means.iter_mut().zip(&counts) {
+                if cnt > 0 {
+                    *m /= cnt as f32;
+                }
+            }
             history.push(means);
         }
         for c in 0..(BLOCK_COLS * BLOCK_ROWS) {
             let (mut rises, mut low) = (Vec::new(), history[0][c]);
             for (i, frame) in history.iter().enumerate() {
                 low = low.min(frame[c]);
-                if frame[c] - low >= 0.10 { rises.push(i); low = frame[c]; }
+                if frame[c] - low >= 0.10 {
+                    rises.push(i);
+                    low = frame[c];
+                }
             }
-            let max_per_sec = rises.iter().map(|&t| rises.iter().filter(|&&u| (t..t + 30).contains(&u)).count()).max().unwrap_or(0);
+            let max_per_sec = rises
+                .iter()
+                .map(|&t| rises.iter().filter(|&&u| (t..t + 30).contains(&u)).count())
+                .max()
+                .unwrap_or(0);
             assert!(max_per_sec <= 2, "block {c}: {max_per_sec} rises/s");
         }
     }
@@ -934,19 +1117,37 @@ mod tests {
     fn grows_multiple_ribbons_along_rails_and_unreached_rims_masked() {
         let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [95, 95, 95, 255]);
         let unreached = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
-            if (50..110).contains(&x) && (28..64).contains(&y) { 255 } else { 0 }
+            if (50..110).contains(&x) && (28..64).contains(&y) {
+                255
+            } else {
+                0
+            }
         });
         let rail = feature(FeatureKind::Ledge, 0.08, 0.14, 0.45, 0.18);
         let mut fields = RoomFields::compute(&Layers {
-            size: SIZE, edges: &Gray::new(SIZE.0, SIZE.1), off_wall: &Field::new(SIZE.0, SIZE.1),
-            steps: &Gray::new(SIZE.0, SIZE.1), unreached: &unreached, features: &[rail],
-            photo: &photo, blur: None, projector_per_px: 1.0, reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
+            size: SIZE,
+            edges: &Gray::new(SIZE.0, SIZE.1),
+            off_wall: &Field::new(SIZE.0, SIZE.1),
+            steps: &Gray::new(SIZE.0, SIZE.1),
+            unreached: &unreached,
+            features: &[rail],
+            photo: &photo,
+            blur: None,
+            projector_per_px: 1.0,
+            reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
         });
-        for y in 70..84 { for x in 20..40 { fields.clutter_keep.data[y * SIZE.0 as usize + x] = 0.0; } }
+        for y in 70..84 {
+            for x in 20..40 {
+                fields.clutter_keep.data[y * SIZE.0 as usize + x] = 0.0;
+            }
+        }
         let people = Gray::new(SIZE.0, SIZE.1);
         let drive = Drive::quiet(&fields, &people, 1.0);
         let mut fx = CoralEdge::new(&fields, 29);
-        assert!(fx.ribbon_count() >= 2, "expected multiple ribbons on rail + rim");
+        assert!(
+            fx.ribbon_count() >= 2,
+            "expected multiple ribbons on rail + rim"
+        );
         let mut out = Rgba::default();
         for _ in 0..150 {
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
@@ -965,13 +1166,19 @@ mod tests {
         let (mut fx, mut out) = (CoralEdge::new(&fields, 31), Rgba::default());
         fx.render_default(&mut out, &drive, 0.0);
         assert!(out.data.iter().all(|&b| b == 0));
-        for _ in 0..60 { fx.render_default(&mut out, &drive, 1.0 / 30.0); }
+        for _ in 0..60 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
         assert!(out.data.iter().any(|&b| b > 0));
         fx.set_active(false);
-        for _ in 0..60 { fx.render_default(&mut out, &drive, 1.0 / 30.0); }
+        for _ in 0..60 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
         assert!(out.data.iter().all(|&b| b == 0));
         fx.set_active(true);
-        for _ in 0..60 { fx.render_default(&mut out, &drive, 1.0 / 30.0); }
+        for _ in 0..60 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
         assert!(out.data.iter().any(|&b| b > 0));
         fx.cut_black();
         fx.render_default(&mut out, &drive, 0.0);

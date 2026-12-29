@@ -189,9 +189,14 @@ impl Heartbeat {
             .doing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let expected = self.expected.load(Ordering::Relaxed);
+        // Re-check after reading `doing` so a frame beating in between never reports a stall.
+        if !stalled(self.since_last(), limit) {
+            return None;
+        }
         if !what.is_empty() {
             Some(what)
-        } else if self.expected.load(Ordering::Relaxed) {
+        } else if expected {
             Some(BETWEEN_FRAMES)
         } else {
             None
@@ -464,6 +469,14 @@ mod tests {
         assert!(took >= Duration::from_millis(25), "took {took:?}");
         assert_eq!(hb.doing("").0, "the projector windows");
         assert_eq!(hb.stuck_in(limit), None, "between frames again");
+        hb.expect_frame(true);
+        assert_eq!(hb.stuck_in(limit), Some(BETWEEN_FRAMES));
+        hb.beat();
+        assert_eq!(
+            hb.stuck_in(limit),
+            None,
+            "a fresh beat clears between-frames"
+        );
     }
 
     #[test]
@@ -648,9 +661,14 @@ mod tests {
 
         let told = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&told);
-        let _dog = Watchdog::hang_unless(hb.clone(), limit, |_| false, move |hang| {
-            sink.lock().unwrap().push(hang);
-        });
+        let _dog = Watchdog::hang_unless(
+            hb.clone(),
+            limit,
+            |_| false,
+            move |hang| {
+                sink.lock().unwrap().push(hang);
+            },
+        );
 
         assert!(
             until(Duration::from_secs(5), || !told.lock().unwrap().is_empty()),
@@ -701,17 +719,25 @@ mod tests {
 
         let captured = Arc::new(Mutex::new(String::new()));
         let sink = Arc::clone(&captured);
-        let _dog = Watchdog::hang_unless(hb.clone(), limit, |_| false, move |hang| {
-            if let Hang::Began { part, since } = hang {
-                let threads = lumap_core::flight::threads_line(&lumap_core::flight::threads(
-                    Instant::now(),
-                ));
-                *sink.lock().unwrap() = hang_began_line(part, since, &threads);
-            }
-        });
+        let _dog = Watchdog::hang_unless(
+            hb.clone(),
+            limit,
+            |_| false,
+            move |hang| {
+                if let Hang::Began { part, since } = hang {
+                    let threads = lumap_core::flight::threads_line(&lumap_core::flight::threads(
+                        Instant::now(),
+                    ));
+                    *sink.lock().unwrap() = hang_began_line(part, since, &threads);
+                }
+            },
+        );
 
         assert!(
-            until(Duration::from_secs(5), || !captured.lock().unwrap().is_empty()),
+            until(Duration::from_secs(5), || !captured
+                .lock()
+                .unwrap()
+                .is_empty()),
             "hang line was never captured"
         );
         let line = captured.lock().unwrap().clone();

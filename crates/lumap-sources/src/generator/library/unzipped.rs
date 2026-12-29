@@ -152,14 +152,18 @@ fn shade_pixel(
     // Interlocking teeth: joined along the seam below the pull, parted onto each flap above it.
     let row = (along / TOOTH_PITCH).floor();
     let phase_a = (along - (row + 0.5) * TOOTH_PITCH).abs();
-    let tooth_side = if (row as i64).rem_euclid(2) == 0 { -1.0 } else { 1.0 };
+    let tooth_side = if (row as i64).rem_euclid(2) == 0 {
+        -1.0
+    } else {
+        1.0
+    };
     let tooth_center = if along < pull {
         tooth_side * (gap + TOOTH_HALF_W * 0.85)
     } else {
         tooth_side * (TOOTH_HALF_W * 0.38)
     };
-    let in_tooth = cover(TOOTH_HALF_W - (across - tooth_center).abs(), px)
-        * cover(TOOTH_HALF_H - phase_a, px);
+    let in_tooth =
+        cover(TOOTH_HALF_W - (across - tooth_center).abs(), px) * cover(TOOTH_HALF_H - phase_a, px);
     if in_tooth > 0.01 {
         let glint = 0.78 + 0.22 * (1.0 - phase_a / TOOTH_HALF_H).max(0.0);
         for (c, &b) in rgb.iter_mut().zip(&BRASS_RGB) {

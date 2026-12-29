@@ -13,14 +13,22 @@ MediaPipe, Apache-2.0). The installer puts them in a `models` folder beside `lum
 this computer, and no picture leaves it. The `LUMAP_MODELS` environment variable points at another
 folder. If you build lumap yourself, `installer/fetch-models.ps1` downloads them.
 
-lumap follows two hands at most. The one it has followed longest is the one that draws, grabs and
-makes signs. Somebody else's hand takes over when it is held up open and the first has done nothing
-for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is hidden
-for a moment, up to a third of a second, is still the same hand when it comes back. Left or right
-hand makes no difference.
+lumap follows two hands at most per camera. When several proven cameras see the wall, lumap fuses their hand tracks
+into one shared list so covering or blocking one camera lets another keep tracking your hand. The hand it has followed
+longest is the one that draws, grabs and makes signs. Somebody else's hand takes over when it is held up open and the
+first has done nothing for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is
+hidden for a moment, up to a third of a second, is still the same hand when it comes back. Left or right hand is
+worked out from each camera's scan map rather than assuming a selfie picture, and no face or camera picture is kept.
 
-A hand near the camera is found at once. One across the room can take most of a second: lumap looks
-at one part of the picture at a time, first where something moved and where it sees a shadow.
+A hand near the camera is found at once. In the last rig measurement, hands were read reliably up
+to 1.5 m (8 of 8), partly at 2 m (2 of 8), and not at 2.5 m; re-measuring real room distances
+requires a camera rig. Across the room, finding a hand can take most of a second: lumap looks at
+one part of the picture at a time, first where something moved and where it sees a shadow.
+
+When lumap is not sure, it does nothing and never guesses. Low-confidence readings, carried frames,
+non-finite timestamps, hands resting passively or oscillating while talking, and hands reaching
+without stopping open first are held back instead of firing signs. A sign guard also suppresses
+signs inside or just leaving a head zone when head zones are supplied.
 
 **Paint with your hand** (Design, the *Room FX* group of the **Library**). Open your hand, then
 pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Before the first line, stop with your hand open for a fifth of

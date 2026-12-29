@@ -10,7 +10,15 @@ use eframe::egui;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{mode_label, SourceKind, WidgetConfig, WidgetKind};
-use lumap_sources::widget::{advice, endings, habit, letters_left_out, weather, WidgetTime};
+use lumap_sources::widget::{
+    advice, endings, habit, letters_left_out, todo_ordered, weather, WidgetTime, MAX_TODO_SHOWN,
+};
+
+#[path = "widget_date_picker.rs"]
+mod date_picker;
+pub use date_picker::{
+    APPLY_DATE_LABEL, INCLUDE_TIME_LABEL, NEXT_MONTH_LABEL, PICK_DATE_LABEL, PREV_MONTH_LABEL,
+};
 
 /// Checkbox label for enabling gentle ending moments on Timer and Countdown widgets.
 pub const CELEBRATE_LABEL: &str = "Celebrate at the end";
@@ -24,6 +32,9 @@ pub const INVALID_DATE_MSG: &str = "That is not a date. Pick one, or type 2027-0
 
 /// Button label for explicitly sharing the selected widget source onto another surface.
 pub const SHARE_WIDGET_LABEL: &str = "Show this one here too";
+
+/// Button label for undoing the most recent tick written to a file-backed to-do list.
+pub const UNDO_FILE_TICK_LABEL: &str = "Undo last file tick";
 
 fn clear_draft(draft: &mut Option<(String, String)>, key: &str) {
     if draft.as_ref().is_some_and(|(k, _)| k == key) {
@@ -165,11 +176,9 @@ fn surface_header_and_share(ui: &mut egui::Ui, editor: &mut Editor, id: &str, cf
         .map(|s| s.id.clone())
         .collect();
     if !shown_on.is_empty() {
-        ui.label(
-            egui::RichText::new(format!("{} on {}", cfg.kind.label(), shown_on.join(", ")))
-                .strong()
-                .small(),
-        );
+        let header = format!("{} on {}", cfg.kind.label(), shown_on.join(", "));
+        ui.label(egui::RichText::new(&header).strong().small())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &header));
     }
     if !others.is_empty() {
         let mut pick: Option<String> = None;
@@ -226,17 +235,11 @@ fn parse_todo_entries(text: &str) -> Vec<TodoEntry> {
         .collect()
 }
 
-/// Counts `(open_count, total)` across all non-empty lines of a to-do text.
-fn todo_counts(text: &str) -> (usize, usize) {
-    let entries = parse_todo_entries(text);
-    let open = entries.iter().filter(|e| !e.done).count();
-    (open, entries.len())
-}
-
 /// Replaces one line of `text` with `[x] <body>` or `[ ] <body>`, keeping all other lines intact.
 fn toggle_todo_line(text: &str, target_line: usize, done: bool) -> String {
     let mark = if done { "[x]" } else { "[ ]" };
-    text.lines()
+    let mut out = text
+        .lines()
         .enumerate()
         .map(|(i, raw)| {
             if i != target_line {
@@ -253,17 +256,211 @@ fn toggle_todo_line(text: &str, target_line: usize, done: bool) -> String {
             format!("{mark} {body}")
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    if text.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+#[derive(Clone)]
+struct TodoFileCache {
+    path_key: String,
+    mtime: Option<std::time::SystemTime>,
+    text: String,
+}
+
+#[derive(Clone)]
+struct TodoFileUndo {
+    path: std::path::PathBuf,
+    previous: String,
+    item: String,
+}
+
+/// Safely reads a local regular to-do file after checking consent and size limits.
+fn read_local_todo_file(
+    raw_path: &str,
+    base_dir: &std::path::Path,
+) -> Option<(std::path::PathBuf, Option<std::time::SystemTime>, String)> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() || !lumap_sources::local_path::is_local(trimmed) {
+        return None;
+    }
+    if !lumap_sources::widget::files::check_widget_file(trimmed).can_read_contents() {
+        return None;
+    }
+    let resolved = lumap_sources::resolve(trimmed, base_dir);
+    let meta = std::fs::metadata(&resolved).ok()?;
+    if !meta.is_file() || meta.len() > lumap_sources::widget::files::TEXT_CAP {
+        return None;
+    }
+    let text = std::fs::read_to_string(&resolved).ok()?;
+    Some((resolved, meta.modified().ok(), text))
+}
+
+/// Writes `text` to `path` via a sibling temp file, falling back to direct write if rename fails.
+fn write_todo_file(path: &std::path::Path, text: &str) -> Result<(), String> {
+    let file_name = path.file_name().map_or_else(
+        || "todo.txt".to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let temp = path.with_file_name(format!("{file_name}.lumap-tmp"));
+    if std::fs::write(&temp, text).is_ok() {
+        if std::fs::rename(&temp, path).is_ok() {
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(&temp);
+    }
+    std::fs::write(path, text).map_err(|e| format!("Could not save {}: {e}", path.display()))
+}
+
+fn load_cached_todo_file(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    cache_id: egui::Id,
+    trimmed: &str,
+    mtime: Option<std::time::SystemTime>,
+) -> Option<String> {
+    let cached = ui.data(|d| d.get_temp::<TodoFileCache>(cache_id));
+    if let Some(c) = cached {
+        if c.path_key == trimmed && c.mtime == mtime {
+            return Some(c.text);
+        }
+    }
+    let (_, next_mtime, loaded) = read_local_todo_file(trimmed, &editor.base_dir())?;
+    ui.data_mut(|d| {
+        d.insert_temp(
+            cache_id,
+            TodoFileCache {
+                path_key: trimmed.to_string(),
+                mtime: next_mtime,
+                text: loaded.clone(),
+            },
+        );
+    });
+    Some(loaded)
+}
+
+struct TodoFileTarget<'a> {
+    cache_id: egui::Id,
+    undo_id: egui::Id,
+    resolved: &'a std::path::Path,
+    trimmed: &'a str,
+}
+
+fn save_todo_file_toggle(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    target: &TodoFileTarget<'_>,
+    previous: &str,
+    entry: &TodoEntry,
+    checked: bool,
+) {
+    let updated = toggle_todo_line(previous, entry.line_idx, checked);
+    match write_todo_file(target.resolved, &updated) {
+        Ok(()) => {
+            let saved_mtime = std::fs::metadata(target.resolved)
+                .ok()
+                .and_then(|m| m.modified().ok());
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    target.undo_id,
+                    TodoFileUndo {
+                        path: target.resolved.to_path_buf(),
+                        previous: previous.to_string(),
+                        item: entry.body.clone(),
+                    },
+                );
+                d.insert_temp(
+                    target.cache_id,
+                    TodoFileCache {
+                        path_key: target.trimmed.to_string(),
+                        mtime: saved_mtime,
+                        text: updated,
+                    },
+                );
+            });
+            let verb = if checked { "Ticked" } else { "Unticked" };
+            editor.status = format!("{verb} \"{}\"", entry.body);
+        }
+        Err(err) => editor.problem(err),
+    }
+}
+
+fn todo_file_checkbox_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, raw_path: &str) {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() || !lumap_sources::local_path::is_local(trimmed) {
+        return;
+    }
+    if !lumap_sources::widget::files::check_widget_file(trimmed).can_read_contents() {
+        return;
+    }
+    let resolved = lumap_sources::resolve(trimmed, &editor.base_dir());
+    let mtime = std::fs::metadata(&resolved)
+        .ok()
+        .filter(std::fs::Metadata::is_file)
+        .and_then(|m| m.modified().ok());
+    let target = TodoFileTarget {
+        cache_id: ui.make_persistent_id(("widget-todo-file-cache", id)),
+        undo_id: ui.make_persistent_id(("widget-todo-file-undo", id)),
+        resolved: &resolved,
+        trimmed,
+    };
+    let Some(text) = load_cached_todo_file(ui, editor, target.cache_id, trimmed, mtime) else {
+        return;
+    };
+    for entry in parse_todo_entries(&text) {
+        let mut checked = entry.done;
+        if ui.checkbox(&mut checked, &entry.body).changed() {
+            save_todo_file_toggle(ui, editor, &target, &text, &entry, checked);
+            return;
+        }
+    }
+    if let Some(undo) = ui
+        .data(|d| d.get_temp::<TodoFileUndo>(target.undo_id))
+        .filter(|u| u.path == resolved)
+    {
+        if ui.small_button(UNDO_FILE_TICK_LABEL).clicked() {
+            match write_todo_file(&undo.path, &undo.previous) {
+                Ok(()) => {
+                    let saved_mtime = std::fs::metadata(&undo.path)
+                        .ok()
+                        .and_then(|m| m.modified().ok());
+                    ui.data_mut(|d| {
+                        d.remove_temp::<TodoFileUndo>(target.undo_id);
+                        d.insert_temp(
+                            target.cache_id,
+                            TodoFileCache {
+                                path_key: trimmed.to_string(),
+                                mtime: saved_mtime,
+                                text: undo.previous,
+                            },
+                        );
+                    });
+                    editor.status = format!("Undid change to \"{}\"", undo.item);
+                }
+                Err(err) => editor.problem(err),
+            }
+        }
+    }
 }
 
 fn todo_checkbox_controls(
     ui: &mut egui::Ui,
+    editor: &mut Editor,
     id: &str,
     next: &mut WidgetConfig,
     discrete: &mut bool,
     state: &mut PanelState,
 ) -> bool {
-    if next.kind != WidgetKind::TodoList || next.text.trim().is_empty() {
+    if next.kind != WidgetKind::TodoList {
+        return false;
+    }
+    if !next.path.trim().is_empty() {
+        todo_file_checkbox_controls(ui, editor, id, &next.path);
+        return false;
+    }
+    if next.text.trim().is_empty() {
         return false;
     }
     let entries = parse_todo_entries(&next.text);
@@ -284,22 +481,28 @@ fn todo_checkbox_controls(
 }
 
 fn todo_status_line(cfg: &WidgetConfig) -> Option<String> {
-    const MAX_TODO_SHOWN: usize = 6;
     if cfg.kind != WidgetKind::TodoList {
         return None;
     }
     let file = lumap_sources::widget::files::todo_text(&cfg.path);
-    let (open, total) = todo_counts(file.as_deref().unwrap_or(&cfg.text));
-    (total > MAX_TODO_SHOWN)
-        .then(|| format!("Showing {MAX_TODO_SHOWN} of {total}: {open} still to do."))
+    let list = todo_ordered(file.as_deref().unwrap_or(&cfg.text), MAX_TODO_SHOWN);
+    (list.total > MAX_TODO_SHOWN).then(|| {
+        format!(
+            "Showing {MAX_TODO_SHOWN} of {}: {} still to do.",
+            list.total, list.open_count
+        )
+    })
 }
 
 /// What the wall does not say: what to do for a widget with nothing to show yet, to-do count
 /// guidance, the letters its font does not have, and the surfaces it is stretched on.
 fn wall_notes(ui: &mut egui::Ui, editor: &Editor, id: &str, cfg: &WidgetConfig) {
-    if let Some(said) = advice(cfg) {
-        ui.label(&said)
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+    // Countdown shows its own inline validation copy directly beside Target date.
+    if cfg.kind != WidgetKind::Countdown {
+        if let Some(said) = advice(cfg) {
+            ui.label(&said)
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+        }
     }
     if let Some(line) = todo_status_line(cfg) {
         ui.label(&line)
@@ -313,11 +516,13 @@ fn wall_notes(ui: &mut egui::Ui, editor: &Editor, id: &str, cfg: &WidgetConfig) 
     }
     let stretched = lumap_sources::stretched_on(&editor.project, id);
     if !stretched.is_empty() {
-        ui.label(format!(
+        let msg = format!(
             "Drawn for its largest surface, so it looks stretched on {}. Give that surface a \
              widget of its own.",
             stretched.join(", ")
-        ));
+        );
+        ui.label(&msg)
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &msg));
     }
 }
 
@@ -415,7 +620,7 @@ fn widget_kind_controls(
             | WidgetKind::KineticType
     ) {
         if next.kind == WidgetKind::TodoList {
-            changed |= todo_checkbox_controls(ui, id, next, discrete, state);
+            changed |= todo_checkbox_controls(ui, editor, id, next, discrete, state);
         }
         changed |= path_widget_controls(ui, editor, id, next, discrete, state, actions, w);
     }
@@ -450,24 +655,7 @@ fn countdown_date_controls(
             *discrete = true;
         }
     });
-    ui.menu_button("Pick a date", |ui| {
-        let today = habit::local_day(&WidgetTime::now(0.0, 0.0));
-        let choices = [
-            ("New Year".to_string(), "New Year".to_string()),
-            ("Tomorrow".to_string(), habit::date_of(today + 1)),
-            ("+7 days".to_string(), habit::date_of(today + 7)),
-            ("+30 days".to_string(), habit::date_of(today + 30)),
-        ];
-        for (label, value) in choices {
-            if ui.button(&label).clicked() {
-                next.target_date = value;
-                clear_draft(&mut state.draft, &key);
-                changed = true;
-                *discrete = true;
-                ui.close();
-            }
-        }
-    });
+    changed |= date_picker::pick_date_button(ui, id, &key, next, discrete, state);
     if !next.target_date.trim().is_empty()
         && lumap_sources::widget::countdown(&next.target_date, 0, 0).is_none()
     {
@@ -679,10 +867,12 @@ fn habit_controls(
     let time = WidgetTime::now(0.0, 0.0);
     let today = habit::today(&time);
     let s = habit::streaks(&habit::days(&next.checkins), habit::local_day(&time));
-    ui.label(format!(
+    let streak_line = format!(
         "Streak {} days, best {}, {} in all",
         s.current, s.best, s.total
-    ));
+    );
+    ui.label(&streak_line)
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &streak_line));
     let (label, value) = if s.today {
         ("Undo today's check-in", format!("-{today}"))
     } else {
@@ -699,4 +889,66 @@ fn habit_controls(
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn todo_status_line_reports_shown_total_and_open_counts() {
+        let mut cfg = WidgetConfig::preset(WidgetKind::TodoList);
+        cfg.text = (1..=6)
+            .map(|i| format!("[x] Done {i}"))
+            .chain((1..=34).map(|i| format!("[ ] Open {i}")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(
+            todo_status_line(&cfg).as_deref(),
+            Some("Showing 6 of 40: 34 still to do.")
+        );
+
+        cfg.text = (1..=6)
+            .map(|i| format!("[ ] Open {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(todo_status_line(&cfg), None);
+
+        let note = WidgetConfig::preset(WidgetKind::MessageBoard);
+        assert_eq!(todo_status_line(&note), None);
+    }
+
+    #[test]
+    fn todo_toggle_updates_only_target_line() {
+        let text = "[x] First\n- Second\n* Third\n";
+        let toggled = toggle_todo_line(text, 1, true);
+        assert_eq!(toggled, "[x] First\n[x] Second\n* Third\n");
+        let untoggled = toggle_todo_line(&toggled, 0, false);
+        assert_eq!(untoggled, "[ ] First\n[x] Second\n* Third\n");
+    }
+
+    #[test]
+    fn todo_file_read_and_write_round_trip_and_refuse_missing() {
+        let dir =
+            std::env::temp_dir().join(format!("lumap-todo-inspector-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("tasks.txt");
+        let initial = "[ ] Buy milk\n[x] Feed cat\n";
+        write_todo_file(&file, initial).expect("write initial todo file");
+        let (resolved, _, loaded) =
+            read_local_todo_file(&file.to_string_lossy(), &dir).expect("read local todo file");
+        assert_eq!(resolved, file);
+        assert_eq!(loaded, initial);
+
+        let updated = toggle_todo_line(&loaded, 0, true);
+        write_todo_file(&file, &updated).expect("write updated todo file");
+        let (_, _, after) =
+            read_local_todo_file(&file.to_string_lossy(), &dir).expect("re-read todo file");
+        assert_eq!(after, "[x] Buy milk\n[x] Feed cat\n");
+
+        assert!(read_local_todo_file("", &dir).is_none());
+        assert!(read_local_todo_file("\\\\server\\share\\todo.txt", &dir).is_none());
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_dir(&dir);
+    }
 }

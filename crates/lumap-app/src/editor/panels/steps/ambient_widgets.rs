@@ -97,7 +97,7 @@ pub fn check_widget_surface_spot(editor: &Editor, surface_id: &str) -> Result<()
 
 /// Cached [`check_widget_surface_spot`] keyed by `(scan_ptr, surface_id, warp)` so gallery UI
 /// never scans millions of correspondence pixels every frame.
-fn cached_widget_surface_spot(
+pub(super) fn cached_widget_surface_spot(
     ctx: &egui::Context,
     editor: &Editor,
     surface_id: &str,
@@ -137,6 +137,61 @@ fn cached_widget_surface_spot(
         );
     });
     result
+}
+
+/// Draws a drag-drop outline for `surface_id`, switching to `LIVE` with a refusal caption when
+/// a dragged widget tile cannot sit cleanly on a tiny or blurry surface.
+pub(super) fn paint_drop_outline(
+    ctx: &egui::Context,
+    editor: &Editor,
+    surface_id: &str,
+    outline: Vec<egui::Pos2>,
+    clip_rect: egui::Rect,
+    pointer_pos: egui::Pos2,
+    is_widget: bool,
+) {
+    let spot_err = is_widget
+        .then(|| cached_widget_surface_spot(ctx, editor, surface_id).err())
+        .flatten();
+    let painter = ctx
+        .layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("lumap-drop-target"),
+        ))
+        .with_clip_rect(clip_rect);
+    painter.add(egui::Shape::closed_line(
+        outline.clone(),
+        egui::Stroke::new(6.0, egui::Color32::from_black_alpha(190)),
+    ));
+    let color = if spot_err.is_some() {
+        crate::theme::LIVE
+    } else {
+        crate::theme::SIGNAL
+    };
+    painter.add(egui::Shape::closed_line(
+        outline,
+        egui::Stroke::new(3.0, color),
+    ));
+    if let Some(reason) = spot_err {
+        painter.text(
+            pointer_pos + egui::vec2(10.0, -18.0),
+            egui::Align2::LEFT_BOTTOM,
+            reason,
+            egui::FontId::proportional(11.0),
+            crate::theme::LIVE,
+        );
+    }
+}
+
+/// Validates a widget drop target before applying; returns `false` and reports the refusal.
+pub(in crate::editor) fn allow_widget_drop(editor: &mut Editor, surface_id: &str) -> bool {
+    match check_widget_surface_spot(editor, surface_id) {
+        Ok(()) => true,
+        Err(reason) => {
+            editor.problem(reason);
+            false
+        }
+    }
 }
 
 /// Validates focus-map sharpness & size on `surface_id`, then adds `cfg` as an Ambient piece.

@@ -232,10 +232,10 @@ fn todays_quote_turns_over_at_local_midnight() {
 fn todo_items_read_done_and_open_marks() {
     let items = todo_items("[x] Scan wall\n[ ] Check edge focus\n- Go live\n\n[X]\nplain");
     let want: Vec<(bool, String)> = vec![
-        (true, "Scan wall".into()),
         (false, "Check edge focus".into()),
         (false, "Go live".into()),
         (false, "plain".into()),
+        (true, "Scan wall".into()),
     ];
     assert_eq!(items, want);
 }

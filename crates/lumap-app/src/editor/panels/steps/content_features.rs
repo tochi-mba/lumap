@@ -714,17 +714,18 @@ pub(super) fn warnings_summary(ui: &mut egui::Ui, editor: &mut Editor, ids: &[St
 /// Renders the library category filter pills.
 pub(super) fn filters(ui: &mut egui::Ui, filter: &mut super::content::Filter) {
     use super::content::Filter;
+    use lumap_core::library::Kind;
     ui.horizontal_wrapped(|ui| {
         for (which, text) in [
             (Filter::All, "All"),
-            (Filter::Looks, "Looks"),
-            (Filter::Widgets, "Widgets"),
-            (Filter::RoomEffects, "Room FX"),
-            (Filter::WallApps, lumap_core::library::Kind::WallApp.label()),
-            (Filter::Creatures3d, "Creatures & 3D"),
-            (Filter::Media, "Project Media"),
-            (Filter::Light, "Light"),
-            (Filter::SetUp, "Set up"),
+            (Filter::Looks, Kind::Look.label()),
+            (Filter::Widgets, Kind::Widget.label()),
+            (Filter::RoomEffects, Kind::RoomEffect.label()),
+            (Filter::WallApps, Kind::WallApp.label()),
+            (Filter::Creatures3d, Kind::Creature.label()),
+            (Filter::Media, Kind::Media.label()),
+            (Filter::Light, Kind::Light.label()),
+            (Filter::SetUp, Kind::SetUp.label()),
         ] {
             if crate::theme::choice(ui, *filter == which, text).clicked() {
                 *filter = which;

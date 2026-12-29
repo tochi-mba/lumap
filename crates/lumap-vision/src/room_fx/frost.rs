@@ -77,7 +77,11 @@ fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
     if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
         return;
     }
-    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
         if px[3] == 0 || !u.is_finite() || u <= 0.0 {
             continue;
         }
@@ -137,13 +141,7 @@ impl Garden<'_> {
                         .data
                         .get(i)
                         .is_some_and(|&v| v < 0.3)
-                    || self
-                        .fields
-                        .reach
-                        .fade
-                        .data
-                        .get(i)
-                        .is_some_and(|&v| v < 0.2))
+                    || self.fields.reach.fade.data.get(i).is_some_and(|&v| v < 0.2))
             {
                 return;
             }

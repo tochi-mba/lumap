@@ -271,10 +271,7 @@ mod tests {
         };
         let report = judge(&main, Some(&check), "side", "Side", asked).unwrap();
         assert!(report.added_coverage_fraction.abs() < f64::EPSILON);
-        assert_eq!(
-            report.summary,
-            lumap_vision::agreement_check::MOVED_MESSAGE
-        );
+        assert_eq!(report.summary, lumap_vision::agreement_check::MOVED_MESSAGE);
         assert_eq!(
             report.agreement.as_ref().and_then(|a| a.action_label),
             Some(lumap_vision::agreement_check::SCAN_AGAIN_LABEL)

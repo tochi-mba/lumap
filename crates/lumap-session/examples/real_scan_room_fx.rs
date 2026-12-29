@@ -411,7 +411,10 @@ impl PanelSink<'_> {
         );
         self.metrics.push(m);
         let img = composite_onto(self.bg, fx);
-        save(&img, &self.out_dir.join(format!("{}_{file}.png", self.name)))?;
+        save(
+            &img,
+            &self.out_dir.join(format!("{}_{file}.png", self.name)),
+        )?;
         maybe_write_before_after(self.before_dir, self.out_dir, self.name, file, &img)?;
         self.panels.push((label, img));
         Ok(())

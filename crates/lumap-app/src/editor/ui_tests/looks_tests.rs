@@ -104,10 +104,9 @@ fn hand_in_the_door_applies_shows_dial_and_undoes() {
         p.source("look-hand-in-the-door").unwrap().kind,
         find("Hand in the door").unwrap().source_kind()
     );
-    assert!(
-        h.query_by_label_contains("Who is there (hand, two hands, cat's paws)")
-            .is_some()
-    );
+    assert!(h
+        .query_by_label_contains("Who is there (hand, two hands, cat's paws)")
+        .is_some());
     click(&mut h, "Undo");
     assert_eq!(h.state().editor.project.surfaces, before);
 }

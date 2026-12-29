@@ -279,7 +279,8 @@ impl RoomFields {
         let smooth = ((short * RELIEF_SMOOTH).round() as u32).max(1);
         let relief = off.blurred(smooth).blurred(smooth);
         let relief_grad = relief.gradient();
-        let unreached_mask = clean_mask::clean_unreached_mask(&sized(layers.unreached, layers.size));
+        let unreached_mask =
+            clean_mask::clean_unreached_mask(&sized(layers.unreached, layers.size));
         // A patch's rim that runs along the border of the reach is where the light ends, not a
         // shadow's edge; one that runs across it (a shadow down to the floor) is kept.
         let unreached_rim = reach.keep_room_edges(&rim(&unreached_mask));
@@ -446,7 +447,13 @@ impl RoomFields {
     /// True when a real occluder spans behind `at` (along `-out`) and open projectable wall
     /// spans in front (along `+out`), verified at 4 of 5 tangent offsets across `half_span`.
     #[must_use]
-    pub fn occluder_span_ok(&self, at: [f32; 2], out: [f32; 2], half_span: f32, depth: f32) -> bool {
+    pub fn occluder_span_ok(
+        &self,
+        at: [f32; 2],
+        out: [f32; 2],
+        half_span: f32,
+        depth: f32,
+    ) -> bool {
         if !at[0].is_finite()
             || !at[1].is_finite()
             || !out[0].is_finite()
@@ -482,8 +489,8 @@ impl RoomFields {
             }
             let (fx, fy) = (at[0] + n[0] * depth + ox, at[1] + n[1] * depth + oy);
             if self.in_bounds_f(fx, fy) {
-                let open = self.unreached_mask.data.is_empty()
-                    || self.unreached_mask.sample(fx, fy) < 0.5;
+                let open =
+                    self.unreached_mask.data.is_empty() || self.unreached_mask.sample(fx, fy) < 0.5;
                 let reached = self.reach_at(fx, fy) > 0.25;
                 let allowed = self.light_allowed([fx, fy], true) > 0.5;
                 if open && reached && allowed {
@@ -527,7 +534,11 @@ impl RoomFields {
                     0.0
                 } else {
                     let v = self.unreached_edges.sample(px, py);
-                    if v > 0.5 { 10.0 + v } else { 0.0 }
+                    if v > 0.5 {
+                        10.0 + v
+                    } else {
+                        0.0
+                    }
                 };
                 let (ax, ay) = (px + n[0], py + n[1]);
                 let (bx, by) = (px - n[0], py - n[1]);
@@ -723,8 +734,7 @@ impl RoomFields {
             let a_back = mean(&self.albedo_luma, neg);
             let has_step =
                 !self.steps_proj.data.is_empty() && self.steps_proj.sample(at[0], at[1]) > 0.25;
-            let has_edge =
-                !self.edge_dt.data.is_empty() && self.edge_dt.sample(at[0], at[1]) < 1.5;
+            let has_edge = !self.edge_dt.data.is_empty() && self.edge_dt.sample(at[0], at[1]) < 1.5;
             if a_front - a_back >= 0.15 && (has_step || has_edge) {
                 return true;
             }

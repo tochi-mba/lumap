@@ -334,11 +334,7 @@ mod tests {
         symlink(&secret, &link).unwrap();
 
         let files = Files::new(Box::new(RealDisk), Duration::ZERO);
-        files.set_show_context(Some(show_ctx(
-            "pc-1",
-            &show_dir.to_string_lossy(),
-            false,
-        )));
+        files.set_show_context(Some(show_ctx("pc-1", &show_dir.to_string_lossy(), false)));
         let link_str = link.to_string_lossy().to_string();
         assert_eq!(files.text_file(&link_str), None);
         assert!(files.settle(LIMIT));

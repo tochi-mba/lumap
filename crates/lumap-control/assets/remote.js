@@ -437,6 +437,7 @@ function applyState(s) {
   state.auto_locked = !!s.auto_locked;
   state.beam_dimming = s.beam_dimming || null;
   state.tool_on_wall = s.tool_on_wall || null;
+  state.aim = s.aim || null;
   state.last_night = s.last_night || '';
   applyRole(s.role);
   playFromState(state.game);
@@ -605,6 +606,7 @@ function renderChrome() {
   const beamText = state.role === 'full' && state.beam_dimming ? String(state.beam_dimming) : '';
   beam.hidden = !beamText;
   beam.textContent = beamText;
+  renderAimOverlay($('aim-overlay-host'), (state.role === 'full' || state.role === 'room') ? state.aim : null);
   $('room-dot').hidden = !(state.ambient && state.ambient.showing);
   $('game-dot').hidden = !(state.game && state.game.active);
 }
@@ -906,7 +908,9 @@ const AIM_ARROWS = { left: '←', right: '→', up: '↑', down: '↓', back: '�
 let lastAimAnnouncement = '';
 
 function aimShortWords(raw) {
-  return String(raw || '').trim().split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
+  const text = String(raw || '').trim();
+  if (text.startsWith('Can you read this?')) return text;
+  return text.split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
 }
 
 // Renders steady seen dots, empty out-of-view rings, camera-perspective arrow, and <= 4 words

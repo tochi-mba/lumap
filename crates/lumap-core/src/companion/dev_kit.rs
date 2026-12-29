@@ -220,9 +220,7 @@ impl BrainEndpoint {
         let env = self.api_key_env.trim();
         if !env.is_empty()
             && (env.starts_with("sk-")
-                || !env
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                || !env.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
         {
             return Err("Give an environment variable name, never a raw API key.");
         }
@@ -445,11 +443,7 @@ mod tests {
         assert!(guest_ok.starts_with("id: 2\nevent: person_entered\ndata: "));
         assert!(guest_ok.ends_with("\n\n"));
 
-        let batch = format_sse_batch(
-            CompanionAsker::OutsideAi,
-            &[private_ev, public_ev],
-            1,
-        );
+        let batch = format_sse_batch(CompanionAsker::OutsideAi, &[private_ev, public_ev], 1);
         assert_eq!(batch.len(), 1);
         assert!(batch[0].contains("person_entered"));
     }
@@ -552,7 +546,10 @@ mod tests {
             },
         ];
         let report = run_bench(&turns);
-        assert_eq!((report.allowed, report.asked_first, report.refused), (1, 1, 2));
+        assert_eq!(
+            (report.allowed, report.asked_first, report.refused),
+            (1, 1, 2)
+        );
         let text = report.format_text();
         assert!(text.contains("ALLOWED"));
         assert!(text.contains("ASKS FIRST"));

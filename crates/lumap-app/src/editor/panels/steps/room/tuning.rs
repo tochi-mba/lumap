@@ -199,6 +199,11 @@ pub(super) fn controls(
     if effect == RoomEffect::RoomApart {
         super::apart::controls(ui, editor, id, t.apart);
     }
+    if effect == RoomEffect::FadeTheRoom {
+        super::fade::controls(ui, editor, id, t.fade);
+        clutter_row(ui, editor, id, effect, t.respect_clutter);
+        return;
+    }
     share_with_tip(
         ui,
         editor,
@@ -220,17 +225,7 @@ pub(super) fn controls(
         );
     }
     // The shadow effects are drawn for people, wherever they stand: no clutter to keep off.
-    if effect.scan_tags().contains(&ScanLayer::Clutter) {
-        switch_with_tip(
-            ui,
-            editor,
-            id,
-            ("Respect keep-dark clutter", "respect_clutter"),
-            t.respect_clutter,
-            Some("Keeps light off areas the scan marked as clutter to leave dark."),
-            |tuning, on| tuning.respect_clutter = on,
-        );
-    }
+    clutter_row(ui, editor, id, effect, t.respect_clutter);
     if effect.uses_live_camera_bonus() {
         switch_with_tip(
             ui,
@@ -267,6 +262,20 @@ pub(super) fn controls(
             RichText::new("Follows the game controller once it is located in the room.")
                 .weak()
                 .small(),
+        );
+    }
+}
+
+fn clutter_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str, effect: RoomEffect, now: bool) {
+    if effect.scan_tags().contains(&ScanLayer::Clutter) {
+        switch_with_tip(
+            ui,
+            editor,
+            id,
+            ("Respect keep-dark clutter", "respect_clutter"),
+            now,
+            Some("Keeps light off areas the scan marked as clutter to leave dark."),
+            |tuning, on| tuning.respect_clutter = on,
         );
     }
 }
@@ -382,6 +391,7 @@ mod tests {
             RoomEffect::ShadowMonsters,
             RoomEffect::ChristmasRoom,
             RoomEffect::RoomApart,
+            RoomEffect::FadeTheRoom,
         ] {
             assert!(reads_tuning(e), "{e:?}");
         }

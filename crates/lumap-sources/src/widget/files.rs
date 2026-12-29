@@ -434,7 +434,8 @@ impl Files {
         let target = Path::new(path);
         c.texts.retain(|t| t.path != path);
         c.photos.retain(|d| d.path != target);
-        c.listings.retain(|l| !l.key.starts_with(&format!("{path}\n")));
+        c.listings
+            .retain(|l| !l.key.starts_with(&format!("{path}\n")));
         c.changes += 1;
     }
 

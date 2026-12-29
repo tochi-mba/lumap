@@ -107,7 +107,10 @@ fn every_face_runs_calm_hour_moment_and_returns_byte_exact() {
             step += 1;
         }
         assert!(active_seen, "{face:?} never activated");
-        assert!(diff_seen, "{face:?} showed no visible hour moment at 13:00:02");
+        assert!(
+            diff_seen,
+            "{face:?} showed no visible hour moment at 13:00:02"
+        );
         assert!(!peak_white, "{face:?} spiked to full white during moment");
         let dur = ended_at.expect("moment must end before 13:00:10");
         assert!(

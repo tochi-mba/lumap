@@ -1,7 +1,9 @@
 //! "Is this still <Room>?" confirmation card, known-room listing, camera-missing copy, and
 //! room-grouped recent shows for the welcome page.
 
-use super::state::ambient_room::{read_room_id, room_id_for, sanitize_room_id, write_room_id, RoomAmbient};
+use super::state::ambient_room::{
+    read_room_id, room_id_for, sanitize_room_id, write_room_id, RoomAmbient,
+};
 use super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::project::Project;
@@ -22,9 +24,15 @@ pub enum RoomWhy {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
     Ask,
-    NewName { draft: String, error: Option<String> },
+    NewName {
+        draft: String,
+        error: Option<String>,
+    },
     PickKnown,
-    Done { message: String, offer_scan: bool },
+    Done {
+        message: String,
+        offer_scan: bool,
+    },
 }
 
 /// Per-session state of the room-confirmation card.
@@ -171,7 +179,11 @@ pub(crate) fn unsaved_warnings_card(
         for w in warnings {
             lumap_session::scan::home::mark_unsaved_warned(&w.folder);
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(&w.message).small().color(crate::theme::WARNING));
+                ui.label(
+                    RichText::new(&w.message)
+                        .small()
+                        .color(crate::theme::WARNING),
+                );
                 if ui.small_button("Open it").clicked() {
                     actions.open = true;
                 }
@@ -184,7 +196,10 @@ pub(crate) fn unsaved_warnings_card(
 /// Groups recent show paths under room headings: the active room first, other rooms
 /// alphabetically, and shows with no `room = "<id>"` last under `"No room yet"`.
 #[must_use]
-pub fn group_recent_by_room(paths: &[PathBuf], current_room: Option<&str>) -> Vec<(String, Vec<PathBuf>)> {
+pub fn group_recent_by_room(
+    paths: &[PathBuf],
+    current_room: Option<&str>,
+) -> Vec<(String, Vec<PathBuf>)> {
     let mut named: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
     let mut none: Vec<PathBuf> = Vec::new();
     for path in paths {
@@ -227,7 +242,11 @@ pub(crate) fn show(ui: &mut egui::Ui, editor: &mut Editor) {
         return;
     };
     if st.settled {
-        if let Step::Done { message, offer_scan } = &st.step {
+        if let Step::Done {
+            message,
+            offer_scan,
+        } = &st.step
+        {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(message).small());
                 if *offer_scan && ui.small_button("Scan this projector").clicked() {
@@ -239,7 +258,11 @@ pub(crate) fn show(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     if st.deferred {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Room not confirmed").small().color(crate::theme::WARNING));
+            ui.label(
+                RichText::new("Room not confirmed")
+                    .small()
+                    .color(crate::theme::WARNING),
+            );
             if ui.small_button("Answer now").clicked() {
                 st.deferred = false;
                 st.step = Step::Ask;

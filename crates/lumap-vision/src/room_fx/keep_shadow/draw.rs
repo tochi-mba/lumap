@@ -237,6 +237,9 @@ impl KeepShadow {
                         *c += (f * bright * grain - *c) * much;
                     }
                 }
+                for c in &mut rgb {
+                    *c = c.min(0.94);
+                }
                 px.copy_from_slice(&straight(rgb, 1.0));
             }
         }
@@ -299,7 +302,7 @@ impl KeepShadow {
                 let glow = near.powi(3) * (0.34 + 0.22 * tick);
                 let mut a = [core * there; 3];
                 for ((a, hot), rgb) in a.iter_mut().zip(hot).zip(rgb) {
-                    *a = *a * hot + glow * there * (0.45 * hot + 0.55 * rgb);
+                    *a = (*a * hot + glow * there * (0.45 * hot + 0.55 * rgb)).min(0.92);
                 }
                 if closing && d > 9.0 * k && d < 17.0 * k {
                     let round = dy.atan2(dx) / std::f32::consts::TAU;

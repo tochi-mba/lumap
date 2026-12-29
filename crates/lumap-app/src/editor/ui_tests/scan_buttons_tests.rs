@@ -126,10 +126,11 @@ fn non_camera_scan_failure_shows_reason_and_scan_again_without_camera_buttons() 
     h.run_steps(3);
     assert!(h.query_by_label("The scan could not finish").is_some());
     // The failure message also updates the status bar, so allow both nodes.
-    assert!(h
-        .query_all_by_label("Could not save the scan folder on disk.")
-        .count()
-        >= 1);
+    assert!(
+        h.query_all_by_label("Could not save the scan folder on disk.")
+            .count()
+            >= 1
+    );
     assert!(h.query_by_label("Scan again").is_some());
     assert!(h.query_by_label(RETRY_CAMERA).is_none());
     assert!(h

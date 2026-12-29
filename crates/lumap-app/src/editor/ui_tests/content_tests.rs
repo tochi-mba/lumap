@@ -897,3 +897,70 @@ fn wall_apps_filter_shows_four_apps_and_maps_every_tile_to_one_kind() {
     assert_eq!(kind_of_tile(&Tile::Pattern(TestPattern::Grid)), Kind::SetUp);
     assert_eq!(kind_of_tile(&Tile::FineGridFromScan), Kind::SetUp);
 }
+
+#[test]
+fn wall_app_starts_from_tile_says_needs_and_ends_with_escape_keeping_drawing() {
+    use crate::editor::panels::steps::content::wall_apps_ui::{DRAWING_KEPT, NEEDS_CAMERA_FIX};
+    use egui_kittest::kittest::NodeT as _;
+    use lumap_core::library::Kind;
+    use lumap_core::project::{PaintInput, SourceKind};
+
+    let mut h = on_content();
+    click(&mut h, Kind::WallApp.label());
+    settle(&mut h);
+
+    // Without a camera, Paint with your hand announces its kind and need via AccessKit
+    // and shows the plain-English fix on hover before the user clicks.
+    let desc = h
+        .get_by_label("Paint with your hand")
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(desc.contains("wall app"), "{desc}");
+    assert!(desc.contains("needs a camera"), "{desc}");
+    h.get_by_label("Paint with your hand").hover();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains(NEEDS_CAMERA_FIX).count() >= 1,
+        "expected camera fix copy on hover"
+    );
+
+    // Starting a wall app puts its Paint source on the wall and marks the tile active.
+    click(&mut h, "Paint with your hand");
+    settle(&mut h);
+    let paint_src = h
+        .state()
+        .editor
+        .project
+        .sources
+        .iter()
+        .find(|s| {
+            matches!(
+                s.kind,
+                SourceKind::Paint {
+                    input: PaintInput::Hand,
+                    ..
+                }
+            )
+        })
+        .map(|s| s.id.clone());
+    assert!(paint_src.is_some(), "expected Paint hand source to exist");
+    let paint_id = paint_src.unwrap();
+
+    // Pressing Escape ends the wall app, keeps the drawing source in the show, and says so.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert_eq!(h.state().editor.status, DRAWING_KEPT);
+    assert!(
+        h.state().editor.project.source(&paint_id).is_some(),
+        "drawing source must stay saved in the show after Escape"
+    );
+    assert!(
+        h.state()
+            .editor
+            .selected_surfaces()
+            .iter()
+            .all(|sid| source_of(&h, sid) != paint_id),
+        "selected surface should no longer display the stopped wall app"
+    );
+}

@@ -127,7 +127,12 @@ fn draw_eye(dx: f64, dy: f64, eye: EyeSpec, px: f64, env: f64) -> (f64, f64, f64
     (light, eye_mix, eye_val)
 }
 
-fn eyes_for(shape: FaceShape, left_open: f64, right_open: f64, brow_lift: f64) -> [Option<EyeSpec>; 2] {
+fn eyes_for(
+    shape: FaceShape,
+    left_open: f64,
+    right_open: f64,
+    brow_lift: f64,
+) -> [Option<EyeSpec>; 2] {
     match shape {
         FaceShape::Tall => [
             Some(EyeSpec {
@@ -215,8 +220,7 @@ pub(super) fn draw(
         let grain = 0.018 * (u * 38.0 + (v * 6.0).sin() * 0.4).sin();
         let panel_inset = cover(u.min(1.0 - u) - 0.08, 0.015) * cover(v.min(1.0 - v) - 0.07, 0.015);
         let mound_d = ((u - 0.5) / 0.42).hypot((v - 0.52) / 0.36);
-        let breath_band =
-            (1.0 - smoothstep(0.35, 1.05, mound_d)) * 0.032 * breath;
+        let breath_band = (1.0 - smoothstep(0.35, 1.05, mound_d)) * 0.032 * breath;
         let mut shade = 0.45 + grain + 0.04 * panel_inset + breath_band;
         let mut eye_mix = 0.0;
         let mut eye_val = 0.0;
@@ -275,7 +279,10 @@ mod tests {
             beat_hit: 0.0,
         };
         let (l_mid, r_mid) = eyelid_openness(1.0, mid, 0.5);
-        assert!(l_mid > r_mid, "left should open ahead of right: {l_mid} vs {r_mid}");
+        assert!(
+            l_mid > r_mid,
+            "left should open ahead of right: {l_mid} vs {r_mid}"
+        );
         let loud = AudioPulse {
             bass: 1.0,
             env: 0.9,
@@ -285,13 +292,25 @@ mod tests {
         let (l_open, r_open) = eyelid_openness(1.0, loud, 0.5);
         assert!(l_open > 0.95 && r_open > 0.80);
 
-        let asleep = draw(0.0, Canvas::new(128, 256), WARM, AudioPulse::QUIET, Some(0.5));
+        let asleep = draw(
+            0.0,
+            Canvas::new(128, 256),
+            WARM,
+            AudioPulse::QUIET,
+            Some(0.5),
+        );
         let awake = draw(0.0, Canvas::new(128, 256), WARM, loud, Some(0.5));
         assert_ne!(asleep.rgba, awake.rgba);
         // Outer border is pure black and no pixel reaches pure white.
         assert_eq!(asleep.pixel(0, 0), [0, 0, 0, 255]);
-        assert!(asleep.rgba.chunks_exact(4).all(|p| p[0] < 210 && p[1] < 210 && p[2] < 210));
-        assert!(awake.rgba.chunks_exact(4).all(|p| p[0] < 210 && p[1] < 210 && p[2] < 210));
+        assert!(asleep
+            .rgba
+            .chunks_exact(4)
+            .all(|p| p[0] < 210 && p[1] < 210 && p[2] < 210));
+        assert!(awake
+            .rgba
+            .chunks_exact(4)
+            .all(|p| p[0] < 210 && p[1] < 210 && p[2] < 210));
     }
 
     #[test]

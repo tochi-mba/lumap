@@ -166,3 +166,136 @@ fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         editor.game_settings(|g| g.set_surface_role(id, role.as_deref()));
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::ui_tests::{click, harness, settings_guard, settle, workspace, FakeDialogs};
+    use egui_kittest::kittest::NodeT;
+    use lumap_core::project::demo_project;
+
+    fn scan_with_depth() -> lumap_session::scan::ScanData {
+        use lumap_vision::depth::{CameraPose, StereoRoomCloud};
+        use lumap_vision::stereo_pose::{StereoPose, StereoRoom};
+
+        let scan = lumap_session::scan::leaning_scan("left");
+        let (w, h) = (16u32, 9u32);
+        let points = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let z = if x >= 8 && (2..7).contains(&y) { 2.0 } else { 3.0 };
+                Some([(f64::from(x) - 8.0) * 0.1, (f64::from(y) - 4.5) * 0.1, z])
+            })
+            .collect();
+        let pose = CameraPose {
+            origin: [0.0, 0.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            down: [0.0, -1.0, 0.0],
+            forward: [0.0, 0.0, 1.0],
+            fx: 100.0,
+            fy: 100.0,
+            cx: 8.0,
+            cy: 4.5,
+            lens: None,
+        };
+        scan.set_room3d_for_test(StereoRoom {
+            pose: StereoPose {
+                a: pose,
+                b: CameraPose {
+                    origin: [0.5, 0.0, 0.0],
+                    ..pose
+                },
+                error_px: 0.1,
+            },
+            cloud: StereoRoomCloud {
+                width: w,
+                height: h,
+                points,
+            },
+            metres: None,
+        });
+        scan
+    }
+
+    #[test]
+    fn the_photo_of_the_room_is_asked_about_and_no_leaves_it_out_of_the_kit() {
+        let _settings = settings_guard();
+        let root = tempfile::tempdir().unwrap();
+        let mut h = harness(Editor::new(demo_project(), None));
+        workspace(&mut h, "Interactive");
+        if h.query_by_label(super::super::game::SPOUT_TOGGLE).is_none() {
+            click(&mut h, super::super::game::DEV_SECTION);
+        }
+
+        // No scan: both checkboxes are disabled and say "Scan the room first".
+        click(&mut h, GAME_KIT);
+        assert!(h.query_by_label(KIT_NO_SCAN).is_some());
+        assert!(h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
+        assert!(h.get_by_label(KIT_ROOM_PHOTO).accesskit_node().is_disabled());
+        click(&mut h, KIT_CLOSE);
+
+        // Single-view scan: depth disabled with honest note, room photo enabled.
+        h.state_mut()
+            .editor
+            .scans
+            .put(lumap_session::scan::leaning_scan("left"));
+        click(&mut h, GAME_KIT);
+        assert!(h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
+        assert!(!h.get_by_label(KIT_ROOM_PHOTO).accesskit_node().is_disabled());
+        assert!(h
+            .query_by_label_contains("This scan has no depth.")
+            .is_some());
+        click(&mut h, KIT_CLOSE);
+
+        // Depth-bearing scan: both enabled and start unticked every time.
+        h.state_mut().editor.scans.put(scan_with_depth());
+        let no_dir = root.path().join("no-photo");
+        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+            folder: Some(no_dir.clone()),
+            ..FakeDialogs::default()
+        });
+        click(&mut h, GAME_KIT);
+        assert!(!h.state().panels.game_kit.unwrap().depth);
+        assert!(!h.state().panels.game_kit.unwrap().room_photo);
+        click(&mut h, KIT_ROOM_PHOTO);
+        click(&mut h, KIT_EXPORT);
+        assert!(h.query_by_label(KIT_PHOTO_ASK_TITLE).is_some());
+        assert!(!no_dir.join("room.jpg").exists());
+        click(&mut h, KIT_PHOTO_NO);
+        assert!(no_dir.join("stage.json").is_file());
+        assert!(!no_dir.join("room.jpg").exists());
+
+        // Confirming Put it in writes both depth.png and room.jpg.
+        let yes_dir = root.path().join("with-both");
+        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+            folder: Some(yes_dir.clone()),
+            ..FakeDialogs::default()
+        });
+        click(&mut h, GAME_KIT);
+        assert!(!h.state().panels.game_kit.unwrap().depth);
+        assert!(!h.state().panels.game_kit.unwrap().room_photo);
+        click(&mut h, KIT_DEPTH);
+        click(&mut h, KIT_ROOM_PHOTO);
+        click(&mut h, KIT_EXPORT);
+        click(&mut h, KIT_PHOTO_YES);
+        assert!(yes_dir.join("depth.png").is_file());
+        assert!(yes_dir.join("room.jpg").is_file());
+        assert!(h.query_by_label_contains("with the depth picture").is_some());
+        assert!(h.query_by_label_contains("with the room's photo").is_some());
+
+        // Pressing Enter defaults to Leave it out.
+        let enter_dir = root.path().join("enter-no");
+        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+            folder: Some(enter_dir.clone()),
+            ..FakeDialogs::default()
+        });
+        click(&mut h, GAME_KIT);
+        click(&mut h, KIT_ROOM_PHOTO);
+        click(&mut h, KIT_EXPORT);
+        h.key_press(egui::Key::Enter);
+        settle(&mut h);
+        assert!(enter_dir.join("stage.json").is_file());
+        assert!(!enter_dir.join("room.jpg").exists());
+    }
+}

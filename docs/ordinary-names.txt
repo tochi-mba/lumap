@@ -2530,6 +2530,8 @@ Zuzu
 Adapter / IP
 Add Wi-Fi camera
 Aim it
+Aim the camera
+Aiming buzz
 Aiming tick sound
 Auto
 Auto-probe IP

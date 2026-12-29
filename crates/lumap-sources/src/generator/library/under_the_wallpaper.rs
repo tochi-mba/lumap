@@ -224,7 +224,10 @@ mod tests {
                 let d0 = (sx - l0.x).hypot(sy - l0.y);
                 let d10 = (sx - l10.x).hypot(sy - l10.y);
                 if d0 > l0.radius * 2.5 && d10 > l10.radius * 2.5 {
-                    assert_eq!(f0.pixel(i64::from(x), i64::from(y)), f10.pixel(i64::from(x), i64::from(y)));
+                    assert_eq!(
+                        f0.pixel(i64::from(x), i64::from(y)),
+                        f10.pixel(i64::from(x), i64::from(y))
+                    );
                     far_checked += 1;
                 }
             }

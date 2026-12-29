@@ -446,3 +446,43 @@ fn the_room_comes_apart_shows_its_own_settings_and_two_colours_only_when_asked()
     assert!(h.state_mut().editor.undo());
     assert!(tuning_of(&h, &id).apart.room_colors, "one step back");
 }
+
+#[test]
+fn fade_the_room_shows_its_four_controls_and_undoes_in_one_step() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.set_size(egui::vec2(1400.0, 1800.0));
+    let id = h
+        .state_mut()
+        .editor
+        .add_source(room(RoomEffect::FadeTheRoom));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    set_test_preview(&mut h, &id);
+    assert!(h.query_by_label("Scan the room first").is_some());
+    assert!(h.query_by_label("How far").is_some());
+    for slider in ["Time to fade", "Light level"] {
+        assert!(
+            h.query_by_role_and_label(Role::Slider, slider).is_some(),
+            "{slider}"
+        );
+    }
+    assert!(h
+        .query_by_role_and_label(Role::CheckBox, "People keep their colour")
+        .is_some());
+    for param in [
+        "fade_stage",
+        "fade_seconds",
+        "fade_light_level",
+        "people_keep_colour",
+    ] {
+        let learn = format!("MIDI learn /source/{id}/{param}");
+        assert!(h.query_by_label(&learn).is_some(), "{learn}");
+    }
+    assert!(h.query_by_label("Tint").is_none());
+    assert!(tuning_of(&h, &id).fade.people_keep_colour);
+    click(&mut h, "People keep their colour");
+    assert!(!tuning_of(&h, &id).fade.people_keep_colour);
+    assert!(h.state_mut().editor.undo());
+    assert!(tuning_of(&h, &id).fade.people_keep_colour, "one step back");
+}

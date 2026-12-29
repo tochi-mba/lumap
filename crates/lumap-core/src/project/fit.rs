@@ -163,6 +163,7 @@ impl Fit {
                 | SourceKind::Paint { .. }
                 | SourceKind::RoomView { .. }
                 | SourceKind::RoomEdges { .. }
+                | SourceKind::BringToLife(_)
                 | SourceKind::Illusion(_)
         )
     }

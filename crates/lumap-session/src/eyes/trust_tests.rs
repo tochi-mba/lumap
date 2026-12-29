@@ -55,7 +55,8 @@ fn run_check_part(
                                 if let Some(f) = &on {
                                     let px = (x - 32) * f.width / 64;
                                     let py = (y - 18) * f.height / 36;
-                                    v += f64::from(f.rgba[((py * f.width + px) * 4) as usize]) * 0.5;
+                                    v +=
+                                        f64::from(f.rgba[((py * f.width + px) * 4) as usize]) * 0.5;
                                 }
                             }
                             let u = v.clamp(0.0, 255.0) as u8;
@@ -214,7 +215,12 @@ fn every_row_of_the_trust_table_gives_the_right_answer() {
     e_legacy.scans.put(legacy_scan);
     run_check_with(&mut e_legacy, &[("legacy-cam", true)], "left", false);
     assert!(!e_legacy.allows_beam_mask("legacy-cam", "left"));
-    let t_legacy = trust(&e_legacy, "legacy-cam", "left", &CameraLiveStatus::default());
+    let t_legacy = trust(
+        &e_legacy,
+        "legacy-cam",
+        "left",
+        &CameraLiveStatus::default(),
+    );
     assert_eq!(t_legacy.wall, WallTrust::Rough);
     assert_eq!(t_legacy.where_mask, None);
     assert_eq!(t_legacy.action, Some("Check it"));

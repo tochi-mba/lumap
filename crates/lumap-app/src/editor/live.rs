@@ -66,6 +66,8 @@ pub struct LiveState {
     pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
     /// What the hands the cameras see are doing.
     pub(super) hands: super::live_hands::HandsAtWork,
+    /// Multi-camera hand and person fusion across proven cameras.
+    pub(super) fusion: lumap_session::eyes::RoomFusion,
     /// The outcome of the last scan, for the lab.
     pub outcome: Option<Result<serde_json::Value, String>>,
     /// The lab started the scan that is running: nobody is at the screen to answer it.

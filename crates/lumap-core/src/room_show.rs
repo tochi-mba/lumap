@@ -24,8 +24,7 @@ pub const ERR_NO_PROJECTOR: &str = "Open the projector first";
 /// Failure message when the camera is asleep or unavailable.
 pub const ERR_CAMERA_ASLEEP: &str = "Wake the camera";
 /// Failure message when the room is too bright for a reliable scan.
-pub const ERR_TOO_BRIGHT: &str =
-    "Too bright to scan. Draw the curtains, or scan in the evening.";
+pub const ERR_TOO_BRIGHT: &str = "Too bright to scan. Draw the curtains, or scan in the evening.";
 /// Fallback decision recorded when no found surface passes the *Sure* gate.
 pub const FALLBACK_STRAIGHT_SCREEN: &str =
     "lumap could not fit anything in this room. It made one straight screen instead.";
@@ -239,7 +238,11 @@ pub fn plan_room_show(candidates: &[FoundCandidate]) -> RoomShowPlan {
         }
     }
 
-    kept.sort_by(|a, b| b.area_px.total_cmp(&a.area_px).then_with(|| a.id.cmp(&b.id)));
+    kept.sort_by(|a, b| {
+        b.area_px
+            .total_cmp(&a.area_px)
+            .then_with(|| a.id.cmp(&b.id))
+    });
     let use_straight_screen_fallback = kept.is_empty();
     if use_straight_screen_fallback {
         decisions.push(FALLBACK_STRAIGHT_SCREEN.to_string());
@@ -423,10 +426,7 @@ mod tests {
         let plan = plan_room_show(&list);
         assert!(plan.kept.is_empty());
         assert!(plan.use_straight_screen_fallback);
-        assert!(plan
-            .decisions
-            .iter()
-            .any(|d| d == FALLBACK_STRAIGHT_SCREEN));
+        assert!(plan.decisions.iter().any(|d| d == FALLBACK_STRAIGHT_SCREEN));
     }
 
     #[test]

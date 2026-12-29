@@ -1,5 +1,7 @@
 use super::super::{AssistantEvent, AssistantSidecar, AssistantState, SidecarRequest};
-use crate::assistant_errors::{daily_cap_reached_sentence, MAX_QUEUED_PROMPTS, QUEUE_FULL_SENTENCE};
+use crate::assistant_errors::{
+    daily_cap_reached_sentence, MAX_QUEUED_PROMPTS, QUEUE_FULL_SENTENCE,
+};
 use crate::settings::AssistantSettings;
 use crate::state::Editor;
 use lumap_core::project::demo_project;
@@ -14,10 +16,7 @@ struct RecordingSidecar {
 }
 
 impl RecordingSidecar {
-    fn new(
-        sent: Arc<Mutex<Vec<SidecarRequest>>>,
-        replies: Vec<Vec<AssistantEvent>>,
-    ) -> Self {
+    fn new(sent: Arc<Mutex<Vec<SidecarRequest>>>, replies: Vec<Vec<AssistantEvent>>) -> Self {
         Self {
             sent,
             replies: replies.into(),

@@ -768,13 +768,18 @@ fn main_camera_alone_scanned_dims_somebody_and_shows_notes() {
 
     // Somebody steps into the left-center of the beam: main camera dims them.
     person.store(true, Ordering::SeqCst);
-    let dimmed = until_synced(&mut h, &projector, Some(&main_bg), "main dimmed left", |b| {
-        b.pass(0.34, 0.5) < 0.01 && b.pass(0.90, 0.5) > 0.99
-    });
+    let dimmed = until_synced(
+        &mut h,
+        &projector,
+        Some(&main_bg),
+        "main dimmed left",
+        |b| b.pass(0.34, 0.5) < 0.01 && b.pass(0.90, 0.5) > 0.99,
+    );
     assert!(dimmed.pass(0.90, 0.5) > 0.99);
 
     // Held by a scan/check after judging -> dims wall safely to <= 30 %.
-    h.state_mut().set_camera_busy(Some("Main Cam (beam test)"), true);
+    h.state_mut()
+        .set_camera_busy(Some("Main Cam (beam test)"), true);
     h.step();
     assert!(beam(&mut h, &projector).unwrap().pass(0.90, 0.5) <= 0.30);
 }

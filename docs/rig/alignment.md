@@ -42,15 +42,22 @@ Open **Details** for the expert counts (`within, off, not measured`), the goal i
 <details>
 <summary>How it works</summary>
 
-Each surface's outline goes up on its projector as a thin line over plain grey, and the camera photographs the wall with the
-lines and without. For every side lumap finds the object's real edge in the grey photo and measures, sample by sample along
-the side, how far the line landed from it in camera pixels. A straight side gives an offset at each end, so a line that landed
-slanted is straightened and not only moved. A curved outline (a mask of many points, a Bezier mesh's edge) is measured point by
-point. Outlines that share an edge are photographed separately. A wide lens bends straight edges in the picture: lumap takes
-out the bend that the room scan measured first.
+Each check shows a short sequence of calm still pictures (up to eight for a room of touching surfaces, with a progress line
+such as *Checking every edge: photo 3 of 8* and the time left). Each picture lights a group of surfaces slightly inside their
+outlines while lighting everything else at the same level in its partner picture, so the overall brightness and phone
+exposure stay steady without flashing full white. If a lit face clips white, that pair repeats once at half level.
 
-A side is not measured along the projector's own frame, outside what the scan saw, when it is too short, when no edge is found
-or no line seen, and when the photo is over-exposed.
+For every side, lumap moves both partner photos into linear light, subtracts the scan's dark frame, and finds where
+`(A - B) / (A + B)` crosses zero on the object's own face. Measuring inside the outline at two distances (6 and 14 projector
+pixels, or 3 and 6 on narrow faces between 16 and 40 pixels wide) and projecting back to the outline removes depth-edge jumps
+and paint-colour bias without needing a scale estimate from the scan. A straight side gives an offset at each end, so a
+slanted side is straightened as well as moved; a curved outline is measured point by point.
+
+Two built-in checks guard every reading: the spacing between the two inner edges must agree with the scan's local scale, and
+the surface's interior on/off pattern must match the group it was lit in. When a side cannot be read, the sheet states why in
+plain words (*too narrow to check*, *the light fell on something else*, *no edge*, *over-exposed*, or *runs along the
+projector's frame*). Pressing **Stop the alignment check** ends immediately and restores the wall as it was. The check never
+runs during a live show.
 
 **Apply corrections** moves the corners, the mask points or the mesh's edge by what was measured, carried into projector pixels
 by the scan. A check belongs to the surfaces as they were when it was made: if one has changed since (its mask or mesh edited, a

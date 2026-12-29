@@ -609,7 +609,6 @@ pub fn may_change_round_in(
     )
 }
 
-
 #[cfg(test)]
 #[path = "roles_tests.rs"]
 mod tests;

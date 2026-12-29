@@ -263,9 +263,7 @@ fn copilot_empty_state_says_key_is_missing_with_three_steps_and_cost() {
         assert!(h
             .query_by_label("1. Create a key in the Anthropic Console.")
             .is_some());
-        assert!(h
-            .query_by_label("Open Anthropic API keys")
-            .is_some());
+        assert!(h.query_by_label("Open Anthropic API keys").is_some());
         assert!(h.query_by_label("Open Settings").is_some());
     }
 }

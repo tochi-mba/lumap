@@ -15,9 +15,7 @@ pub mod sheet;
 use super::super::LumapApp;
 use lumap_core::words::count;
 use lumap_vision::align::{self, Check, Measure, Outline, Shift, Why};
-use lumap_vision::proven_score::{
-    score_sides, ProvenReport, SampleReading, SideInput,
-};
+use lumap_vision::proven_score::{score_sides, ProvenReport, SampleReading, SideInput};
 use lumap_vision::Rgba;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -321,11 +319,7 @@ fn side_length_px(outline: Option<&Outline>, idx: usize) -> f64 {
     let Some(side) = outline.and_then(|o| o.sides.get(idx)) else {
         return 1.0;
     };
-    let len: f64 = side
-        .points
-        .windows(2)
-        .map(|w| w[0].distance(w[1]))
-        .sum();
+    let len: f64 = side.points.windows(2).map(|w| w[0].distance(w[1])).sum();
     len.max(1.0)
 }
 
@@ -368,10 +362,7 @@ fn check_to_side_input(
                 })
                 .collect();
             if let Some((a, b)) = r.ends {
-                let max_sample = obs
-                    .iter()
-                    .map(|s| s.miss_px.abs())
-                    .fold(0.0_f64, f64::max);
+                let max_sample = obs.iter().map(|s| s.miss_px.abs()).fold(0.0_f64, f64::max);
                 if obs.is_empty() || a.abs().max(b.abs()) > max_sample {
                     for end in [a, b] {
                         obs.push(SampleReading {
@@ -395,7 +386,7 @@ fn check_to_side_input(
             (obs, false)
         }
         Measure::Not(Why::OnFrame) => (Vec::new(), true),
-        Measure::Not(Why::NotInCamera | Why::TooShort) => (
+        Measure::Not(Why::NotInCamera | Why::TooShort | Why::TooNarrow) => (
             vec![SampleReading {
                 miss_px: 0.0,
                 sigma_px: 0.0,
@@ -406,7 +397,7 @@ fn check_to_side_input(
             false,
         ),
         Measure::Not(Why::NoEdge | Why::NoLine) => (Vec::new(), false),
-        Measure::Not(Why::OverExposed) => (
+        Measure::Not(Why::OverExposed | Why::WrongTarget) => (
             vec![SampleReading {
                 miss_px: 0.0,
                 sigma_px: 1.0,
@@ -498,7 +489,8 @@ impl LumapApp {
                     self.editor
                         .edit_named(align::solve::UNDO_LABEL, move |project| {
                             for old in revert {
-                                if let Some(s) = project.surfaces.iter_mut().find(|s| s.id == old.id)
+                                if let Some(s) =
+                                    project.surfaces.iter_mut().find(|s| s.id == old.id)
                                 {
                                     s.follow(old.warp);
                                     s.masks = old.masks;
@@ -602,15 +594,14 @@ impl LumapApp {
         self.live.align.previous.extend(previous);
         let moved = edits.len();
         if moved > 0 {
-            self.editor
-                .edit_named(align::solve::UNDO_LABEL, move |p| {
-                    for (id, warp, masks) in edits {
-                        if let Some(s) = p.surfaces.iter_mut().find(|s| s.id == id) {
-                            s.follow(warp);
-                            s.masks = masks;
-                        }
+            self.editor.edit_named(align::solve::UNDO_LABEL, move |p| {
+                for (id, warp, masks) in edits {
+                    if let Some(s) = p.surfaces.iter_mut().find(|s| s.id == id) {
+                        s.follow(warp);
+                        s.masks = masks;
                     }
-                });
+                }
+            });
         }
         if let Some(r) = &mut self.live.align.report {
             r.applied = true;
@@ -856,7 +847,8 @@ mod tests {
 
         // Gain of 0.1 px out of 2.0 px (< 25% of predicted) is reverted.
         let mut tiny = make_report(1.9);
-        let (rev_tiny, worst_tiny) = revert_worse_surfaces(&mut tiny, vec![(old_surface.clone(), 2.0)]);
+        let (rev_tiny, worst_tiny) =
+            revert_worse_surfaces(&mut tiny, vec![(old_surface.clone(), 2.0)]);
         assert_eq!(rev_tiny.len(), 1);
         assert!((worst_tiny - 2.0).abs() < 1e-12);
 

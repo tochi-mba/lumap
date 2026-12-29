@@ -191,7 +191,14 @@ pub(super) fn draw_surface_view_sides(
     let viewpoints = editor.project.viewpoints.clone();
     for i in 0..4 {
         let mid_proj = sides::along(warp, i, 0.5);
-        let Some(pos) = proj_to_screen(rect, scan, &canvas.seen_from, &viewpoints, mid_proj, sheet.as_ref()) else {
+        let Some(pos) = proj_to_screen(
+            rect,
+            scan,
+            &canvas.seen_from,
+            &viewpoints,
+            mid_proj,
+            sheet.as_ref(),
+        ) else {
             continue;
         };
         let pos = rect.clamp(pos);
@@ -202,19 +209,51 @@ pub(super) fn draw_surface_view_sides(
             Sense::click_and_drag(),
         );
         let label = side_label(sid, i);
-        resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
-        paint_side_bar(painter, rect, scan, &canvas.seen_from, &viewpoints, warp, i, pos, sheet.as_ref());
+        resp.widget_info(move || {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone())
+        });
+        paint_side_bar(
+            painter,
+            rect,
+            scan,
+            &canvas.seen_from,
+            &viewpoints,
+            warp,
+            i,
+            pos,
+            sheet.as_ref(),
+        );
         if resp.clicked() {
-            editor.selection = Selection::Surface { id: sid.to_string(), mask: None };
+            editor.selection = Selection::Surface {
+                id: sid.to_string(),
+                mask: None,
+            };
             editor.extra_selected.clear();
             set_active_handle(ui.ctx(), sid, Handle::Side(i));
             interacted = true;
         }
         if resp.drag_started() {
-            let from_pos = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(pos);
-            let start_proj = view_to_proj(scan, &canvas.seen_from, &viewpoints, to_view_norm(rect, from_pos), sheet.as_ref()).unwrap_or(mid_proj);
+            let from_pos = ui
+                .input(|i| i.pointer.press_origin())
+                .or(resp.interact_pointer_pos())
+                .unwrap_or(pos);
+            let start_proj = view_to_proj(
+                scan,
+                &canvas.seen_from,
+                &viewpoints,
+                to_view_norm(rect, from_pos),
+                sheet.as_ref(),
+            )
+            .unwrap_or(mid_proj);
             ui.data_mut(|d| {
-                d.insert_temp(resp.id, SideGrab { start_proj, warp: warp.clone(), sheet });
+                d.insert_temp(
+                    resp.id,
+                    SideGrab {
+                        start_proj,
+                        warp: warp.clone(),
+                        sheet,
+                    },
+                );
             });
             set_active_handle(ui.ctx(), sid, Handle::Side(i));
             interacted = true;
@@ -222,7 +261,21 @@ pub(super) fn draw_surface_view_sides(
         if resp.dragged() {
             let grab = ui.data(|d| d.get_temp::<SideGrab>(resp.id));
             if let (Some(pointer), Some(grab)) = (resp.interact_pointer_pos(), grab) {
-                apply_side_drag(ui, painter, rect, editor, canvas, scan, &viewpoints, sid, i, pointer, &grab, &others, snap_on);
+                apply_side_drag(
+                    ui,
+                    painter,
+                    rect,
+                    editor,
+                    canvas,
+                    scan,
+                    &viewpoints,
+                    sid,
+                    i,
+                    pointer,
+                    &grab,
+                    &others,
+                    snap_on,
+                );
                 interacted = true;
             }
         }
@@ -306,8 +359,22 @@ fn paint_side_bar(
     pos: Pos2,
     sheet: Option<&Homography>,
 ) {
-    let a = proj_to_screen(rect, scan, seen_from, viewpoints, sides::along(warp, side_idx, 0.0), sheet);
-    let b = proj_to_screen(rect, scan, seen_from, viewpoints, sides::along(warp, side_idx, 1.0), sheet);
+    let a = proj_to_screen(
+        rect,
+        scan,
+        seen_from,
+        viewpoints,
+        sides::along(warp, side_idx, 0.0),
+        sheet,
+    );
+    let b = proj_to_screen(
+        rect,
+        scan,
+        seen_from,
+        viewpoints,
+        sides::along(warp, side_idx, 1.0),
+        sheet,
+    );
     let dir = match (a, b) {
         (Some(p0), Some(p1)) if p0.distance(p1) > 1e-3 => (p1 - p0).normalized(),
         _ if side_idx % 2 == 0 => egui::vec2(1.0, 0.0),
@@ -318,7 +385,10 @@ fn paint_side_bar(
         [pos - off, pos + off],
         Stroke::new(4.5, Color32::from_black_alpha(190)),
     );
-    painter.line_segment([pos - off, pos + off], Stroke::new(2.5, crate::theme::SIGNAL));
+    painter.line_segment(
+        [pos - off, pos + off],
+        Stroke::new(2.5, crate::theme::SIGNAL),
+    );
 }
 
 fn to_view_norm(rect: Rect, pos: Pos2) -> Vec2 {
@@ -334,7 +404,9 @@ pub(super) fn nudge_active_in_view(ui: &egui::Ui, editor: &mut Editor) -> bool {
     if ui.ctx().egui_wants_keyboard_input() {
         return false;
     }
-    let Some(active) = ui.ctx().data(|d| d.get_temp::<ActiveViewHandle>(active_handle_key()))
+    let Some(active) = ui
+        .ctx()
+        .data(|d| d.get_temp::<ActiveViewHandle>(active_handle_key()))
     else {
         return false;
     };

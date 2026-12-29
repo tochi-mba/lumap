@@ -84,7 +84,11 @@ fn recording_gate_allows_only_people_controllers_full_phone_and_local_osc() {
             osc_origin: OscOrigin::Network,
         };
         let err = e
-            .dispatch_with_context(CommandEnvelope::new(Actor::PhoneRemote, rec_cmd()), ctx, 1.0)
+            .dispatch_with_context(
+                CommandEnvelope::new(Actor::PhoneRemote, rec_cmd()),
+                ctx,
+                1.0,
+            )
             .unwrap_err();
         assert_eq!(err, REFUSE_SCOPED_PHONE);
         assert_eq!(e.record_ask, None);
@@ -119,7 +123,9 @@ fn midi_pad_live_stop_needs_second_press_and_local_osc_packet_records() {
         channel: 0,
         note: 36,
     };
-    e.project.midi.learn(key, "/record/toggle", MidiMode::Button);
+    e.project
+        .midi
+        .learn(key, "/record/toggle", MidiMode::Button);
     let press = MidiEvent { key, value: 127 };
 
     // Idle: first press starts recording immediately and says so in status.

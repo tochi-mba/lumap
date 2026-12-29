@@ -12,13 +12,14 @@ use lumap_vision::calib::directions::{
 };
 use lumap_vision::calib::focal;
 use lumap_vision::calib::polish::{polish_room, PolishReading, PolishState};
-use lumap_vision::calib::trust::{self, FaceSeen, Trust};
+use lumap_vision::calib::trust::{self, FaceSeen, Knows, Trust};
 use lumap_vision::calib::upgrade::{
     upgrade_from_trust, UpgradeError, UpgradedRoom, DEPTH_NOT_SURE, PARALLEL_FACES_REASON,
 };
 use lumap_vision::facets::Planes;
 use lumap_vision::homography::{fit_relief_plane, TwoViewRule};
 use lumap_vision::lens::{self, LensDistortion};
+use lumap_vision::stereo_pose::MIN_POINTS;
 
 /// Maximum number of largest flat faces inspected for single-scan depth.
 const MAX_FACES: usize = 8;
@@ -157,22 +158,23 @@ fn filter_readings_in_faces(
     lens: Option<&LensDistortion>,
     camera: &CameraIntrinsics,
 ) -> Vec<PolishReading> {
-    let polys: Vec<Option<Vec<Vec2>>> = orig_indices
+    let polys: Vec<Vec<Vec<Vec2>>> = orig_indices
         .iter()
         .map(|&orig| {
-            let f = planes.faces.get(orig)?;
-            if f.outline.is_empty() {
-                return None;
-            }
-            Some(f.outline.iter().map(|&v| undistort_opt(lens, v)).collect())
+            planes
+                .faces
+                .iter()
+                .filter(|f| f.plane == orig && !f.outline.is_empty())
+                .map(|f| f.outline.iter().map(|&v| undistort_opt(lens, v)).collect())
+                .collect()
         })
         .collect();
     readings
         .into_iter()
         .filter(|r| {
-            polys.get(r.face).and_then(Option::as_deref).is_some_and(|poly| {
+            polys.get(r.face).is_some_and(|face_polys| {
                 let p = camera.pixel(r.ray).unwrap_or(Vec2::ZERO);
-                inside_polygon(p, poly)
+                face_polys.iter().any(|poly| inside_polygon(p, poly))
             })
         })
         .collect()
@@ -225,36 +227,61 @@ fn fit_face_qs_and_readings(
     remap_fitted_readings(face_samples, raw_readings)
 }
 
-/// Attempts the single-scan projective upgrade (`upgrade_from_trust` + `polish_room`) on `scan`.
-#[must_use]
-pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleScanOutcome {
-    let lens = scan.lens();
-    let Some(rule) = lens::fit_two_view_rule(&scan.corr, lens.as_ref()) else {
-        return SingleScanOutcome::FlatOrTooFew;
-    };
-    let Some(planes) = Planes::find(&scan.corr, lens.as_ref(), Some(rule)) else {
-        return SingleScanOutcome::FlatOrTooFew;
-    };
-    if planes.flat.len() < 2 || planes.faces.len() < 2 {
-        return SingleScanOutcome::FlatOrTooFew;
+fn honest_focal_error(known: Option<focal::FocalEstimate>) -> f64 {
+    known.map_or(focal::GUESS_ERROR_SHARE, |e| {
+        if e.error_share.is_finite() && e.error_share >= 0.0 {
+            e.error_share
+        } else {
+            focal::GUESS_ERROR_SHARE
+        }
+    })
+}
+
+struct TrustContext {
+    rule: TwoViewRule,
+    planes: Planes,
+    camera: CameraIntrinsics,
+}
+
+fn outcome_without_depth(knows: Knows) -> SingleScanOutcome {
+    match knows {
+        Knows::Disagrees(_) => SingleScanOutcome::DepthUnsure(knows.says()),
+        Knows::FacesOnly | Knows::FacesUnchecked => {
+            SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON)
+        }
+        Knows::OneFlatWall | Knows::Nothing | Knows::Full | Knows::DepthUnsureTilt => {
+            SingleScanOutcome::FlatOrTooFew
+        }
     }
-    let camera =
-        CameraIntrinsics::with_lens(scan.corr.cam_w, scan.corr.cam_h, focal_px, lens.as_ref());
-    let lines = extract_straight_lines(&scan.white, lens.as_ref());
-    let up = find_room_up(&lines, &camera);
+}
+
+fn build_faces_seen(
+    planes: &Planes,
+    white: &lumap_vision::Gray,
+    lens: Option<&LensDistortion>,
+    camera: &CameraIntrinsics,
+) -> (
+    Option<lumap_vision::calib::directions::Direction3>,
+    Vec<FaceSeen>,
+) {
+    if planes.faces.is_empty() {
+        return (None, Vec::new());
+    }
+    let lines = extract_straight_lines(white, lens);
+    let up = find_room_up(&lines, camera);
     let face_limit = planes.faces.len().min(MAX_FACES);
-    let faces_seen: Vec<FaceSeen> = planes.faces[..face_limit]
+    let faces = planes.faces[..face_limit]
         .iter()
         .map(|face| {
             let outline: Vec<Vec2> = face
                 .outline
                 .iter()
-                .map(|&p| undistort_opt(lens.as_ref(), p))
+                .map(|&p| undistort_opt(lens, p))
                 .collect();
             let width = face_width_px(&outline);
             let level = up
                 .as_ref()
-                .and_then(|u| find_face_level(&lines, &outline, width, u, &camera));
+                .and_then(|u| find_face_level(&lines, &outline, width, u, camera));
             FaceSeen {
                 outline,
                 upright: up.is_some(),
@@ -262,32 +289,115 @@ pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleSc
             }
         })
         .collect();
-    let focal_error = if focal_px.is_some() {
-        0.02
-    } else {
-        focal::GUESS_ERROR_SHARE
-    };
+    (up, faces)
+}
+
+/// Fast faceless trust check that immediately classifies flat walls and sparse scans without
+/// running plane fitting or straight-line extraction.
+#[must_use]
+pub fn quick_trust(scan: &ScanData, known: Option<focal::FocalEstimate>) -> Trust {
+    let lens = scan.lens();
+    let camera = CameraIntrinsics::with_lens(
+        scan.corr.cam_w,
+        scan.corr.cam_h,
+        known.map(|e| e.focal_px),
+        lens.as_ref(),
+    );
+    trust::judge(&trust::Scan {
+        corr: &scan.corr,
+        lens: lens.as_ref(),
+        rule: None,
+        camera,
+        focal_error: honest_focal_error(known),
+        up: None,
+        faces: &[],
+        last_time: None,
+    })
+}
+
+fn evaluate_trust(
+    scan: &ScanData,
+    known: Option<focal::FocalEstimate>,
+) -> (Trust, Option<TrustContext>) {
+    let quick = quick_trust(scan, known);
+    if quick.knows == Knows::OneFlatWall || quick.tested.readings < MIN_POINTS {
+        return (quick, None);
+    }
+    let lens = scan.lens();
+    let camera = CameraIntrinsics::with_lens(
+        scan.corr.cam_w,
+        scan.corr.cam_h,
+        known.map(|e| e.focal_px),
+        lens.as_ref(),
+    );
+    let focal_error = honest_focal_error(known);
+    let rule = lens::fit_two_view_rule(&scan.corr, lens.as_ref());
+    let planes = Planes::find(&scan.corr, lens.as_ref(), rule);
+    let (up, faces_seen) = planes
+        .as_ref()
+        .map(|p| build_faces_seen(p, &scan.white, lens.as_ref(), &camera))
+        .unwrap_or_default();
     let verdict = trust::judge(&trust::Scan {
         corr: &scan.corr,
         lens: lens.as_ref(),
-        rule: Some(&rule),
+        rule: rule.as_ref(),
         camera,
         focal_error,
         up: up.as_ref(),
         faces: &faces_seen,
         last_time: None,
     });
-    if !verdict.knows.depth() {
-        return SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON);
+    let context = match (rule, planes) {
+        (Some(rule), Some(planes)) => Some(TrustContext {
+            rule,
+            planes,
+            camera,
+        }),
+        _ => None,
+    };
+    (verdict, context)
+}
+
+/// Judges how much `scan` can know of the room using its two-view rule, flat face outlines,
+/// photo edge directions, and the camera's honest focal error.
+#[must_use]
+pub fn judge_scan_trust(scan: &ScanData, known: Option<focal::FocalEstimate>) -> Trust {
+    evaluate_trust(scan, known).0
+}
+
+/// Attempts the single-scan projective upgrade (`upgrade_from_trust` + `polish_room`) on `scan`
+/// using the camera's honest [`focal::FocalEstimate`] error share, always returning the computed
+/// [`Trust`].
+#[must_use]
+pub fn try_single_scan_depth_with_lens(
+    scan: &ScanData,
+    known: Option<focal::FocalEstimate>,
+) -> (SingleScanOutcome, Trust) {
+    let (verdict, context) = evaluate_trust(scan, known);
+    let Some(ctx) = context else {
+        return (outcome_without_depth(verdict.knows), verdict);
+    };
+    if ctx.planes.flat.len() < 2 || ctx.planes.faces.len() < 2 || !verdict.knows.depth() {
+        return (outcome_without_depth(verdict.knows), verdict);
     }
-    let plane_count = planes.flat.len().min(MAX_FACES);
-    let fitted =
-        fit_face_qs_and_readings(scan, &rule, lens.as_ref(), &camera, &planes, plane_count);
-    let sample_ray = camera.ray(Vec2::new(camera.cx, camera.cy));
-    let upgraded = match upgrade_from_trust(&rule, camera, &verdict, &fitted.qs, sample_ray) {
+    let lens = scan.lens();
+    let plane_count = ctx.planes.flat.len().min(MAX_FACES);
+    let fitted = fit_face_qs_and_readings(
+        scan,
+        &ctx.rule,
+        lens.as_ref(),
+        &ctx.camera,
+        &ctx.planes,
+        plane_count,
+    );
+    let sample_ray = ctx.camera.ray(Vec2::new(ctx.camera.cx, ctx.camera.cy));
+    let upgraded = match upgrade_from_trust(&ctx.rule, ctx.camera, &verdict, &fitted.qs, sample_ray)
+    {
         Ok(room) => room,
-        Err(UpgradeError::DepthNotSure(msg)) => return SingleScanOutcome::DepthUnsure(msg),
-        Err(UpgradeError::BadIntrinsics) => return SingleScanOutcome::FlatOrTooFew,
+        Err(UpgradeError::DepthNotSure(msg)) => {
+            return (SingleScanOutcome::DepthUnsure(msg), verdict);
+        }
+        Err(UpgradeError::BadIntrinsics) => return (SingleScanOutcome::FlatOrTooFew, verdict),
     };
     let normals: Vec<[f64; 3]> = fitted
         .qs
@@ -297,9 +407,9 @@ pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleSc
     let valid_readings = filter_readings_in_faces(
         fitted.readings,
         &fitted.orig_indices,
-        &planes,
+        &ctx.planes,
         lens.as_ref(),
-        &camera,
+        &ctx.camera,
     );
     let initial = PolishState {
         projector_matrix: upgraded.projector_matrix,
@@ -307,11 +417,26 @@ pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleSc
         normals,
     };
     let polished = polish_room(&initial, &valid_readings, &[]);
-    SingleScanOutcome::Known(Box::new(SingleScanDepth {
-        upgraded,
-        polished,
-        trust: verdict,
-    }))
+    (
+        SingleScanOutcome::Known(Box::new(SingleScanDepth {
+            upgraded,
+            polished,
+            trust: verdict,
+        })),
+        verdict,
+    )
+}
+
+/// Attempts the single-scan projective upgrade (`upgrade_from_trust` + `polish_room`) on `scan`.
+#[must_use]
+pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleScanOutcome {
+    let known = focal_px.map(|f| focal::FocalEstimate {
+        focal_px: f,
+        error_share: 0.02,
+        source: focal::FocalSource::TurnedPhone,
+        k1: None,
+    });
+    try_single_scan_depth_with_lens(scan, known).0
 }
 
 #[cfg(test)]
@@ -345,6 +470,10 @@ mod tests {
             &Rgba::new(w, h),
             &lumap_vision::graycode::ScanStats::default(),
         );
+        let (outcome, verdict) = try_single_scan_depth_with_lens(&scan, None);
+        assert_eq!(outcome, SingleScanOutcome::FlatOrTooFew);
+        assert_eq!(verdict.knows, Knows::OneFlatWall);
+        assert_eq!(judge_scan_trust(&scan, None), verdict);
         assert_eq!(
             try_single_scan_depth(&scan, None),
             SingleScanOutcome::FlatOrTooFew
@@ -352,6 +481,53 @@ mod tests {
         let unsure = SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON);
         assert_eq!(unsure.heading(), Some(DEPTH_NOT_SURE));
         assert_eq!(unsure.reason(), Some(PARALLEL_FACES_REASON));
+    }
+
+    #[test]
+    fn honest_focal_error_falls_back_to_guess_share_when_missing_or_invalid() {
+        assert!((honest_focal_error(None) - focal::GUESS_ERROR_SHARE).abs() < 1e-12);
+        let nan_est = focal::FocalEstimate {
+            focal_px: 800.0,
+            error_share: f64::NAN,
+            source: focal::FocalSource::TurnedPhone,
+            k1: None,
+        };
+        assert!((honest_focal_error(Some(nan_est)) - focal::GUESS_ERROR_SHARE).abs() < 1e-12);
+        let neg_est = focal::FocalEstimate {
+            error_share: -0.1,
+            ..nan_est
+        };
+        assert!((honest_focal_error(Some(neg_est)) - focal::GUESS_ERROR_SHARE).abs() < 1e-12);
+        let real_est = focal::FocalEstimate {
+            error_share: 0.047,
+            ..nan_est
+        };
+        assert!((honest_focal_error(Some(real_est)) - 0.047).abs() < 1e-12);
+    }
+
+    #[test]
+    fn outcome_without_depth_keeps_disagreement_and_flat_distinction() {
+        let disagrees = Knows::Disagrees(trust::Disagreement::FaceOffItsEdges);
+        assert_eq!(
+            outcome_without_depth(disagrees),
+            SingleScanOutcome::DepthUnsure(disagrees.says())
+        );
+        assert_eq!(
+            outcome_without_depth(Knows::FacesUnchecked),
+            SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON)
+        );
+        assert_eq!(
+            outcome_without_depth(Knows::FacesOnly),
+            SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON)
+        );
+        assert_eq!(
+            outcome_without_depth(Knows::OneFlatWall),
+            SingleScanOutcome::FlatOrTooFew
+        );
+        assert_eq!(
+            outcome_without_depth(Knows::Nothing),
+            SingleScanOutcome::FlatOrTooFew
+        );
     }
 
     #[test]

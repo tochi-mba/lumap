@@ -26,7 +26,13 @@ impl Editor {
                     in_fallback,
                     queued_at,
                     immediate,
-                } => self.on_autosave_ok(target, show_path.as_deref(), in_fallback, queued_at, immediate),
+                } => self.on_autosave_ok(
+                    target,
+                    show_path.as_deref(),
+                    in_fallback,
+                    queued_at,
+                    immediate,
+                ),
                 WriteOutcome::AutosaveFailed {
                     show_path,
                     reason,

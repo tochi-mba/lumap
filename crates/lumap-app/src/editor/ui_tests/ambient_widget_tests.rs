@@ -1,8 +1,9 @@
 use super::super::panels::steps::ambient_widget_inspector::{
-    AUTO_NEXT_LABEL, CELEBRATE_LABEL, INVALID_DATE_MSG, SHARE_WIDGET_LABEL,
+    APPLY_DATE_LABEL, AUTO_NEXT_LABEL, CELEBRATE_LABEL, INCLUDE_TIME_LABEL, INVALID_DATE_MSG,
+    NEXT_MONTH_LABEL, PICK_DATE_LABEL, PREV_MONTH_LABEL, SHARE_WIDGET_LABEL, UNDO_FILE_TICK_LABEL,
 };
 use super::super::panels::steps::ambient_widgets::{
-    add_widget_to_surface, check_widget_surface_spot,
+    add_widget_to_surface, allow_widget_drop, check_widget_surface_spot,
 };
 use super::super::panels::steps::content::{apply_tile, Tile, WidgetPreset};
 use super::super::scan::ScanData;
@@ -517,4 +518,141 @@ fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one(
         .find(|p| p.source == src_id)
         .expect("piece exists");
     assert_eq!(piece.people_policy, Some(PeoplePolicy::Stay));
+}
+
+#[test]
+fn countdown_calendar_picker_sets_date_and_time_by_keyboard() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let mut cd = WidgetConfig::preset(WidgetKind::Countdown);
+    cd.target_date = "2027-06-10".into();
+    let id = h.state_mut().editor.add_source(SourceKind::Widget(cd));
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+
+    let target_date = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Widget(cfg) => cfg.target_date.clone(),
+        _ => unreachable!("countdown widget"),
+    };
+
+    // Open calendar picker by keyboard, step forward a month, and pick a day.
+    h.get_by_role_and_label(Role::Button, PICK_DATE_LABEL)
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, PICK_DATE_LABEL)
+        .focus();
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert!(h.query_by_label("June 2027").is_some());
+    assert!(h
+        .query_by_role_and_label(Role::Button, PREV_MONTH_LABEL)
+        .is_some());
+
+    h.get_by_role_and_label(Role::Button, NEXT_MONTH_LABEL)
+        .focus();
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert!(h.query_by_label("July 2027").is_some());
+
+    h.get_by_role_and_label(Role::Button, "2027-07-15").focus();
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(target_date(&h), "2027-07-15");
+    assert!(h.query_by_label(INVALID_DATE_MSG).is_none());
+
+    // Open again by keyboard, enable time beside the calendar, and apply.
+    h.get_by_role_and_label(Role::Button, PICK_DATE_LABEL)
+        .focus();
+    h.key_press(Key::Space);
+    settle(&mut h);
+    h.get_by_role_and_label(Role::CheckBox, INCLUDE_TIME_LABEL)
+        .focus();
+    h.key_press(Key::Space);
+    settle(&mut h);
+    h.get_by_role_and_label(Role::Button, APPLY_DATE_LABEL)
+        .focus();
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(target_date(&h), "2027-07-15 18:00");
+
+    // Undo restores the date-only pick in one step.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(target_date(&h), "2027-07-15");
+}
+
+#[test]
+fn todo_checkbox_writes_x_to_local_file_and_can_undo() {
+    let _settings = settings_guard();
+    let dir = std::env::temp_dir().join(format!("lumap-todo-ui-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("wall-todo.txt");
+    let initial = "[ ] Water plants\n[x] Stretch\n";
+    std::fs::write(&file, initial).expect("write temp todo file");
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    let mut todo = WidgetConfig::preset(WidgetKind::TodoList);
+    todo.text.clear();
+    todo.path = file.to_string_lossy().into_owned();
+    let id = h.state_mut().editor.add_source(SourceKind::Widget(todo));
+    h.state_mut().editor.selection = Selection::Source(id);
+    settle(&mut h);
+
+    h.get_by_role_and_label(Role::CheckBox, "Water plants")
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::CheckBox, "Water plants")
+        .click();
+    settle(&mut h);
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read ticked todo file"),
+        "[x] Water plants\n[x] Stretch\n"
+    );
+
+    h.get_by_role_and_label(Role::Button, UNDO_FILE_TICK_LABEL)
+        .click();
+    settle(&mut h);
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read undone todo file"),
+        initial
+    );
+
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir(&dir);
+}
+
+#[test]
+fn widget_drop_refuses_tiny_surface_with_reason() {
+    let mut editor = Editor::new(demo_project(), None);
+    let normal = editor.project.surfaces[0].id.clone();
+    assert!(allow_widget_drop(&mut editor, &normal));
+
+    let mut tiny = editor.project.surfaces[0].clone();
+    tiny.id = "tiny-spot".into();
+    tiny.warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.11, 0.1),
+            Vec2::new(0.11, 0.11),
+            Vec2::new(0.1, 0.11),
+        ],
+    });
+    editor.project.surfaces.push(tiny);
+    assert!(!allow_widget_drop(&mut editor, "tiny-spot"));
+    assert!(
+        editor.status.contains("too small"),
+        "expected refusal reason in status, got: {}",
+        editor.status
+    );
 }

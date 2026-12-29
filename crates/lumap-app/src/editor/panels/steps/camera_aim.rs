@@ -18,6 +18,7 @@ use std::time::Instant;
 #[derive(Debug, Clone)]
 struct AimUiState {
     tick_sound: bool,
+    was_aiming: bool,
     last_seq: u64,
     closed_projectors: Vec<String>,
     inline_note: Option<String>,
@@ -28,6 +29,7 @@ impl Default for AimUiState {
     fn default() -> Self {
         Self {
             tick_sound: true,
+            was_aiming: false,
             last_seq: 0,
             closed_projectors: Vec::new(),
             inline_note: None,
@@ -71,6 +73,19 @@ fn aim_ui_id() -> egui::Id {
     egui::Id::unique("lumap-aim-by-wall-ui")
 }
 
+fn aim_start_request_id() -> egui::Id {
+    egui::Id::unique("lumap-start-aim-camera")
+}
+
+/// Queues jumping to Rig's Camera card and starting **Aim it** on the next frame (used by the
+/// `Ctrl+K` command palette).
+pub(in crate::editor) fn request_start(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::new("lumap-open-camera-card"), true);
+        d.insert_temp(aim_start_request_id(), true);
+    });
+}
+
 /// Renders the **Aim it** controls, projector-window checks, live aiming readout, keyboard
 /// `Esc` exit, screen-reader live announcements, optional tick sound, and controller buzz.
 pub(super) fn controls(
@@ -84,9 +99,74 @@ pub(super) fn controls(
     let mut ui_state = ui
         .data(|d| d.get_temp::<AimUiState>(aim_ui_id()))
         .unwrap_or_default();
-    let aiming = editor.sightings.is_aiming();
     let trouble = health.reason.is_trouble() || hub.is_lent(device);
+    handle_requests_and_esc(ui, editor, hub, state, device, trouble, &mut ui_state);
 
+    let still_aiming = editor.sightings.is_aiming();
+    aim_buttons(
+        ui,
+        editor,
+        hub,
+        state,
+        device,
+        trouble,
+        still_aiming,
+        &mut ui_state,
+    );
+    render_inline_notes(
+        ui,
+        editor,
+        hub,
+        state,
+        device,
+        trouble,
+        still_aiming,
+        &mut ui_state,
+    );
+
+    if let Some(status) = editor.sightings.aim_status().cloned() {
+        if status.change_seq != ui_state.last_seq {
+            ui_state.last_seq = status.change_seq;
+            if ui_state.tick_sound {
+                play_aim_tick(status.primary.kind == AimKind::GotIt);
+            }
+        }
+        if status.got_it_newly && !state.sees.aim_buzz_off {
+            editor.game.pending_rumble = Some(RumblePulse::new(0.65, 0.65, 180));
+        }
+        render_aim_status(ui, editor, &status, &mut ui_state);
+    }
+
+    ui_state.was_aiming = editor.sightings.is_aiming();
+    ui.data_mut(|d| d.insert_temp(aim_ui_id(), ui_state));
+}
+
+fn handle_requests_and_esc(
+    ui: &egui::Ui,
+    editor: &mut Editor,
+    hub: &CameraHub,
+    state: &mut PanelState,
+    device: &str,
+    trouble: bool,
+    ui_state: &mut AimUiState,
+) {
+    let requested = ui.ctx().data_mut(|d| {
+        let id = aim_start_request_id();
+        let want = d.get_temp::<bool>(id).unwrap_or(false);
+        if want {
+            d.remove::<bool>(id);
+        }
+        want
+    });
+    if requested && !editor.sightings.is_aiming() {
+        if trouble {
+            ui_state.inline_note =
+                Some("Fix the camera first before aiming it at the wall.".into());
+        } else {
+            start_aim_from_card(editor, hub, state, device, ui_state);
+        }
+    }
+    let aiming = editor.sightings.is_aiming();
     if aiming {
         ui.ctx().request_repaint();
         if ui
@@ -97,9 +177,26 @@ pub(super) fn controls(
             editor.status = "Aiming stopped.".into();
             ui_state.saw_squares = None;
         }
+    } else if ui_state.was_aiming {
+        if editor.project.blackout {
+            ui_state.inline_note = Some(DARK.into());
+        } else if editor.show_mode {
+            ui_state.inline_note = Some("Aiming stopped because show mode started.".into());
+        }
     }
+}
 
-    let still_aiming = editor.sightings.is_aiming();
+#[allow(clippy::too_many_arguments)]
+fn aim_buttons(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &CameraHub,
+    state: &mut PanelState,
+    device: &str,
+    trouble: bool,
+    still_aiming: bool,
+    ui_state: &mut AimUiState,
+) {
     ui.horizontal_wrapped(|ui| {
         if still_aiming {
             if ui
@@ -119,13 +216,32 @@ pub(super) fn controls(
                      until the camera sees everything.",
                 );
             if resp.clicked() {
-                start_aim_from_card(editor, hub, state, device, &mut ui_state);
+                start_aim_from_card(editor, hub, state, device, ui_state);
             }
         }
         crate::theme::toggle(ui, &mut ui_state.tick_sound, "Aiming tick sound")
             .on_hover_text("Plays a soft tick each time the aiming guidance changes.");
+        let mut buzz_on = !state.sees.aim_buzz_off;
+        if crate::theme::toggle(ui, &mut buzz_on, "Aiming buzz")
+            .on_hover_text("Buzzes a connected controller once when the camera sees every square.")
+            .changed()
+        {
+            state.sees.aim_buzz_off = !buzz_on;
+        }
     });
+}
 
+#[allow(clippy::too_many_arguments)]
+fn render_inline_notes(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &CameraHub,
+    state: &mut PanelState,
+    device: &str,
+    trouble: bool,
+    still_aiming: bool,
+    ui_state: &mut AimUiState,
+) {
     if trouble && !still_aiming {
         ui.label(
             RichText::new("Fix the camera first before aiming it at the wall.")
@@ -155,21 +271,6 @@ pub(super) fn controls(
             ui_state.inline_note = None;
         }
     }
-
-    if let Some(status) = editor.sightings.aim_status().cloned() {
-        if status.change_seq != ui_state.last_seq {
-            ui_state.last_seq = status.change_seq;
-            if ui_state.tick_sound {
-                play_aim_tick(status.primary.kind == AimKind::GotIt);
-            }
-        }
-        if status.got_it_newly {
-            editor.game.pending_rumble = Some(RumblePulse::new(0.65, 0.65, 180));
-        }
-        render_aim_status(ui, editor, &status, &mut ui_state);
-    }
-
-    ui.data_mut(|d| d.insert_temp(aim_ui_id(), ui_state));
 }
 
 /// Opens the aiming view from the quick-pair second-camera prompt using the same window checks
@@ -586,5 +687,56 @@ mod tests {
         h.run_steps(2);
         assert!(!h.state().editor.sightings.is_aiming());
         assert!(h.state().editor.open_outputs.is_empty());
+    }
+
+    #[test]
+    fn keyboard_palette_starts_aim_buzz_toggles_and_blackout_explains_stop() {
+        let name = "Aim keyboard cam";
+        let cam = Arc::new(FakeCamera::solid(name, 64, 36, [40, 40, 40, 255]));
+        let mut ed = Editor::new(demo_project(), None);
+        ed.project.camera.device = name.into();
+        let proj = ed.project.outputs[0].id.clone();
+        ed.open_outputs = vec![proj];
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::Vec2::new(1400.0, 900.0))
+            .build_ui_state(|ui, a: &mut crate::editor::LumapApp| a.frame(ui), app(ed));
+        crate::theme::apply(&h.ctx);
+        h.state_mut().editor.cameras = Arc::clone(&cam) as Arc<_>;
+        h.state_mut().camera = listed(CameraHub::new(cam));
+        h.state_mut().panels.workspace = Workspace::Design;
+        h.run_steps(2);
+
+        // Start from Ctrl+K command palette with keyboard only.
+        h.state_mut().panels.palette.open_fresh();
+        h.state_mut().panels.palette.query = "Aim the camera".into();
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert_eq!(h.state().panels.workspace, Workspace::Rig);
+        assert!(h.state().editor.sightings.is_aiming());
+
+        // Polite live status node exists with initial announcement, and buzz can be turned off.
+        let status_label = h
+            .query_all_by_role(egui::accesskit::Role::Status)
+            .find(|n| n.accesskit_node().live() == egui::accesskit::Live::Polite)
+            .and_then(|n| n.accesskit_node().label().map(str::to_string));
+        assert_eq!(
+            status_label.as_deref(),
+            Some("Looking for the projector squares on the wall.")
+        );
+        click(&mut h, "Aiming buzz");
+        assert!(h.state().panels.sees.aim_buzz_off);
+
+        // Blackout wins over aiming, stops it, and tells the card why with an End blackout button.
+        h.state_mut().editor.project.blackout = true;
+        let now = Instant::now();
+        let mut dummy_hub = CameraHub::new(Arc::clone(&cam) as Arc<_>);
+        assert!(h.state_mut().editor.tick_wall_aim(&mut dummy_hub, now));
+        h.run_steps(3);
+        assert!(!h.state().editor.sightings.is_aiming());
+        assert!(h.query_by_label(super::DARK).is_some());
+        assert!(h.query_by_label("End blackout").is_some());
+        click(&mut h, "End blackout");
+        assert!(!h.state().editor.project.blackout);
     }
 }

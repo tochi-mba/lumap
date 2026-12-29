@@ -246,6 +246,60 @@ fn green_minus_blue(f: &Frame) -> f64 {
     sum / f64::from(f.width * f.height)
 }
 
+struct TurnoverStats {
+    max_light: f64,
+    max_light_jump: f64,
+    max_white: usize,
+    mid_warmth: f64,
+    end_frame: Arc<Frame>,
+    ctrl_end: Arc<Frame>,
+}
+
+fn run_turnover_window(
+    switched: &mut Stage,
+    control: &mut Stage,
+    prev: Arc<Frame>,
+    mut prev_light: f64,
+    mut max_light: f64,
+    mut max_light_jump: f64,
+    mut max_white: usize,
+) -> TurnoverStats {
+    let mut mid_warmth = None;
+    let mut elapsed = 0.5;
+    let mut last = prev;
+    while elapsed < 50.0 {
+        let dt = 0.15;
+        switched.rt.sync(&mut switched.editor, None);
+        switched.t += dt;
+        switched.editor.sources.poll_at(switched.t);
+        let frame = Arc::clone(switched.editor.sources.frame(&switched.dome).unwrap());
+
+        control.rt.sync(&mut control.editor, None);
+        control.t += dt;
+        control.editor.sources.poll_at(control.t);
+        let ctrl = Arc::clone(control.editor.sources.frame(&control.dome).unwrap());
+        elapsed += dt;
+
+        let l = mean_light(&frame);
+        max_light = max_light.max(l);
+        max_light_jump = max_light_jump.max((l - prev_light).abs());
+        max_white = max_white.max(full_white_pixels(&frame));
+        if mid_warmth.is_none() && elapsed >= 23.0 {
+            mid_warmth = Some(green_minus_blue(&frame) - green_minus_blue(&ctrl));
+        }
+        prev_light = l;
+        last = frame;
+    }
+    TurnoverStats {
+        max_light,
+        max_light_jump,
+        max_white,
+        mid_warmth: mid_warmth.unwrap(),
+        end_frame: last,
+        ctrl_end: Arc::clone(control.editor.sources.frame(&control.dome).unwrap()),
+    }
+}
+
 #[test]
 fn the_1630_turnover_crossfades_gradually_with_no_white_out_spike() {
     // Two identical domes starting at 16:24 (Petals) before the very first run.
@@ -299,61 +353,96 @@ fn the_1630_turnover_crossfades_gradually_with_no_white_out_spike() {
         "16:30 turnover should barely begin in the first 0.5 s: early_diff={early_diff}"
     );
 
-    // Advance through the full 45 s hourly turnover in exact 0.15 s steps (below the 0.2 s clamp).
-    let mut mid_warmth = None;
-    let mut elapsed = 0.5;
-    while elapsed < 50.0 {
-        let dt = 0.15;
-        switched.rt.sync(&mut switched.editor, None);
-        switched.t += dt;
-        switched.editor.sources.poll_at(switched.t);
-        let frame = Arc::clone(switched.editor.sources.frame(&switched.dome).unwrap());
-
-        control.rt.sync(&mut control.editor, None);
-        control.t += dt;
-        control.editor.sources.poll_at(control.t);
-        let ctrl = Arc::clone(control.editor.sources.frame(&control.dome).unwrap());
-        elapsed += dt;
-
-        let l = mean_light(&frame);
-        max_light = max_light.max(l);
-        max_light_jump = max_light_jump.max((l - prev_light).abs());
-        max_white = max_white.max(full_white_pixels(&frame));
-        if mid_warmth.is_none() && elapsed >= 23.0 {
-            mid_warmth = Some(green_minus_blue(&frame) - green_minus_blue(&ctrl));
-        }
-        prev_light = l;
-        prev = frame;
-    }
-
-    let ctrl_end = Arc::clone(control.editor.sources.frame(&control.dome).unwrap());
-    let mid_warmth = mid_warmth.unwrap();
-    let end_warmth = green_minus_blue(&prev) - green_minus_blue(&ctrl_end);
-    let total_diff = mean_rgb_diff(&prev, &ctrl_end);
+    let stats = run_turnover_window(
+        &mut switched,
+        &mut control,
+        prev,
+        prev_light,
+        max_light,
+        max_light_jump,
+        max_white,
+    );
+    let end_warmth = green_minus_blue(&stats.end_frame) - green_minus_blue(&stats.ctrl_end);
+    let total_diff = mean_rgb_diff(&stats.end_frame, &stats.ctrl_end);
 
     assert!(total_diff > 0.0, "dome should change after crossing 16:30");
     assert!(
         end_warmth > start_warmth + 0.0005,
-        "dome should shift warmer from petals to gold: start={start_warmth} mid={mid_warmth} end={end_warmth}"
+        "dome should shift warmer from petals to gold: start={start_warmth} mid={} end={end_warmth}",
+        stats.mid_warmth
     );
     assert!(
-        mid_warmth > start_warmth && mid_warmth < end_warmth,
-        "16:30 turnover should crossfade gradually across the 45 s window: start={start_warmth} mid={mid_warmth} end={end_warmth}"
+        stats.mid_warmth > start_warmth && stats.mid_warmth < end_warmth,
+        "16:30 turnover should crossfade gradually across the 45 s window: start={start_warmth} mid={} end={end_warmth}",
+        stats.mid_warmth
     );
     assert!(
-        max_light <= 0.10,
-        "mean brightness spiked during 16:30 turnover: max_light={max_light} baseline={baseline}"
+        stats.max_light <= 0.10,
+        "mean brightness spiked during 16:30 turnover: max_light={} baseline={baseline}",
+        stats.max_light
     );
     assert!(
-        max_light <= baseline * 3.0 + 0.02,
-        "relative white-out spike during 16:30 turnover: max_light={max_light} baseline={baseline}"
+        stats.max_light <= baseline * 3.0 + 0.02,
+        "relative white-out spike during 16:30 turnover: max_light={} baseline={baseline}",
+        stats.max_light
     );
     assert!(
-        max_light_jump <= 0.01,
-        "single frame brightness jumped during 16:30 turnover: max_light_jump={max_light_jump}"
+        stats.max_light_jump <= 0.01,
+        "single frame brightness jumped during 16:30 turnover: max_light_jump={}",
+        stats.max_light_jump
     );
     assert!(
-        max_white * 100 < total_pixels,
-        "too many full-white pixels during 16:30 turnover: {max_white} of {total_pixels}"
+        stats.max_white * 100 < total_pixels,
+        "too many full-white pixels during 16:30 turnover: {} of {total_pixels}",
+        stats.max_white
+    );
+}
+
+#[test]
+fn live_dome_source_fades_in_smoothly_after_object_returns_and_caps_alpha() {
+    use lumap_vision::room_fx::dome_guard::{MAX_DOME_BRIGHTNESS, MAX_RISE_PER_SEC};
+
+    let cap = (MAX_DOME_BRIGHTNESS * 255.0).round() as u8;
+    let check_bounds_and_cap = |frame: &Frame, label: &str| {
+        let (w, h) = (frame.width as usize, frame.height as usize);
+        for (i, px) in frame.rgba.chunks_exact(4).enumerate() {
+            assert!(px[3] <= cap, "{label}: alpha {} > {cap}", px[3]);
+            let (x, y) = (i % w, i / w);
+            if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+                assert_eq!(px, [0, 0, 0, 0], "{label}: border lit at ({x}, {y})");
+            }
+        }
+    };
+
+    let mut stage = Stage::new();
+    let dome = stage.dome.clone();
+    let first = stage.run(1);
+    check_bounds_and_cap(&first, "first frame");
+    let first_light = mean_light(&first);
+    assert!(
+        first_light <= f64::from(MAX_RISE_PER_SEC / 30.0) + 1e-3,
+        "first frame exceeded rise limiter: {first_light}"
+    );
+
+    // Deleting the object immediately cuts the live dome output to black.
+    assert!(stage.editor.edit(|p| p.surfaces.retain(|s| s.id != "logo")));
+    assert_eq!(lit(&stage.run(1)), 0);
+
+    // Re-attaching onto another surface fades up smoothly from black instead of snapping on.
+    assert!(move_dome_to(&mut stage.editor, &dome, "wall-right"));
+    let resumed_first = stage.run(1);
+    check_bounds_and_cap(&resumed_first, "resumed first frame");
+    let resumed_first_light = mean_light(&resumed_first);
+    assert!(
+        resumed_first_light <= f64::from(MAX_RISE_PER_SEC / 30.0) + 1e-3,
+        "resumed first frame snapped above rise limiter: {resumed_first_light}"
+    );
+
+    let resumed_later = stage.run(15);
+    check_bounds_and_cap(&resumed_later, "resumed after 15 frames");
+    let later_light = mean_light(&resumed_later);
+    assert!(
+        later_light > resumed_first_light && later_light <= 0.10,
+        "expected smooth fade-in: first={resumed_first_light} later={later_light}"
     );
 }

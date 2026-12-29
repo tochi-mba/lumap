@@ -534,6 +534,9 @@ impl LumapApp {
                         };
                         notes.push(note);
                         notes.push(delay_note(view_lag_ms));
+                        if view_lag_ms > 0 {
+                            notes.push(format!("Measured delay: {view_lag_ms} ms."));
+                        }
                         if is_main {
                             notes.push(BESIDE_PROJECTOR_NOTE.to_string());
                             notes.push(MAIN_CAMERA_HELD_NOTE.to_string());

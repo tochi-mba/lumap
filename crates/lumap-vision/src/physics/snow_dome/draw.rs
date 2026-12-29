@@ -6,6 +6,7 @@ use super::{Drift, Flake, Place, SnowDomeSim, SHOWS, TURNS};
 use crate::image::Rgba;
 use crate::paint::light::smoothstep;
 use crate::physics::rng::hash01;
+use crate::room_fx::dome_guard::{DomeShape, MAX_DOME_BRIGHTNESS};
 use lumap_core::snow_dome::DomeParticleKind;
 
 /// The most light a dome gives, as a share of the whole picture lit white. A dome round a mug
@@ -296,7 +297,8 @@ impl SnowDomeSim {
                 continue;
             }
             let lumps = 0.85 + 0.15 * (u * 9.0 + 0.7).sin() * (u * 4.3 - 0.4).cos();
-            let high = most * deep * lumps * bow.powf(0.7);
+            let curve = f64::from(DomeShape::settled_snow_height(u as f32, deep as f32));
+            let high = most * lumps * curve;
             let back = g.floor_y - g.depth * bow - high;
             let front = g.floor_y + g.depth * bow;
             // What lies in front of the object hides its foot a little.
@@ -385,7 +387,11 @@ impl SnowDomeSim {
         if f.place == Place::Floor {
             let u = ((at.x - g.cx) / g.floor_half()).clamp(-1.0, 1.0);
             let bow = (1.0 - u * u).sqrt();
-            let high = (0.085 * g.tall).min(0.16 * g.rx) * self.floor.at(u) * bow;
+            let curve = f64::from(DomeShape::settled_snow_height(
+                u as f32,
+                self.floor.at(u) as f32,
+            ));
+            let high = (0.085 * g.tall).min(0.16 * g.rx) * curve;
             let y = g.floor_y + g.depth * bow * 0.8 * f.z;
             return Some([at.x, y - high * (0.45 - 0.4 * f.z)]);
         }
@@ -565,25 +571,32 @@ impl SnowDomeSim {
         }
     }
 
-    /// Bends what is too bright, holds the whole dome to [`MOST_LIGHT`], and writes it out:
-    /// colour at full, with how much of it there is in the alpha.
-    fn finish(&self, canvas: &mut [Rgb], out: &mut Rgba) {
+    /// Bends what is too bright toward [`MAX_DOME_BRIGHTNESS`], holds the whole dome to
+    /// [`MOST_LIGHT`], keeps the outer 1-pixel border dark, and writes it out: colour at full,
+    /// with how much of it there is in the alpha.
+    pub(super) fn finish(&self, canvas: &mut [Rgb], out: &mut Rgba) {
         let g = &self.geom;
         let b = g.bounds;
         let mut all = 0.0f32;
+        let room = (MAX_DOME_BRIGHTNESS - KNEE).max(1e-4);
         for px in canvas.iter_mut() {
+            for c in px.iter_mut() {
+                *c = if c.is_finite() { c.clamp(0.0, 1e6) } else { 0.0 };
+            }
             let top = px[0].max(px[1]).max(px[2]);
             if top > KNEE {
-                let room = 1.0 - KNEE;
                 let bent = KNEE + room * (1.0 - (-(top - KNEE) / room).exp());
+                let scale = (bent / top).min(MAX_DOME_BRIGHTNESS / top);
                 for c in px.iter_mut() {
-                    *c *= bent / top;
+                    *c *= scale;
                 }
             }
             all += px[0].max(px[1]).max(px[2]);
         }
-        let mean = all / (g.width as f32 * g.height as f32);
-        let hold = if mean > MOST_LIGHT {
+        let mean = all / (g.width as f32 * g.height as f32).max(1.0);
+        let hold = if !mean.is_finite() {
+            0.0
+        } else if mean > MOST_LIGHT {
             MOST_LIGHT / mean
         } else {
             1.0
@@ -594,16 +607,24 @@ impl SnowDomeSim {
         out.data.clear();
         out.data.resize(stride * g.height as usize, 0);
         for (row, from) in canvas.chunks_exact(b.w).enumerate() {
-            let start = (b.y + row) * stride + b.x * 4;
+            let y = b.y + row;
+            if y == 0 || y + 1 >= g.height as usize {
+                continue;
+            }
+            let start = y * stride + b.x * 4;
             let to = &mut out.data[start..start + b.w * 4];
-            for (px, c) in to.chunks_exact_mut(4).zip(from) {
-                let top = c[0].max(c[1]).max(c[2]);
-                let alpha = (top * hold * 255.0 + 0.5) as u8;
-                if alpha == 0 {
+            for (col, (px, c)) in to.chunks_exact_mut(4).zip(from).enumerate() {
+                let x = b.x + col;
+                if x == 0 || x + 1 >= g.width as usize {
                     continue;
                 }
-                for (p, c) in px.iter_mut().zip(c) {
-                    *p = (c / top * 255.0 + 0.5) as u8;
+                let top = c[0].max(c[1]).max(c[2]);
+                let alpha = (top * hold * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                if alpha == 0 || top <= 0.0 {
+                    continue;
+                }
+                for (p, ch) in px.iter_mut().zip(c) {
+                    *p = (ch / top * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
                 }
                 px[3] = alpha;
             }

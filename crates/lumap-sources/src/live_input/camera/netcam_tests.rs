@@ -657,11 +657,17 @@ fn redirect_guard_blocks_cross_host_and_downgrade_and_strips_auth_on_loopback() 
         ("User-Agent".to_owned(), "lumap".to_owned()),
     ];
     let stripped = safe_redirect_headers(first_url, &cross_loc, &headers);
-    assert_eq!(stripped, vec![("User-Agent".to_owned(), "lumap".to_owned())]);
+    assert_eq!(
+        stripped,
+        vec![("User-Agent".to_owned(), "lumap".to_owned())]
+    );
 
     let same = check_camera_redirect(first_url, "/backup", 0).unwrap();
     assert_eq!(same, "http://127.0.0.1:18080/backup");
-    assert_eq!(safe_redirect_headers(first_url, "/backup", &headers).len(), 4);
+    assert_eq!(
+        safe_redirect_headers(first_url, "/backup", &headers).len(),
+        4
+    );
 
     // Scheme downgrade never carries credentials.
     let down = check_camera_redirect(
@@ -679,7 +685,10 @@ fn redirect_guard_blocks_cross_host_and_downgrade_and_strips_auth_on_loopback() 
     assert!(is_ip_on_local_networks([192, 168, 50, 99], &subnets));
     assert!(!is_ip_on_local_networks([10, 0, 0, 5], &subnets));
 
-    assert!(second.accept().is_err(), "blocked redirect must not dial host 2");
+    assert!(
+        second.accept().is_err(),
+        "blocked redirect must not dial host 2"
+    );
 }
 
 #[test]

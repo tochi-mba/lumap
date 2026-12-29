@@ -9,6 +9,7 @@ use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
 mod apart;
+mod fade;
 pub mod moment;
 mod tuning;
 pub use tuning::plays_round_lamps;
@@ -76,9 +77,15 @@ pub fn apply_room_effect(
     effect: RoomEffect,
 ) -> Result<String, String> {
     let kind = effect_kind(projector, effect);
-    let status = if editor.scans.get(projector).is_some() {
+    let status = if let Some(scan) = editor.scans.get(projector) {
         if effect == RoomEffect::Snow {
             format!("Snow that settles is live on {projector} - settling on scanned ledges")
+        } else if effect == RoomEffect::FadeTheRoom {
+            if lumap_session::room::fade::describe_scan(&scan).using_wall_return {
+                format!("Fade the Room is live on {projector} using measured wall colours")
+            } else {
+                format!("Fade the Room is live on {projector} using the scan photo fallback")
+            }
         } else {
             format!(
                 "{} is live on {projector} - reacting to your scanned room",
@@ -90,6 +97,8 @@ pub fn apply_room_effect(
             "{} is live on {projector} with a drawn room: scan the room in Rig to use your own",
             effect.label()
         )
+    } else if effect == RoomEffect::FadeTheRoom {
+        format!("Fade the Room needs a scan on {projector}: scan the room first")
     } else {
         format!(
             "{} is live on {projector}: scan the room in Rig so it reacts to real ledges",
@@ -118,11 +127,7 @@ pub fn apply_paint_effect(
         size: 12.0,
         fade_seconds: 0.0,
     };
-    let title = match input {
-        PaintInput::Light => "Paint with light",
-        PaintInput::Hand => "Paint with your hand",
-        PaintInput::Controller => "Paint with a controller",
-    };
+    let title = lumap_core::library::Item::Paint(input).name();
     let status = match input {
         PaintInput::Hand => match hands_missing() {
             Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
@@ -330,7 +335,11 @@ pub fn controls(
                 });
             }
             moment::button(ui, editor, id);
-            let tinted = *effect != RoomEffect::RoomApart || apart::tinted(&tuning.apart);
+            let tinted = match *effect {
+                RoomEffect::RoomApart => apart::tinted(&tuning.apart),
+                RoomEffect::FadeTheRoom => false,
+                _ => true,
+            };
             tint_and_speed(ui, editor, id, tinted.then_some(*color), *speed);
             tuning::controls(ui, editor, id, *effect, *tuning);
         }
@@ -697,6 +706,8 @@ fn scan_note(
     if let Some(scan) = editor.scans.get(projector) {
         let msg = if effect == Some(RoomEffect::Snow) {
             format!("Settling on {projector}'s scanned ledges & edges.")
+        } else if effect == Some(RoomEffect::FadeTheRoom) {
+            format!("Fading light on {projector}'s scanned wall.")
         } else {
             format!("Drawn on {projector}'s scanned wall.")
         };
@@ -713,6 +724,8 @@ fn scan_note(
         ui.horizontal_wrapped(|ui| {
             let without = if effect == Some(RoomEffect::RoomApart) {
                 "a drawn room comes apart until you scan yours."
+            } else if effect == Some(RoomEffect::FadeTheRoom) {
+                "scan the room first so lumap knows what each surface reflects."
             } else {
                 "falling without ledges."
             };
@@ -750,24 +763,33 @@ pub fn library_section(
 ) -> (bool, Option<super::content::Tile>) {
     use super::content::{grid, Tile};
     use super::content_previews::tile_response;
+    use lumap_core::library::{self, Item, Kind};
     let mut shown_any = false;
     let mut clicked = None;
-    let room_fx: Vec<RoomEffect> = RoomEffect::ALL
-        .into_iter()
-        .filter(|e| lumap_core::looks::occasions::effect_matches(query, e.label(), e.blurb()))
+    let room_fx: Vec<(Item, RoomEffect)> = library::of(Kind::RoomEffect)
+        .filter_map(|item| match item {
+            Item::RoomEffect(e)
+                if lumap_core::looks::occasions::effect_matches(
+                    query,
+                    item.name(),
+                    item.line(),
+                ) =>
+            {
+                Some((item, e))
+            }
+            _ => None,
+        })
         .collect();
     if !room_fx.is_empty() {
         shown_any = true;
         let scans = editor.scans.ready().len();
+        let heading = if scans == 0 {
+            format!("{} · scan needed", Kind::RoomEffect.label())
+        } else {
+            Kind::RoomEffect.label().to_string()
+        };
         ui.horizontal_wrapped(|ui| {
-            crate::theme::section_header(
-                ui,
-                if scans == 0 {
-                    "Room FX · scan needed"
-                } else {
-                    "Room FX"
-                },
-            );
+            crate::theme::section_header(ui, &heading);
             crate::theme::pill_tone(ui, FULL_WALL, crate::theme::PillTone::Signal).on_hover_text(
                 "These cover the projector's whole picture, not just the surface named in \
                      Apply to",
@@ -794,12 +816,12 @@ pub fn library_section(
             );
         }
         grid(ui, |ui| {
-            for e in room_fx {
-                let (r, _) = tile_response(ui, &Tile::Room(e), e.label(), e.blurb(), |_| None);
+            for (item, e) in room_fx {
+                let (r, _) = tile_response(ui, &Tile::Room(e), item.name(), item.line(), |_| None);
                 if r.clicked() {
                     clicked = Some(Tile::Room(e));
                 }
-                menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
+                menu.attach(ui, &r, editor, &Tile::Room(e), item.name());
             }
         });
         if query.is_empty() {

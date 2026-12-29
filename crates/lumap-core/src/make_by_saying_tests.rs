@@ -178,7 +178,10 @@ fn missing_key_offers_steps_1_and_3_and_safety_guards_stay_locked() {
     let mut session = SaySession::new(MadeKind::RoomEffect, allowed_perms());
     match session.check_before_ask(false, 2, 200) {
         AskGate::NoKey(fallback) => {
-            assert_eq!(fallback.offered_steps, [MakeStep::Remix, MakeStep::Sentence]);
+            assert_eq!(
+                fallback.offered_steps,
+                [MakeStep::Remix, MakeStep::Sentence]
+            );
             assert!(fallback.message.contains(MakeStep::Remix.label()));
             assert!(fallback.message.contains(MakeStep::Sentence.label()));
         }

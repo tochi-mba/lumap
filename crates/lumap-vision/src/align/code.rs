@@ -67,6 +67,57 @@ impl CodePlan {
         }
         (0..self.pair_count).all(|p| observed_on[p] == a.pairs.contains(&p))
     }
+
+    /// Returns `true` when `area_idx` is scheduled in at least two pairs (dual insets).
+    #[must_use]
+    pub fn has_dual_insets(&self, area_idx: usize) -> bool {
+        self.assignments
+            .get(area_idx)
+            .is_some_and(|a| a.pairs.len() >= 2)
+    }
+
+    /// Returns the inset distance assigned to `area_idx` for `pair_idx`:
+    /// `Some(small)` on its first lit pair, `Some(large)` on its second lit pair,
+    /// and `None` when it stays dark in that pair.
+    #[must_use]
+    pub fn pair_inset_for(
+        &self,
+        area_idx: usize,
+        pair_idx: usize,
+        small: f64,
+        large: f64,
+    ) -> Option<f64> {
+        let a = self.assignments.get(area_idx)?;
+        let pos = a.pairs.iter().position(|&p| p == pair_idx)?;
+        if pos == 0 {
+            Some(small)
+        } else {
+            Some(large)
+        }
+    }
+
+    /// True when pair `a` and pair `b` are separated: there is at least one pair where `a` is
+    /// lit and `b` is dark.
+    #[must_use]
+    pub fn separates(&self, a: usize, b: usize) -> bool {
+        let (Some(ca), Some(cb)) = (self.assignments.get(a), self.assignments.get(b)) else {
+            return false;
+        };
+        ca.pairs.iter().any(|p| !cb.pairs.contains(p))
+    }
+}
+
+/// Orders valid surface areas by stacking order (`z` ascending, back to front) with `id`
+/// tie-breaking, dropping degenerate polygons with fewer than 3 vertices.
+#[must_use]
+pub fn flatten_areas(areas: &[AreaBounds]) -> Vec<AreaBounds> {
+    let mut out: Vec<AreaBounds> = areas
+        .iter()
+        .filter(|a| a.poly.len() >= 3 && a.poly.iter().all(|p| p.is_finite()))
+        .cloned()
+        .collect();
+    out.sort_by(|a, b| a.z.cmp(&b.z).then_with(|| a.id.cmp(&b.id)));
+    out
 }
 
 fn bbox_of(poly: &[Vec2]) -> Option<[f64; 4]> {
@@ -87,6 +138,74 @@ fn bbox_gap(a: [f64; 4], b: [f64; 4]) -> f64 {
     dx.hypot(dy)
 }
 
+fn point_seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+    let ab = b - a;
+    let len2 = ab.x * ab.x + ab.y * ab.y;
+    if len2 <= 1e-12 {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
+fn point_in_poly(p: Vec2, poly: &[Vec2]) -> bool {
+    let n = poly.len();
+    if n < 3 || !p.is_finite() {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = n - 1;
+    for i in 0..n {
+        let (pi, pj) = (poly[i], poly[j]);
+        let straddles = (pi.y > p.y) != (pj.y > p.y);
+        if straddles {
+            let x_cross = (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y) + pi.x;
+            if p.x < x_cross {
+                inside = !inside;
+            }
+        }
+        j = i;
+    }
+    inside
+}
+
+fn segments_cross(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2) -> bool {
+    let d1 = (a1 - a0).cross(b0 - a0);
+    let d2 = (a1 - a0).cross(b1 - a0);
+    let d3 = (b1 - b0).cross(a0 - b0);
+    let d4 = (b1 - b0).cross(a1 - b0);
+    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+}
+
+/// Shortest Euclidean distance between two closed polygons (`0.0` when overlapping or nested).
+#[must_use]
+pub fn polygon_gap(a: &[Vec2], b: &[Vec2]) -> f64 {
+    if a.is_empty() || b.is_empty() {
+        return f64::INFINITY;
+    }
+    if a.iter().any(|&p| point_in_poly(p, b)) || b.iter().any(|&p| point_in_poly(p, a)) {
+        return 0.0;
+    }
+    let mut best = f64::INFINITY;
+    for i in 0..a.len() {
+        let (a0, a1) = (a[i], a[(i + 1) % a.len()]);
+        for j in 0..b.len() {
+            let (b0, b1) = (b[j], b[(j + 1) % b.len()]);
+            if segments_cross(a0, a1, b0, b1) {
+                return 0.0;
+            }
+            best = best
+                .min(point_seg_dist(a0, b0, b1))
+                .min(point_seg_dist(b0, a0, a1));
+            if best <= 1e-9 {
+                return 0.0;
+            }
+        }
+    }
+    best
+}
+
 /// Builds adjacency lists linking every pair of areas closer than `gap_px`.
 #[must_use]
 pub fn build_neighbour_graph(areas: &[AreaBounds], gap_px: f64) -> Vec<Vec<usize>> {
@@ -101,7 +220,10 @@ pub fn build_neighbour_graph(areas: &[AreaBounds], gap_px: f64) -> Vec<Vec<usize
             let Some(bj) = boxes[j] else {
                 continue;
             };
-            if bbox_gap(bi, bj) < gap_px {
+            if bbox_gap(bi, bj) >= gap_px {
+                continue;
+            }
+            if polygon_gap(&areas[i].poly, &areas[j].poly) < gap_px {
                 adj[i].push(j);
                 adj[j].push(i);
             }
@@ -177,7 +299,9 @@ pub fn plan_codes(areas: &[AreaBounds], gap_px: f64) -> CodePlan {
             } else if color < 6 {
                 (TWO_OF_FOUR[color].to_vec(), false)
             } else {
-                (vec![4 + (color - 6)], true)
+                // Pair 0 plus one dedicated pair keeps dual insets and separates both ways
+                // from every colour 0..6 and from every other extra colour.
+                (vec![0, 4 + (color - 6)], true)
             };
             CodeAssignment {
                 id: area.id.clone(),
@@ -239,10 +363,100 @@ mod tests {
         assert_eq!(plan.pair_count, 5);
         assert!(plan.assignments.iter().any(|a| a.extra_pair));
         for i in 0..7 {
+            assert_eq!(plan.assignments[i].pairs.len(), 2);
+            assert!(plan.has_dual_insets(i));
             let obs: Vec<bool> = (0..plan.pair_count).map(|p| plan.is_lit_in(i, p)).collect();
             assert!(plan.verify_code(i, &obs));
             let wrong: Vec<bool> = obs.iter().map(|&b| !b).collect();
             assert!(!plan.verify_code(i, &wrong));
         }
+        for i in 0..7 {
+            for j in (i + 1)..7 {
+                assert!(plan.separates(i, j), "{i} should light without {j}");
+                assert!(plan.separates(j, i), "{j} should light without {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn eight_clique_and_pair_insets_separate_every_pair_both_ways() {
+        let areas: Vec<AreaBounds> = (0..8)
+            .map(|i| rect(&format!("c{i}"), 0.0, 0.0, 60.0, 60.0))
+            .collect();
+        let plan = plan_codes(&areas, NEIGHBOUR_GAP_PX);
+        assert_eq!(plan.pair_count, 6);
+        for i in 0..8 {
+            let p = &plan.assignments[i].pairs;
+            assert_eq!(p.len(), 2);
+            assert_eq!(plan.pair_inset_for(i, p[0], 6.0, 14.0), Some(6.0));
+            assert_eq!(plan.pair_inset_for(i, p[1], 6.0, 14.0), Some(14.0));
+            for j in 0..8 {
+                if i != j {
+                    assert!(plan.separates(i, j), "{i} vs {j}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn few_colours_use_one_pair_per_colour_and_single_inset() {
+        let two = vec![
+            rect("a", 0.0, 0.0, 50.0, 50.0),
+            rect("b", 55.0, 0.0, 105.0, 50.0),
+        ];
+        let plan = plan_codes(&two, NEIGHBOUR_GAP_PX);
+        assert_eq!(plan.pair_count, 2);
+        assert!(!plan.has_dual_insets(0));
+        assert!(plan.separates(0, 1));
+        assert!(plan.separates(1, 0));
+
+        let three = vec![
+            rect("a", 0.0, 0.0, 50.0, 50.0),
+            rect("b", 40.0, 0.0, 90.0, 50.0),
+            rect("c", 20.0, 40.0, 70.0, 90.0),
+        ];
+        let plan3 = plan_codes(&three, NEIGHBOUR_GAP_PX);
+        assert_eq!(plan3.pair_count, 3);
+        assert!(!plan3.has_dual_insets(0));
+    }
+
+    #[test]
+    fn polygon_gap_and_flatten_areas_respect_geometry_and_stacking() {
+        // Diagonal triangles whose bounding boxes overlap, yet edges stay > 16 px apart.
+        let t1 = vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(40.0, 0.0),
+            Vec2::new(0.0, 40.0),
+        ];
+        let t2 = vec![
+            Vec2::new(50.0, 10.0),
+            Vec2::new(50.0, 50.0),
+            Vec2::new(10.0, 50.0),
+        ];
+        assert!(polygon_gap(&t1, &t2) > NEIGHBOUR_GAP_PX);
+        let areas = vec![
+            AreaBounds {
+                id: "front".into(),
+                z: 5,
+                poly: t2,
+            },
+            AreaBounds {
+                id: "bad".into(),
+                z: 1,
+                poly: vec![Vec2::new(0.0, 0.0)],
+            },
+            AreaBounds {
+                id: "back".into(),
+                z: 0,
+                poly: t1,
+            },
+        ];
+        let flat = flatten_areas(&areas);
+        assert_eq!(flat.len(), 2);
+        assert_eq!(flat[0].id, "back");
+        assert_eq!(flat[1].id, "front");
+        let plan = plan_codes(&flat, NEIGHBOUR_GAP_PX);
+        assert!(plan.neighbour_edges.is_empty());
+        assert_eq!(plan.pair_count, 1);
     }
 }

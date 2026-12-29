@@ -121,6 +121,7 @@ impl SourceKind {
     pub fn shows(&self, id: &str) -> bool {
         match self {
             Self::RoomView { content } => content == id,
+            Self::BringToLife(b) => b.content == id,
             Self::Turns(turns) => turns.of.iter().any(|of| of == id),
             _ => false,
         }

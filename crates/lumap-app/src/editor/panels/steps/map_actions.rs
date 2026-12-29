@@ -309,10 +309,7 @@ fn child_hide_behavior_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, l
     let Some((parent_id, entry)) = as_child else {
         return;
     };
-    let parent_locked = editor
-        .project
-        .surface(&parent_id)
-        .is_some_and(|s| s.locked);
+    let parent_locked = editor.project.surface(&parent_id).is_some_and(|s| s.locked);
     let can_edit = !editor.show_mode && !locked && !parent_locked;
     let blocked_msg = if editor.show_mode {
         "Stop the live show to edit cuts."

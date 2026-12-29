@@ -11,7 +11,7 @@
 //! a real rig; this module provides the deterministic software filter and a 200-person synthetic
 //! regression suite.
 
-use crate::gestures::{GestureReading, HandPose};
+use crate::gestures::{GestureReading, HandPose, MIN_HAND_SCORE};
 use lumap_core::cammap::{Gesture, SIGN_HOLD};
 use lumap_core::Vec2;
 
@@ -95,7 +95,7 @@ pub struct SignGuardConfig {
 impl Default for SignGuardConfig {
     fn default() -> Self {
         Self {
-            min_score: 0.60,
+            min_score: MIN_HAND_SCORE,
             on_score: 0.50,
             confirm_hold_secs: SIGN_HOLD,
             let_go_secs: 0.12,
@@ -107,6 +107,22 @@ impl Default for SignGuardConfig {
             reach_speed_palms: 2.20,
             resting_secs: 3.50,
             stale_track_secs: 1.0,
+        }
+    }
+}
+
+impl SignGuardConfig {
+    /// Profile tuned to sit behind [`crate::gestures::GestureClassifier`], keeping head-zone,
+    /// confidence, talking-jitter, and palm-growth reaching checks active without doubling hold
+    /// times, hiding the hold-progress ramp, or cutting off long drawing strokes.
+    #[must_use]
+    pub fn post_classifier() -> Self {
+        Self {
+            confirm_hold_secs: 0.0,
+            let_go_secs: 0.0,
+            reach_speed_palms: f64::INFINITY,
+            resting_secs: f64::INFINITY,
+            ..Self::default()
         }
     }
 }
@@ -417,7 +433,7 @@ fn evaluate_gesture(
         RejectReason::NearHead
     } else if talking {
         RejectReason::TalkingJitter
-    } else if gesture == Gesture::Pinch && reaching {
+    } else if gesture == Gesture::Pinch && reaching && !slot.latched[i] {
         RejectReason::Reaching
     } else if !is_swipe && slot.raw_rest_secs[i] >= cfg.resting_secs {
         RejectReason::Resting
@@ -468,6 +484,8 @@ fn evaluate_gesture(
     } else if present {
         (slot.hold_secs[i] / cfg.confirm_hold_secs.max(1e-4) * (cfg.on_score - 0.01))
             .clamp(0.0, cfg.on_score - 0.01)
+    } else if cfg.confirm_hold_secs <= 0.0 {
+        raw_val
     } else {
         0.0
     };
@@ -772,5 +790,60 @@ mod tests {
         assert!(out
             .iter()
             .all(|r| !r.accepted && r.reason == RejectReason::LowConfidence));
+    }
+
+    #[test]
+    fn post_classifier_preserves_ramp_and_long_pinch_while_blocking_room_noise() {
+        let mut guard = SignGuard::new(SignGuardConfig::post_classifier());
+        let base = Vec2::new(300.0, 340.0);
+        let pose = hand(Held::Fist, base, 60.0, 1);
+        let ramp = guard.filter(&pose, &reading(Gesture::Fist, 0.30), 0.0, &[]);
+        let fist = ramp[gesture_index(Gesture::Fist)];
+        assert!(!fist.accepted);
+        assert_eq!(fist.value, 0.30);
+
+        // A deliberate pinch held for 4.5 seconds stays accepted (never dropped as resting).
+        let pinch_pose = hand(Held::Pinch, base, 60.0, 2);
+        let mut still_on = true;
+        for step in 0..135 {
+            let t = step as f64 / 30.0;
+            let out = guard.filter(&pinch_pose, &reading(Gesture::Pinch, 0.9), t, &[]);
+            still_on &= out[gesture_index(Gesture::Pinch)].accepted;
+        }
+        assert!(still_on);
+
+        // Moving quickly after latching a pinch continues drawing smoothly.
+        let moving = hand(Held::Pinch, base + Vec2::new(220.0, 0.0), 60.0, 2);
+        let out = guard.filter(&moving, &reading(Gesture::Pinch, 0.9), 4.53, &[]);
+        assert!(out[gesture_index(Gesture::Pinch)].accepted);
+
+        // Hand inside a head zone is still rejected immediately.
+        let head = HeadZone {
+            center: base,
+            radius_px: 55.0,
+        };
+        let blocked = guard.filter(&pinch_pose, &reading(Gesture::Pinch, 0.95), 4.56, &[head]);
+        assert!(!blocked[gesture_index(Gesture::Pinch)].accepted);
+        assert_eq!(
+            blocked[gesture_index(Gesture::Pinch)].reason,
+            RejectReason::NearHead
+        );
+    }
+
+    #[test]
+    fn confirmed_pinch_moving_fast_while_drawing_is_not_dropped_as_reaching() {
+        let mut guard = SignGuard::default();
+        let base = Vec2::new(300.0, 340.0);
+        // Hold still long enough to latch the pinch.
+        for step in 0..12 {
+            let t = step as f64 / 30.0;
+            let pose = hand(Held::Pinch, base, 60.0, 1);
+            let _ = guard.filter(&pose, &reading(Gesture::Pinch, 0.95), t, &[]);
+        }
+        // Now stroke fast across the wall without growing the palm significantly.
+        let fast = hand(Held::Pinch, base + Vec2::new(140.0, 0.0), 60.0, 1);
+        let out = guard.filter(&fast, &reading(Gesture::Pinch, 0.95), 0.43, &[]);
+        assert!(out[gesture_index(Gesture::Pinch)].accepted);
+        assert_eq!(out[gesture_index(Gesture::Pinch)].reason, RejectReason::None);
     }
 }

@@ -11,6 +11,11 @@ use lumap_render::scene::BeamRaster;
 pub const CLEAR: u8 = 0;
 /// 30 % light ceiling (`255 - 179 = 76`, `76 / 255 = 0.298 <= 0.30`).
 pub const DIM_30: u8 = 179;
+/// 20 % light ceiling (`255 - 204 = 51`, `51 / 255 = 0.20`).
+///
+/// Used while probing a silhouette after `Hold`'s wait expires so somebody still standing in the
+/// beam is never flashed with full light before the camera answers.
+pub const PROBE_20: u8 = 204;
 /// 10 % light ceiling (`255 - 230 = 25`, `25 / 255 = 0.098 <= 0.10`).
 pub const DIM_10: u8 = 230;
 /// No light at all: lets 0 % through.
@@ -51,6 +56,14 @@ pub fn dark() -> BeamRaster {
 #[must_use]
 pub fn dim_30() -> BeamRaster {
     dim_to(DIM_30)
+}
+
+/// Whole frame capped at 20 % light (strictly `<= 0.20`).
+///
+/// Used while probing whether somebody held dark has left the beam.
+#[must_use]
+pub fn dim_20() -> BeamRaster {
+    dim_to(PROBE_20)
 }
 
 /// Whole frame capped at 10 % light (strictly `<= 0.10`).

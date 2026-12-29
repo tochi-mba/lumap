@@ -181,9 +181,9 @@ impl FollowWatch {
 
     /// Advances the soft fade-in for pieces released after answering a bump alert.
     pub fn step_bump_fade(&mut self, now: Instant, blackout: bool) {
-        let dt = self
-            .bump_fade_last
-            .map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f64());
+        let dt = self.bump_fade_last.map_or(0.0, |prev| {
+            now.saturating_duration_since(prev).as_secs_f64()
+        });
         self.bump_fade_last = Some(now);
         self.bump_hide.step_fade(dt, blackout);
     }

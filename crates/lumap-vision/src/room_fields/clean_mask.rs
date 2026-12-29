@@ -78,7 +78,13 @@ impl FloodScratch {
 }
 
 /// Drops 4-connected unreached components smaller than `min_px`.
-fn drop_small_specks(data: &mut [u8], w: usize, h: usize, min_px: usize, scratch: &mut FloodScratch) {
+fn drop_small_specks(
+    data: &mut [u8],
+    w: usize,
+    h: usize,
+    min_px: usize,
+    scratch: &mut FloodScratch,
+) {
     scratch.reset_visited();
     for idx in 0..data.len() {
         if data[idx] == 0 || scratch.visited[idx] {

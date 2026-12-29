@@ -29,7 +29,10 @@ mod tests;
 use lumap_core::geom::Vec2;
 
 pub use correct::{shifts, Shift};
-pub use measure::{measure, Check, Measure, Photos, Reading, Sample, Settings, Why};
+pub use measure::{
+    measure, measure_coded, measure_with_response, Check, CodedPhotos, CodedReading, Measure,
+    Photos, Reading, Sample, Settings, Why,
+};
 pub use surface::{apply, outline_of, Mismatch, Outline, Shape};
 
 /// One side of a surface's outline, in projector pixels. The sides of an outline follow each

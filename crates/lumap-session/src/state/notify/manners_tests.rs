@@ -264,10 +264,9 @@ fn anything_may_say_friends_are_here_and_only_a_person_that_they_left() {
     assert!(r.e.friends_here());
 
     // Bare or unpaired one-tap link cannot end Friends are here (D12).
-    let err = r
-        .e
-        .run_remote_command(RemoteCommand::Param(set(false)), 3.0)
-        .unwrap_err();
+    let err =
+        r.e.run_remote_command(RemoteCommand::Param(set(false)), 3.0)
+            .unwrap_err();
     assert_eq!(err, ONE_TAP_CANNOT_END_MSG);
     assert!(r.e.friends_here());
     assert!(r

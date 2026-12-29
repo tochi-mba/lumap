@@ -46,12 +46,7 @@ fn first_show_tutorial_walks_from_welcome_to_cues_go_and_live_mode() {
         }
         other => other,
     };
-    h.state_mut()
-        .editor
-        .project
-        .surface_mut(&sid)
-        .unwrap()
-        .warp = moved.clone();
+    h.state_mut().editor.project.surface_mut(&sid).unwrap().warp = moved.clone();
     assert_eq!(h.state().editor.project.surface(&sid).unwrap().warp, moved);
 
     // Part 4: Apply a built-in look to the surface.

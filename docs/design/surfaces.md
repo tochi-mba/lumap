@@ -68,6 +68,7 @@ what happens then:
 
 | Choice | What it does |
 | --- | --- |
+| *Automatic* | Lets lumap choose what suits the picture. Tall scenes fit themselves without stretching; photos and films fill; cameras and screens stay whole. |
 | *Stretch* | Pulls the picture to the surface's shape. Faces get wider or thinner. |
 | *Fill* | Covers the surface and keeps the picture's shape. What hangs over is cut off. |
 | *Whole picture* | Shows all of the picture in its own shape, with bars beside it or above and below. |

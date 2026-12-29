@@ -363,6 +363,57 @@ mod tests {
     }
 
     #[test]
+    fn good_fail_fail_keeps_last_forecast_marks_age_and_expires_after_limit() {
+        let (store, net) = (Forecasts::new(), Net::default());
+        let start = MONDAY + 9 * HOUR;
+        let first = look(&store, &net, "Lagos", utc(start));
+        assert!(first.text.starts_with("28 C"), "{}", first.text);
+        assert!(!first.old);
+        assert_eq!(store.says("Lagos", utc(start)), None);
+        assert_eq!(net.forecasts.load(Ordering::Relaxed), 1);
+
+        net.down.store(true, Ordering::Relaxed);
+        let fail1_at = start + REFRESH;
+        let fail1 = look(&store, &net, "Lagos", utc(fail1_at));
+        assert!(fail1.text.starts_with("28 C"), "{}", fail1.text);
+        assert!(!fail1.text.contains("reached"), "{}", fail1.text);
+        let says1 = store.says("Lagos", utc(fail1_at)).unwrap_or_default();
+        assert!(
+            says1.contains("The wall shows the one from 09:00."),
+            "{says1}"
+        );
+        assert!(says1.contains("could not be reached"), "{says1}");
+        assert_eq!(net.forecasts.load(Ordering::Relaxed), 2);
+
+        let fail2_at = fail1_at + MINUTE;
+        let fail2 = look(&store, &net, "Lagos", utc(fail2_at));
+        assert!(fail2.text.starts_with("28 C"), "{}", fail2.text);
+        let says2 = store.says("Lagos", utc(fail2_at)).unwrap_or_default();
+        assert!(
+            says2.contains("The wall shows the one from 09:00."),
+            "{says2}"
+        );
+        assert_eq!(net.forecasts.load(Ordering::Relaxed), 3);
+
+        let stale = store.shown("Lagos", utc(start + OLD + MINUTE));
+        assert!(stale.old);
+        assert!(stale.text.starts_with("28 C"), "{}", stale.text);
+        assert!(stale.text.contains("as of 09:00"), "{}", stale.text);
+
+        let expired = store.shown("Lagos", utc(start + GONE + MINUTE));
+        assert!(expired.old);
+        assert_eq!(expired.text, "-- Weather in Lagos");
+        assert!(!expired.text.chars().any(|c| c.is_ascii_digit()));
+        let says_expired = store
+            .says("Lagos", utc(start + GONE + MINUTE))
+            .unwrap_or_default();
+        assert!(
+            says_expired.contains("The wall shows --."),
+            "{says_expired}"
+        );
+    }
+
+    #[test]
     fn hours_that_have_passed_leave_the_bars() {
         let (store, net) = (Forecasts::new(), Net::default());
         let start = utc(MONDAY + 9 * HOUR + 50 * MINUTE);

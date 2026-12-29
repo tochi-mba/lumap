@@ -47,6 +47,7 @@ impl RoomEffect {
             Self::KeepShadow => Some("A ring of light closes and your shadow stays on the wall."),
             Self::Stillness => Some("Every flower opens, then they all let go at once."),
             Self::River => Some("The river turns to gold and every flower it passes opens."),
+            Self::FadeTheRoom => None,
         }
     }
 }

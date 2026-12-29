@@ -48,7 +48,9 @@ fn plain_error_handles_stream_cutoff_and_unknown_api_prefix() {
 fn retryable_error_excludes_stop_disabled_live_queue_and_cap() {
     assert!(!is_retryable_error(crate::assistant_anthropic::STOPPED));
     assert!(!is_retryable_error("Co-Pilot is disabled in Settings."));
-    assert!(!is_retryable_error("Show is live: the Co-Pilot is read-only."));
+    assert!(!is_retryable_error(
+        "Show is live: the Co-Pilot is read-only."
+    ));
     assert!(!is_retryable_error(QUEUE_FULL_SENTENCE));
     assert!(!is_retryable_error(&daily_cap_reached_sentence(2.0, 2.0)));
     assert!(is_retryable_error(&plain_error(

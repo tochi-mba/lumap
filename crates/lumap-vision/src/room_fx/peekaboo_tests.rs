@@ -392,7 +392,13 @@ fn internal_hole_inside_tv_unreached_rectangle_spawns_no_internal_creatures() {
     // 100x80 TV unreached rectangle with a 20x16 internal reached hole.
     let in_tv = |x: u32, y: u32| (110..210).contains(&x) && (50..130).contains(&y);
     let in_hole = |x: u32, y: u32| (150..170).contains(&x) && (82..98).contains(&y);
-    let unreached = Gray::from_fn(w, h, |x, y| if in_tv(x, y) && !in_hole(x, y) { 255 } else { 0 });
+    let unreached = Gray::from_fn(w, h, |x, y| {
+        if in_tv(x, y) && !in_hole(x, y) {
+            255
+        } else {
+            0
+        }
+    });
     let photo = Rgba::from_fn(w, h, |x, y| {
         if in_tv(x, y) && !in_hole(x, y) {
             [18, 18, 18, 255]

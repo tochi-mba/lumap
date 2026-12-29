@@ -76,10 +76,10 @@ fn spotlight_pixel(u: f64, v: f64, t: f64) -> [u8; 4] {
     }
     // Pair of shoes gently shifting in the warm pool.
     let shuffle = (t * 0.45).sin() * 0.006;
-    let left_shoe = (((u - (0.455 + shuffle)) / 0.030).powi(2) + ((v - 0.825) / 0.022).powi(2))
-        < 1.0;
-    let right_shoe = (((u - (0.545 + shuffle)) / 0.030).powi(2) + ((v - 0.830) / 0.022).powi(2))
-        < 1.0;
+    let left_shoe =
+        (((u - (0.455 + shuffle)) / 0.030).powi(2) + ((v - 0.825) / 0.022).powi(2)) < 1.0;
+    let right_shoe =
+        (((u - (0.545 + shuffle)) / 0.030).powi(2) + ((v - 0.830) / 0.022).powi(2)) < 1.0;
     if left_shoe || right_shoe {
         let sheen = 0.06 * pool;
         return [
@@ -152,7 +152,13 @@ fn build_columns(w: u32, t: f64, gap_half: f64) -> Vec<Column> {
 /// `dial` runs `0.0..=1.0` (`None` defaults to `0.8`, i.e. 80%). Turning it to the far end
 /// (`>= 0.995`) enables the warm spotlight and shoes inside the opened middle.
 #[must_use]
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse, dial: Option<f32>) -> Frame {
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
     let w = c.w.max(2);
     let h = c.h.max(2);
     let d = dial.unwrap_or(0.8).clamp(0.0, 1.0);
@@ -251,7 +257,10 @@ mod tests {
             .max_by_key(|p| u16::from(p[0]) + u16::from(p[1]))
             .unwrap();
         assert_eq!(fringe[3], 255);
-        assert!(fringe[1] > fringe[2], "gold fringe should be warm: {fringe:?}");
+        assert!(
+            fringe[1] > fringe[2],
+            "gold fringe should be warm: {fringe:?}"
+        );
 
         // Wall aspect ratio also opens cleanly.
         let wall = draw(30.0, Canvas::new(320, 180), RED, AudioPulse::QUIET, None);
@@ -260,7 +269,13 @@ mod tests {
 
     #[test]
     fn dial_far_end_reveals_warm_spotlight_and_shoes() {
-        let spot = draw(30.0, Canvas::new(200, 200), RED, AudioPulse::QUIET, Some(1.0));
+        let spot = draw(
+            30.0,
+            Canvas::new(200, 200),
+            RED,
+            AudioPulse::QUIET,
+            Some(1.0),
+        );
         let pool = spot.pixel(100, 168);
         assert_eq!(pool[3], 255);
         assert!(pool[0] > pool[2], "warm spotlight: {pool:?}");
@@ -286,6 +301,9 @@ mod tests {
             .max()
             .unwrap_or(0);
         assert!(brightest < 245, "must never be full white: {brightest}");
-        assert_eq!(opening_gate(0.0, AudioPulse::QUIET), opening_gate(180.0, AudioPulse::QUIET));
+        assert_eq!(
+            opening_gate(0.0, AudioPulse::QUIET),
+            opening_gate(180.0, AudioPulse::QUIET)
+        );
     }
 }

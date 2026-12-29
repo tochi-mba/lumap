@@ -208,7 +208,8 @@ fn render_water(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
                 if el < 1.0 {
                     let r = el.sqrt();
                     let body = 0.30 * (1.0 - r * r);
-                    let glint = (smoothstep(-0.1, 0.75, dy / radius) * (1.0 - (r - 0.65).abs() * 3.0))
+                    let glint = (smoothstep(-0.1, 0.75, dy / radius)
+                        * (1.0 - (r - 0.65).abs() * 3.0))
                         .max(0.0);
                     lum = (body + 0.70 * glint) * bright;
                 } else if dy < 0.0 && -dy <= trail_len * c.ay {
@@ -255,8 +256,8 @@ fn render_water(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
 fn render_fire(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
     let tongues: [(f64, f64, f64, f64, f64); FIRE_TONGUES] = std::array::from_fn(|k| {
         let i = k as i64;
-        let base_u = 0.11 + 0.78 * (k as f64 / (FIRE_TONGUES - 1) as f64)
-            + (hash(i, 173, 1) - 0.5) * 0.06;
+        let base_u =
+            0.11 + 0.78 * (k as f64 / (FIRE_TONGUES - 1) as f64) + (hash(i, 173, 1) - 0.5) * 0.06;
         let height = 0.42 + 0.34 * hash(i, 179, 2);
         let width = 0.065 + 0.040 * hash(i, 181, 3);
         let phase = hash(i, 191, 4) * TAU;
@@ -283,8 +284,16 @@ fn render_fire(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
         });
     }
     let sparks = Arc::new(sparks);
-    let coarse = Arc::new(Lattice::over((0.0, 5.5), (t * 1.9, 3.2 + t * 1.9), t * 0.35));
-    let fine = Arc::new(Lattice::over((0.0, 12.0), (t * 3.2, 6.5 + t * 3.2), t * 0.6));
+    let coarse = Arc::new(Lattice::over(
+        (0.0, 5.5),
+        (t * 1.9, 3.2 + t * 1.9),
+        t * 0.35,
+    ));
+    let fine = Arc::new(Lattice::over(
+        (0.0, 12.0),
+        (t * 3.2, 6.5 + t * 3.2),
+        t * 0.6,
+    ));
     let wide = c.w as usize;
     let drawn = {
         let sparks = Arc::clone(&sparks);
@@ -351,7 +360,8 @@ fn render_candle(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
                 let pool = (-depth / 0.065).exp() * (0.45 + 0.55 * round);
                 let drip = (1.0 - smoothstep(0.0, drip_l + drip_r + 0.015, depth))
                     * smoothstep(0.075, 0.105, px.abs());
-                let body = (0.18 + 0.62 * pool + 0.22 * drip) * round.max(0.25) * wax_fade * edge * burn;
+                let body =
+                    (0.18 + 0.62 * pool + 0.22 * drip) * round.max(0.25) * wax_fade * edge * burn;
                 let wax = [body * 0.96, body * 0.72, body * 0.38];
                 for (part, lit) in rgb.iter_mut().zip(wax) {
                     *part = part.max(lit);
@@ -409,8 +419,14 @@ fn render_aurora(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
             (dv / 0.08).clamp(0.0, 4.0)
         };
         let ribbon = (-reach * 1.65).exp();
-        let r1 = (u * 26.0 + curtain * 5.2 + t * 0.32).sin().mul_add(0.5, 0.5).powi(3);
-        let r2 = (u * 51.0 - curtain * 3.4 - t * 0.20).sin().mul_add(0.5, 0.5).powi(2);
+        let r1 = (u * 26.0 + curtain * 5.2 + t * 0.32)
+            .sin()
+            .mul_add(0.5, 0.5)
+            .powi(3);
+        let r2 = (u * 51.0 - curtain * 3.4 - t * 0.20)
+            .sin()
+            .mul_add(0.5, 0.5)
+            .powi(2);
         let rays = 0.20 + 0.80 * (0.65 * r1 + 0.35 * r2);
         let hang = smoothstep(0.05, 0.28, v) * smoothstep(0.95, 0.58, v);
         let raw = ((ribbon * rays - 0.08) * 1.9 * hang).max(0.0);
@@ -600,7 +616,10 @@ mod tests {
             .filter(|&r| r > 40)
             .count();
         assert!(upper_lit > 0, "expected sparks above the flame tongues");
-        assert!(upper_lit < 128 * 34 / 3, "upper sky should stay mostly dark");
+        assert!(
+            upper_lit < 128 * 34 / 3,
+            "upper sky should stay mostly dark"
+        );
     }
 
     #[test]

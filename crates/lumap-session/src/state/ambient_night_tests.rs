@@ -168,7 +168,10 @@ fn hand_set_wind_down_ends_after_end_hour_fading_smoothly_and_clears_room_file()
     assert!(!e.project.night_mode.enabled);
     assert!(e.remote_dirty);
     assert_eq!(e.history.undo_len(), undo_before);
-    assert!((at_end.max_luminance - 0.55).abs() < 1e-5, "no jump at 7:00");
+    assert!(
+        (at_end.max_luminance - 0.55).abs() < 1e-5,
+        "no jump at 7:00"
+    );
 
     let mut restarted = Editor::new(demo_project(), None);
     let _ = restarted.use_room_file(file.clone());
@@ -281,7 +284,10 @@ fn kept_night_standup_card_fires_through_presence_only_when_safe() {
     e.feed_presence(81.0, Some(move_now));
     let _ = e.tick_night_mode(81.0, Some(23.5));
     let glow = e.path_light_level(85.0);
-    assert!(glow > 0.01 && glow <= MAX_PATH_LIGHT_LUMINANCE, "glow={glow}");
+    assert!(
+        glow > 0.01 && glow <= MAX_PATH_LIGHT_LUMINANCE,
+        "glow={glow}"
+    );
 
     // With switch OFF: no glow even when asleep and moving.
     let mut off = setup(false);

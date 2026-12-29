@@ -526,7 +526,8 @@ impl LumapApp {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Rig;
             if self.editor.project.outputs.is_empty() {
-                self.panels.error = Some("Add a projector in Rig before scanning your room.".into());
+                self.panels.error =
+                    Some("Add a projector in Rig before scanning your room.".into());
             } else if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
                 self.panels.error = Some(e);
             }

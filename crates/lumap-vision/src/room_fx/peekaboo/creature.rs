@@ -78,13 +78,7 @@ type Eye = ([f32; 2], f32);
 /// Returns how much light is allowed at pixel `(x, y)` under reach, unreached shadow,
 /// foreground relief, and clutter.
 #[inline]
-fn occlusion(
-    fields: &RoomFields,
-    x: f32,
-    y: f32,
-    wall_relief: f32,
-    respect_clutter: bool,
-) -> f32 {
+fn occlusion(fields: &RoomFields, x: f32, y: f32, wall_relief: f32, respect_clutter: bool) -> f32 {
     let mut keep = fields.projectable_at(x, y, respect_clutter);
     if keep <= 0.001 {
         return 0.0;
@@ -350,7 +344,8 @@ impl Creature {
                     return [0.0; 4];
                 }
                 let middle = 0.72 + 0.42 * k * k;
-                let m = unit((0.23 * (1.0 - k * 0.88) - (x - middle).abs()) / pixel.max(0.03) + 0.5);
+                let m =
+                    unit((0.23 * (1.0 - k * 0.88) - (x - middle).abs()) / pixel.max(0.03) + 0.5);
                 if m <= 0.01 {
                     return [0.0; 4];
                 }
@@ -448,7 +443,11 @@ impl Creature {
                 // boundary (`0.55 px` outside the unreached pixel center) so occlusion keeps them.
                 let (back, knuckle, tip) = if behind_unreached {
                     (
-                        pt(u0, (0.08 + 0.04 * (across * PI * 0.5).cos()).max(px_v * 1.15) + 0.04 * held),
+                        pt(
+                            u0,
+                            (0.08 + 0.04 * (across * PI * 0.5).cos()).max(px_v * 1.15)
+                                + 0.04 * held,
+                        ),
                         pt(u0 + paw * across * 0.05, px_v * 0.55 + 0.02 * held),
                         pt(u0 + paw * across * 0.03, px_v * 0.15),
                     )

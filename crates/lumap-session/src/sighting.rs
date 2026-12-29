@@ -387,8 +387,10 @@ impl Editor {
         let kept = self.sightings.of(key, projector)?;
         let output = self.project.output(projector)?;
         let standing = self.sightings.standing.get(key)?;
-        let match_kind =
-            check_display_match(&kept_display_stamp(kept, output), &DisplayStamp::from_output(output));
+        let match_kind = check_display_match(
+            &kept_display_stamp(kept, output),
+            &DisplayStamp::from_output(output),
+        );
         let fits = standing.same
             && kept.shown_on == shown_on(output)
             && match_kind.allowed_for_ui()

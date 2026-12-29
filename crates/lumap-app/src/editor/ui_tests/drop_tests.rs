@@ -340,7 +340,11 @@ fn dropped_films_report_audio_4k_and_unreadable_codec_before_reaching_the_wall()
     assert!(h.state().files.says.contains(AUDIO_DROPPED_LINE));
     let_go(&mut h, std::slice::from_ref(&sound_film));
     assert_eq!(probe_calls.load(Ordering::Relaxed), 1, "probed once");
-    assert_eq!(shown_on(&h, "logo"), "bars", "not on wall before confirmation");
+    assert_eq!(
+        shown_on(&h, "logo"),
+        "bars",
+        "not on wall before confirmation"
+    );
     assert!(h.query_by_label(AUDIO_DROPPED_LINE).is_some());
     assert!(h.query_by_label(ADD_AS_SONG_LABEL).is_some());
     click(&mut h, ADD_AS_SONG_LABEL);

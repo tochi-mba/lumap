@@ -350,8 +350,7 @@ fn write_folder_pack(
     dest: &Path,
     cancel: Option<&AtomicBool>,
 ) -> Result<(), String> {
-    fs::create_dir_all(dest)
-        .map_err(|e| format!("could not create {}: {e}", dest.display()))?;
+    fs::create_dir_all(dest).map_err(|e| format!("could not create {}: {e}", dest.display()))?;
     for item in &plan.items {
         check_cancelled(cancel)?;
         let out_path = dest.join(&item.rel);
@@ -375,11 +374,7 @@ fn write_folder_pack(
     Ok(())
 }
 
-fn write_zip_pack(
-    plan: &PackPlan,
-    dest: &Path,
-    cancel: Option<&AtomicBool>,
-) -> Result<(), String> {
+fn write_zip_pack(plan: &PackPlan, dest: &Path, cancel: Option<&AtomicBool>) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
@@ -465,9 +460,8 @@ impl<W: Write> ZipStore<W> {
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "zip exceeds 4 GiB"))?;
         let mut cd_size = 0u64;
         for entry in &self.entries {
-            let name_len = u16::try_from(entry.name.len()).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidInput, "entry name too long")
-            })?;
+            let name_len = u16::try_from(entry.name.len())
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "entry name too long"))?;
             let mut h = [0u8; 46];
             h[0..4].copy_from_slice(&0x0201_4b50_u32.to_le_bytes());
             h[4..6].copy_from_slice(&20u16.to_le_bytes());

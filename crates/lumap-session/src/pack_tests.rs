@@ -68,7 +68,11 @@ fn make_show_with_outside_media() -> (tempfile::TempDir, tempfile::TempDir, Path
     project.sources.push(Source {
         id: "gone".into(),
         kind: SourceKind::Image {
-            path: media_dir.path().join("missing.png").to_string_lossy().into(),
+            path: media_dir
+                .path()
+                .join("missing.png")
+                .to_string_lossy()
+                .into(),
         },
     });
     project.soundtrack.tracks.push(Track {

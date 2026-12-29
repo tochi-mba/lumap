@@ -12,6 +12,9 @@
 //! wide and jump by that much on a flat wall. Planes fitted to the readings around two
 //! spots a little apart can: on one surface each plane says the same about the other's
 //! place, and across a step they disagree by the parallax.
+//!
+//! Pixel coordinates place integer index `(x, y)` at its center `(x + 0.5, y + 0.5)`, so the
+//! middle of a `W x H` picture is `(W / 2.0, H / 2.0)`.
 
 use crate::correspondence::Correspondence;
 use crate::outline::local_map_precleaned_with_errors;
@@ -509,6 +512,108 @@ mod tests {
             None
         );
     }
+
+    fn pinhole_wall_corr(
+        pose: &CameraPose,
+        proj: &crate::testroom::Pinhole,
+        cam_size: (u32, u32),
+        proj_size: (u32, u32),
+    ) -> Correspondence {
+        let n = (cam_size.0 * cam_size.1) as usize;
+        let mut pbuf = vec![[f32::NAN, f32::NAN]; n];
+        for cy in 0..cam_size.1 {
+            for cx in 0..cam_size.0 {
+                let dir = pose.ray(Vec2::new(f64::from(cx) + 0.5, f64::from(cy) + 0.5));
+                if dir[2] >= -1e-6 {
+                    continue;
+                }
+                let hit = add3(pose.origin, scale3(dir, -pose.origin[2] / dir[2]));
+                if let Some(p) = proj.pixel(hit) {
+                    if p.x >= 0.0
+                        && p.y >= 0.0
+                        && p.x < f64::from(proj_size.0)
+                        && p.y < f64::from(proj_size.1)
+                    {
+                        pbuf[cy as usize * cam_size.0 as usize + cx as usize] =
+                            [p.x as f32, p.y as f32];
+                    }
+                }
+            }
+        }
+        Correspondence {
+            cam_w: cam_size.0,
+            cam_h: cam_size.1,
+            proj_w: proj_size.0,
+            proj_h: proj_size.1,
+            proj: pbuf,
+            confidence: vec![200; n],
+            band: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn two_known_cameras_recover_wall_distance_without_bias_or_lean() {
+        use crate::testroom::Pinhole;
+
+        let cam_size = (80u32, 60u32);
+        let proj_size = (40u32, 30u32);
+        let target = [0.0, 1.3, 0.0];
+        let proj = Pinhole::new([0.0, 1.3, 2.5], target, 2.0, proj_size, 0.0);
+        let pose_at = |origin: [f64; 3]| {
+            let forward = norm3(sub3(target, origin));
+            let right = norm3(cross3(forward, [0.0, 1.0, 0.0]));
+            let up = cross3(right, forward);
+            let focal = f64::from(cam_size.0) * len3(sub3(target, origin)) / 2.4;
+            CameraPose {
+                origin,
+                right,
+                down: scale3(up, -1.0),
+                forward,
+                fx: focal,
+                fy: focal,
+                cx: f64::from(cam_size.0) / 2.0,
+                cy: f64::from(cam_size.1) / 2.0,
+                lens: None,
+            }
+        };
+        let cam_a = pose_at([-0.4, 1.3, 2.5]);
+        let cam_b = pose_at([0.4, 1.3, 2.5]);
+        let corr_a = pinhole_wall_corr(&cam_a, &proj, cam_size, proj_size);
+        let corr_b = pinhole_wall_corr(&cam_b, &proj, cam_size, proj_size);
+        let cloud = triangulate_two_camera_room(&cam_a, &corr_a, &cam_b, &corr_b, 0.15);
+        let (mut sum_dx, mut sum_dy, mut sum_z, mut count) = (0.0, 0.0, 0.0, 0usize);
+        let (mut left_z, mut left_n, mut right_z, mut right_n) = (0.0, 0usize, 0.0, 0usize);
+        let px_step = 2.0 / f64::from(proj_size.0);
+        for py in 4..proj_size.1 - 4 {
+            for px in 4..proj_size.0 - 4 {
+                let Some(pt) = cloud.at(px, py) else {
+                    continue;
+                };
+                let true_x = (f64::from(px) + 0.5 - f64::from(proj_size.0) / 2.0) * px_step;
+                let true_y = 1.3 - (f64::from(py) + 0.5 - f64::from(proj_size.1) / 2.0) * px_step;
+                sum_dx += pt[0] - true_x;
+                sum_dy += pt[1] - true_y;
+                sum_z += pt[2];
+                count += 1;
+                if px < proj_size.0 / 2 {
+                    left_z += pt[2];
+                    left_n += 1;
+                } else {
+                    right_z += pt[2];
+                    right_n += 1;
+                }
+            }
+        }
+        assert!(count > 400, "expected dense wall interior, got {count}");
+        let mean_dx = sum_dx / count as f64;
+        let mean_dy = sum_dy / count as f64;
+        let mean_z = sum_z / count as f64;
+        let lean = left_z / left_n as f64 - right_z / right_n as f64;
+        assert!(mean_z.abs() < 0.005, "wall z bias: {mean_z:.5} m");
+        assert!(lean.abs() < 0.005, "wall z lean (left - right): {lean:.5} m");
+        assert!(mean_dx.abs() < 0.005, "wall x bias: {mean_dx:.5} m");
+        assert!(mean_dy.abs() < 0.005, "wall y bias: {mean_dy:.5} m");
+    }
 }
 
 /// Calibrated pinhole camera extrinsics & intrinsics in room meters (`+Y` up, `+Z` into the room).
@@ -683,8 +788,8 @@ fn invert_corr_to_projector(corr: &Correspondence) -> Vec<Option<Vec2>> {
             let ci = cy as usize * corr.cam_w as usize + cx as usize;
             let w = f64::from(corr.confidence.get(ci).copied().unwrap_or(1).max(1));
             let pi = py as usize * corr.proj_w as usize + px as usize;
-            sum_x[pi] += f64::from(cx) * w;
-            sum_y[pi] += f64::from(cy) * w;
+            sum_x[pi] += (f64::from(cx) + 0.5) * w;
+            sum_y[pi] += (f64::from(cy) + 0.5) * w;
             weight_sum[pi] += w;
         }
     }

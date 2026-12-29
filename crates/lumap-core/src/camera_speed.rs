@@ -95,9 +95,7 @@ pub fn camera_speed_verdict(delay_secs: Option<f64>) -> CameraSpeedVerdict {
         CameraSpeedVerdict {
             tier: CameraSpeedTier::VeryLate,
             delay_secs: Some(secs),
-            line: format!(
-                "Very late, {secs:.0} s. Good for presence only. ({secs:.1} s behind)"
-            ),
+            line: format!("Very late, {secs:.0} s. Good for presence only. ({secs:.1} s behind)"),
             suggestion: Some("Try the phone by cable"),
         }
     }
@@ -131,8 +129,14 @@ mod tests {
         assert_eq!(u.suggestion, Some("Measure it"));
         assert!(!u.is_measured());
 
-        assert_eq!(camera_speed_verdict(Some(f64::NAN)).tier, CameraSpeedTier::Unknown);
-        assert_eq!(camera_speed_verdict(Some(-0.5)).tier, CameraSpeedTier::Unknown);
+        assert_eq!(
+            camera_speed_verdict(Some(f64::NAN)).tier,
+            CameraSpeedTier::Unknown
+        );
+        assert_eq!(
+            camera_speed_verdict(Some(-0.5)).tier,
+            CameraSpeedTier::Unknown
+        );
 
         let q = camera_speed_verdict(Some(0.1));
         assert_eq!(q.tier, CameraSpeedTier::Quick);
@@ -146,7 +150,9 @@ mod tests {
 
         let s = camera_speed_verdict(Some(1.6));
         assert_eq!(s.tier, CameraSpeedTier::Slow);
-        assert!(s.line.contains("Good for presence, zones and slow magic. Too slow to steer a game"));
+        assert!(s
+            .line
+            .contains("Good for presence, zones and slow magic. Too slow to steer a game"));
         assert!(s.line.contains("1.6 s behind"));
         assert_eq!(s.suggestion, Some("Point with a controller"));
         assert!(!s.good_for_games() && !s.good_for_painting() && s.good_for_presence());

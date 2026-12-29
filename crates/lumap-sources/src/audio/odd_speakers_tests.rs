@@ -146,7 +146,9 @@ fn duplicate_and_bluetooth_handsfree_status_lines_and_default_fallback() {
     assert!(lines.contains(&"Playing the back of the room".to_string()));
     assert!(lines.contains(&DUPLICATE_DEVICE_TEXT.to_string()));
     assert!(lines.contains(&BT_TELEPHONE_TEXT.to_string()));
-    assert!(lines.iter().any(|l| l.contains("Late by 180 ms (Bluetooth)")));
+    assert!(lines
+        .iter()
+        .any(|l| l.contains("Late by 180 ms (Bluetooth)")));
     assert_eq!(routes[1].knock_label(), "Knock on Headset");
 
     let gone = routes[1].status_lines(OutputHealth::Gone(SpeakerZone::Front));
@@ -198,7 +200,10 @@ fn vanished_output_moves_its_share_to_neighbour_without_muting() {
     // Write 1 succeeds; write 2 fails on slot 1 and triggers failover.
     dispatcher.write_block(&[silent.clone(), tone.clone()]);
     dispatcher.write_block(&[silent.clone(), tone.clone()]);
-    assert_eq!(dispatcher.health(1), Some(OutputHealth::Gone(SpeakerZone::Front)));
+    assert_eq!(
+        dispatcher.health(1),
+        Some(OutputHealth::Gone(SpeakerZone::Front))
+    );
     assert!(!dispatcher.take_notices().is_empty());
 
     // After 0.5 s of blocks, slot 0 carries slot 1's share.
@@ -211,7 +216,10 @@ fn vanished_output_moves_its_share_to_neighbour_without_muting() {
         .map(|s| s.unsigned_abs())
         .max()
         .unwrap_or(0);
-    assert!(tail_peak > 10_000, "neighbour must receive vanished share, peak={tail_peak}");
+    assert!(
+        tail_peak > 10_000,
+        "neighbour must receive vanished share, peak={tail_peak}"
+    );
 }
 
 #[test]

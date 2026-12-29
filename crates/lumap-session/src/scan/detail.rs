@@ -45,6 +45,14 @@ pub(super) fn sure_to_show(inverted: bool, coarser: Option<f64>) -> bool {
     coarser.is_none_or(|c| c >= needed)
 }
 
+/// Same arrival expectation check for local second-pass stripes of width `stripe_px`.
+pub(super) fn sure_to_show_local(inverted: bool, stripe_px: u32, coarser: Option<f64>) -> bool {
+    if stripe_px < 4 {
+        return false;
+    }
+    sure_to_show(inverted, coarser)
+}
+
 /// The projector's light in the camera's picture, pixel by pixel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Detail {
@@ -81,6 +89,47 @@ impl Detail {
             }
         }
         (at.len() >= ENOUGH).then_some(Self {
+            size: (footprint.width, footprint.height),
+            at,
+            range,
+            reference: None,
+            previous: None,
+        })
+    }
+
+    /// Variant scoped to active second-pass cell regions `[x, y, w, h]` in camera pixels so
+    /// unrelated motion outside those cells never triggers false arrival.
+    pub(super) fn for_cells(
+        white: &Gray,
+        black: &Gray,
+        footprint: &Gray,
+        regions: &[[u32; 4]],
+    ) -> Option<Self> {
+        let (w, h) = (footprint.width as usize, footprint.height as usize);
+        let n = footprint.data.len();
+        if n != w * h || white.data.len() != n || black.data.len() != n || regions.is_empty() {
+            return None;
+        }
+        let mut at = Vec::new();
+        let mut range = 0_u64;
+        for y in (0..h).step_by(STEP) {
+            for x in (0..w).step_by(STEP) {
+                let inside = regions.iter().any(|&[rx, ry, rw, rh]| {
+                    let (xu, yu) = (x as u32, y as u32);
+                    xu >= rx && xu < rx.saturating_add(rw) && yu >= ry && yu < ry.saturating_add(rh)
+                });
+                if !inside {
+                    continue;
+                }
+                let i = y * w + x;
+                let swing = white.data[i].saturating_sub(black.data[i]);
+                if footprint.data[i] > 0 && swing >= SWING {
+                    at.push(u32::try_from(i * 4).ok()?);
+                    range += u64::from(swing);
+                }
+            }
+        }
+        (at.len() >= ENOUGH / 4).then_some(Self {
             size: (footprint.width, footprint.height),
             at,
             range,
@@ -251,5 +300,17 @@ mod tests {
         // Stripes already too fine to see: nothing to wait for.
         assert!(!sure_to_show(false, Some(0.07)));
         assert!(!sure_to_show(true, Some(0.07)));
+        // Local second-pass stripes skip widths below 4 px.
+        assert!(!sure_to_show_local(false, 2, Some(0.6)));
+        assert!(sure_to_show_local(false, 8, Some(0.6)));
+    }
+
+    #[test]
+    fn cell_scoped_detail_watches_only_active_second_pass_regions() {
+        let (white, black, footprint) = photos();
+        let d = Detail::for_cells(&white, &black, &footprint, &[[64, 0, 64, 72]]).unwrap();
+        assert!(!d.at.is_empty());
+        assert!(Detail::for_cells(&white, &black, &footprint, &[]).is_none());
+        assert!(Detail::for_cells(&white, &black, &footprint, &[[0, 0, 4, 4]]).is_none());
     }
 }

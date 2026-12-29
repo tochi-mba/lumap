@@ -144,9 +144,11 @@ pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
         let width = (band * 0.5).max(2.0) * s.min(1.5);
         c.canvas
             .arc(gx, gy, r, width, from, sweep, c.soft_ink(0.16));
-        let share = c
-            .motion
-            .eased(mark_of(&(2, ("gauge", i))), g.share.unwrap_or(0.0), WALL_FADE);
+        let share = c.motion.eased(
+            mark_of(&(2, ("gauge", i))),
+            g.share.unwrap_or(0.0),
+            WALL_FADE,
+        );
         if g.share.is_some() {
             let alpha = 0.95 - 0.15 * i as f32;
             let ink = c.accent_ink(alpha).glow(0.3, 6.0);
@@ -179,7 +181,14 @@ fn gauge_row(c: &mut Ctx<'_, '_>, i: usize, g: &Gauge, cell: Area) {
     let (top, line) = cell.split_down(if drawn { 0.62 } else { 1.0 }, 2.0);
     let (name, value) = top.split_across(0.42, 4.0);
     let ink = c.accent_ink(0.95);
-    c.line(g.name, name.at(0.0, 0.5), SMALL.max(LEAST), name.w, 0.0, ink);
+    c.line(
+        g.name,
+        name.at(0.0, 0.5),
+        SMALL.max(LEAST),
+        name.w,
+        0.0,
+        ink,
+    );
     let ink = c.text_ink(0.96);
     c.value(("value", i), &g.words, value, SECOND * 1.3, 1.0, ink);
     if !drawn {

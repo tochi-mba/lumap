@@ -230,7 +230,12 @@ fn a_small_portrait_shows_the_whole_pet() {
 #[test]
 fn hats_and_axolotl_gills_stay_inside_portraits() {
     for hat in [PetHat::Party, PetHat::Wizard, PetHat::Top, PetHat::Crown] {
-        for kind in [PetKind::Mote, PetKind::Ghost, PetKind::Axolotl, PetKind::Cat] {
+        for kind in [
+            PetKind::Mote,
+            PetKind::Ghost,
+            PetKind::Axolotl,
+            PetKind::Cat,
+        ] {
             let mut cfg = PetConfig::of_kind(kind);
             if let Some(look) = &mut cfg.look {
                 look.hat = hat;
@@ -238,7 +243,10 @@ fn hats_and_axolotl_gills_stay_inside_portraits() {
             let f = portrait(&cfg, 4.0, 96, 96);
             let [l, t, r, _] = extent(&f, 120);
             assert!(t > 0, "{kind:?} with {hat:?} clipped at top");
-            assert!(l > 0 && r + 1 < f.width, "{kind:?} with {hat:?} clipped sideways");
+            assert!(
+                l > 0 && r + 1 < f.width,
+                "{kind:?} with {hat:?} clipped sideways"
+            );
         }
     }
     let ax = portrait(&PetConfig::of_kind(PetKind::Axolotl), 4.0, 96, 96);

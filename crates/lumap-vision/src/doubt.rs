@@ -927,6 +927,24 @@ pub fn plan(input: &Input<'_>, limits: &Limits) -> Plan {
     }
 }
 
+/// Hands one doubtful tile into the single-door second pass planner.
+#[must_use]
+pub fn wish_for(
+    reason: Reason,
+    stats: &Stats,
+    cell: (u32, u32),
+    area_px: f64,
+) -> crate::second_pass::CellWish {
+    crate::second_pass::wish_from_doubt(reason, stats, cell.0, cell.1, area_px)
+}
+
+/// Hands every doubtful tile on one projector into the single-door second pass planner
+/// (`crate::second_pass`) instead of starting separate close-up passes.
+#[must_use]
+pub fn wishes(input: &Input<'_>) -> Vec<crate::second_pass::CellWish> {
+    crate::second_pass::wishes_from_doubt(input)
+}
+
 #[path = "doubt_warnings.rs"]
 mod warnings;
 pub use warnings::{

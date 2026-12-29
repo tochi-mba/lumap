@@ -34,10 +34,12 @@ lumap does about it depends on the cameras you have.
    sentence stays on the card.
 
 The card then says what happens to each projector: clear, dimmed, dark, or not protected, how much
-of its picture the camera can watch, and how well that camera's delay lets it protect people.
-While beam dimming is on, the host's *Full remote* phone page also shows one read-only status line:
-*Dimming on people: on*, or *Dimming on people: camera lost* when the camera stopped, was turned, or
-has not sent a picture yet. Scoped phone links (Show, Room, Guest, Game) never see this line.
+of its picture the camera can watch, how well that camera's delay lets it protect people, and (when
+measured) the measured delay in milliseconds (`Measured delay: X ms.`).
+While beam dimming is on for any scanned camera (Main, Second view, or Audience view), the host's
+*Full remote* phone page also shows one read-only status line: *Dimming on people: on*, or
+*Dimming on people: camera lost* when any watching camera stopped, was turned, or has not sent a
+picture yet. Scoped phone links (Show, Room, Guest, Game) never see this line.
 
 ## What it does
 
@@ -65,8 +67,14 @@ somebody was seen in the last 10 s, the show's own jump to white is slowed by th
 A detection that flickers on and off keeps the light held off, so no place switches sharply between
 light and dark more than three times a second.
 
-The light where somebody was seen comes back about three seconds after nobody is seen, and later
-each time they turn out to be there still.
+The light where somebody was seen stays off for about three seconds, then tries returning at no
+more than 20 % light (waiting for the camera's measured delay plus slack and a short settle time,
+never jumping past 20 % or lifting a darker 10 % / 0 % level). If their shadow shows again, or if
+the camera still cannot confirm the wall is empty once the wait ends, the patch drops straight back
+to dark and waits longer each time (3, 6, 12, 24, then 30 s). Somebody standing still is never
+flashed with full light. Once the camera clearly sees the empty wall at 20 %, light climbs smoothly
+back to full. If the camera is lost while a patch is being probed, that patch stays dark until the
+probe wait ends.
 
 If one connected shadow covers more than 45 % of the watched picture (somebody right at the lens,
 or a room light switched on), the whole picture drops to 10 % at once and the shadow stays dark.
@@ -80,7 +88,9 @@ when unmeasured), so an empty steady room reaches full light and stays there wit
 to 30 %; if an unsure region is ever brighter than 30 %, it drops back to 30 % rather than staying
 held bright.
 
-Beam dimming stays on when you start a party with **Party now**, using the same camera and scan map.
+Beam dimming stays on for **Main**, **Second view**, and **Audience view** cameras when you start
+a party with **Party now**, using the same camera and scan map, and **People walk here** areas stay
+capped at 40 % during the party too.
 
 Before the first judgement ever and while a scan is still loading, the projector stays dark (0 %).
 Once a camera has judged a scan, if that camera is lost (stopped, frozen, held off, turned since its

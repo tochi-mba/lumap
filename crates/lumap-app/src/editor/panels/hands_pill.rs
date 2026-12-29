@@ -20,7 +20,11 @@ pub fn slow_key() -> egui::Id {
 /// Draws the hand-signs switch beside the camera pill on the LIVE LOCK bar.
 pub fn pill(ui: &mut egui::Ui, editor: &mut Editor, clock: f64) {
     let on = editor.hands_enabled();
-    let slow = on && ui.ctx().data(|d| d.get_temp::<bool>(slow_key())).unwrap_or(false);
+    let slow = on
+        && ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(slow_key()))
+            .unwrap_or(false);
     let label = if on { HANDS_ON } else { HANDS_OFF };
     let tone = if !on {
         PillTone::Neutral
@@ -43,7 +47,11 @@ pub fn pill(ui: &mut egui::Ui, editor: &mut Editor, clock: f64) {
             paint_hand_icon(ui.painter(), icon_rect, on);
             let pill_resp = interactive_pill(ui, label, tone);
             if slow {
-                let note = ui.label(RichText::new(SLOW_NOTE).color(crate::theme::WARNING).small());
+                let note = ui.label(
+                    RichText::new(SLOW_NOTE)
+                        .color(crate::theme::WARNING)
+                        .small(),
+                );
                 ui.ctx().accesskit_node_builder(note.id, |node| {
                     node.set_role(egui::accesskit::Role::Status);
                     node.set_live(egui::accesskit::Live::Polite);

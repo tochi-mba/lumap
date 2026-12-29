@@ -312,21 +312,22 @@ impl LumapApp {
         if actions.camera_release_busy {
             self.live.camera_busy = false;
             if self.settings.camera_off {
-                let _ = self
-                    .settings
-                    .turn_camera_on(lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor);
+                let _ = self.settings.turn_camera_on(
+                    lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor,
+                );
                 self.settings.save();
             }
             self.lend_cameras();
         } else if actions.camera_busy_toggle {
             self.live.camera_busy = !self.live.camera_busy;
             if self.live.camera_busy {
-                self.settings
-                    .turn_camera_off(lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor);
+                self.settings.turn_camera_off(
+                    lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor,
+                );
             } else {
-                let _ = self
-                    .settings
-                    .turn_camera_on(lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor);
+                let _ = self.settings.turn_camera_on(
+                    lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor,
+                );
             }
             self.settings.save();
             if self.live.camera_busy {

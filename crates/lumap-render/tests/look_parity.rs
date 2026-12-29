@@ -12,7 +12,15 @@ use lumap_sources::{AudioPulse, Frame};
 use std::time::Instant;
 
 /// The looks that have a shader.
-const MOVED: [GeneratorKind; 1] = [GeneratorKind::Plasma];
+const MOVED: [GeneratorKind; 7] = [
+    GeneratorKind::Plasma,
+    GeneratorKind::ColorCycle,
+    GeneratorKind::Radar,
+    GeneratorKind::GridPulse,
+    GeneratorKind::EdgeChase,
+    GeneratorKind::Outline,
+    GeneratorKind::Scan,
+];
 
 /// Four moments of a show, and ten hours and a week into one: a shader has 32-bit numbers, too
 /// coarse for a look that has run that long unless its time is wrapped first. Unwrapped, Plasma

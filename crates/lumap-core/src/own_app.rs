@@ -248,7 +248,10 @@ impl OwnApp {
                     self.does.label()
                 ));
             }
-            if matches!(self.verb, AppVerb::DrawsOn | AppVerb::Pinches | AppVerb::PointsAt) {
+            if matches!(
+                self.verb,
+                AppVerb::DrawsOn | AppVerb::Pinches | AppVerb::PointsAt
+            ) {
                 return Some(format!(
                     "A clap cannot {} a wall. Choose 'a hand' or 'touches'.",
                     self.verb.label()
@@ -256,14 +259,10 @@ impl OwnApp {
             }
         }
         if self.verb == AppVerb::Pinches && self.who == AppWho::Controller {
-            return Some(
-                "A controller cannot pinch. Choose 'a hand' or 'points at'.".into(),
-            );
+            return Some("A controller cannot pinch. Choose 'a hand' or 'points at'.".into());
         }
         if self.verb == AppVerb::Pinches && self.who == AppWho::Phone {
-            return Some(
-                "Use 'two hands' for pinches, or choose 'touches' for the phone.".into(),
-            );
+            return Some("Use 'two hands' for pinches, or choose 'touches' for the phone.".into());
         }
         None
     }

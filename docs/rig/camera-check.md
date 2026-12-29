@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [camera.md, scan.md, several-cameras.md]
 ---
 # Check that a camera sees the wall
@@ -14,7 +14,7 @@ light before it scans, and says what to do when it does not.
    seconds.
 3. Read the card.
 
-To turn the camera while watching the wall instead of the laptop, press **Aim it** on the camera card first: dots and an arrow guide the turn until the wall says **Got it**. See [The camera](camera.md#choose-and-aim-a-camera).
+To turn the camera while watching the wall instead of the laptop, press **Aim it** on the camera card first (or choose **Aim the camera** from the `Ctrl+K` command palette): dots and an arrow guide the turn until the wall says **Got it**. If the projector's window is closed, lumap offers **Open it and check** and closes it again afterwards. If no squares appear, answer **Do you see light squares on the wall?** (`Yes` to aim toward them, `No` for **Bring the window to the front**). The same marks appear over the camera's picture and on `Full` and `Room` phone remote links. **Aiming tick sound** and **Aiming buzz** can each be switched off. Blackout and show mode stop aiming immediately, and the card says why. See [The camera](camera.md#choose-and-aim-a-camera).
 
 | The card says | What to do |
 | --- | --- |

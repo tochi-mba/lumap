@@ -346,16 +346,6 @@ impl LumapApp {
             },
             &mut actions,
         );
-        let lighter_key = egui::Id::unique("lumap.lighter_source");
-        if let Some(id) = ctx.data_mut(|d| {
-            let v = d.get_temp::<String>(lighter_key);
-            if v.is_some() {
-                d.remove::<String>(lighter_key);
-            }
-            v
-        }) {
-            self.handle_lighter_source(&id);
-        }
         self.panels.info_hint = None;
         self.canvas.focus.pause_simulation =
             self.editor.power.pause_previews && !self.editor.show_mode;
@@ -797,6 +787,7 @@ impl LumapApp {
             self.editor_frame(ui, &ctx, now, clock);
         }
         self.party_sheets(&ctx);
+        self.consume_lighter_source(&ctx);
         panels::show_mode::osc_refused_ui::window(&ctx, &mut self.editor);
         self.file_overlay(&ctx);
         self.skip_reveal_by_click(&ctx, revealed, now);
@@ -891,6 +882,9 @@ impl LumapApp {
             || self.record.active()
             || self.wall_sim.open
             || self.editor.scans.any_loading()
+            || self.live.assistant.running
+            || self.editor.companion.tell.waiting.is_some()
+            || self.editor.companion.voice.is_speaking()
             || (self.live.gamepad.is_some() && !self.editor.game.pads.pads.is_empty())
         {
             self.ask_for_a_frame(ctx, now, optical);

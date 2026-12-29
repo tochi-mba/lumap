@@ -263,7 +263,10 @@ fn median_filter_removes_isolated_spike_without_smoothing_across_step() {
 
     // Isolated spike is repaired and its confidence halved.
     let repaired = c.proj[spike];
-    assert!((repaired[0] - expected_wall[0]).abs() <= 2.0, "{repaired:?}");
+    assert!(
+        (repaired[0] - expected_wall[0]).abs() <= 2.0,
+        "{repaired:?}"
+    );
     assert!(c.confidence[spike] < 255);
     // Sharp 30 px box corner, edge, and adjacent wall pixel stay exact.
     assert_eq!(c.proj[4 * 24 + 4], before_corner);

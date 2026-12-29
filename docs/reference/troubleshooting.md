@@ -304,6 +304,20 @@ surfaces: close the curtains or scan after dark.*
 2. Or tick **Scan carefully (slower, for daylight)** on Rig's **Camera** card, or press **Try
    again carefully (slower, for daylight)**. It takes two or three times as long.
 
+### lumap could not find the flat faces in this scan
+
+*lumap could not find the flat faces in this scan, so it shows what it found by colour. A scan with
+less daylight usually helps.*
+
+Under 60 % of valid readings lay on flat planes, so lumap kept the colour-based surface finder
+instead of geometry-based planes.
+
+1. Reduce daylight or room lamps and press **Scan again** (or tick **Scan carefully (slower, for
+   daylight)**).
+2. Make sure the camera is steady, in focus, and sees the whole lit area.
+3. Open **Scan details** on the finished scan sheet to inspect the reading share, curved and unread
+   counts, and per-face error in projector pixels. You can still draw or merge outlines by hand.
+
 ### Outlines land beside the real edges
 
 1. Check the camera did not move since the scan (the status bar offers **Re-align**).

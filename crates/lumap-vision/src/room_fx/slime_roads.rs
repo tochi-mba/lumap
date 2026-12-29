@@ -342,9 +342,33 @@ impl SlimeRoads {
         let guide_w = if self.has_anchors { 0.38 } else { 0.0 };
         let food_len = self.food.len();
         for (i, a) in self.agents.iter_mut().take(active_n).enumerate() {
-            let s_l = sample_field(&self.trail, &self.wall_guide, guide_w, (self.gw, self.gh), (a.x, a.y), a.angle - sensor_angle, sensor_dist);
-            let s_c = sample_field(&self.trail, &self.wall_guide, guide_w, (self.gw, self.gh), (a.x, a.y), a.angle, sensor_dist);
-            let s_r = sample_field(&self.trail, &self.wall_guide, guide_w, (self.gw, self.gh), (a.x, a.y), a.angle + sensor_angle, sensor_dist);
+            let s_l = sample_field(
+                &self.trail,
+                &self.wall_guide,
+                guide_w,
+                (self.gw, self.gh),
+                (a.x, a.y),
+                a.angle - sensor_angle,
+                sensor_dist,
+            );
+            let s_c = sample_field(
+                &self.trail,
+                &self.wall_guide,
+                guide_w,
+                (self.gw, self.gh),
+                (a.x, a.y),
+                a.angle,
+                sensor_dist,
+            );
+            let s_r = sample_field(
+                &self.trail,
+                &self.wall_guide,
+                guide_w,
+                (self.gw, self.gh),
+                (a.x, a.y),
+                a.angle + sensor_angle,
+                sensor_dist,
+            );
             if s_c >= s_l && s_c >= s_r {
                 a.angle += (self.rng.f32() - 0.5) * 0.25 * turn_rate;
             } else if s_l > s_r {
@@ -366,8 +390,14 @@ impl SlimeRoads {
             let nx = a.x + a.angle.cos() * speed * dt;
             let ny = a.y + a.angle.sin() * speed * dt;
             let (ix, iy) = (nx.clamp(1.0, gw_f) as usize, ny.clamp(1.0, gh_f) as usize);
-            if nx < 1.0 || nx > gw_f || ny < 1.0 || ny > gh_f || is_blocked(ix, iy, self.gw, self.gh, drive) {
-                a.angle = wrap_angle(a.angle + std::f32::consts::PI * (0.55 + 0.9 * self.rng.f32()));
+            if nx < 1.0
+                || nx > gw_f
+                || ny < 1.0
+                || ny > gh_f
+                || is_blocked(ix, iy, self.gw, self.gh, drive)
+            {
+                a.angle =
+                    wrap_angle(a.angle + std::f32::consts::PI * (0.55 + 0.9 * self.rng.f32()));
                 continue;
             }
             a.x = nx;
@@ -396,7 +426,8 @@ impl SlimeRoads {
                 let mut sum = 0.0;
                 for dy in -1isize..=1 {
                     for dx in -1isize..=1 {
-                        sum += self.trail[(y as isize + dy) as usize * gw + (x as isize + dx) as usize];
+                        sum += self.trail
+                            [(y as isize + dy) as usize * gw + (x as isize + dx) as usize];
                     }
                 }
                 // Unanchored blank-wall wisps fade slightly faster so no floating rings linger.
@@ -405,7 +436,8 @@ impl SlimeRoads {
                 } else {
                     1.0
                 };
-                self.next_trail[idx] = (self.trail[idx] * 0.45 + (sum / 9.0) * 0.55) * decay * blank_fade;
+                self.next_trail[idx] =
+                    (self.trail[idx] * 0.45 + (sum / 9.0) * 0.55) * decay * blank_fade;
             }
         }
         std::mem::swap(&mut self.trail, &mut self.next_trail);
@@ -429,7 +461,10 @@ fn seed_food(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng) -> (Vec<[
     if gw < 4 || gh < 4 || fields.width == 0 || fields.height == 0 {
         return (nodes, false);
     }
-    let (sx, sy) = (gw as f32 / fields.width as f32, gh as f32 / fields.height as f32);
+    let (sx, sy) = (
+        gw as f32 / fields.width as f32,
+        gh as f32 / fields.height as f32,
+    );
     let push_unique = |nodes: &mut Vec<[f32; 2]>, px: f32, py: f32| {
         if nodes.len() >= MAX_FOOD || !node_allowed(fields, px, py) {
             return;
@@ -499,7 +534,11 @@ fn seed_food(fields: &RoomFields, gw: usize, gh: usize, rng: &mut Rng) -> (Vec<[
         for [ax, ay] in [[0.24_f32, 0.30], [0.76, 0.30], [0.24, 0.70], [0.76, 0.70]] {
             let jx = (rng.f32() - 0.5) * 0.08;
             let jy = (rng.f32() - 0.5) * 0.08;
-            push_unique(&mut nodes, (ax + jx) * fields.width as f32, (ay + jy) * fields.height as f32);
+            push_unique(
+                &mut nodes,
+                (ax + jx) * fields.width as f32,
+                (ay + jy) * fields.height as f32,
+            );
         }
     }
     (nodes, has_anchors)
@@ -515,7 +554,10 @@ fn build_wall_guide(
     if !has_anchors || gw == 0 || gh == 0 {
         return vec![1.0; gw * gh];
     }
-    let (sx, sy) = (fields.width as f32 / gw as f32, fields.height as f32 / gh as f32);
+    let (sx, sy) = (
+        fields.width as f32 / gw as f32,
+        fields.height as f32 / gh as f32,
+    );
     let falloff = (fields.width.min(fields.height) as f32 * 0.14).max(8.0);
     let has_rim = !fields.unreached_edges.data.is_empty();
     let has_edge = !fields.edge_dt.data.is_empty();
@@ -553,7 +595,11 @@ fn sample_field(
 ) -> f32 {
     let sx = (x + angle.cos() * dist).round() as isize;
     let sy = (y + angle.sin() * dist).round() as isize;
-    if sx < 1 || sy < 1 || sx >= (gw.saturating_sub(1)) as isize || sy >= (gh.saturating_sub(1)) as isize {
+    if sx < 1
+        || sy < 1
+        || sx >= (gw.saturating_sub(1)) as isize
+        || sy >= (gh.saturating_sub(1)) as isize
+    {
         return -1.0;
     }
     let idx = sy as usize * gw + sx as usize;
@@ -565,13 +611,22 @@ fn is_blocked(gx: usize, gy: usize, gw: usize, gh: usize, drive: &Drive<'_>) -> 
     if w == 0 || h == 0 || gw == 0 || gh == 0 {
         return true;
     }
-    let (fx, fy) = (gx as f32 / gw as f32 * w as f32, gy as f32 / gh as f32 * h as f32);
+    let (fx, fy) = (
+        gx as f32 / gw as f32 * w as f32,
+        gy as f32 / gh as f32 * h as f32,
+    );
     let (px, py) = ((fx as u32).min(w - 1), (fy as u32).min(h - 1));
-    if drive.people.width == w && drive.people.height == h && drive.people.is_consistent() && drive.people.get(px, py) > 0 {
+    if drive.people.width == w
+        && drive.people.height == h
+        && drive.people.is_consistent()
+        && drive.people.get(px, py) > 0
+    {
         return true;
     }
-    if (!drive.fields.unreached_mask.data.is_empty() && drive.fields.unreached_mask.sample(fx, fy) >= 0.5)
-        || (!drive.fields.reach.fade.data.is_empty() && drive.fields.reach.fade.sample(fx, fy) <= 0.25)
+    if (!drive.fields.unreached_mask.data.is_empty()
+        && drive.fields.unreached_mask.sample(fx, fy) >= 0.5)
+        || (!drive.fields.reach.fade.data.is_empty()
+            && drive.fields.reach.fade.sample(fx, fy) <= 0.25)
     {
         return true;
     }
@@ -579,7 +634,14 @@ fn is_blocked(gx: usize, gy: usize, gw: usize, gh: usize, drive: &Drive<'_>) -> 
     drive.respect_clutter
         && drive.fields.clutter_keep.width == w
         && drive.fields.clutter_keep.height == h
-        && drive.fields.clutter_keep.data.get(idx).copied().unwrap_or(1.0) < 0.25
+        && drive
+            .fields
+            .clutter_keep
+            .data
+            .get(idx)
+            .copied()
+            .unwrap_or(1.0)
+            < 0.25
 }
 
 fn wrap_angle(mut a: f32) -> f32 {
@@ -593,14 +655,23 @@ fn wrap_angle(mut a: f32) -> f32 {
 }
 
 fn sanitize_dt(dt: f32) -> f32 {
-    if dt.is_finite() { dt.clamp(0.0, 0.25) } else { 0.0 }
+    if dt.is_finite() {
+        dt.clamp(0.0, 0.25)
+    } else {
+        0.0
+    }
 }
 
 fn mean_luma(fields: &RoomFields) -> f32 {
     if fields.albedo_luma.data.is_empty() {
         return 0.4;
     }
-    let sum: f64 = fields.albedo_luma.data.iter().map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 }).sum();
+    let sum: f64 = fields
+        .albedo_luma
+        .data
+        .iter()
+        .map(|&v| if v.is_finite() { f64::from(v) } else { 0.0 })
+        .sum();
     (sum / fields.albedo_luma.data.len() as f64) as f32
 }
 
@@ -623,11 +694,21 @@ fn upsample_rgba(
     }
     let defaults = [0.95_f32, 0.78, 0.34];
     let [cr, cg, cb] = std::array::from_fn(|i| {
-        if look.colour[i].is_finite() { look.colour[i].clamp(0.0, 1.0) } else { defaults[i] }
+        if look.colour[i].is_finite() {
+            look.colour[i].clamp(0.0, 1.0)
+        } else {
+            defaults[i]
+        }
     });
-    let people_ok = drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
-    let clutter_ok = drive.respect_clutter && drive.fields.clutter_keep.width == w && drive.fields.clutter_keep.height == h && drive.fields.clutter_keep.data.len() == wu * hu;
-    let unreached_ok = drive.fields.unreached_mask.width == w && drive.fields.unreached_mask.height == h && drive.fields.unreached_mask.data.len() == wu * hu;
+    let people_ok =
+        drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
+    let clutter_ok = drive.respect_clutter
+        && drive.fields.clutter_keep.width == w
+        && drive.fields.clutter_keep.height == h
+        && drive.fields.clutter_keep.data.len() == wu * hu;
+    let unreached_ok = drive.fields.unreached_mask.width == w
+        && drive.fields.unreached_mask.height == h
+        && drive.fields.unreached_mask.data.len() == wu * hu;
     let (scale_x, scale_y) = (gw as f32 / wu as f32, gh as f32 / hu as f32);
     let (max_x, max_y) = ((gw - 1) as f32, (gh - 1) as f32);
     for y in 0..hu {
@@ -737,7 +818,11 @@ mod tests {
     fn stays_black_on_borders_clutter_and_people() {
         let fields = fields_with(90, &[], Some([40, 20, 70, 70]));
         let people = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
-            if (95..125).contains(&x) && (15..75).contains(&y) { 255 } else { 0 }
+            if (95..125).contains(&x) && (15..75).contains(&y) {
+                255
+            } else {
+                0
+            }
         });
         let drive = Drive::quiet(&fields, &people, 1.0);
         let (mut fx, mut out) = (SlimeRoads::new(&fields, 7), Rgba::default());
@@ -799,10 +884,16 @@ mod tests {
                 lamps: crate::room_fx::Lamps::default(),
             };
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
-            let (mut means, mut counts) = ([0.0f32; BLOCK_COLS * BLOCK_ROWS], [0u32; BLOCK_COLS * BLOCK_ROWS]);
+            let (mut means, mut counts) = (
+                [0.0f32; BLOCK_COLS * BLOCK_ROWS],
+                [0u32; BLOCK_COLS * BLOCK_ROWS],
+            );
             for (idx, px) in out.data.chunks_exact(4).enumerate() {
                 let cell = block_cell(idx, wu, hu);
-                means[cell] += (0.2126 * f32::from(px[0]) + 0.7152 * f32::from(px[1]) + 0.0722 * f32::from(px[2])) / 255.0;
+                means[cell] += (0.2126 * f32::from(px[0])
+                    + 0.7152 * f32::from(px[1])
+                    + 0.0722 * f32::from(px[2]))
+                    / 255.0;
                 counts[cell] += 1;
             }
             for (m, &cnt) in means.iter_mut().zip(&counts) {
@@ -821,7 +912,11 @@ mod tests {
                     low = frame[c];
                 }
             }
-            let max_per_sec = rises.iter().map(|&t| rises.iter().filter(|&&u| (t..t + 30).contains(&u)).count()).max().unwrap_or(0);
+            let max_per_sec = rises
+                .iter()
+                .map(|&t| rises.iter().filter(|&&u| (t..t + 30).contains(&u)).count())
+                .max()
+                .unwrap_or(0);
             assert!(max_per_sec <= 2, "block {c}: {max_per_sec} rises/s");
         }
     }
@@ -832,7 +927,10 @@ mod tests {
         let people = Gray::new(SIZE.0, SIZE.1);
         let drive = Drive::quiet(&fields, &people, 1.0);
         let mut fx = SlimeRoads::new(&fields, 23);
-        assert!(fx.food_nodes().len() >= 2, "expected anchors on both obstacles");
+        assert!(
+            fx.food_nodes().len() >= 2,
+            "expected anchors on both obstacles"
+        );
         let mut out = Rgba::default();
         for _ in 0..180 {
             fx.render_default(&mut out, &drive, 1.0 / 30.0);
@@ -844,14 +942,21 @@ mod tests {
                 px[0] > 0 || px[1] > 0 || px[2] > 0
             })
             .count();
-        assert!(lit_corridor >= 20, "expected roads linking obstacles, got {lit_corridor} px");
+        assert!(
+            lit_corridor >= 20,
+            "expected roads linking obstacles, got {lit_corridor} px"
+        );
     }
 
     #[test]
     fn anchors_to_rails_and_unreached_rims_and_stays_off_unreached_interiors() {
         let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [95, 95, 95, 255]);
         let unreached = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
-            if (60..130).contains(&x) && (26..72).contains(&y) { 255 } else { 0 }
+            if (60..130).contains(&x) && (26..72).contains(&y) {
+                255
+            } else {
+                0
+            }
         });
         let rail = feature(FeatureKind::Ledge, 0.08, 0.22, 0.34, 0.25);
         let fields = RoomFields::compute(&Layers {
@@ -878,7 +983,11 @@ mod tests {
         assert!(out.data.iter().any(|&b| b > 0));
         for y in 28..70 {
             for x in 62..128 {
-                assert_eq!(out.get(x, y), [0, 0, 0, 0], "bleed inside unreached at ({x},{y})");
+                assert_eq!(
+                    out.get(x, y),
+                    [0, 0, 0, 0],
+                    "bleed inside unreached at ({x},{y})"
+                );
             }
         }
         for x in 0..SIZE.0 {

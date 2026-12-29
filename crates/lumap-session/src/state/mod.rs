@@ -808,11 +808,11 @@ mod ambient_presets;
 mod ambient_recipes;
 mod arcade_play;
 mod companion_runtime;
-pub mod step_aside;
 mod consent_keep;
 mod editor_ops;
 mod objects_layout;
 mod open_later;
+pub mod step_aside;
 pub use companion_runtime::ReplyNote;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub use open_later::Arriving;
@@ -927,9 +927,6 @@ pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Re
 pub use selection::SelectionSet;
 pub use session::{no_scan_words, GivenUp, NOT_LIVE, PUT_BACK_STEP};
 #[cfg(test)]
-#[path = "disk_writer_tests.rs"]
-mod disk_writer_tests;
-#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;
 #[cfg(test)]
@@ -941,6 +938,9 @@ mod control_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod cue_edits_tests;
+#[cfg(test)]
+#[path = "disk_writer_tests.rs"]
+mod disk_writer_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod keep_tests;
