@@ -2,12 +2,12 @@
 updated: 2026-12-29
 related: [index.md, 07-program.md, safety.md]
 ---
-# Step 6: Write the instructions
+# Write the instructions
 
 *Edit a small text file - ten minutes.*
 
 Edit the shader or recipe file directly inside the made thing's folder (`thing.toml` and its
-accompanying text source). Blocks opened from [step 5](05-blocks.md) land here cleanly so you can
+accompanying text source). Blocks opened from [Build from blocks](05-blocks.md) land here cleanly so you can
 fine-tune math, colour curves, and responses to lamps, music, and people.
 
 - **Works for**: looks, room effects, masks, games, and Wall apps.

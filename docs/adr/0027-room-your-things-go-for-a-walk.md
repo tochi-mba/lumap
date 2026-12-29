@@ -1,13 +1,12 @@
----
-status: accepted
-date: 2026-12-29
-related: [docs/design/room-effects.md, todo/room-your-things-go-for-a-walk.md]
----
-# 0025: Your things go for a walk (photo cut-out extraction and safety)
+# 0027: Your things go for a walk (photo cut-out extraction and safety)
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Related:** [room-effects](../../docs/design/room-effects.md), [room-your-things-go-for-a-walk](../../todo/room-your-things-go-for-a-walk.md)
 
 ## Context
 
-*Your things go for a walk* (`lumap_vision::room_fx::things_walk`, folding in *It comes loose*)
+Your things go for a walk (`lumap_vision::room_fx::things_walk`, folding in It comes loose)
 picks up 1 to 6 real objects found in a room scan, fades the light on the real object, walks a
 photo cut-out along the nearest level ledge or floor, and brings it home (swapping places between
 returning objects on alternating rounds).
@@ -26,7 +25,7 @@ outline cut-out extraction, did not walk onto ledges, and did not swap homes on 
 2. **Inset and feathered polygon cut-outs (`things_walk_cutout.rs`).**
    - `may_walk(score, area_fraction, user_allow)` enforces `MIN_SCORE = 0.35` and
      `MIN_AREA_FRACTION = 0.01`, with `Some(true)` / `Some(false)` ready for the editor's
-     *This one may walk* / *This one stays* menu item.
+     allow or prevent walking menu item.
    - Each polygon is rasterized into a sprite at most `1:1` real size, pulled inward by
      `INSET_PX = 2.0` source pixels so no rim of wall clings to it, feathered by
      `FEATHER_PX = 2.0`, mildly lifted in dark tones while preserving hue, and given a thin rim

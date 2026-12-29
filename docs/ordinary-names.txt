@@ -1104,7 +1104,6 @@ Listening
 Listening on port 9000: 3 messages received
 Live
 Live camera reaction
-Live camera video feed
 LIVE Fullscreen
 Live input
 Live shows
@@ -2173,7 +2172,6 @@ Take off
 Take off content
 Take off the last library choice
 Take photo from here
-Take that look
 Take the pattern down
 Take them away again
 Take the ring down
@@ -2908,7 +2906,6 @@ Warm and golden
 White and icy
 Sunlit window
 # opens a paragraph of a guide: the guide's own words, no name in the app
-A second camera
 After a new scan
 Collapsed decode
 Edges lumap is less sure of
@@ -3013,7 +3010,6 @@ Show me
 Almost the whole picture
 Bright room floor
 Bring it
-Bring room scene
 Change things
 Closing the microphone...
 Connected
@@ -3087,12 +3083,9 @@ Eyes
 How bright that picture gets
 How bright the notification glow gets
 How wide the notification banner's letters run
-Interactive room mascot with poses and moods
 Listen for singing
 Put this note away
 Send changes to
-Soft warm amber light with feathered border
-Soft-edged warm white light (one surface)
 Stars
 The banner's words take the frame's colour
 The file is damaged
@@ -3102,7 +3095,6 @@ Yuzu
 Ziggy
 Allow for this show
 Keep off
-Motion in the room
 Not this one
 Until morning
 Hands are slow: signs may come late

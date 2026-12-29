@@ -2,7 +2,7 @@
 updated: 2026-12-29
 related: [index.md, 06-write.md, safety.md]
 ---
-# Step 5: Build from blocks
+# Build from blocks
 
 *Snap simple pieces together - five minutes.*
 

@@ -10,7 +10,7 @@ Get lumap building, tested, and checked locally in about 15 minutes.
 
 1. **Rust** (stable, edition 2021): install from `https://rustup.rs/`.
 2. **Platform C/C++ build tools**:
-   - **Windows**: Visual Studio Build Tools with the *Desktop development with C++* workload (`vcvars64.bat`).
+   - **Windows**: Visual Studio Build Tools with the Desktop development with C++ workload (`vcvars64.bat`).
    - **macOS**: Xcode Command Line Tools (`xcode-select --install`).
    - **Linux**: `build-essential`, `pkg-config`, and ALSA / graphics / window development libraries used by `wgpu` and `winit`.
 3. **Python 3**: used by `cargo xtask ci` for site, documentation, and task list checks.

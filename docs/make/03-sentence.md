@@ -2,7 +2,7 @@
 updated: 2026-12-29
 related: [index.md, 05-blocks.md, safety.md]
 ---
-# Step 3: Fill in a sentence
+# Fill in a sentence
 
 *Choose words to finish a sentence - two minutes.*
 

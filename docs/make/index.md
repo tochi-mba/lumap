@@ -18,12 +18,12 @@ make something at one step you can choose **Open at the next step** to carry it 
 
 | Step | What you see | What you do | Kinds | Next step |
 |---|---|---|---|---|
-| 1 | [Change one I like](01-remix.md) | Move three sliders - a minute | All | Step 5 |
-| 2 | [Say what I want](02-describe.md) | Tell the Co-Pilot in plain words - a minute | All | Step 5 |
-| 3 | [Fill in a sentence](03-sentence.md) | Choose words to finish a sentence - two minutes | All | Step 5 |
-| 4 | [Draw or bring a picture](04-picture.md) | Sketch or bring a picture - two minutes | Look, room effect, mask | Step 5 |
-| 5 | [Build from blocks](05-blocks.md) | Snap simple pieces together - five minutes | All | Step 6 |
-| 6 | [Write the instructions](06-write.md) | Edit a small text file - ten minutes | All | Step 7 |
+| 1 | [Change one I like](01-remix.md) | Move three sliders - a minute | All | 5 |
+| 2 | [Say what I want](02-describe.md) | Tell the Co-Pilot in plain words - a minute | All | 5 |
+| 3 | [Fill in a sentence](03-sentence.md) | Choose words to finish a sentence - two minutes | All | 5 |
+| 4 | [Draw or bring a picture](04-picture.md) | Sketch or bring a picture - two minutes | Look, room effect, mask | 5 |
+| 5 | [Build from blocks](05-blocks.md) | Snap simple pieces together - five minutes | All | 6 |
+| 6 | [Write the instructions](06-write.md) | Edit a small text file - ten minutes | All | 7 |
 | 7 | [Bring another program](07-program.md) | Connect another program you built - open ended | All | - |
 
 In quick open (`Ctrl+K`), each kind has its own entry: *Make a look*, *Make a room effect*,

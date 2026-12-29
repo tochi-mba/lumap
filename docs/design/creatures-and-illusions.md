@@ -171,7 +171,7 @@ A creature lives in one place at a time, even when a room uses more than one pro
   next leaves no gap and never draws a second copy.
 - **One surface per projector:** Putting the same creature on a second surface of the same
   projector is refused with *"`<Name>` is already on this projector (on `<Surface>`). A creature lives
-  in one place."* Choose *Move it here* to move it, or *Leave it* where it is.
+  in one place."* Choose the option to move it here to move it, or *Leave it* where it is.
 - **Roads and restarts:** After a scan, the ledges, lips, corners and peaks form one road graph of
   *walk*, *climb*, *leap* and *hidden* legs. Every leg lasts its real length divided by speed,
   including hidden legs behind cover, so a creature never jumps straight out of somewhere else.

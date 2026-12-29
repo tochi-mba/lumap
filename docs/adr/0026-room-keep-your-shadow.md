@@ -1,13 +1,12 @@
----
-status: accepted
-date: 2026-12-29
-related: [docs/design/room-effects.md, todo/room-keep-your-shadow.md]
----
-# 0024: Keep your shadow (glow-in-the-dark paint and kept silhouettes)
+# 0026: Keep your shadow (glow-in-the-dark paint and kept silhouettes)
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Related:** [room-effects](../../docs/design/room-effects.md), [room-keep-your-shadow](../../todo/room-keep-your-shadow.md)
 
 ## Context
 
-*Keep a shadow* (`RoomEffect::KeepShadow`, planned as *Keep your shadow* / *Leave Your Shadow*)
+*Keep a shadow* (`RoomEffect::KeepShadow`, planned as Keep your shadow or Leave Your Shadow)
 lets people hold a pose inside a closing ring of light so their shadow stays dark on the wall
 after they step away, then turns sideways and walks off to stand in line along the room's longest
 ledge.

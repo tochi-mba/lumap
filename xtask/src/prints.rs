@@ -11,6 +11,14 @@ use std::path::Path;
 /// Files that print on purpose, and why.
 pub const ALLOWED: &[(&str, &str)] = &[
     (
+        "crates/lumap-app/src/cli_pack.rs",
+        "the pack command prints its summary and destination",
+    ),
+    (
+        "crates/lumap-session/examples/real_scan_room_fx.rs",
+        "the room effects bench prints measurements and output paths",
+    ),
+    (
         "crates/lumap-app/src/cli.rs",
         "the headless commands: what they print is their output",
     ),

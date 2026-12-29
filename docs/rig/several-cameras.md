@@ -146,8 +146,8 @@ Let the projector show you where the second camera should look.
 3. Press **Done placing**. The patches go off, and a quick check runs with every camera.
 
 **You should see:** a line that says what the new camera adds, such as
-*Sees 18% the wall camera cannot. These two looks fit together (1.2 px).* With fewer than 60 shared
-projector pixels, it says *The two looks share too little of the wall to compare.* and prints no
+*Sees 18% the wall camera cannot. The camera views fit together (1.2 px).* With fewer than 60 shared
+projector pixels, it says that there is too little shared wall to compare and prints no
 agreement number. If under 60% of shared points fit one room (a planar fit for a flat wall or the
 eight-point epipolar fit for a 3D room), the join is refused with *The projector or something large
 moved since the first look. Scan again from the first place.* **Cancel placing** stops without a check.

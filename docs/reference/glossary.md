@@ -619,12 +619,12 @@ A shape on a surface that hides part of it. Every mask is a cut-out or a window.
 
 More about it: [Masks and pins](../design/masks-and-pins.md).
 
-Used on: [Make your own](../make/index.md), [Step 1: Change one I like](../make/01-remix.md), [Step 2: Say what I want](../make/02-describe.md), [Step 3: Fill in a sentence](../make/03-sentence.md), [Step 4: Draw or bring a picture](../make/04-picture.md), [Step 5: Build from blocks](../make/05-blocks.md).
+Used on: [Make your own](../make/index.md), [Change one I like](../make/01-remix.md), [Say what I want](../make/02-describe.md), [Fill in a sentence](../make/03-sentence.md), [Draw or bring a picture](../make/04-picture.md), [Build from blocks](../make/05-blocks.md).
 
 <details>
 <summary>and 23 more</summary>
 
-[Step 6: Write the instructions](../make/06-write.md), [Step 7: Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [The window](../get-started/window.md), [Check that a camera sees the wall](../rig/camera-check.md), [Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [Align, lock and order](../design/align-lock-order.md), [The canvas](../design/canvas.md), [The whole room](../design/whole-room.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Sing to the door](../design/sing-to-the-door.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [AI Companion](../interactive/companion.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.12](whats-new/0-12.md), [The game kit](../developers/game-kit.md).
+[Write the instructions](../make/06-write.md), [Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [The window](../get-started/window.md), [Check that a camera sees the wall](../rig/camera-check.md), [Scan the room](../rig/scan.md), [Check the alignment](../rig/alignment.md), [Room spots](../rig/room-spots.md), [Surfaces](../design/surfaces.md), [Align, lock and order](../design/align-lock-order.md), [The canvas](../design/canvas.md), [The whole room](../design/whole-room.md), [Pick surfaces from the scan](../design/picking-surfaces.md), [Sing to the door](../design/sing-to-the-door.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Design on the room](../design/design-on-the-room.md), [AI Companion](../interactive/companion.md), [Keyboard shortcuts](shortcuts.md), [Command line](cli.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.12](whats-new/0-12.md), [The game kit](../developers/game-kit.md).
 
 </details>
 
@@ -815,7 +815,7 @@ Design's tab of everything you can put on a surface. Click a tile to put it on t
 
 More about it: [The content library](../design/library.md).
 
-Used on: [Step 1: Change one I like](../make/01-remix.md), [Your first show](../get-started/first-show.md), [The window](../get-started/window.md), [Test cards and test patterns](../rig/test-patterns.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md).
+Used on: [Change one I like](../make/01-remix.md), [Your first show](../get-started/first-show.md), [The window](../get-started/window.md), [Test cards and test patterns](../rig/test-patterns.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md).
 
 <details>
 <summary>and 26 more</summary>
@@ -861,12 +861,12 @@ Also: Room FX.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Make your own](../make/index.md), [Step 1: Change one I like](../make/01-remix.md), [Step 2: Say what I want](../make/02-describe.md), [Step 3: Fill in a sentence](../make/03-sentence.md), [Step 4: Draw or bring a picture](../make/04-picture.md), [Step 5: Build from blocks](../make/05-blocks.md).
+Used on: [Make your own](../make/index.md), [Change one I like](../make/01-remix.md), [Say what I want](../make/02-describe.md), [Fill in a sentence](../make/03-sentence.md), [Draw or bring a picture](../make/04-picture.md), [Build from blocks](../make/05-blocks.md).
 
 <details>
 <summary>and 27 more</summary>
 
-[Step 6: Write the instructions](../make/06-write.md), [Step 7: Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [How a scan works](../rig/scan-details.md), [Controllers](../rig/controllers.md), [Surfaces](../design/surfaces.md), [The content library](../design/library.md), [Wall apps](../design/wall-apps.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Sing to the door](../design/sing-to-the-door.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Cues and GO](../perform/cues.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [What's new in lumap 0.17](whats-new/0-17.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
+[Write the instructions](../make/06-write.md), [Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [When somebody stands in the beam](../rig/beam-dimming.md), [How a scan works](../rig/scan-details.md), [Controllers](../rig/controllers.md), [Surfaces](../design/surfaces.md), [The content library](../design/library.md), [Wall apps](../design/wall-apps.md), [Images, video and other content](../design/media.md), [Looks](../design/looks.md), [Sing to the door](../design/sing-to-the-door.md), [Controllers as lamps](../ambient/controller-lamps.md), [Automations](../ambient/automations.md), [Phone remote](../interactive/phone-remote.md), [AI Companion](../interactive/companion.md), [Paint and grab with your hand](../interactive/hands.md), [Cues and GO](../perform/cues.md), [Keyboard shortcuts](shortcuts.md), [OSC addresses](osc.md), [What's new in lumap 0.17](whats-new/0-17.md), [What's new in lumap 0.16](whats-new/0-16.md), [What's new in lumap 0.13](whats-new/0-13.md), [What's new in lumap 0.12](whats-new/0-12.md), [The companion API](../developers/companion.md).
 
 </details>
 
@@ -878,12 +878,12 @@ Also: Wall apps.
 
 More about it: [Wall apps](../design/wall-apps.md).
 
-Used on: [Make your own](../make/index.md), [Step 1: Change one I like](../make/01-remix.md), [Step 2: Say what I want](../make/02-describe.md), [Step 3: Fill in a sentence](../make/03-sentence.md), [Step 4: Draw or bring a picture](../make/04-picture.md), [Step 5: Build from blocks](../make/05-blocks.md).
+Used on: [Make your own](../make/index.md), [Change one I like](../make/01-remix.md), [Say what I want](../make/02-describe.md), [Fill in a sentence](../make/03-sentence.md), [Draw or bring a picture](../make/04-picture.md), [Build from blocks](../make/05-blocks.md).
 
 <details>
 <summary>and 5 more</summary>
 
-[Step 6: Write the instructions](../make/06-write.md), [Step 7: Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [The content library](../design/library.md), [Make your own app](../interactive/own-app.md).
+[Write the instructions](../make/06-write.md), [Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [The content library](../design/library.md), [Make your own app](../interactive/own-app.md).
 
 </details>
 
@@ -1215,7 +1215,7 @@ A Windows way for one program to hand its live picture to another, with no file 
 
 More about it: [Images, video and other content](../design/media.md).
 
-Used on: [Step 7: Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Surfaces](../design/surfaces.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [System requirements](requirements.md).
+Used on: [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Surfaces](../design/surfaces.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [System requirements](requirements.md).
 
 <details>
 <summary>and 6 more</summary>
@@ -1497,7 +1497,7 @@ Also: calibrate, calibrated.
 
 More about it: [The Calibration Studio](../rig/calibration-studio.md).
 
-Used on: [Step 6: Write the instructions](../make/06-write.md), [Step 7: Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Test cards and test patterns](../rig/test-patterns.md), [When somebody stands in the beam](../rig/beam-dimming.md).
+Used on: [Write the instructions](../make/06-write.md), [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Edge blending](../rig/edge-blending.md), [Test cards and test patterns](../rig/test-patterns.md), [When somebody stands in the beam](../rig/beam-dimming.md).
 
 <details>
 <summary>and 11 more</summary>
@@ -1689,7 +1689,7 @@ Also: lip.
 
 More about it: [Room effects](../design/room-effects.md).
 
-Used on: [Step 6: Write the instructions](../make/06-write.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Story packs](../design/story-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md).
+Used on: [Write the instructions](../make/06-write.md), [Scan the room](../rig/scan.md), [How a scan works](../rig/scan-details.md), [Story packs](../design/story-packs.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Pieces and the room canvas](../ambient/pieces.md).
 
 <details>
 <summary>and 5 more</summary>
@@ -3074,7 +3074,7 @@ A helper inside lumap: ask for a change in your own words, see it first, then ap
 
 More about it: [Co-Pilot](../interactive/co-pilot.md).
 
-Used on: [Make your own](../make/index.md), [Step 2: Say what I want](../make/02-describe.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Scan the room](../rig/scan.md).
+Used on: [Make your own](../make/index.md), [Say what I want](../make/02-describe.md), [The top bar and the command palette](../get-started/top-bar.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Scan the room](../rig/scan.md).
 
 <details>
 <summary>and 8 more</summary>
@@ -3251,7 +3251,7 @@ Everything dark at once, until you lift it. The B key does it.
 
 More about it: [Cues and GO](../perform/cues.md).
 
-Used on: [Step 7: Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [Your first show](../get-started/first-show.md), [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Check that a camera sees the wall](../rig/camera-check.md).
+Used on: [Bring another program](../make/07-program.md), [Keeping made things safe](../make/safety.md), [Your first show](../get-started/first-show.md), [The window](../get-started/window.md), [The top bar and the command palette](../get-started/top-bar.md), [Check that a camera sees the wall](../rig/camera-check.md).
 
 <details>
 <summary>and 39 more</summary>
@@ -3545,7 +3545,7 @@ Small messages that show programs send each other over the network, such as "mas
 
 More about it: [OSC and MIDI](../perform/control.md#osc).
 
-Used on: [Step 7: Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Surfaces](../design/surfaces.md).
+Used on: [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Surfaces](../design/surfaces.md).
 
 <details>
 <summary>and 34 more</summary>
@@ -3724,7 +3724,7 @@ A program for making live pictures by joining small boxes with wires. lumap can 
 
 More about it: [TouchDesigner, step by step](../developers/touchdesigner.md).
 
-Used on: [Step 7: Bring another program](../make/07-program.md), [Images, video and other content](../design/media.md), [Build on lumap](../developers/build-on-lumap.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md).
+Used on: [Bring another program](../make/07-program.md), [Images, video and other content](../design/media.md), [Build on lumap](../developers/build-on-lumap.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md).
 
 ### URP
 

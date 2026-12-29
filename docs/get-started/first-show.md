@@ -7,7 +7,7 @@ related: [first-light.md, window.md, wall-sim.md, ../rig/projectors.md, ../perfo
 From opening lumap to a mapped wall, three cues and a live **GO** fade in about ten minutes.
 
 **Note:** For the fastest guided setup, start with [Light up your wall](first-light.md) first. Use this
-page when you want to build a show step by step by hand. A projector is optional: without one, the
+page when you want to build a show by hand. A projector is optional: without one, the
 show plays in the **Practice wall** preview.
 
 ## Before you start
@@ -64,7 +64,7 @@ switched on. See [Troubleshooting](../reference/troubleshooting.md).
 2. Open **Looks**.
 3. Click a look to put it on the selected surface.
 
-![Six built-in looks rendered at one moment.](../images/generators.png)
+![A sample of built-in looks rendered at one moment.](../images/generators.png)
 
 **You should see:** the surface animating with the look you picked, with no media files needed.
 

@@ -2,7 +2,7 @@
 updated: 2026-12-29
 related: [index.md, 05-blocks.md, safety.md]
 ---
-# Step 4: Draw or bring a picture
+# Draw or bring a picture
 
 *Sketch or bring a picture - two minutes.*
 

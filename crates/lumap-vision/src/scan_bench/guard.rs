@@ -266,8 +266,8 @@ impl fmt::Display for Comparison {
         }
         writeln!(
             f,
-            "scan-bench guard: FAILED ({} regression(s))",
-            self.violations.len()
+            "scan-bench guard: FAILED ({})",
+            lumap_core::words::count(self.violations.len(), "regression")
         )?;
         for v in &self.violations {
             writeln!(

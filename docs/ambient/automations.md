@@ -30,7 +30,7 @@ You should see a line that says what will happen, and when it runs next.
 camera". *+ Blank rule* there starts from nothing. Once you have a rule, the ready-made ones fold under
 *Add an automation*.
 
-Beside the night schedule card sits **When someone gets up at night, light the way softly**. It needs a
+The night path lighting card sits beside the night schedule. It needs a
 camera (and lets you pick a camera zone when the show has one). It stays dim and warm (at most 12 %
 brightness, fading in gently with no white glare or text), never fires by day, during a live show, or under
 Blackout, and only fires when **Movement wakes the room at night** is turned on (the card explains this and

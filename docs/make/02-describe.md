@@ -2,7 +2,7 @@
 updated: 2026-12-29
 related: [index.md, 05-blocks.md, safety.md]
 ---
-# Step 2: Say what I want
+# Say what I want
 
 *Tell the Co-Pilot in plain words - a minute.*
 

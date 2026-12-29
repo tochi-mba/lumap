@@ -355,27 +355,26 @@ tracked silhouettes and fades the older positions.
 
 ## Your things go for a walk
 
-*Your things go for a walk* (`lumap_vision::room_fx::things_walk`) shines a soft plain white
+The walking objects effect (`lumap_vision::room_fx::things_walk`) shines a soft plain white
 light inside the real outline of found room objects, fades the home spot dark over at least `0.6` s,
 and walks a feathered colour photo cut-out on two short legs of light along the nearest level ledge
 or the foot of the wall before climbing home. With two or more walkers, alternating return rounds
 swap their home spots.
 
 - **Clean cut-outs:** automatic candidates need a confidence score of at least `0.35` and at least
-  `1 %` of the projector frame; `may_walk` accepts a per-outline override (`Some(true)` for *This
-  one may walk*, `Some(false)` for *This one stays*). Each outline is pulled inward by `2 px` and
+  `1 %` of the projector frame. The per-outline `may_walk` override allows or prevents walking.
+  Each outline is pulled inward by `2 px` and
   feathered by `2 px`, gently brightened so dark objects stay visible, given a thin rim line, and
   never drawn larger than its real size.
 - **Safety:** fades in and out over `2` real seconds, caps peak light at two thirds on dark/mid
   walls and one third on pale walls, limits block brightness rises and beat hops within `3` Hz, and
   stays black on people, keep-dark clutter, and the border of the projector's light.
 - **Not yet wired here:** `ThingsWalk` is mounted in `lumap-vision` but not yet hooked into a
-  `RoomEffect` variant, Library tile, or the canvas right-click menu (*This one may walk* / *This
-  one stays*) in `lumap-app`.
+  `RoomEffect` variant, Library tile, or the canvas right-click menu (to allow or prevent walking) in `lumap-app`.
 
 ## Keep a shadow
 
-*Keep a shadow* (also referred to as *Keep your shadow*) paints the wall in glow-in-the-dark light.
+*Keep a shadow* paints the wall in glow-in-the-dark light.
 A ring of light closes for 4 seconds while everyone holds still, the wall fills softly with light
 (holding until a delayed camera has seen it), and when the light fades back down each person's
 shadow stays dark on the glowing wall. New poses lie over older, fainter ones.

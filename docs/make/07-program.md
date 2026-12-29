@@ -2,7 +2,7 @@
 updated: 2026-12-29
 related: [index.md, safety.md, ../developers/mcp.md]
 ---
-# Step 7: Bring another program
+# Bring another program
 
 *Connect another program you built - open ended.*
 

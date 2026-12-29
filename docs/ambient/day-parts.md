@@ -84,8 +84,7 @@ their own page: [Last Light and the night](last-light.md).
   ignored.
 - **Turning over in bed stays dark.** Motion inside a configured bed zone does not light the wall. By
   default, *Movement wakes the room at night* is off; when turned on, movement outside the bed zone brings
-  up only a dim bedside path light, never the full-brightness greeting. You can add the **When someone gets
-  up at night, light the way softly** card in [Automations](automations.md#starting-from-a-blueprint) when
+  up only a dim bedside path light, never the full-brightness greeting. You can add the night path lighting card in [Automations](automations.md#starting-from-a-blueprint) when
   a camera is set up (without a camera it appears under *More ideas* saying *Needs a camera*). It never
   fires by day, during a live show, or under Blackout.
 - **Night timers wait until morning.** Countdown pins that come due during quiet hours or while the room is

@@ -2,7 +2,7 @@
 updated: 2026-12-29
 related: [index.md, 05-blocks.md, safety.md]
 ---
-# Step 1: Change one I like
+# Change one I like
 
 *Move three sliders - a minute.*
 
