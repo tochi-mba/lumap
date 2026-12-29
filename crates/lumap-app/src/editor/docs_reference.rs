@@ -254,10 +254,10 @@ fn osc_page() -> anyhow::Result<String> {
         let _ = writeln!(
             out,
             "| `{}` | {} | {} | `{}` | {} |",
-            osc.address,
+            cell(osc.address),
             cell(osc.what),
             cell(&takes(&show, osc)?).replace("<name>", "a clip's name"),
-            osc.example,
+            cell(osc.example),
             if in_cues(osc, &live) { "yes" } else { "no" }
         );
     }

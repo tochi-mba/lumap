@@ -15,8 +15,12 @@ use lumap_core::geom::Vec2;
 const MAX_EDGES_PER_PAIR: usize = 2048;
 /// Minimum radius around a zero-crossing for the leave-one-pair-out local plane.
 const PLANE_RADIUS: i32 = 6;
-/// Minimum neighbour count to accept a leave-one-pair-out plane fit.
+/// Minimum neighbour count to accept a leave-one-pair-out quadratic surface fit.
+const MIN_QUAD_NEIGHBOURS: usize = 12;
+/// Minimum neighbour count to accept a leave-one-pair-out linear plane fit.
 const MIN_PLANE_NEIGHBOURS: usize = 6;
+/// Amplitude ratio above which both sides of a crossing are saturated (binary step, no subpixel info).
+const SATURATED_STEP_RATIO: f32 = 0.95;
 /// Minimum gradient magnitude (projector px per camera px) for a valid crossing.
 const MIN_GRAD_PX: f64 = 0.05;
 /// Maximum gradient magnitude (projector px per camera px) for a valid crossing.
@@ -248,6 +252,10 @@ fn scan_axis_crossings(ctx: &CrossingCtx<'_>, horiz: bool, out: &mut Vec<EdgeEvi
             if !crosses || (o1 - o0).abs() < ctx.min_step_diff {
                 continue;
             }
+            let sat = ctx.amp * SATURATED_STEP_RATIO;
+            if o0.abs() >= sat && o1.abs() >= sat {
+                continue;
+            }
             let t = f64::from(-o0 / (o1 - o0)).clamp(0.0, 1.0);
             let xc = x as f64 + 0.5 + if horiz { t } else { 0.0 };
             let yc = y as f64 + 0.5 + if horiz { 0.0 } else { t };
@@ -310,8 +318,10 @@ fn evaluate_crossing(
     })
 }
 
-/// Fits `p(x, y) = a + gx*(x - xc) + gy*(y - yc)` to valid clear neighbours well inside the flat
-/// stripe bars of pair `k` (`|o_k|` large) so pair `k` does not pull `a`.
+/// Fits a local quadratic surface `p(x, y) = a + gx*(x - xc) + gy*(y - yc) + ...` (falling back
+/// to a linear plane when too few samples are available) to valid clear neighbours well inside the
+/// flat stripe bars of pair `k` (`|o_k|` large) so pair `k` does not pull `a` and lens or
+/// perspective curvature does not bias the intercept.
 fn fit_local_plane_other(ctx: &CrossingCtx<'_>, xc: f64, yc: f64) -> Option<(f64, f64, f64)> {
     let axis = usize::from(ctx.pair.axis);
     let cx = xc.floor() as i32;
@@ -320,10 +330,11 @@ fn fit_local_plane_other(ctx: &CrossingCtx<'_>, xc: f64, yc: f64) -> Option<(f64
     let x1 = (cx + PLANE_RADIUS).min(ctx.w as i32 - 1) as usize;
     let y0 = (cy - PLANE_RADIUS).max(0) as usize;
     let y1 = (cy + PLANE_RADIUS).min(ctx.h as i32 - 1) as usize;
+    let inv_r = 1.0 / f64::from(PLANE_RADIUS);
     for min_ratio in [0.6_f32, 0.35_f32] {
         let thresh = ctx.amp * min_ratio;
-        let mut m = [[0.0_f64; 3]; 3];
-        let mut rhs = [0.0_f64; 3];
+        let mut m = [[0.0_f64; 6]; 6];
+        let mut rhs = [0.0_f64; 6];
         let mut count = 0usize;
         let mut saw_pos = false;
         let mut saw_neg = false;
@@ -343,12 +354,12 @@ fn fit_local_plane_other(ctx: &CrossingCtx<'_>, xc: f64, yc: f64) -> Option<(f64
                 }
                 let ratio = f64::from((o.abs() / ctx.amp).min(1.0));
                 let wt = ratio * ratio;
-                let dx = x as f64 + 0.5 - xc;
-                let dy = y as f64 + 0.5 - yc;
-                let row = [1.0, dx, dy];
-                for r in 0..3 {
+                let ux = (x as f64 + 0.5 - xc) * inv_r;
+                let uy = (y as f64 + 0.5 - yc) * inv_r;
+                let row = [1.0, ux, uy, ux * ux, ux * uy, uy * uy];
+                for r in 0..6 {
                     rhs[r] += wt * row[r] * v;
-                    for c in 0..3 {
+                    for c in 0..6 {
                         m[r][c] += wt * row[r] * row[c];
                     }
                 }
@@ -360,13 +371,67 @@ fn fit_local_plane_other(ctx: &CrossingCtx<'_>, xc: f64, yc: f64) -> Option<(f64
                 count += 1;
             }
         }
+        if count >= MIN_QUAD_NEIGHBOURS && saw_pos && saw_neg {
+            if let Some(sol) = solve_6x6(m, rhs) {
+                return Some((sol[0], sol[1] * inv_r, sol[2] * inv_r));
+            }
+        }
         if count >= MIN_PLANE_NEIGHBOURS && saw_pos && saw_neg {
-            if let Some(sol) = solve_3x3(m, rhs) {
-                return Some((sol[0], sol[1], sol[2]));
+            let m3 = [
+                [m[0][0], m[0][1], m[0][2]],
+                [m[1][0], m[1][1], m[1][2]],
+                [m[2][0], m[2][1], m[2][2]],
+            ];
+            let rhs3 = [rhs[0], rhs[1], rhs[2]];
+            if let Some(sol) = solve_3x3(m3, rhs3) {
+                return Some((sol[0], sol[1] * inv_r, sol[2] * inv_r));
             }
         }
     }
     None
+}
+
+fn solve_6x6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
+    for col in 0..6 {
+        let mut pivot = col;
+        let mut best = a[col][col].abs();
+        for (r, row) in a.iter().enumerate().skip(col + 1) {
+            let v = row[col].abs();
+            if v > best {
+                best = v;
+                pivot = r;
+            }
+        }
+        if !best.is_finite() || best < 1e-9 {
+            return None;
+        }
+        if pivot != col {
+            a.swap(col, pivot);
+            b.swap(col, pivot);
+        }
+        let diag = a[col][col];
+        for r in (col + 1)..6 {
+            let factor = a[r][col] / diag;
+            a[r][col] = 0.0;
+            for c in (col + 1)..6 {
+                a[r][c] -= factor * a[col][c];
+            }
+            b[r] -= factor * b[col];
+        }
+    }
+    let mut x = [0.0_f64; 6];
+    for r in (0..6).rev() {
+        let mut sum = b[r];
+        for c in (r + 1)..6 {
+            sum -= a[r][c] * x[c];
+        }
+        let val = sum / a[r][r];
+        if !val.is_finite() {
+            return None;
+        }
+        x[r] = val;
+    }
+    Some(x)
 }
 
 fn solve_3x3(m: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {

@@ -91,18 +91,23 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     h.drag_at(undo_pos);
     settle(&mut h);
     hold.store(false, Ordering::SeqCst);
-    // Keep simulated frame dt tiny while spinning on the background reader so slow CI runners
-    // never exceed egui's 0.8 s click duration before `drop_at`.
+    // Drain background reader news without advancing egui's frame clock while waiting, so slow
+    // CI runners never exceed egui's 0.8 s click duration before `drop_at`.
+    let ctx = h.ctx.clone();
     let deadline = Instant::now() + Duration::from_secs(30);
     while h.state().panels.versions.as_ref().unwrap().reading() {
         assert!(Instant::now() < deadline, "the list never came");
-        std::thread::sleep(Duration::from_millis(10));
-        h.input_mut().predicted_dt = 0.001;
-        h.step();
+        h.state_mut()
+            .panels
+            .versions
+            .as_mut()
+            .unwrap()
+            .poll_news(&ctx);
+        if h.state().panels.versions.as_ref().unwrap().reading() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
-    h.input_mut().predicted_dt = 0.001;
     h.step();
-    h.input_mut().predicted_dt = 1.0 / 60.0;
     assert_eq!(
         buttons(&h).len(),
         3,

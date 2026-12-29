@@ -81,8 +81,11 @@ fn call_store<T: Send + 'static>(
     if std::thread::Builder::new()
         .name("lumap-password-store-call".into())
         .spawn(move || {
-            let _guard = guard;
-            let _ = tx.send(op());
+            let value = op();
+            // Clear `in_flight` before sending so the caller's next sequential store call
+            // (such as `forget` right after a failed `save`) cannot observe it still set.
+            drop(guard);
+            let _ = tx.send(value);
         })
         .is_err()
     {

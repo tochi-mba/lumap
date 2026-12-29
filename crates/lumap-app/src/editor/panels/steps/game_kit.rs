@@ -144,6 +144,7 @@ pub fn dialog(
                 if crate::theme::primary_button(ui, KIT_EXPORT).clicked() {
                     if packs.room_photo {
                         ctx.data_mut(|data| data.insert_temp(confirmation, true));
+                        ctx.request_repaint();
                     } else {
                         actions.export_game_kit = Some(packs);
                         close = true;
@@ -365,7 +366,7 @@ mod tests {
         h.get_by_label(KIT_ROOM_PHOTO).click();
         h.run_steps(2);
         h.get_by_label(KIT_EXPORT).click();
-        h.run_steps(2);
+        h.run_steps(3);
         assert!(h.query_by_label(KIT_PHOTO_ASK_TITLE).is_some());
         assert!(h.state().last_export.is_none());
         h.get_by_label(KIT_PHOTO_NO).click();
@@ -390,7 +391,7 @@ mod tests {
         h.get_by_label(KIT_ROOM_PHOTO).click();
         h.run_steps(2);
         h.get_by_label(KIT_EXPORT).click();
-        h.run_steps(2);
+        h.run_steps(3);
         h.get_by_label(KIT_PHOTO_YES).click();
         h.run_steps(2);
         let yes_packs = h.state().last_export.unwrap();
@@ -438,7 +439,7 @@ mod tests {
         h.get_by_label(KIT_ROOM_PHOTO).click();
         h.run_steps(2);
         h.get_by_label(KIT_EXPORT).click();
-        h.run_steps(2);
+        h.run_steps(3);
         assert!(h.query_by_label(KIT_PHOTO_ASK_TITLE).is_some());
         h.key_press(egui::Key::Enter);
         h.run_steps(2);

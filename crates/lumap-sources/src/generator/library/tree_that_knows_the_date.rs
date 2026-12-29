@@ -209,7 +209,13 @@ fn grow_branch(
 }
 
 fn bake_leaves(branches: &[Branch], c: &Canvas) -> Vec<LeafSlot> {
-    let twigs: Vec<&Branch> = branches.iter().filter(|b| b.level >= 2).collect();
+    let mut twigs: Vec<&Branch> = branches.iter().filter(|b| b.level >= 2).collect();
+    if twigs.is_empty() {
+        twigs = branches.iter().filter(|b| b.level >= 1).collect();
+    }
+    if twigs.is_empty() {
+        twigs = branches.iter().collect();
+    }
     if twigs.is_empty() {
         return Vec::new();
     }

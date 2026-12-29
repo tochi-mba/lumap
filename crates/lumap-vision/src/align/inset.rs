@@ -650,20 +650,23 @@ mod tests {
             },
         ];
         let plan = super::super::code::plan_codes(&areas, 16.0);
+        let back_pair = plan.assignments[0].pairs[0];
+        let front_pair = plan.assignments[1].pairs[0];
+        assert_ne!(back_pair, front_pair);
         let lit = lit_level_for_exposure(Some(255), DEFAULT_BASE_LEVEL);
         assert!(lit <= MAX_LIT_LEVEL);
         assert!(half_level(lit, DEFAULT_BASE_LEVEL) < lit);
-        let (a, b) = draw_pair_frames((120, 80), &areas, &plan, 0, lit, DEFAULT_BASE_LEVEL);
+        let (a, b) = draw_pair_frames((120, 80), &areas, &plan, back_pair, lit, DEFAULT_BASE_LEVEL);
         for (&pa, &pb) in a.data.iter().zip(&b.data) {
             assert_eq!(
                 u16::from(pa) + u16::from(pb),
                 u16::from(lit) + u16::from(DEFAULT_BASE_LEVEL)
             );
         }
-        // Centre of back area (unoccluded) is lit in pair 0, border strip is dark.
+        // Centre of back area (unoccluded) is lit in its assigned pair, border strip is dark.
         assert_eq!(a.get(25, 40), lit);
         assert_eq!(a.get(12, 40), DEFAULT_BASE_LEVEL);
-        // Front area occludes back area in pair 0 (front uses pair 1).
+        // Front area occludes back area in back_pair (front is lit in front_pair).
         assert_eq!(a.get(60, 40), DEFAULT_BASE_LEVEL);
 
         let blown_photo = Rgba::from_fn(120, 80, |x, y| {

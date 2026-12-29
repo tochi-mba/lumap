@@ -23,12 +23,6 @@ mod lent_cameras;
 /// What a use of the camera hears while it is held off.
 pub const BUSY: &str = lumap_core::camera_recording_truth::LAB_BUSY_USER_MSG;
 
-/// Sanitizes any raw camera error into plain English with zero JSON braces or protocol keys.
-#[must_use]
-pub fn user_camera_error(raw: &str) -> String {
-    lumap_core::camera_recording_truth::sanitize_camera_error_for_user(raw)
-}
-
 /// How long after a scan or a check gave the wall back the camera's readings are the room's
 /// again; a camera that shows things late is given its lag on top.
 const LOOK_AGAIN: Duration = Duration::from_secs(3);

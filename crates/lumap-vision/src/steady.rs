@@ -35,7 +35,7 @@ pub const STEADY_COPY: &str = "The camera's picture was steady: nothing to corre
 /// Plain detail line when held-out validation did not improve enough to trust the field.
 pub const UNSAFE_COPY: &str = "The picture slid, but lumap could not measure it safely";
 
-const BENDING_WEIGHT: f64 = 2.0;
+const BENDING_WEIGHT: f64 = 0.5;
 const PRIOR_WEIGHT: f64 = 0.05;
 const TUKEY_C: f64 = 4.685;
 const MAX_LOCAL_SHIFT_PX: f64 = 4.0;
@@ -589,6 +589,8 @@ fn build_coupled_system(
             }
         }
     }
+    let spacing_ratio = (field.spacing / NODE_SPACING_PX).clamp(0.25, 1.0);
+    let bending = BENDING_WEIGHT * spacing_ratio * spacing_ratio;
     for r in 0..rows {
         for c in 0..cols {
             let i = r * cols + c;
@@ -596,10 +598,10 @@ fn build_coupled_system(
                 let (nr, nc) = (r as isize + dr, c as isize + dc);
                 if nr >= 0 && (nr as usize) < rows && nc >= 0 && (nc as usize) < cols {
                     let slot = ((dr + 1) * 3 + (dc + 1)) as usize;
-                    sys.axx[i][4] += BENDING_WEIGHT;
-                    sys.ayy[i][4] += BENDING_WEIGHT;
-                    sys.axx[i][slot] -= BENDING_WEIGHT;
-                    sys.ayy[i][slot] -= BENDING_WEIGHT;
+                    sys.axx[i][4] += bending;
+                    sys.ayy[i][4] += bending;
+                    sys.axx[i][slot] -= bending;
+                    sys.ayy[i][slot] -= bending;
                 }
             }
         }

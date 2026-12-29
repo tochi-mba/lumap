@@ -138,7 +138,7 @@ fn new_room_validates_empty_and_duplicate_names_then_switches_cleanly() {
     )
     .focus();
     h.run_steps(1);
-    h.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::A);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.key_press(egui::Key::Backspace);
     h.run_steps(1);
     h.get_by_role_and_label(

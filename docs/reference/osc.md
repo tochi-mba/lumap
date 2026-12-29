@@ -151,7 +151,7 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/source/<id>/color/g` | Green channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/g 0.8` | no |
 | `/source/<id>/color/b` | Blue channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/b 0.5` | no |
 | `/source/<id>/color/a` | Alpha channel of a solid colour or generator | 0 to 1 | `/source/lamplight/color/a 1` | no |
-| `/source/<id>/color/<r|g|b|a>` | One part of the colour of a plain colour or of a look: red, green, blue or how solid | 0 to 1 | `/source/sky/color/r 0.8` | no |
+| `/source/<id>/color/<r\|g\|b\|a>` | One part of the colour of a plain colour or of a look: red, green, blue or how solid | 0 to 1 | `/source/sky/color/r 0.8` | no |
 | `/source/<id>/text` | The words a room effect writes | text | `/source/room/text "Hello"` | no |
 | `/source/<id>/size` | How wide the brush is on a wall people paint on | 2 to 80 | `/source/mural/size 24` | no |
 | `/source/<id>/fade_seconds` | Seconds until paint fades from a wall people paint on; 0 keeps it | 0 to 30 | `/source/mural/fade_seconds 10` | no |

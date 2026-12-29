@@ -310,7 +310,7 @@ pub(crate) fn show_end_night_ask(ctx: &egui::Context, editor: &mut Editor) {
         .show(ctx, |ui| {
             let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
             ui.set_max_width(max_w);
-            ui.heading(END_NIGHT_LABEL);
+            ui.heading("End game night?");
             ui.add_space(4.0);
             ui.label(RichText::new(prompt).color(crate::theme::TEXT));
             ui.add_space(4.0);

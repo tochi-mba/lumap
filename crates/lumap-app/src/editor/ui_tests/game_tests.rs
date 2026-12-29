@@ -653,12 +653,16 @@ fn restart_button_requires_hold_even_at_score_zero() {
         modifiers: Modifiers::NONE,
     });
     for _ in 0..8 {
+        let now = h.ctx.input(|i| i.time);
+        h.input_mut().time = Some(now + 0.1);
         h.input_mut().predicted_dt = 0.1;
         h.step();
     }
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
 
     // Release early: resets progress.
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + 0.05);
     h.input_mut().events.push(egui::Event::PointerButton {
         pos: center,
         button: egui::PointerButton::Primary,
@@ -676,10 +680,14 @@ fn restart_button_requires_hold_even_at_score_zero() {
         modifiers: Modifiers::NONE,
     });
     for _ in 0..20 {
+        let now = h.ctx.input(|i| i.time);
+        h.input_mut().time = Some(now + 0.1);
         h.input_mut().predicted_dt = 0.1;
         h.step();
     }
     assert!(h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + 0.05);
     h.input_mut().events.push(egui::Event::PointerButton {
         pos: center,
         button: egui::PointerButton::Primary,

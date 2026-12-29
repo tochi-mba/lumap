@@ -705,6 +705,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let show_dir = dir.path().join("gone-drive");
         std::fs::create_dir_all(&show_dir).unwrap();
+        // Resolve Windows 8.3 short aliases (e.g. RUNNER~1) before the folder is removed so the
+        // offline path hashes identically to the canonicalized online path.
+        let show_dir = std::fs::canonicalize(show_dir).unwrap();
         let show_path = show_dir.join("friday.lumap.toml");
         let original = lumap_core::project::demo_project();
         original.save(&show_path).unwrap();

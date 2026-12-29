@@ -375,8 +375,16 @@ fn spawn_worker(pending: Arc<AtomicUsize>, hooks: WriteHooks) -> WorkerState {
         .spawn(move || {
             let doing = lumap_core::flight::thread("disk writer", "waiting");
             while let Ok(job) = rx.recv() {
-                run_job(job, &doing, &tx_out, &worker_hooks);
-                pending.fetch_sub(1, Ordering::SeqCst);
+                match job {
+                    WriteJob::Flush(done) => {
+                        pending.fetch_sub(1, Ordering::SeqCst);
+                        let _ = done.send(());
+                    }
+                    other => {
+                        run_job(other, &doing, &tx_out, &worker_hooks);
+                        pending.fetch_sub(1, Ordering::SeqCst);
+                    }
+                }
                 doing.now("waiting");
             }
         })

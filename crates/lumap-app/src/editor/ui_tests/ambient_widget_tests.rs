@@ -458,9 +458,11 @@ fn timer_done_and_countdown_past_render_distinct_ending_frames() {
 
 #[test]
 fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one() {
+    use egui_kittest::kittest::NodeT;
     use lumap_core::project::PeoplePolicy;
     use lumap_session::state::step_aside::NEEDS_CAMERA_MSG;
 
+    let _settings = settings_guard();
     let mut editor = Editor::new(demo_project(), None);
     let out_id = editor.project.outputs[0].id.clone();
     let surf_id = editor.project.surfaces[0].id.clone();
@@ -481,12 +483,17 @@ fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one(
 
     // Without camera/scan, switch is visible but greyed with the reason and Open Rig button.
     let mut h = harness(editor);
+    h.ctx
+        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     settle(&mut h);
-    assert!(h.query_by_label(PeoplePolicy::StepAside.label()).is_some());
+    assert!(h
+        .get_by_role_and_label(Role::CheckBox, PeoplePolicy::StepAside.label())
+        .accesskit_node()
+        .is_disabled());
     assert!(h.query_by_label(NEEDS_CAMERA_MSG).is_some());
     assert!(h.query_by_label("Open Rig").is_some());
 
-    // Add a scan + camera name so the switch enables, then click it off.
+    // Add a scan + camera name so the switch enables, then toggle it off.
     let corr = Correspondence {
         cam_w: 16,
         cam_h: 16,
@@ -513,7 +520,18 @@ fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one(
         .camera
         .choose_main_camera("cam-1".into());
     settle(&mut h);
-    click(&mut h, PeoplePolicy::StepAside.label());
+    assert!(h.state().editor.camera_sees_wall_for_source(&src_id));
+    assert!(h.query_by_label(NEEDS_CAMERA_MSG).is_none());
+    assert!(!h
+        .get_by_role_and_label(Role::CheckBox, PeoplePolicy::StepAside.label())
+        .accesskit_node()
+        .is_disabled());
+    h.get_by_role_and_label(Role::CheckBox, PeoplePolicy::StepAside.label())
+        .scroll_to_me();
+    h.run_steps(20);
+    h.get_by_role_and_label(Role::CheckBox, PeoplePolicy::StepAside.label())
+        .focus();
+    h.key_press(Key::Space);
     settle(&mut h);
     let piece = h
         .state()

@@ -280,6 +280,29 @@ fn add_media_goes_on_the_selected_surface() {
     assert_eq!(shown_on(&h, "logo"), "beach");
 }
 
+/// Fake ear that accepts dropped film stubs without calling external `ffprobe` / `ffmpeg`.
+struct FilmEar;
+
+impl lumap_sources::audio::Ear for FilmEar {
+    fn probe(
+        &self,
+        _path: &std::path::Path,
+    ) -> Result<lumap_sources::audio::SongInfo, lumap_sources::SourceError> {
+        Ok(lumap_sources::audio::SongInfo {
+            seconds: 30.0,
+            title: String::new(),
+            artist: String::new(),
+        })
+    }
+
+    fn hear_detail(
+        &self,
+        _path: &std::path::Path,
+    ) -> Result<lumap_sources::audio::listen::HeardDetail, lumap_sources::SourceError> {
+        Ok(lumap_sources::audio::listen::HeardDetail::default())
+    }
+}
+
 #[test]
 fn dropped_films_report_audio_4k_and_unreadable_codec_before_reaching_the_wall() {
     use lumap_sources::video::drop_check::{
@@ -303,6 +326,7 @@ fn dropped_films_report_audio_4k_and_unreadable_codec_before_reaching_the_wall()
     let probe_calls = Arc::new(AtomicUsize::new(0));
     let calls = Arc::clone(&probe_calls);
     let (mut h, map) = on_the_right();
+    h.state_mut().editor.maker = lumap_session::showmaker::ShowMaker::new(Arc::new(FilmEar));
     h.state_mut().files.drop_prober = Arc::new(move |path| {
         calls.fetch_add(1, Ordering::Relaxed);
         let name = path.file_name()?.to_string_lossy();
@@ -348,7 +372,11 @@ fn dropped_films_report_audio_4k_and_unreadable_codec_before_reaching_the_wall()
     assert!(h.query_by_label(AUDIO_DROPPED_LINE).is_some());
     assert!(h.query_by_label(ADD_AS_SONG_LABEL).is_some());
     click(&mut h, ADD_AS_SONG_LABEL);
-    assert_eq!(h.state().editor.status, "Added the film's sound as a song.");
+    wait(&mut h, "the film's sound to join the music", |h| {
+        !h.state().editor.maker.busy()
+    });
+    assert_eq!(h.state().editor.project.soundtrack.tracks.len(), 1);
+    assert_eq!(h.state().editor.status, "Added 1 song to the music.");
     click(&mut h, "Put on the wall");
     assert_eq!(shown_on(&h, "logo"), "band");
 

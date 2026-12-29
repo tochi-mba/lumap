@@ -479,8 +479,7 @@ fn game_mode_alone_evaluates_auto_hands_and_streams_hand_osc() {
 
     let cam_name = "Game Auto Cam";
     let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
-    let rig = FakeRig::new(vec![FakeCamera::solid(cam_name, 64, 36, [40, 40, 40, 255])]);
-    app.camera = listed(CameraHub::new(Arc::new(rig)));
+    app.camera = listed(CameraHub::new(Arc::new(FakeRig::new(Vec::new()))));
     app.editor.project.camera.device.clear();
     app.editor.project.game.enabled = true;
     app.editor.project.game.stream_vision = true;
@@ -499,6 +498,8 @@ fn game_mode_alone_evaluates_auto_hands_and_streams_hand_osc() {
     assert!(!d_missing.may_trigger_recording);
 
     // Camera off reports "The camera is off" with "Turn the camera on again".
+    let rig = FakeRig::new(vec![FakeCamera::solid(cam_name, 64, 36, [40, 40, 40, 255])]);
+    app.camera = listed(CameraHub::new(Arc::new(rig)));
     app.editor.project.camera.device = cam_name.into();
     app.live.camera_busy = true;
     app.watch_vision(Instant::now(), false);

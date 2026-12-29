@@ -92,3 +92,12 @@ fn tall_door_and_wide_shelf_shapes_both_draw_cleanly() {
     assert!(brightest(&door) > 80 && black_share(&door) > 0.35);
     assert!(brightest(&shelf) > 80 && black_share(&shelf) > 0.35);
 }
+
+#[test]
+fn small_preview_still_grows_leaves_and_animates() {
+    let c = Canvas::new(32, 32);
+    let tint = [1.0, 0.5, 0.25, 1.0];
+    let a = draw(1.25, c, tint, AudioPulse::QUIET, Tuning::default());
+    let b = draw(2.3, c, tint, AudioPulse::QUIET, Tuning::default());
+    assert_ne!(a, b, "32x32 preview must still animate across time");
+}

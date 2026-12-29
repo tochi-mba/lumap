@@ -76,7 +76,7 @@ pub(super) fn blackbody(heat: f64) -> [f64; 3] {
     let h = heat.clamp(0.0, 1.0);
     [
         smoothstep(0.0, 0.5, h),
-        smoothstep(0.15, 0.85, h),
+        smoothstep(0.26, 0.78, h),
         smoothstep(0.5, 1.0, h),
     ]
 }

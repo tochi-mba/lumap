@@ -188,6 +188,12 @@ impl Open {
         self.reading
     }
 
+    /// Drains background reader messages without stepping egui's simulated frame clock.
+    #[cfg(test)]
+    pub(crate) fn poll_news(&mut self, ctx: &egui::Context) {
+        self.take_news(ctx);
+    }
+
     /// Takes in what the thread has read since the last frame.
     fn take_news(&mut self, ctx: &egui::Context) {
         #[cfg(test)]

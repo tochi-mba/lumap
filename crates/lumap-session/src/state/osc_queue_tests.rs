@@ -37,7 +37,14 @@ fn priority_blackout_beats_a_flood_of_5000_faders_in_one_frame() {
     for i in 0..5_000u32 {
         let v = f64::from(i % 100) / 100.0;
         let _ = client.send_to(&encode(&opacity_addr, ParamValue::Number(v)), addr);
+        // Pace bursts so Windows' default 64 KiB UDP receive buffer does not overflow and drop
+        // packets before the listener thread moves them into its unbounded channel. `poll_osc` is
+        // still withheld until after blackout is sent, so all 5,000 faders queue ahead of it.
+        if i % 250 == 249 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
+    std::thread::sleep(Duration::from_millis(50));
     client
         .send_to(&encode("/show/blackout", ParamValue::Bool(true)), addr)
         .unwrap();

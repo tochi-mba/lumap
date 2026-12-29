@@ -223,6 +223,7 @@
           <li class="level-2"><a href="#lumap-export-mapping">lumap export-mapping</a></li>
           <li class="level-2"><a href="#lumap-import-mapping">lumap import-mapping</a></li>
           <li class="level-2"><a href="#lumap-mappings">lumap mappings</a></li>
+          <li class="level-2"><a href="#lumap-pack">lumap pack</a></li>
           <li class="level-2"><a href="#lumap-scans">lumap scans</a></li>
           <li class="level-2"><a href="#lumap-logs-why">lumap logs why</a></li>
           <li class="level-2"><a href="#lumap-logs-list">lumap logs list</a></li>
@@ -281,13 +282,11 @@
 <tr><td><code>--size &lt;SIZE&gt;</code></td><td>Render size as <code>WxH</code>; defaults to the output's own size</td><td>-</td></tr>
 <tr><td><code>--software</code></td><td>Use the CPU reference renderer instead of the <a class="term" data-term="gpu" href="requirements.html#graphics">GPU</a></td><td>-</td></tr>
 <tr><td><code>--ambient</code></td><td>Render the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> (what the room shows between shows) instead of the show. Set <code>LUMAP_CLOCK_TIME=10:10:30</code> for a clock that does not move</td><td>-</td></tr>
-<tr><td><code>--cue &lt;CUE&gt;</code></td><td>Render the show at this <a class="term" data-term="cue" href="../perform/cues.html">cue</a> (1-based number, cue id, or name). Films and moving looks are drawn as they start</td><td>-</td></tr>
-<tr><td><code>--at &lt;SECONDS&gt;</code></td><td>Render the show at this time in seconds. Films and moving looks are drawn as they start. Cannot be combined with <code>--cue</code> or <code>--ambient</code></td><td>-</td></tr>
+<tr><td><code>--cue &lt;CUE&gt;</code></td><td>Render the show at this <a class="term" data-term="cue" href="../perform/cues.html">cue</a> (1-based number, cue id, or name). Example: <code>--cue 3</code></td><td>-</td></tr>
+<tr><td><code>--at &lt;AT&gt;</code></td><td>Render the show at this time in seconds. Example: <code>--at 12.5</code></td><td>-</td></tr>
 </tbody></table></div>
-<p>Example: Write one picture per projector into the folder frames, or render cue 3.</p>
-<div class="code-block"><button class="copy-button" type="button" data-copy="lumap render show.lumap.toml --out frames&#10;lumap render show.lumap.toml --cue 3 --out frames&#10;lumap render show.lumap.toml --at 12.5 --out frames">Copy</button><pre tabindex="0"><code class="language-text">lumap render show.lumap.toml --out frames
-lumap render show.lumap.toml --cue 3 --out frames
-lumap render show.lumap.toml --at 12.5 --out frames</code></pre></div>
+<p>Example: Write one picture per projector into the folder frames.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap render show.lumap.toml --out frames">Copy</button><pre tabindex="0"><code class="language-text">lumap render show.lumap.toml --out frames</code></pre></div>
 <h2 id="lumap-validate">lumap validate <a class="heading-link" href="#lumap-validate" aria-label="Link to: lumap validate"><span aria-hidden="true">#</span></a></h2>
 <p>Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap validate [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
@@ -295,11 +294,10 @@ lumap render show.lumap.toml --at 12.5 --out frames</code></pre></div>
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
 <tbody>
 <tr><td><code>&lt;PROJECT&gt;</code></td><td>Project file</td><td>you must give it</td></tr>
-<tr><td><code>--json</code></td><td>Print one <a class="term" data-term="json" href="../developers/lab.html">JSON</a> object per fault or warning, one per line (<code>file</code>, <code>line</code>, <code>column</code>, <code>error</code>, <code>message</code>)</td><td>plain text lines</td></tr>
+<tr><td><code>--json</code></td><td>Print one <a class="term" data-term="json" href="../developers/lab.html">JSON</a> object per fault or warning, one per line</td><td>-</td></tr>
 </tbody></table></div>
 <p>Example: Say what is wrong with a show, before the audience does.</p>
-<div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate show.lumap.toml&#10;lumap validate show.lumap.toml --json">Copy</button><pre tabindex="0"><code class="language-text">lumap validate show.lumap.toml
-lumap validate show.lumap.toml --json</code></pre></div>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap validate show.lumap.toml">Copy</button><pre tabindex="0"><code class="language-text">lumap validate show.lumap.toml</code></pre></div>
 <h2 id="lumap-migrate">lumap migrate <a class="heading-link" href="#lumap-migrate" aria-label="Link to: lumap migrate"><span aria-hidden="true">#</span></a></h2>
 <p>Rewrite a project file in the current schema, as lumap opens it, saying what it put right. A show that holds a smart home access <a class="term" data-term="token" href="../developers/lab.html">token</a>, a home address or safety alert sources is not written over: give --out, and they stay out of the new file.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap migrate [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap migrate [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
@@ -381,6 +379,20 @@ lumap validate show.lumap.toml --json</code></pre></div>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
 <p>Example: List the rooms you saved.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap mappings">Copy</button><pre tabindex="0"><code class="language-text">lumap mappings</code></pre></div>
+<h2 id="lumap-pack">lumap pack <a class="heading-link" href="#lumap-pack" aria-label="Link to: lumap pack"><span aria-hidden="true">#</span></a></h2>
+<p>Bundle a show with its media into a portable folder or <code>.zip</code> with relative paths.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap pack [OPTIONS] --out &lt;OUT&gt; &lt;SHOW&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap pack [OPTIONS] --out &lt;OUT&gt; &lt;SHOW&gt;</code></pre></div>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: lumap pack"><table class="api-table">
+<thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;SHOW&gt;</code></td><td>Show file (<code>.lumap.toml</code>)</td><td>you must give it</td></tr>
+<tr><td><code>--zip</code></td><td>Write one <code>.zip</code> archive (STORE method) instead of a folder</td><td>-</td></tr>
+<tr><td><code>--with-scan</code></td><td>Include room scan folders (off by default because scans can be large)</td><td>-</td></tr>
+<tr><td><code>--allow-missing</code></td><td>Exit with code 0 even when referenced files are missing and left out</td><td>-</td></tr>
+<tr><td><code>-o, --out &lt;OUT&gt;</code></td><td>Destination folder or <code>.zip</code> path (never overwritten; adds <code> (2)</code> when taken)</td><td>you must give it</td></tr>
+</tbody></table></div>
+<p>Example: Bundle a show and its media into one portable zip with relative paths.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap pack show.lumap.toml -o portable-show.zip --zip">Copy</button><pre tabindex="0"><code class="language-text">lumap pack show.lumap.toml -o portable-show.zip --zip</code></pre></div>
 <h2 id="lumap-scans">lumap scans <a class="heading-link" href="#lumap-scans" aria-label="Link to: lumap scans"><span aria-hidden="true">#</span></a></h2>
 <p>List the room scans in a show's scan folder that nothing names any more, with their sizes; with <code>--yes</code>, move them into <code>&lt;show&gt;.scan/.lumap-removed</code>, kept 30 days; with <code>--delete-old</code>, delete for good the ones moved there more than 30 days ago.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap scans [OPTIONS] &lt;PROJECT&gt;">Copy</button><pre tabindex="0"><code class="language-text">lumap scans [OPTIONS] &lt;PROJECT&gt;</code></pre></div>
@@ -442,11 +454,11 @@ lumap validate show.lumap.toml --json</code></pre></div>
 <thead><tr><th scope="col">Option</th><th scope="col">What it does</th><th scope="col">If you leave it out</th></tr></thead>
 <tbody>
 <tr><td><code>--remote &lt;REMOTE&gt;</code></td><td>Host:port (or http:// URL) of the running lumap <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone Remote</a> server</td><td><code>127.0.0.1:8080</code></td></tr>
-<tr><td><code>--token &lt;TOKEN&gt;</code></td><td>Optional bearer <a class="term" data-term="token" href="../developers/lab.html">token</a> (defaults to <code>LUMAP_REMOTE_TOKEN</code> or <code>?token=</code> in URL)</td><td>-</td></tr>
-<tr><td><code>--profile &lt;PROFILE&gt;</code></td><td>Tools offered: <code>companion</code> (the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a> only), <code>show</code> (plus live-safe commands and queries) or <code>studio</code> (every command the MCP client may run)</td><td><code>companion</code></td></tr>
+<tr><td><code>--token &lt;TOKEN&gt;</code></td><td>Key for the MCP server (required; copy from <a class="term" data-term="companion" href="../interactive/companion.html">Companion</a> studio &gt; Connect AI). Give it with <code>LUMAP_REMOTE_TOKEN</code> (better: other programs on this computer cannot read it), <code>--token</code>, or <code>?token=</code> in the <code>--remote</code> URL</td><td>-</td></tr>
+<tr><td><code>--profile &lt;PROFILE&gt;</code></td><td>Tools offered: <code>companion</code> (the companion only), <code>show</code> (plus live-safe commands and queries) or <code>studio</code> (every command the MCP client may run)</td><td><code>companion</code></td></tr>
 </tbody></table></div>
-<p>Example: Let an AI app on this computer use lumap's tools, through a running phone remote.</p>
-<div class="code-block"><button class="copy-button" type="button" data-copy="lumap mcp-companion --remote 127.0.0.1:8080 --profile show">Copy</button><pre tabindex="0"><code class="language-text">lumap mcp-companion --remote 127.0.0.1:8080 --profile show</code></pre></div>
+<p>Example: Let an AI app on this computer use lumap's tools, through a running phone remote. Copy the key from Companion studio &gt; Connect AI; better than --token (which other programs on this computer can read), put the key in the variable LUMAP_REMOTE_TOKEN and leave --token out.</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap mcp-companion --remote 127.0.0.1:8080 --token &lt;key&gt; --profile show">Copy</button><pre tabindex="0"><code class="language-text">lumap mcp-companion --remote 127.0.0.1:8080 --token &lt;key&gt; --profile show</code></pre></div>
 <h2 id="lumap-assistant-fix-scan">lumap assistant fix-scan <a class="heading-link" href="#lumap-assistant-fix-scan" aria-label="Link to: lumap assistant fix-scan"><span aria-hidden="true">#</span></a></h2>
 <p>Diagnose and tighten a room scan using the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="lumap assistant fix-scan [OPTIONS]">Copy</button><pre tabindex="0"><code class="language-text">lumap assistant fix-scan [OPTIONS]</code></pre></div>

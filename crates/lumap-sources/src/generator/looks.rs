@@ -62,14 +62,16 @@ struct ClearAnim {
 }
 
 /// The tetromino stack at one moment (`cells[row_from_bottom][col]`, `0` empty, `1..=7` piece).
+/// Active piece cells, resting column, current top row from the top of the board, shade, and
+/// landing highlight boost (`0.16` while falling, fading smoothly to `0` at touchdown).
+type FallingPiece = ([(usize, usize); 4], usize, f64, u8, f64);
+
 #[derive(Debug, Clone, PartialEq)]
 struct Stack {
     cols: usize,
     rows: usize,
     cells: [[u8; MAX_BOARD]; MAX_BOARD],
-    /// Active piece cells, resting column, current top row from the top of the board, shade, and
-    /// landing highlight boost (`0.16` while falling, fading smoothly to `0` at touchdown).
-    falling: Option<([(usize, usize); 4], usize, f64, u8, f64)>,
+    falling: Option<FallingPiece>,
     /// Active row-clear transition for the slot that just landed, if any rows cleared.
     clear_anim: Option<ClearAnim>,
     /// Total complete lines cleared so far in this cycle.

@@ -198,6 +198,46 @@ fn nearest_merged_index(
     None
 }
 
+fn eye_ties_best(
+    scan: &ScanData,
+    camera: &str,
+    merged: &lumap_vision::merge::MergedProjectorMap,
+    idx: usize,
+) -> bool {
+    let Some(eye) = scan.eye(camera) else {
+        return false;
+    };
+    let w = merged.proj_w as usize;
+    if w == 0 || eye.corr.cam_w == 0 || eye.corr.cam_h == 0 {
+        return false;
+    }
+    let (Ok(mpx), Ok(mpy)) = (u32::try_from(idx % w), u32::try_from(idx / w)) else {
+        return false;
+    };
+    let Some(cam_pt) = eye.map.reading(mpx, mpy) else {
+        return false;
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let cx = cam_pt.x.floor().clamp(0.0, f64::from(eye.corr.cam_w - 1)) as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let cy = cam_pt.y.floor().clamp(0.0, f64::from(eye.corr.cam_h - 1)) as u32;
+    let c_idx = cy as usize * eye.corr.cam_w as usize + cx as usize;
+    let white = eye.white.at(i64::from(cx), i64::from(cy));
+    let black = eye.black.at(i64::from(cx), i64::from(cy));
+    let has_trouble =
+        white >= lumap_vision::trouble::CLIPPED || lumap_vision::trouble::washed(white, black);
+    if has_trouble && !merged.trouble_everywhere.get(idx).copied().unwrap_or(false) {
+        return false;
+    }
+    let contrast = f32::from(white.saturating_sub(black));
+    let band = eye.corr.band(c_idx);
+    let sharpness = (contrast + 1.0) / f32::from(1_u16 + u16::from(band));
+    let conf = eye.corr.confidence.get(c_idx).copied().unwrap_or(128);
+    let best_sharp = merged.best_sharpness.get(idx).copied().unwrap_or(0.0);
+    let best_conf = merged.best_confidence.get(idx).copied().unwrap_or(0);
+    sharpness + 1e-3 >= best_sharp && conf >= best_conf
+}
+
 /// Reads per-spot coverage quality (`0.0..=1.0`) for `camera` at normalised projector coordinates
 /// `norm_pos`, preferring [`ScanData::merged`] when multiple cameras scanned this projector.
 #[must_use]
@@ -233,7 +273,9 @@ pub fn spot_coverage_quality(scan: &ScanData, camera: &str, norm_pos: Vec2) -> f
         let owner_scale = match merged.best_camera.get(idx).copied().flatten() {
             Some(cam_idx) => {
                 let best_name = merged.camera_ids.get(cam_idx as usize).map(String::as_str);
-                if best_name.is_none_or(|slot| merged_slot_matches(scan, slot, camera)) {
+                if best_name.is_none_or(|slot| merged_slot_matches(scan, slot, camera))
+                    || eye_ties_best(scan, camera, &merged, idx)
+                {
                     1.0
                 } else {
                     0.8

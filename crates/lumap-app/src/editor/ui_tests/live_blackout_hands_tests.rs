@@ -431,15 +431,26 @@ fn pointer_move_and_key_in_editor_window_wake_dimmed_room_not_empty_repaint() {
         };
         let mut h = harness(Editor::new(p, None));
         let nobody = Some(PresenceReading::default());
-        h.state_mut().editor.feed_presence(0.0, nobody);
-        h.state_mut().editor.feed_presence(15.0, nobody);
+        // Seed presence in the past relative to wall-clock `sources.time()` so `h.run_steps`
+        // (which feeds wall-clock time on the missing camera) moves time monotonically forward.
+        let base = h.state().editor.sources.time() - 50.0;
+        h.state_mut().editor.feed_presence(base, nobody);
+        h.state_mut().editor.feed_presence(base + 15.0, nobody);
         assert_eq!(h.state().editor.presence_state(), PresenceState::Resting);
 
         // Empty repaint frames never wake the room. (The headless app has no camera stream,
         // so `run_steps` triggers a gap whose settle window we advance past before reading.)
         h.run_steps(2);
-        h.state_mut().editor.feed_presence(15.5, nobody);
-        h.state_mut().editor.feed_presence(19.0, nobody);
+        let after_empty = h.state().editor.sources.time();
+        h.state_mut()
+            .editor
+            .feed_presence(after_empty + 0.1, nobody);
+        h.state_mut()
+            .editor
+            .feed_presence(after_empty + 3.0, nobody);
+        h.state_mut()
+            .editor
+            .feed_presence(after_empty + 3.2, nobody);
         assert_eq!(h.state().editor.presence_state(), PresenceState::Resting);
         assert!(!h.state().editor.presence.at_controls);
 
@@ -452,12 +463,22 @@ fn pointer_move_and_key_in_editor_window_wake_dimmed_room_not_empty_repaint() {
                 .push(egui::Event::PointerMoved(egui::pos2(40.0, 40.0)));
         }
         h.run_steps(1);
-        h.state_mut().editor.feed_presence(19.5, nobody);
-        h.state_mut().editor.feed_presence(23.0, nobody);
+        let after_input = (after_empty + 3.2).max(h.state().editor.sources.time());
+        h.state_mut()
+            .editor
+            .feed_presence(after_input + 0.1, nobody);
+        h.state_mut()
+            .editor
+            .feed_presence(after_input + 3.0, nobody);
+        h.state_mut()
+            .editor
+            .feed_presence(after_input + 3.2, nobody);
         assert!(h.state().editor.presence.at_controls);
         assert_eq!(h.state().editor.presence_state(), PresenceState::Greeting);
         // Advance one fade step so level_scale rises smoothly without jumping to full.
-        h.state_mut().editor.feed_presence(23.5, nobody);
+        h.state_mut()
+            .editor
+            .feed_presence(after_input + 3.7, nobody);
         let eased = h.state().editor.presence_look().level_scale;
         assert!(
             eased > 0.2 && eased < 0.5,
