@@ -291,7 +291,7 @@ mod tests {
 
     fn set_model(scan: &ScanData, model: RoomModel) {
         let _ = scan.room.set(std::sync::Mutex::new(
-            super::store::room_model_io::RoomState {
+            crate::store::room_model_io::RoomState {
                 model,
                 notice: None,
             },

@@ -83,6 +83,7 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
             | S::Spout { .. }
             | S::Screen(_)
             | S::Notifications { .. }
+            | S::BringToLife(_)
             | S::RoomView { .. }
             | S::Turns(_) => false,
         };

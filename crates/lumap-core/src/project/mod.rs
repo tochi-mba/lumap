@@ -914,8 +914,8 @@ mod validate;
 pub mod widget;
 
 pub use ambient::{
-    day_part, day_part_at, Ambient, DayPart, Hours, Piece, PieceLayer, DAY_PARTS, FASTEST_LEAVE,
-    OWN_SOURCE,
+    day_part, day_part_at, Ambient, DayPart, Hours, PeoplePolicy, Piece, PieceLayer, DAY_PARTS,
+    FASTEST_LEAVE, OWN_SOURCE,
 };
 pub use camera::{
     extract_url_credentials, inject_url_credentials, looks_like_login_in_url, redact_url,

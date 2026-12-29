@@ -6,8 +6,8 @@
 //! over a quarter of the picture stay under three per second. Blackout, show mode, and Stop
 //! end the pass immediately without harming the first-pass scan.
 
-use super::detail::{sure_to_show_local, Detail};
 use super::session_tick::gray_frame;
+use crate::scan::detail::{sure_to_show_local, Detail};
 use crate::state::Editor;
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_vision::second_pass::{

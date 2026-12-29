@@ -110,7 +110,7 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
 #[derive(Default)]
 pub(super) struct LightFx {
     second_ago: Option<lumap_vision::room_fx::SecondAgo>,
-    fade: Option<super::fade::FadeRoom>,
+    pub(super) fade: Option<super::fade::FadeRoom>,
     fields: Option<Arc<RoomFields>>,
     /// The effect's own time in seconds, real time scaled by its speed.
     pub(super) clock: f64,

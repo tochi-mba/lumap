@@ -1,7 +1,6 @@
 //! Companion memory, Co-Pilot conversation history, daily-cap enforcement, retry,
 //! missing-key check, and design-from-prompt approval card helpers for [`AssistantState`].
 
-use super::assistant_loop::ModelTurn;
 use super::{
     AssistantState, CompanionExchange, Editor, TurnMessage, COMPANION_HISTORY_MAX,
     COMPANION_HISTORY_MAX_AGE,
@@ -9,6 +8,7 @@ use super::{
 use crate::assistant_errors::{
     daily_cap_reached_sentence, plain_error, MAX_QUEUED_PROMPTS, QUEUE_FULL_SENTENCE,
 };
+use crate::assistant_loop::ModelTurn;
 use crate::assistant_tools::{design_from_prompt_with_ledger, preview_design, DesignSummary};
 use crate::settings::AssistantSettings;
 use lumap_core::words::count;

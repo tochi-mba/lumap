@@ -77,7 +77,7 @@ impl ColourProbe {
     /// Takes the finished six photos once complete, clearing internal storage.
     pub(super) fn take_photos(&mut self) -> Option<[Rgba; COLOUR_SHOTS]> {
         if self.photos.iter().all(Option::is_some) {
-            let taken = std::array::from_fn(|i| self.photos[i].take());
+            let taken: [_; COLOUR_SHOTS] = std::array::from_fn(|i| self.photos[i].take());
             let mut out = Vec::with_capacity(COLOUR_SHOTS);
             for photo in taken.into_iter().flatten() {
                 out.push(photo);

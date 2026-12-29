@@ -239,7 +239,7 @@ pub(super) struct Reading<'a> {
     /// The scan a careful one is laid over.
     pub earlier: Option<Arc<ScanData>>,
     /// Six plain colour photos captured at the end of a full room scan.
-    pub colour_photos: Option<[Rgba; super::wall_return_io::COLOUR_SHOTS]>,
+    pub colour_photos: Option<[Rgba; crate::scan::wall_return_io::COLOUR_SHOTS]>,
 }
 
 /// From this spread on, white minus black says little of how bright a place is.
@@ -348,7 +348,7 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
     data.set_sharp(scan.sharp);
     if let Some(photos) = job.colour_photos {
         data.gives_back =
-            super::wall_return_io::measure(&photos, &data.white, &data.black, &data.map);
+            crate::scan::wall_return_io::measure(&photos, &data.white, &data.black, &data.map);
     }
     for t in &data.stats.troubles {
         log::warn!("{id}'s scan: {}", t.text);

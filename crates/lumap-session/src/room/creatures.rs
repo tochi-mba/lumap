@@ -404,7 +404,7 @@ pub fn resolve_lamp(
 }
 
 fn pin_to_projector(surface: &Surface, at: lumap_core::geom::Vec2) -> [f32; 2] {
-    let p = surface.warp.evaluate(at.x, at.y);
+    let p = surface.warp.uv_to_output(at);
     let x = if p.x.is_finite() {
         p.x.clamp(0.0, 1.0) as f32
     } else {

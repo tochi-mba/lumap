@@ -12,6 +12,7 @@ use lumap_render::software;
 use lumap_render::Scene;
 use lumap_sources::{SourceSet, StaticSource};
 use lumap_vision::room_fields::Field;
+use std::sync::Arc;
 use std::time::Duration;
 
 fn two_projector_project() -> (Project, ProjectorSpan, ProjectorSpan) {

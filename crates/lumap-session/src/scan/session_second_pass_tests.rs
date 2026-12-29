@@ -117,7 +117,7 @@ fn cancel_blackout_and_show_mode_stop_second_pass_safely() {
         vec![CameraInfo::new("cam", "cam")],
         Arc::new(|_| Frame::solid(CW, CH, [100, 100, 100, 255])),
     );
-    let mut hub = CameraHub::new(fake as Arc<_>);
+    let mut hub = CameraHub::new(Arc::new(fake));
     s2.tick(&mut editor2, &mut hub, t0);
     assert!(!s2.second_pass_active());
     assert!(matches!(s2.phase(), Phase::Failed(_)));
@@ -136,7 +136,7 @@ fn cancel_blackout_and_show_mode_stop_second_pass_safely() {
         vec![CameraInfo::new("cam", "cam")],
         Arc::new(|_| Frame::solid(CW, CH, [100, 100, 100, 255])),
     );
-    let mut hub3 = CameraHub::new(fake3 as Arc<_>);
+    let mut hub3 = CameraHub::new(Arc::new(fake3));
     s3.tick(&mut editor3, &mut hub3, t0);
     assert!(!s3.second_pass_active());
     assert!(matches!(s3.phase(), Phase::Failed(_)));

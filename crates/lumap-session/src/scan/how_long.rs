@@ -39,7 +39,7 @@ pub fn one_projector_steady_beat(size: (u32, u32), behind: Duration, beat: Durat
 /// How long the six plain colour photos take at the end of a full scan.
 #[must_use]
 pub fn colour_measure(behind: Duration) -> Duration {
-    super::wall_return_io::estimate_duration(behind)
+    crate::scan::wall_return_io::estimate_duration(behind)
 }
 
 /// How long one projector takes including the six plain colour photos at the end.
@@ -158,7 +158,7 @@ mod tests {
     fn colour_measure_counts_all_six_held_photos() {
         let webcam_extra = colour_measure(WEBCAM_BEHIND);
         let phone_extra = colour_measure(PHONE_BEHIND);
-        assert!(webcam_extra >= super::super::wall_return_io::COLOUR_HOLD * 6);
+        assert!(webcam_extra >= crate::scan::wall_return_io::COLOUR_HOLD * 6);
         assert!(phone_extra > webcam_extra);
         assert!(
             one_projector_with_colours(FULL_HD, WEBCAM_BEHIND)

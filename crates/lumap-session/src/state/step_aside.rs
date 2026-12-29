@@ -409,7 +409,12 @@ impl Editor {
             return;
         };
         self.edit_ambient(|p| {
-            if let Some(piece) = p.ambient.piece_mut(&piece_id) {
+            if let Some(piece) = p
+                .ambient
+                .pieces
+                .iter_mut()
+                .find(|piece| piece.id == piece_id)
+            {
                 piece.people_policy = Some(policy);
             }
         });

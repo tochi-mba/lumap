@@ -168,7 +168,7 @@ fn build_plan(show_path: &Path, with_scan: bool) -> Result<PackPlan, String> {
     let mut project = Project::load(show_path)
         .map_err(|e| format!("could not open {}: {e}", show_path.display()))?;
     let base_dir = show_path.parent().unwrap_or_else(|| Path::new("."));
-    let show_file_name = show_path
+    let show_file_name: String = show_path
         .file_name()
         .map_or_else(|| "show.lumap.toml".into(), |n| n.to_string_lossy().into());
     let show_name = if project.name.trim().is_empty() {

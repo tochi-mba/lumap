@@ -2,8 +2,8 @@
 
 use super::{
     camera, sync, thumbnail, Arc, CameraHub, Care, Decoder, Detail, Editor, Frame, Gray, Instant,
-    Kind, PatternFrame, Phase, Ready, ScanSession, Watch, AFTER_CHANGE, BLIND_WAIT, PATIENCE,
-    SETTLE, STALL, STEADY_FRAMES, STEADY_WAIT, WARM_UP, WHITE_WAIT,
+    Kind, PatternFrame, Phase, Purpose, Ready, ScanSession, Watch, AFTER_CHANGE, BLIND_WAIT,
+    PATIENCE, SETTLE, STALL, STEADY_FRAMES, STEADY_WAIT, WARM_UP, WHITE_WAIT,
 };
 use crate::scan::extra_cams::Moment;
 use lumap_sources::live_input::camera::{held_as, view_of, CameraStream};
@@ -46,7 +46,10 @@ impl ScanSession {
     }
 
     /// The camera's `stream` as it was set upright when this projector began.
-    pub(super) fn watched(&mut self, stream: Arc<dyn CameraStream>) -> Arc<dyn CameraStream> {
+    pub(in crate::scan) fn watched(
+        &mut self,
+        stream: Arc<dyn CameraStream>,
+    ) -> Arc<dyn CameraStream> {
         let (view, raw) = &mut self.upright;
         if raw.is_none() {
             *raw = stream.raw().map(|f| (f.width, f.height));

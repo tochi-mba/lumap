@@ -907,6 +907,7 @@ mod source_group;
 pub mod spatial_menu;
 pub mod stage;
 mod steps;
+mod story_pack_load;
 use steps::SetSourceKind;
 pub use steps::Snapshot;
 pub mod stick_rest;

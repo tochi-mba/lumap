@@ -464,8 +464,6 @@ impl Editor {
     }
 }
 
-mod story_pack_load;
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
