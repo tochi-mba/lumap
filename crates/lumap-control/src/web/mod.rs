@@ -117,9 +117,9 @@ fn send_http_text(
     status: u16,
     mime: &str,
     text: String,
-    set_cookie: Option<String>,
+    set_cookie: Option<&str>,
 ) {
-    send_http_text_opt(request, status, mime, text, set_cookie.as_deref(), false);
+    send_http_text_opt(request, status, mime, text, set_cookie, false);
 }
 
 fn respond_sec<R: Read>(
@@ -478,7 +478,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             false,
             unix_secs(),
         );
-        send_http_text(request, st, mime, text, cookie);
+        send_http_text(request, st, mime, text, cookie.as_deref());
         return;
     }
     if hook_req {

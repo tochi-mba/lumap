@@ -99,7 +99,13 @@ pub(super) fn dispatch_game_seat(
         join,
     ));
     served.wake.notify();
-    super::send_http_text(request, 200, "application/json", reply_body, set_cookie);
+    super::send_http_text(
+        request,
+        200,
+        "application/json",
+        reply_body,
+        set_cookie.as_deref(),
+    );
 }
 
 /// `POST /api/game/crowd/watch` from the phone with `seat` (its code, and the cookie for a new
@@ -141,5 +147,11 @@ fn dispatch_crowd_watch(
         ));
         served.wake.notify();
     }
-    super::send_http_text(request, parsed.status, parsed.mime, parsed.body, set_cookie);
+    super::send_http_text(
+        request,
+        parsed.status,
+        parsed.mime,
+        parsed.body,
+        set_cookie.as_deref(),
+    );
 }

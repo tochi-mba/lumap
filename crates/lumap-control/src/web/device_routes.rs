@@ -96,7 +96,7 @@ pub(super) fn dispatch_phones(
         unix_secs(),
         false,
     );
-    super::send_http_text(request, status, mime, text, set_cookie);
+    super::send_http_text(request, status, mime, text, set_cookie.as_deref());
 }
 
 /// Routes `/api/screens/*`, `/api/trackpad`, `/api/keyboard`, `/api/clipboard`,
