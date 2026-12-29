@@ -114,7 +114,10 @@ fn unknown_delay_point_sound_uses_nearer_only_and_songs_stay_front() {
     assert_eq!(point_sound_gains(&tv, &bt_unknown, 0.4), (1.0, 0.0));
     assert_eq!(point_sound_gains(&tv, &bt_unknown, 0.6), (0.0, 1.0));
     assert!(!songs_can_play_all_round(&[tv.clone(), bt_unknown.clone()]));
-    assert_eq!(song_output_indices(&[tv.clone(), bt_unknown]), vec![0]);
+    assert_eq!(
+        song_output_indices(&[tv.clone(), bt_unknown.clone()]),
+        vec![0]
+    );
 
     let bt_known = OutputRoute {
         delay_ms: Some(180.0),

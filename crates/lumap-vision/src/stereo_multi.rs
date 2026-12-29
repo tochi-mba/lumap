@@ -185,7 +185,7 @@ pub fn solve_many(
     let proj_half = f64::from(projector.0) * 0.5;
     let proj_mid = proj_frame.1;
     let mut pts = triangulate_all(eye, &tracks, &state);
-    if pts.iter().filter(Option::is_some).count() < MIN_PAIR_POINTS / 2 {
+    if pts.iter().flatten().count() < MIN_PAIR_POINTS / 2 {
         return Err(NotKnown::Disagree);
     }
     let Some(proj_mat) = fit_projector_matrix(&tracks, &pts, proj_half, proj_mid) else {

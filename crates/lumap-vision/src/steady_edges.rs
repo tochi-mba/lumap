@@ -500,7 +500,8 @@ fn reference_amplitude(obs: &[f32], clear: &[bool]) -> f32 {
         return 0.0;
     }
     let idx = (vals.len() * 9) / 10;
-    let (_, &mut amp, _) = vals.select_nth_unstable_by(idx.min(vals.len() - 1), f32::total_cmp);
+    let idx = idx.min(vals.len() - 1);
+    let (_, &mut amp, _) = vals.select_nth_unstable_by(idx, f32::total_cmp);
     amp
 }
 
