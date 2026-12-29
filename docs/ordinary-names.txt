@@ -3085,80 +3085,44 @@ Hands are slow: signs may come late
 Nothing playing
 
 # Ordinary headings and descriptions in the 0.17 guides
-Aim the camera from anywhere
-All local adapters searched
 Also at night
 Amber
-Any scanned camera
 Black and white
 Blank
-Bumped leave-it recovery
-Camera off stays off
 Carry the camera in
 Change this
 Checking every edge: photo 3 of 8
-Cost & approval
-Display-tied camera sightings
 Door, left
-Extrapolation and guards
-Fallback camera response
 Files
-Films say what happened
 Find cameras
 Flat faces counted automatically
-Focus asks for how long
 Following hands
 Glass
 Go away
-Graph colouring
 Hands cannot be followed with this camera
 Lean
-Linear-light zero crossing
-Live preview & undo
-Live show safety
-Localhost game port asks too
 Locked
-Main camera beam dimming
 Make a game
 Make a look
 Make your own
 Mark the hour
-Measured colours or fallback
 Moved projector or camera
-Muted microphone honesty
 Next step
 No camera
 Open at the next step
-Paired inverse frames
 Panel, middle
 People and hands
 Photo wall
-Readable and shareable
-Real-scan steadying
-Recordings start only from a person
-Safety and ambient light
-Safety and frame budget
-Safety cannot be bypassed
-Same room rules
-Saving never stalls the wall
 Saving...
 Scan layers
-Second camera failover and resting
 Since ...
 Smoke
 Square to the wall
 Stands open by 4 degrees
-Surfaces let go of snap lines
 Take one more look
-This is the top step
 Tilt with the controller
-Time and mood
-True-light edges and cleaner scan photos
-Truthful recording status
-Two-scan depth checked against photo edges
 Unsure
 Whiteboard
-Whole-room editing matches the projector view
 Works for
 
 # Direct labels, status messages and values on the 0.17 controls
@@ -3284,6 +3248,44 @@ COMPUTERNAME
 HOSTNAME
 Linux
 Node.js
+Rust
+
+# opens a paragraph of a guide: descriptions in release notes and guides
+Aim the camera from anywhere
+All local adapters searched
+Any scanned camera
+Bumped leave-it recovery
+Camera off stays off
+Cost & approval
+Display-tied camera sightings
+Extrapolation and guards
+Fallback camera response
+Films say what happened
+Focus asks for how long
+Graph colouring
+Linear-light zero crossing
+Live preview & undo
+Live show safety
+Localhost game port asks too
+Main camera beam dimming
+Measured colours or fallback
+Muted microphone honesty
+Paired inverse frames
 Platform C/C++ build tools
 Python 3
-Rust
+Readable and shareable
+Real-scan steadying
+Recordings start only from a person
+Safety and ambient light
+Safety and frame budget
+Safety cannot be bypassed
+Same room rules
+Saving never stalls the wall
+Second camera failover and resting
+Surfaces let go of snap lines
+This is the top step
+Time and mood
+True-light edges and cleaner scan photos
+Truthful recording status
+Two-scan depth checked against photo edges
+Whole-room editing matches the projector view
