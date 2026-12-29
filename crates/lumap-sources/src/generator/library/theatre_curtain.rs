@@ -135,7 +135,7 @@ fn build_columns(w: u32, t: f64, gap_half: f64) -> Vec<Column> {
         let du_b = (u - bulge_u) / 0.07;
         let bulge = (-du_b * du_b).exp();
         let lift = 0.18 * ridge.powi(3) + 0.14 * bulge * ridge;
-        let tassel = 0.52 + 0.48 * (u * (w.min(180) as f64) * 0.9).sin().abs();
+        let tassel = 0.52 + 0.48 * (u * f64::from(w.min(180)) * 0.9).sin().abs();
         cols.push(Column {
             in_curtain,
             curtain_alpha,

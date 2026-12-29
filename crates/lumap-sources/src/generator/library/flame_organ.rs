@@ -173,10 +173,10 @@ pub(crate) fn draw(
     let quiet = effective.is_none_or(|b| b.iter().all(|&v| v < 0.005));
     let (w, h) = (c.w as usize, c.h as usize);
     let mut buf = vec![[0.0f64; 3]; w * h];
-    let slot_w = (c.w as f64 * 0.88) / count as f64;
-    let start_x = c.w as f64 * 0.06 + slot_w * 0.5;
-    let base_y = (c.h.saturating_sub(3)) as f64;
-    let max_h = (c.h.saturating_sub(6)) as f64 * 0.92;
+    let slot_w = (f64::from(c.w) * 0.88) / count as f64;
+    let start_x = f64::from(c.w) * 0.06 + slot_w * 0.5;
+    let base_y = f64::from((c.h.saturating_sub(3)));
+    let max_h = f64::from((c.h.saturating_sub(6))) * 0.92;
     let tint = [
         f64::from(color[0].clamp(0.0, 1.0)),
         f64::from(color[1].clamp(0.0, 1.0)),

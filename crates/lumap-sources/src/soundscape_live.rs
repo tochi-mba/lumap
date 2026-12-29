@@ -74,7 +74,7 @@ pub struct ThunderEvent {
     pub flash_peak: f32,
 }
 
-/// SplitMix64 hash so every speaker gets an independent, well-mixed seed.
+/// `SplitMix64` hash so every speaker gets an independent, well-mixed seed.
 fn mix64(mut x: u64) -> u64 {
     x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
     x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -292,7 +292,7 @@ impl LiveSoundscape {
             beds.push(st);
         }
         let swell = SwellState::next(&mut rng, speakers);
-        let spot_b = if speakers > 1 { 1 } else { 0 };
+        let spot_b = usize::from(speakers > 1);
         let initial_gain = base_gain(scape);
         let drip_wait = 0.6 + 1.4 * rng.unit();
         let crackle_wait = 0.2 + 0.6 * rng.unit();
@@ -340,7 +340,7 @@ impl LiveSoundscape {
                 rumble_len: 4.5,
                 last_sample: None,
                 filter: Smooth::new(0.014),
-                noise: Noise(mix64(rng_seed ^ 0x7468_756E_6465_72)),
+                noise: Noise(mix64(rng_seed ^ 0x0074_6875_6E64_6572)),
                 flash_out: None,
             },
             tanpura: TanpuraState {
@@ -639,11 +639,11 @@ impl LiveSoundscape {
             return [0.0; 2];
         }
         let mut out = [0.0; 2];
-        for i in 0..2 {
+        for (i, sample) in out.iter_mut().enumerate() {
             let phase = (t / (1.45 + 0.23 * i as f32) + self.crickets.phases[i]).fract();
             let singing = if phase < 0.55 { 1.0 } else { 0.0 };
             let pulse = (0.5 + 0.5 * sine(31.0, t)).powi(4);
-            out[i] =
+            *sample =
                 sine(self.crickets.pitches[i], t) * pulse * singing * 0.09 * self.crickets.gain;
         }
         out

@@ -120,23 +120,19 @@ pub(crate) fn discover_with_sockets(
     Ok(found)
 }
 
+type CameraAdapters = HashMap<(String, String), Option<Ipv4Addr>>;
+
 fn poll_sockets(
     sockets: &[(Option<Ipv4Addr>, UdpSocket)],
     target: SocketAddr,
     probe: &str,
     window: Duration,
-) -> Result<
-    (
-        Vec<DiscoveredLanCamera>,
-        HashMap<(String, String), Option<Ipv4Addr>>,
-    ),
-    String,
-> {
+) -> Result<(Vec<DiscoveredLanCamera>, CameraAdapters), String> {
     let deadline = Instant::now() + window;
     let resend_at = Instant::now() + (window / 4).min(Duration::from_millis(250));
     let mut resent = false;
     let mut found: Vec<DiscoveredLanCamera> = Vec::new();
-    let mut heard_on: HashMap<(String, String), Option<Ipv4Addr>> = HashMap::new();
+    let mut heard_on = CameraAdapters::new();
     let mut buf = vec![0u8; 64 * 1024];
     let mut last_read_err = None;
     let socket_count = u32::try_from(sockets.len().max(1)).unwrap_or(u32::MAX);

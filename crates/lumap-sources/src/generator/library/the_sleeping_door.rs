@@ -224,14 +224,12 @@ pub(super) fn draw(
         let mut shade = 0.45 + grain + 0.04 * panel_inset + breath_band;
         let mut eye_mix = 0.0;
         let mut eye_val = 0.0;
-        for opt in eyes {
-            if let Some(eye) = opt {
-                let (l, m, ev) = draw_eye(u - eye.cx, v - eye.cy, eye, px, env);
-                shade += l;
-                if m > eye_mix {
-                    eye_mix = m;
-                    eye_val = ev;
-                }
+        for eye in eyes.into_iter().flatten() {
+            let (l, m, ev) = draw_eye(u - eye.cx, v - eye.cy, eye, px, env);
+            shade += l;
+            if m > eye_mix {
+                eye_mix = m;
+                eye_val = ev;
             }
         }
         // Soft rounded mouth (relaxed smile on tall/square, gentle snoring oval on wide).

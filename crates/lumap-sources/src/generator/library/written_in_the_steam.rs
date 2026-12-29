@@ -286,6 +286,9 @@ fn mist(c: &Canvas, u: f64, v: f64) -> f64 {
     MIST.0 + (MIST.1 - MIST.0) * (0.7 * cloud + 0.3 * grain)
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
+type TextPlan = (Vec<Stroke>, f64, Vec<char>);
+
 /// Every stroke for a custom message on `c`, in writing order, along with its stroke half-width
 /// and any skipped characters. Returns `Ok(None)` when `text` is blank (caller uses [`plan`]).
 ///
@@ -295,7 +298,7 @@ fn mist(c: &Canvas, u: f64, v: f64) -> f64 {
 pub(super) fn plan_text(
     text: &str,
     c: &Canvas,
-) -> Result<Option<(Vec<Stroke>, f64, Vec<char>)>, &'static str> {
+) -> Result<Option<TextPlan>, &'static str> {
     let Some(layout) = alphabet::layout_words(text, c)? else {
         return Ok(None);
     };
@@ -391,7 +394,7 @@ fn render_strokes(
             let r = 1.5 * half * (1.0 + 0.25 * f64::from(pulse.bass));
             pane.bead(tip, r, touch);
         }
-        let Some(drop) = drop_from(&stroke, k, &c) else {
+        let Some(drop) = drop_from(stroke, k, &c) else {
             continue;
         };
         let run = clock - drop.begins;

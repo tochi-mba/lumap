@@ -351,7 +351,7 @@ impl SourceCore {
             return false;
         }
         let divisor = self.rate_divisors.get(id).copied().unwrap_or(1);
-        divisor > 1 && self.poll_seq % u64::from(divisor) != 0
+        divisor > 1 && !self.poll_seq.is_multiple_of(u64::from(divisor))
     }
 
     pub(crate) fn look_size_for(&self, id: &str) -> Option<(u32, u32)> {

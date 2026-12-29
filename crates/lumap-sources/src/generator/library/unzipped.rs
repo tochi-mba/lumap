@@ -102,8 +102,8 @@ pub(super) fn opening_half_gap(along: f64, pull: f64) -> f64 {
 /// Subtle diagonal denim twill texture multiplier in `0.78..=1.0`.
 #[inline]
 fn cloth_weave(x: u32, y: u32) -> f64 {
-    let diag = ((x + y) & 3) as f64;
-    let fine = ((x ^ (y * 3)) & 1) as f64;
+    let diag = f64::from((x + y) & 3);
+    let fine = f64::from((x ^ (y * 3)) & 1);
     0.84 + 0.05 * (diag * std::f64::consts::FRAC_PI_2).sin() + 0.03 * fine
 }
 

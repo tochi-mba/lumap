@@ -609,6 +609,7 @@ fn lyric_bar(c: &mut Ctx<'_, '_>, bar_x: f32, bar_y: f32, bar_w: f32, progress: 
 
 /// Kinetic lyrics: the line being sung stands out large and travels upward into place as each
 /// new line arrives, while the previous line recedes above and the next line rises below.
+#[allow(clippy::too_many_lines)] // Drawing order follows the lyric layers.
 pub(crate) fn kinetic(c: &mut Ctx<'_, '_>) {
     let live = c.live;
     let text = lyric_file(&c.cfg.path, live.track.as_ref()).unwrap_or_else(|| c.cfg.text.clone());
