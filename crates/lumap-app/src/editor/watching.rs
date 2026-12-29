@@ -165,7 +165,7 @@ impl LumapApp {
             // Nothing at the wall: the cursor follows the hand at the desk, and controller
             // pointers still stream OSC to Game Mode with zero camera attached.
             self.desk_cursor(now);
-            self.stream_game_vision(&vision::Seen::default());
+            self.stream_game_vision(&Seen::default());
         }
         self.end_unwatched_hands();
         self.watch_fist(now);

@@ -86,7 +86,7 @@ fn trouble_mark_label_names_surface_and_reason() {
 fn missing_content_mark_shows_and_relinks_in_every_view() {
     use super::super::canvas::{show as show_canvas, CanvasView};
     use super::super::panels::Actions;
-    use egui_kittest::kittest::{NodeT, Queryable};
+    use egui_kittest::kittest::Queryable;
     use lumap_core::project::{demo_project, Placement, Source, SourceKind};
     let fmt = wgpu::TextureFormat::Bgra8Unorm;
     for view in [

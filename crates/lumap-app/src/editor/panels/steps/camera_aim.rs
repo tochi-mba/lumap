@@ -81,7 +81,7 @@ fn aim_start_request_id() -> egui::Id {
 /// `Ctrl+K` command palette).
 pub(in crate::editor) fn request_start(ctx: &egui::Context) {
     ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::new("lumap-open-camera-card"), true);
+        d.insert_temp(egui::Id::unique("lumap-open-camera-card"), true);
         d.insert_temp(aim_start_request_id(), true);
     });
 }

@@ -142,10 +142,7 @@ impl Report {
                 s.skipped.is_none()
                     && !s.checks.is_empty()
                     && s.checks.iter().all(|c| {
-                        matches!(
-                            c.result,
-                            align::Measure::Measured(_) | align::Measure::Not(align::Why::OnFrame)
-                        )
+                        matches!(c.result, Measure::Measured(_) | Measure::Not(Why::OnFrame))
                     })
             })
     }
@@ -225,7 +222,7 @@ impl Report {
                                 "move_px": round1(moved),
                             })
                         } else {
-                            let why = c.why().unwrap_or(align::Why::NoLine);
+                            let why = c.why().unwrap_or(Why::NoLine);
                             json!({ "side": i, "name": name, "measured": false,
                                     "why": why.code(), "reason": why.text() })
                         }

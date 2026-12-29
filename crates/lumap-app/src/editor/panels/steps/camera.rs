@@ -71,11 +71,11 @@ pub fn scan_card(
 /// Consumes a request to jump to Rig's Camera card and queues scrolling it into view.
 pub(in crate::editor) fn take_open_camera_card(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| {
-        let open_id = egui::Id::new("lumap-open-camera-card");
+        let open_id = egui::Id::unique("lumap-open-camera-card");
         let want = d.get_temp::<bool>(open_id).unwrap_or(false);
         if want {
             d.remove::<bool>(open_id);
-            d.insert_temp(egui::Id::new("lumap-scroll-camera-card"), true);
+            d.insert_temp(egui::Id::unique("lumap-scroll-camera-card"), true);
         }
         want
     })
@@ -99,7 +99,7 @@ pub fn card(
         )
         .response;
     let scroll = ui.ctx().data_mut(|d| {
-        let key = egui::Id::new("lumap-scroll-camera-card");
+        let key = egui::Id::unique("lumap-scroll-camera-card");
         let want = d.get_temp::<bool>(key).unwrap_or(false);
         if want {
             d.remove::<bool>(key);

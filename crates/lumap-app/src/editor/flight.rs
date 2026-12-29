@@ -494,8 +494,8 @@ impl LumapApp {
     }
 
     /// Drains any pending **Lighter** click queued by the editor or live status bar.
-    pub(super) fn consume_lighter_source(&mut self, ctx: &eframe::egui::Context) {
-        let lighter_key = eframe::egui::Id::unique("lumap.lighter_source");
+    pub(super) fn consume_lighter_source(&mut self, ctx: &egui::Context) {
+        let lighter_key = egui::Id::unique("lumap.lighter_source");
         let id = ctx.data_mut(|d| {
             let v = d.get_temp::<String>(lighter_key);
             if v.is_some() {

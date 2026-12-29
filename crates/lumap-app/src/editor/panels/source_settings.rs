@@ -281,7 +281,7 @@ fn generator_controls(
     music_toggle(ui, editor, id, reactive, studio);
     if chosen == GeneratorKind::FlameOrgan && !reactive {
         ui.label(
-            egui::RichText::new("This look needs the music to do anything.")
+            RichText::new("This look needs the music to do anything.")
                 .small()
                 .color(crate::theme::WARNING),
         );

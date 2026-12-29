@@ -213,11 +213,6 @@ impl SideView {
         })
     }
 
-    #[cfg(test)]
-    fn new(view: &AuxScanView) -> Option<Self> {
-        Self::new_from(&BeamScanView::from_aux(view))
-    }
-
     /// What the camera should see of the empty room while the projector shows `shown`.
     fn expected(&self, shown: &Gray) -> Gray {
         let projected = Gray::from_fn(self.white.width, self.white.height, |x, y| {
@@ -335,11 +330,6 @@ impl Judge {
             prev_seen: vec![false; n],
             move_until: f64::NEG_INFINITY,
         })
-    }
-
-    #[cfg(test)]
-    fn new(view: &AuxScanView) -> Option<Self> {
-        Self::new_from(&BeamScanView::from_aux(view))
     }
 
     /// The projector shows `picture` (luma, the whole frame) from `t` on.

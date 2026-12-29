@@ -615,7 +615,7 @@ mod tests {
         impl lumap_sources::FrameSource for SlowOnce {
             fn frame(&mut self, _t: f64) -> Option<std::sync::Arc<lumap_sources::Frame>> {
                 if self.0 {
-                    std::thread::sleep(std::time::Duration::from_millis(18));
+                    std::thread::sleep(Duration::from_millis(18));
                     self.0 = false;
                 }
                 Some(std::sync::Arc::new(lumap_sources::Frame::solid(

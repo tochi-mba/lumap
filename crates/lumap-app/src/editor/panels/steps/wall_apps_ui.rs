@@ -110,7 +110,7 @@ fn needs_camera_hint(item: Item) -> bool {
 }
 
 /// Builds the AccessKit description so screen readers announce kind, needs, and active state.
-fn accessible_description(item: Item, needs: &str, is_on: bool) -> String {
+fn accessible_description(_item: Item, needs: &str, is_on: bool) -> String {
     let mut parts = vec![Kind::WallApp.one().to_string()];
     if !needs.is_empty() {
         parts.push(needs.to_ascii_lowercase());

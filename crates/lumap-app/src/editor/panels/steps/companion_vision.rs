@@ -467,7 +467,7 @@ mod tests {
         use egui_kittest::Harness;
 
         let mut h = Harness::builder()
-            .with_size(egui::Vec2::new(400.0, 200.0))
+            .with_size(Vec2::new(400.0, 200.0))
             .build_ui(|ui| {
                 show_camera_off(ui);
             });

@@ -16,6 +16,7 @@ use lumap_sources::widget::{
 
 #[path = "widget_date_picker.rs"]
 mod date_picker;
+#[cfg(test)]
 pub use date_picker::{
     APPLY_DATE_LABEL, INCLUDE_TIME_LABEL, NEXT_MONTH_LABEL, PICK_DATE_LABEL, PREV_MONTH_LABEL,
 };

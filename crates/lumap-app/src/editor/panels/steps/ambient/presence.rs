@@ -157,7 +157,7 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                             .clicked()
                     {
                         ui.ctx().data_mut(|d| {
-                            d.insert_temp(egui::Id::new("lumap-open-camera-card"), true);
+                            d.insert_temp(egui::Id::unique("lumap-open-camera-card"), true);
                         });
                         editor.status = "Open Rig: Camera card to check the camera.".into();
                     }

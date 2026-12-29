@@ -624,7 +624,6 @@ fn a_game_is_written_as_a_sentence_and_played() {
 
 #[test]
 fn restart_button_requires_hold_even_at_score_zero() {
-    use egui_kittest::kittest::NodeT;
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
@@ -650,7 +649,7 @@ fn restart_button_requires_hold_even_at_score_zero() {
         pos: center,
         button: egui::PointerButton::Primary,
         pressed: true,
-        modifiers: egui::Modifiers::NONE,
+        modifiers: Modifiers::NONE,
     });
     for _ in 0..8 {
         h.input_mut().predicted_dt = 0.1;
@@ -663,7 +662,7 @@ fn restart_button_requires_hold_even_at_score_zero() {
         pos: center,
         button: egui::PointerButton::Primary,
         pressed: false,
-        modifiers: egui::Modifiers::NONE,
+        modifiers: Modifiers::NONE,
     });
     h.step();
     assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
@@ -673,7 +672,7 @@ fn restart_button_requires_hold_even_at_score_zero() {
         pos: center,
         button: egui::PointerButton::Primary,
         pressed: true,
-        modifiers: egui::Modifiers::NONE,
+        modifiers: Modifiers::NONE,
     });
     for _ in 0..20 {
         h.input_mut().predicted_dt = 0.1;
@@ -684,7 +683,7 @@ fn restart_button_requires_hold_even_at_score_zero() {
         pos: center,
         button: egui::PointerButton::Primary,
         pressed: false,
-        modifiers: egui::Modifiers::NONE,
+        modifiers: Modifiers::NONE,
     });
     h.step();
 }

@@ -570,12 +570,12 @@ fn scan_my_room_on_empty_show_asks_for_a_projector_and_camera_card_jumps_to_rig(
 
     app.panels.workspace = Workspace::Design;
     app.canvas.view = CanvasView::Stage;
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("lumap-open-camera-card"), true));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("lumap-open-camera-card"), true));
     app.run_actions(Actions::default(), &ctx);
     assert_eq!(app.panels.workspace, Workspace::Rig);
     assert_eq!(app.canvas.view, CanvasView::Projector);
     assert_eq!(
-        ctx.data(|d| d.get_temp::<bool>(egui::Id::new("lumap-scroll-camera-card"))),
+        ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("lumap-scroll-camera-card"))),
         Some(true)
     );
 }
