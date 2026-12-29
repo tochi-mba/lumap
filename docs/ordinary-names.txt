@@ -3291,3 +3291,35 @@ True-light edges and cleaner scan photos
 Truthful recording status
 Two-scan depth checked against photo edges
 Whole-room editing matches the projector view
+Dark-room presence and beam dimming
+Kinect v1 tilt motor
+Wall touch distance
+
+# Direct labels, status messages and values on the 0.17 Kinect controls
+Check for Kinect
+Depth sensor
+Depth sensor mode
+Driver needed
+Get Kinect v1.8 driver
+Get Kinect v2.0 driver
+Helper missing
+Hide depth view
+Kinect depth preview
+Kinect depth sensor active (dark-room tracking)
+Kinect v1
+Kinect v2
+Needs power
+Pick a Kinect
+Probing...
+Ready
+Restart needed
+Show depth view
+Starting
+Starting Kinect depth helper...
+Stopped
+Tilt
+Use scan distance
+Using standard
+Waiting for a depth frame...
+Wall distance
+Which Kinect

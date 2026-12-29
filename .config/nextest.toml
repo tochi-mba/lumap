@@ -6,9 +6,9 @@ leak-timeout = { period = "500ms", result = "pass" }
 retries = 0
 
 # Run the longest tests first, so that short ones fill the places left at the end of the run.
-# Measured on Windows, Linux and default features in Actions run 50972284599.
+# Measured on Windows, Linux and default features in Actions runs 50972284599 and 52590386028.
 [[profile.ci.overrides]]
-filter = 'test(cool_wall_shows_the_heat_under_player_one) | test(a_spare_pad_that_is_only_on) | test(the_scan_folder_is_written_only_with_the_show_file) | test(real_edges_are_found_with_both_ends) | test(the_play_banner_pauses_mutes) | test(live_every_lab_action_is_refused_or_let_through)'
+filter = 'test(someone_standing_still_for_three_minutes_never_exceeds_twenty_percent) | test(runs_in_every_stage_scene_with_dark_borders_and_safe_flash_rate) | test(a_two_second_film_of_a_room_effect_is_the_size_length_and_weight_it_should_be) | test(fifty_seed_turned_phone_is_accurate_and_honest) | test(a_built_in_look_is_filmed_where_out_says) | test(an_answer_drawn_on_the_wall_does_not_change_the_answer) | test(a_whole_night_stays_within_its_pools) | test(a_press_goes_dark_and_comes_back_and_quiet_is_only_a_glow) | test(cool_wall_shows_the_heat_under_player_one) | test(a_spare_pad_that_is_only_on) | test(the_scan_folder_is_written_only_with_the_show_file) | test(real_edges_are_found_with_both_ends) | test(the_play_banner_pauses_mutes) | test(live_every_lab_action_is_refused_or_let_through)'
 priority = 100
 
 [[profile.ci.overrides]]

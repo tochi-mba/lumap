@@ -264,12 +264,26 @@ fn loopback_http_snapshot_server_polls_and_reports_401_auth_error() {
 }
 
 /// A one-request HTTP listener standing in for some host: answers `response` and hands back
-/// exactly what it was sent.
+/// exactly what it was sent. Gives up after 6 seconds if nothing connects so a test cannot hang.
 fn one_shot_listener(response: &'static str) -> (u16, std::thread::JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
     let handle = std::thread::spawn(move || {
-        let (mut sock, _) = listener.accept().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        let mut sock = loop {
+            match listener.accept() {
+                Ok((sock, _)) => break sock,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return String::new();
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(_) => return String::new(),
+            }
+        };
+        let _ = sock.set_nonblocking(false);
         let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
         let mut buf = [0u8; 2048];
         let n = sock.read(&mut buf).unwrap_or(0);

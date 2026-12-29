@@ -218,7 +218,7 @@
           <li class="level-2"><a href="#scanning-with-several-cameras">Scanning with several cameras</a></li>
           <li class="level-2"><a href="#place-by-light">Place by light</a></li>
           <li class="level-2"><a href="#walkaround">Walkaround</a></li>
-          <li class="level-2"><a href="#depth-sensors-planned">Depth sensors (planned)</a></li>
+          <li class="level-2"><a href="#depth-sensors-kinect">Depth sensors (Kinect)</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -386,9 +386,11 @@ and a large one from far look the same to a scan.</p>
 <p>A saved show keeps its spots with its scans, in <code>&lt;show&gt;.scan/walkaround/&lt;spot&gt;/</code> (<code>white.png</code>, <code>black.png</code>,
 <code>cam2proj.png</code>, <code>spot.toml</code>), and loads them when it opens again.</p>
 </details>
-<h2 id="depth-sensors-planned">Depth sensors (planned) <a class="heading-link" href="#depth-sensors-planned" aria-label="Link to: Depth sensors (planned)"><span aria-hidden="true">#</span></a></h2>
+<h2 id="depth-sensors-kinect">Depth sensors (Kinect) <a class="heading-link" href="#depth-sensors-kinect" aria-label="Link to: Depth sensors (Kinect)"><span aria-hidden="true">#</span></a></h2>
 <p>Two ordinary cameras are enough for blind spots, for turning the light off where somebody stands, and for touching the
-wall. A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth feed yet.</p>
+wall in lit rooms. For total darkness, live depth preview, wall touch distance, Kinect v1 tilt control, beam dimming,
+and <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> body <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, lumap supports plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) sensors on Windows.
+See <a href="camera.html#depth-sensors-kinect">Depth sensors (Kinect)</a> for power, USB 3.0, and SDK requirements.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -401,7 +403,7 @@ wall. A depth sensor for dark rooms, such as a Kinect, is planned. lumap does no
             <a class="prev" rel="prev" href="phone-camera.html"><span>Previous</span>A phone as the camera</a>
             <a class="next" rel="next" href="beam-dimming.html"><span>Next</span>When somebody stands in the beam</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

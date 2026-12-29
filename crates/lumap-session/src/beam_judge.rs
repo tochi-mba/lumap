@@ -159,10 +159,12 @@ impl Hold {
     }
 
     /// Remaining hold duration per pixel, dilated by `grow`, keeping held and probing places
-    /// dark if the camera is lost.
+    /// dark if the camera is lost. Uses a separable `O(W * H)` sliding-window maximum so large
+    /// camera lags stay fast.
     pub(super) fn remaining_grown(&self, t: f64, grow: usize) -> Vec<f32> {
         let (w, h) = (self.width, self.height);
-        let mut out = vec![0.0f32; w * h];
+        let mut src = vec![0.0f32; w * h];
+        let mut any = false;
         for (i, &phase) in self.phase.iter().enumerate() {
             let rem = match phase {
                 HoldPhase::Idle => 0.0,
@@ -171,22 +173,72 @@ impl Hold {
                     (started_at + self.probe_wait - t).max(0.0) as f32
                 }
             };
-            if rem <= 0.0 {
-                continue;
+            if rem > 0.0 {
+                src[i] = rem;
+                any = true;
             }
-            let (x, y) = (i % w, i / w);
-            for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
-                let row = yy * w;
-                for dst in &mut out[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)] {
-                    *dst = dst.max(rem);
-                }
+        }
+        if !any || grow == 0 || w == 0 || h == 0 {
+            return src;
+        }
+        let mut horiz = vec![0.0f32; w * h];
+        let mut deque = std::collections::VecDeque::with_capacity(w.min(2 * grow + 1));
+        for y in 0..h {
+            let row = y * w;
+            sliding_max_1d(
+                &src[row..row + w],
+                &mut horiz[row..row + w],
+                grow,
+                &mut deque,
+            );
+        }
+        let mut out = vec![0.0f32; w * h];
+        let mut col_in = vec![0.0f32; h];
+        let mut col_out = vec![0.0f32; h];
+        for x in 0..w {
+            for (y, slot) in col_in.iter_mut().enumerate() {
+                *slot = horiz[y * w + x];
+            }
+            sliding_max_1d(&col_in, &mut col_out, grow, &mut deque);
+            for (y, &val) in col_out.iter().enumerate() {
+                out[y * w + x] = val;
             }
         }
         out
     }
 }
 
+fn sliding_max_1d(
+    src: &[f32],
+    dst: &mut [f32],
+    grow: usize,
+    deque: &mut std::collections::VecDeque<(usize, f32)>,
+) {
+    let n = src.len();
+    deque.clear();
+    let push_val = |dq: &mut std::collections::VecDeque<(usize, f32)>, idx: usize, val: f32| {
+        while dq.back().is_some_and(|&(_, back)| back <= val) {
+            dq.pop_back();
+        }
+        dq.push_back((idx, val));
+    };
+    for (idx, &val) in src.iter().enumerate().take(grow.min(n)) {
+        push_val(deque, idx, val);
+    }
+    for (i, slot) in dst.iter_mut().enumerate().take(n) {
+        if let Some(hi) = i.checked_add(grow).filter(|&hi| hi < n) {
+            push_val(deque, hi, src[hi]);
+        }
+        let lo = i.saturating_sub(grow);
+        while deque.front().is_some_and(|&(idx, _)| idx < lo) {
+            deque.pop_front();
+        }
+        *slot = deque.front().map_or(0.0, |&(_, val)| val);
+    }
+}
+
 /// Raises `data` to at least `cap` (darkness ceiling) within `grow` pixels of a `true` entry.
+/// Separable `O(W * H)` pass matching the Chebyshev square dilation exactly.
 pub(super) fn grow_cap(
     data: &mut [u8],
     mask: &[bool],
@@ -194,12 +246,58 @@ pub(super) fn grow_cap(
     grow: usize,
     cap: u8,
 ) {
-    for (i, _) in mask.iter().enumerate().filter(|(_, d)| **d) {
-        let (x, y) = (i % w, i / w);
-        for yy in y.saturating_sub(grow)..=(y + grow).min(h - 1) {
-            let row = yy * w;
-            for dst in &mut data[row + x.saturating_sub(grow)..=row + (x + grow).min(w - 1)] {
+    if w == 0 || h == 0 || !mask.iter().any(|&b| b) {
+        return;
+    }
+    if grow == 0 {
+        for (dst, &hit) in data.iter_mut().zip(mask) {
+            if hit {
                 *dst = (*dst).max(cap);
+            }
+        }
+        return;
+    }
+    let mut horiz = vec![false; w * h];
+    for y in 0..h {
+        let row = y * w;
+        let mut last = usize::MAX;
+        for x in 0..w {
+            if mask[row + x] {
+                last = x;
+            }
+            if last != usize::MAX && x - last <= grow {
+                horiz[row + x] = true;
+            }
+        }
+        last = usize::MAX;
+        for x in (0..w).rev() {
+            if mask[row + x] {
+                last = x;
+            }
+            if last != usize::MAX && last - x <= grow {
+                horiz[row + x] = true;
+            }
+        }
+    }
+    for x in 0..w {
+        let mut last = usize::MAX;
+        for y in 0..h {
+            if horiz[y * w + x] {
+                last = y;
+            }
+            if last != usize::MAX && y - last <= grow {
+                let slot = &mut data[y * w + x];
+                *slot = (*slot).max(cap);
+            }
+        }
+        last = usize::MAX;
+        for y in (0..h).rev() {
+            if horiz[y * w + x] {
+                last = y;
+            }
+            if last != usize::MAX && last - y <= grow {
+                let slot = &mut data[y * w + x];
+                *slot = (*slot).max(cap);
             }
         }
     }

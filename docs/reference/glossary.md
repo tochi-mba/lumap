@@ -2877,12 +2877,12 @@ Plays a game on your wall: one of lumap's own, or one you made in Unity, Godot o
 
 More about it: [Game Mode and Room Breaker](../interactive/game-mode.md).
 
-Used on: [The window](../get-started/window.md), [The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md), [A game night](../interactive/game-night.md), [Make your own game](../interactive/own-game.md), [OSC addresses](osc.md).
+Used on: [The window](../get-started/window.md), [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [The built-in room games](../interactive/room-games.md), [The room games, one by one](../interactive/each-game.md), [A game night](../interactive/game-night.md).
 
 <details>
-<summary>and 9 more</summary>
+<summary>and 11 more</summary>
 
-[Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.17](whats-new/0-17.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [The film kit](../developers/film-kit.md), [The lab](../developers/lab.md).
+[Make your own game](../interactive/own-game.md), [OSC addresses](osc.md), [Command line](cli.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.17](whats-new/0-17.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [The film kit](../developers/film-kit.md), [The lab](../developers/lab.md).
 
 </details>
 
@@ -3545,12 +3545,12 @@ Small messages that show programs send each other over the network, such as "mas
 
 More about it: [OSC and MIDI](../perform/control.md#osc).
 
-Used on: [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Files, settings and updates](../get-started/files.md), [Controllers](../rig/controllers.md), [Sticks and rumble](../rig/sticks-and-rumble.md), [Surfaces](../design/surfaces.md).
+Used on: [Bring another program](../make/07-program.md), [The window](../get-started/window.md), [Files, settings and updates](../get-started/files.md), [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Controllers](../rig/controllers.md).
 
 <details>
-<summary>and 34 more</summary>
+<summary>and 36 more</summary>
 
-[The content library](../design/library.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Last Light and the night](../ambient/last-light.md), [Every banner and glow setting](../ambient/notice-banner.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Build on lumap](../developers/build-on-lumap.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [Platforms](platforms.md).
+[Sticks and rumble](../rig/sticks-and-rumble.md), [Surfaces](../design/surfaces.md), [The content library](../design/library.md), [Images, video and other content](../design/media.md), [Widgets](../design/widgets.md), [Room and studio widgets](../design/room-widgets.md), [Clocks](../design/clocks.md), [Mote and 3D illusions](../design/creatures-and-illusions.md), [Room effects](../design/room-effects.md), [Screens and windows](../design/screens.md), [The ambient scene](../ambient/room-switch.md), [Last Light and the night](../ambient/last-light.md), [Every banner and glow setting](../ambient/notice-banner.md), [The room lamp](../ambient/room-lamp.md), [Controllers as lamps](../ambient/controller-lamps.md), [Presence and the manual override](../ambient/presence.md), [Phone remote](../interactive/phone-remote.md), [Game Mode and Room Breaker](../interactive/game-mode.md), [AI Companion](../interactive/companion.md), [The Perform console](../perform/console.md), [Cues and GO](../perform/cues.md), [Go live](../perform/go-live.md), [The go-live check](../perform/go-live-check.md), [Record the show](../perform/recording.md), [OSC addresses](osc.md), [Command line](cli.md), [System requirements](requirements.md), [Troubleshooting](troubleshooting.md), [What's new in lumap 0.16](whats-new/0-16.md), [Build on lumap](../developers/build-on-lumap.md), [The game kit](../developers/game-kit.md), [Unity, step by step](../developers/unity.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md), [Platforms](platforms.md).
 
 </details>
 
@@ -3815,7 +3815,14 @@ Also: SDK.
 
 More about it: [Companion clients for Python and Node](../developers/companion-clients.md).
 
-Used on: [Widgets](../design/widgets.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md), [The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+Used on: [The camera](../rig/camera.md), [Several cameras](../rig/several-cameras.md), [Widgets](../design/widgets.md), [AI Companion](../interactive/companion.md), [What's new in lumap 0.16](whats-new/0-16.md), [The game kit](../developers/game-kit.md).
+
+<details>
+<summary>and 2 more</summary>
+
+[The companion API](../developers/companion.md), [The lab](../developers/lab.md).
+
+</details>
 
 ### LLM
 

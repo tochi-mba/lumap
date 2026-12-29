@@ -155,7 +155,11 @@ fn a_held_flash_is_about_as_bright_as_the_wall_already_is() {
 
 #[test]
 fn a_toast_a_lamp_and_a_buzz_are_held_too() {
-    let mut e = Editor::new(demo_project(), None);
+    let mut p = demo_project();
+    for o in &mut p.outputs {
+        (o.width, o.height) = (64, 36);
+    }
+    let mut e = Editor::new(p, None);
     let mut rule = Rule::preset("notification_rumble").unwrap();
     rule.id = "bell".into();
     e.add_rule(rule);

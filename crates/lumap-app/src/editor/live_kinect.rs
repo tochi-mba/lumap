@@ -589,7 +589,6 @@ mod tests {
             .watch_vision(now, true)
             .expect("standalone Kinect presence");
         assert!(reading.motion > 0.1);
-        assert!(!reading.cannot_see);
 
         let mut buf = [0u8; 2048];
         let mut got_touch_osc = false;

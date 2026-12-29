@@ -653,12 +653,12 @@ fn room_blocking(light: u8, somebody: bool) -> Gray {
 
 #[test]
 fn someone_standing_still_for_three_minutes_never_exceeds_twenty_percent() {
+    let show = flat(255);
     for lag_s in [0.1_f64, 0.64, 1.5] {
         let lag_ms = (lag_s * 1000.0).round() as u64;
         let climb_secs = climb_rise_secs(window_width_secs(lag_ms));
         let mut j = Judge::new(&side_with_lag(lag_s)).unwrap();
         let mut state = ramp::RasterRamp::new_dark();
-        let show = flat(255);
         // Start from a steady lit room already running before the person arrives at t = 0.
         let _ = state.step_unclamped(&ramp::dim_to(CLEAR), RISE_SECS, None);
         let dt = 0.05;
@@ -666,6 +666,10 @@ fn someone_standing_still_for_three_minutes_never_exceeds_twenty_percent() {
             let t = f64::from(step) * dt;
             j.note_with_show(t, &show, &show);
         }
+        let mut cur_pass = state.current().pass(0.5, 0.5);
+        let mut prev_light: Option<u8> = Some(255);
+        let mut last_obs_key: Option<(u8, bool)> = None;
+        let mut obs = Gray::new(160, 90);
         let mut detected_at: Option<f64> = None;
         let mut max_pass_after_detect = 0.0_f64;
         let mut saw_dark_after_probe = false;
@@ -675,20 +679,27 @@ fn someone_standing_still_for_three_minutes_never_exceeds_twenty_percent() {
         // 180 seconds (3 minutes) with the person standing still the entire time.
         for step in 1..=3600 {
             let t = f64::from(step) * dt;
-            let cur = state.current();
-            let light = (cur.pass(0.5, 0.5) * 255.0).round() as u8;
-            j.note_with_show(t, &flat(light), &show);
+            let light = (cur_pass * 255.0).round() as u8;
+            if prev_light != Some(light) {
+                j.note_with_show(t, &flat(light), &show);
+                prev_light = Some(light);
+            }
             let obs_t = t - lag_s;
             let obs_light = if obs_t <= 0.0 {
                 255
             } else {
                 light_at(&j, obs_t)
             };
-            let obs = room_blocking(obs_light, obs_t >= 0.0);
+            let somebody = obs_t >= 0.0;
+            if last_obs_key != Some((obs_light, somebody)) {
+                obs = room_blocking(obs_light, somebody);
+                last_obs_key = Some((obs_light, somebody));
+            }
             if let Some(detail) = j.look_detail(t, &obs) {
                 let out =
                     state.step_paced(&detail.raster, dt, Some(&detail.self_rising), climb_secs);
                 let p = out.pass(0.5, 0.5);
+                cur_pass = p;
                 if detected_at.is_none() && p <= 0.01 {
                     detected_at = Some(t);
                 }

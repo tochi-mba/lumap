@@ -223,7 +223,7 @@
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
           <li class="level-3"><a href="#agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show</a></li>
           <li class="level-3"><a href="#a-camera-at-an-address-waits-for-your-yes">A camera at an address waits for your yes</a></li>
-          <li class="level-2"><a href="#depth-sensors-planned">Depth sensors (planned)</a></li>
+          <li class="level-2"><a href="#depth-sensors-kinect">Depth sensors (Kinect)</a></li>
           <li class="level-2"><a href="#use-my-phone">Use my phone</a></li>
         </ul>
       </nav>
@@ -530,13 +530,28 @@ yes with it. <code>lumap render</code> goes by the same answers: a camera you ha
 opened, and the command says so.</li>
 </ul>
 </details>
-<h2 id="depth-sensors-planned">Depth sensors (planned) <a class="heading-link" href="#depth-sensors-planned" aria-label="Link to: Depth sensors (planned)"><span aria-hidden="true">#</span></a></h2>
-<p>Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
-what a webcam can see.</p>
-<p>A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet. When a
-future depth helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with
-growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Try again</a></strong>, naming unknown sensors
+<h2 id="depth-sensors-kinect">Depth sensors (Kinect) <a class="heading-link" href="#depth-sensors-kinect" aria-label="Link to: Depth sensors (Kinect)"><span aria-hidden="true">#</span></a></h2>
+<p>Any standard webcam works on Windows, macOS and Linux with nothing extra to install. For pitch-black rooms, beam dimming,
+and 3D body tracking, lumap supports plug-and-play Kinect depth sensors on Windows through the bundled helper
+(<code>lumap-kinect-bridge.exe</code> beside <code>lumap.exe</code>):</p>
+<ul>
+<li><strong>Kinect v1 (Xbox 360 / Microsoft 1414):</strong> needs its 12V power adapter and the <strong>Kinect for Windows SDK v1.8</strong>.
+Includes control for the <strong>tilt motor</strong>.</li>
+<li><strong>Kinect v2 (Xbox One):</strong> needs a USB 3.0 controller/adapter and the <strong>Kinect for Windows SDK v2.0</strong>.</li>
+</ul>
+<p>lumap detects a connected Kinect and starts the helper automatically. If something is missing, the <strong>Camera</strong> card shows
+direct guidance for missing drivers, 12V power, or restarting the sensor, along with a <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Try again</a></strong> button after
+retries. If the helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times
+with growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press <strong>Try again</strong>, naming unknown sensors
 (<em>This depth sensor is not one lumap knows.</em>) and version mismatches directly.</p>
+<p>Once connected, the Camera card shows a live depth preview and the sensor feeds:</p>
+<ul>
+<li><strong>Wall touch distance</strong> for reaching toward or touching mapped surfaces.</li>
+<li><strong>Dark-room presence and beam dimming</strong> in total darkness without room lights.</li>
+<li><strong>Kinect v1 tilt motor</strong> adjustments from the Camera card when a v1 sensor is attached.</li>
+<li><strong>Game Mode OSC</strong> for skeleton joints (<code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code>), viewer eye position and head aim
+(<code>/lumap/stage/viewer/0</code>), and depth hands (<code>/lumap/stage/hand/&lt;6..11&gt;</code>).</li>
+</ul>
 <h2 id="use-my-phone">Use my phone <a class="heading-link" href="#use-my-phone" aria-label="Link to: Use my phone"><span aria-hidden="true">#</span></a></h2>
 <p>On the Camera card, open <strong>Use my phone</strong> and choose <strong>Android</strong> or <strong>iPhone</strong>. lumap shows the steps for your computer,
 watches for the phone, and offers <strong>Use this phone camera</strong> when it arrives. The whole way is in
@@ -555,7 +570,7 @@ and Ethernet adapters, not only the default route.</p>
             <a class="prev" rel="prev" href="test-patterns.html"><span>Previous</span>Test cards and test patterns</a>
             <a class="next" rel="next" href="camera-check.html"><span>Next</span>Check that a camera sees the wall</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

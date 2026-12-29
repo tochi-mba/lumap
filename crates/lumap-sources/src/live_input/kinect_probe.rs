@@ -1,6 +1,6 @@
 //! Pure hardware/driver/power probing and readiness evaluation for Kinect v1 and v2 sensors.
 //!
-//! All `cfg(target_os)` branches for PnP probing and opening driver download pages live here so
+//! All `cfg(target_os)` branches for `PnP` probing and opening driver download pages live here so
 //! higher crates stay platform-agnostic.
 
 /// Official Microsoft download page for Kinect for Windows SDK v1.8 (Kinect v1 / Xbox 360).
@@ -70,16 +70,16 @@ pub enum KinectUsbRole {
     Sensor,
 }
 
-/// A single non-phantom Kinect USB PnP device entry.
+/// A single non-phantom Kinect USB `PnP` device entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KinectUsbDevice {
     /// Hardware generation implied by the USB PID.
     pub model: KinectModel,
     /// USB function implied by the USB PID.
     pub role: KinectUsbRole,
-    /// PnP status column (for example `OK` or `Error`).
+    /// `PnP` status column (for example `OK` or `Error`).
     pub status: String,
-    /// PnP problem code (for example `CM_PROB_NONE` or `CM_PROB_FAILED_INSTALL`).
+    /// `PnP` problem code (for example `CM_PROB_NONE` or `CM_PROB_FAILED_INSTALL`).
     pub problem: String,
     /// OS friendly name.
     pub friendly_name: String,
@@ -210,7 +210,7 @@ fn classify_kinect_pid(instance_id: &str) -> Option<(KinectModel, KinectUsbRole)
     }
 }
 
-/// Parses pipe-delimited `Status|Problem|FriendlyName|InstanceId` PnP output into connected
+/// Parses pipe-delimited `Status|Problem|FriendlyName|InstanceId` `PnP` output into connected
 /// Kinect USB devices, skipping blank lines, headers, phantom devices, and `Unknown` status rows.
 #[must_use]
 pub fn parse_kinect_pnp_output(text: &str) -> Vec<KinectUsbDevice> {
