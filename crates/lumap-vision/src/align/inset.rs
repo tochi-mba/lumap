@@ -597,7 +597,8 @@ mod tests {
     fn rotated_strip_collinear_inset_and_single_inset_fallback() {
         // Rotated 20x100 strip detects narrow width (< 40 px) rather than axis bbox width.
         let c = Vec2::new(50.0, 50.0);
-        let dir = Vec2::new(0.707_106_78, 0.707_106_78);
+        let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+        let dir = Vec2::new(diagonal, diagonal);
         let nrm = Vec2::new(-dir.y, dir.x);
         let strip = vec![
             c - dir * 50.0 - nrm * 10.0,

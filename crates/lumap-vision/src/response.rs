@@ -849,7 +849,7 @@ mod tests {
         };
         let blur_row = |sig: &[f64]| -> Vec<f64> {
             let mut out = vec![0.0_f64; sig.len()];
-            for i in 0..sig.len() {
+            for (i, sample) in out.iter_mut().enumerate() {
                 let (mut s, mut wt) = (0.0, 0.0);
                 for k in -4_isize..=4 {
                     let j = (i as isize + k).clamp(0, sig.len() as isize - 1) as usize;
@@ -857,7 +857,7 @@ mod tests {
                     s += w * sig[j];
                     wt += w;
                 }
-                out[i] = s / wt;
+                *sample = s / wt;
             }
             out
         };

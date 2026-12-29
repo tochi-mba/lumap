@@ -801,6 +801,7 @@ fn coded_inset_measures_box_in_front_of_wall_within_03px_across_8_photos() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // The cases share the same projector and camera fixture.
 fn coded_inset_rejects_wrong_code_and_too_narrow_and_handles_narrow_3_6() {
     use crate::response::CameraResponse;
     let size = (240u32, 180u32);

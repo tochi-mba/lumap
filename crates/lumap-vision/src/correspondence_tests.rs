@@ -269,7 +269,16 @@ fn median_filter_removes_isolated_spike_without_smoothing_across_step() {
     );
     assert!(c.confidence[spike] < 255);
     // Sharp 30 px box corner, edge, and adjacent wall pixel stay exact.
-    assert_eq!(c.proj[4 * 24 + 4], before_corner);
-    assert_eq!(c.proj[8 * 24 + 11], before_edge);
-    assert_eq!(c.proj[8 * 24 + 12], before_wall_next);
+    assert_eq!(
+        c.proj[4 * 24 + 4].map(f32::to_bits),
+        before_corner.map(f32::to_bits)
+    );
+    assert_eq!(
+        c.proj[8 * 24 + 11].map(f32::to_bits),
+        before_edge.map(f32::to_bits)
+    );
+    assert_eq!(
+        c.proj[8 * 24 + 12].map(f32::to_bits),
+        before_wall_next.map(f32::to_bits)
+    );
 }

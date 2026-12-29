@@ -801,11 +801,9 @@ fn slanted_edges_snap_shared_line_to_stronger_measurement_without_shifting_clean
     let f1 = &model.face[1];
     assert_eq!(f0.id, "tv-left");
     assert_eq!(f1.id, "curtain-right");
-    let shared_id = f0
-        .line_loop
-        .iter()
-        .find(|id| f1.line_loop.contains(id))
-        .expect("slanted faces must share a deduplicated line");
+    let Some(shared_id) = f0.line_loop.iter().find(|id| f1.line_loop.contains(id)) else {
+        panic!("slanted faces must share a deduplicated line");
+    };
     let shared = model.line(shared_id).unwrap();
     assert!(shared.signed_distance(seam_top).abs() < 1e-6);
     assert!(shared.signed_distance(seam_bot).abs() < 1e-6);

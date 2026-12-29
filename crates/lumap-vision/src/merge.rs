@@ -359,7 +359,7 @@ fn check_room_agreement(
             }
             if epi.verdict != AgreementVerdict::Moved {
                 epi.verdict = AgreementVerdict::Moved;
-                epi.headline = MOVED_MESSAGE.to_owned();
+                MOVED_MESSAGE.clone_into(&mut epi.headline);
                 epi.action_label = Some(SCAN_AGAIN_LABEL);
             }
             return epi;
@@ -889,7 +889,9 @@ mod tests {
             (report.added_coverage_fraction - 0.40).abs() < 0.02,
             "{report:?}"
         );
-        let med = report.median_agreement_px.expect("80 shared px >= 60");
+        let Some(med) = report.median_agreement_px else {
+            panic!("80 shared px >= 60");
+        };
         assert!(med < 0.2, "{report:?}");
         assert!(report.summary.contains("40%"), "{report:?}");
         assert!(

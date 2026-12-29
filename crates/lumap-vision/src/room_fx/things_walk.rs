@@ -190,6 +190,7 @@ fn block_cell(idx: usize, w: usize, h: usize) -> usize {
 
 /// Pure-Rust generative **Your things go for a walk** simulation on a ~160-wide grid.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // Independent simulation and input flags.
 pub struct ThingsWalk {
     out_w: u32,
     out_h: u32,
