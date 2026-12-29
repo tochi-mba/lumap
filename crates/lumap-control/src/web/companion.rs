@@ -488,10 +488,10 @@ mod tests {
             companion_view_unavailable_reason(&live_no_ask),
             NO_RECENT_ASK_REASON
         );
-        let mut resp = companion_view_response(&Mutex::new(None), &live_no_ask);
+        let resp = companion_view_response(&Mutex::new(None), &live_no_ask);
         assert_eq!(resp.status_code().0, 503);
         let mut body = String::new();
-        let _ = resp.as_reader().read_to_string(&mut body);
+        let _ = resp.into_reader().read_to_string(&mut body);
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
         assert_eq!(parsed["error"], NO_RECENT_ASK_REASON);
         let sim = RemoteState {

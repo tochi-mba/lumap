@@ -221,9 +221,7 @@ pub fn write_glass_ball(project: &mut Project, source_id: &str, config: GlassBal
         map.insert(source_id.to_string(), entry);
     }
     if let Ok(val) = toml::Value::try_from(map) {
-        project
-            .extra
-            .insert(GLASS_BALL_EXTRA_KEY.to_string(), val);
+        project.extra.insert(GLASS_BALL_EXTRA_KEY.to_string(), val);
     }
 }
 
@@ -245,9 +243,10 @@ pub fn remove_glass_ball(project: &mut Project, source_id: &str) {
 /// Returns `true` if any active Glass Ball in `project` listens to controller tilt.
 #[must_use]
 pub fn has_controller_tilt_ball(project: &Project) -> bool {
-    project.sources.iter().any(|s| {
-        read_glass_ball(project, &s.id).is_some_and(|cfg| cfg.tilt_with_controller)
-    })
+    project
+        .sources
+        .iter()
+        .any(|s| read_glass_ball(project, &s.id).is_some_and(|cfg| cfg.tilt_with_controller))
 }
 
 #[cfg(test)]
@@ -268,8 +267,8 @@ mod tests {
         write_glass_ball(&mut p, "ball-1", cfg);
         assert!(is_glass_ball_source(&p, "ball-1"));
         assert!(!has_controller_tilt_ball(&p));
-        let back = read_glass_ball(&p, "ball-1")
-            .unwrap_or_else(|| panic!("expected glass ball config"));
+        let back =
+            read_glass_ball(&p, "ball-1").unwrap_or_else(|| panic!("expected glass ball config"));
         assert_eq!(back.surface, "logo");
         assert!((back.radius - MAX_RADIUS_PX).abs() < 1e-6);
         assert!((back.lean - DEFAULT_LEAN).abs() < 1e-6);
@@ -283,7 +282,10 @@ mod tests {
     #[test]
     fn params_read_and_write_all_settings() {
         let mut cfg = GlassBallConfig::default();
-        assert_eq!(cfg.apply(&["radius"], &ParamValue::Number(110.0)), Some(true));
+        assert_eq!(
+            cfg.apply(&["radius"], &ParamValue::Number(110.0)),
+            Some(true)
+        );
         assert_eq!(cfg.apply(&["lean"], &ParamValue::Number(0.75)), Some(true));
         assert_eq!(
             cfg.apply(&["glass"], &ParamValue::Text("smoke".to_string())),
@@ -303,9 +305,18 @@ mod tests {
         );
         assert_eq!(cfg.apply(&["unknown"], &ParamValue::Bool(true)), None);
 
-        assert_eq!(cfg.param(&["glass"]), Some(ParamValue::Text("smoke".into())));
-        assert_eq!(cfg.param(&["tilt_with_controller"]), Some(ParamValue::Bool(false)));
-        assert_eq!(cfg.param(&["surface"]), Some(ParamValue::Text("shelf".into())));
+        assert_eq!(
+            cfg.param(&["glass"]),
+            Some(ParamValue::Text("smoke".into()))
+        );
+        assert_eq!(
+            cfg.param(&["tilt_with_controller"]),
+            Some(ParamValue::Bool(false))
+        );
+        assert_eq!(
+            cfg.param(&["surface"]),
+            Some(ParamValue::Text("shelf".into()))
+        );
         assert!((cfg.radius - 110.0).abs() < 1e-6);
         assert!((cfg.lean - 0.75).abs() < 1e-6);
         assert!(!NO_SCAN_MESSAGE.contains('\u{2014}'));

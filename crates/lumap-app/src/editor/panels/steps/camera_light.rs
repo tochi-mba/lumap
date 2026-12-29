@@ -109,10 +109,14 @@ pub fn key_ir_active(camera: &lumap_core::project::CameraSetup, key: &str) -> bo
     if key.is_empty() {
         return false;
     }
-    camera.views.iter().find(|s| s.hub_key() == key).map_or_else(
-        || lumap_sources::camera_hub::health::ir_night_vision(key),
-        slot_ir_active,
-    )
+    camera
+        .views
+        .iter()
+        .find(|s| s.hub_key() == key)
+        .map_or_else(
+            || lumap_sources::camera_hub::health::ir_night_vision(key),
+            slot_ir_active,
+        )
 }
 
 /// Selector for a camera slot's Night vision detection mode (`Find out by itself`, `On`, `Off`).
@@ -370,7 +374,9 @@ mod tests {
 
     #[test]
     fn slot_and_key_ir_active_respect_explicit_overrides() {
-        use lumap_core::project::{CameraKind, CameraRole, CameraSetup, CameraSlot, NightVisionMode};
+        use lumap_core::project::{
+            CameraKind, CameraRole, CameraSetup, CameraSlot, NightVisionMode,
+        };
         use lumap_sources::camera_hub::health::{clear_ir_night_vision, set_ir_night_vision};
 
         let key = "test-slot-ir-override-cam";

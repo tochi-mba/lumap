@@ -183,7 +183,11 @@ mod tests {
         let points = (0..h)
             .flat_map(|y| (0..w).map(move |x| (x, y)))
             .map(|(x, y)| {
-                let z = if x >= 8 && (2..7).contains(&y) { 2.0 } else { 3.0 };
+                let z = if x >= 8 && (2..7).contains(&y) {
+                    2.0
+                } else {
+                    3.0
+                };
                 Some([(f64::from(x) - 8.0) * 0.1, (f64::from(y) - 4.5) * 0.1, z])
             })
             .collect();
@@ -260,7 +264,10 @@ mod tests {
         });
         assert!(h.query_by_label(KIT_NO_SCAN).is_some());
         assert!(h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
-        assert!(h.get_by_label(KIT_ROOM_PHOTO).accesskit_node().is_disabled());
+        assert!(h
+            .get_by_label(KIT_ROOM_PHOTO)
+            .accesskit_node()
+            .is_disabled());
 
         // Single-view scan: depth disabled with honest note, photo enabled.
         h.state_mut()
@@ -269,8 +276,13 @@ mod tests {
             .put(lumap_session::scan::leaning_scan("left"));
         h.run_steps(2);
         assert!(h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
-        assert!(!h.get_by_label(KIT_ROOM_PHOTO).accesskit_node().is_disabled());
-        assert!(h.query_by_label_contains("This scan has no depth.").is_some());
+        assert!(!h
+            .get_by_label(KIT_ROOM_PHOTO)
+            .accesskit_node()
+            .is_disabled());
+        assert!(h
+            .query_by_label_contains("This scan has no depth.")
+            .is_some());
 
         // Depth-bearing scan: both enabled and start unticked.
         h.state_mut().editor.scans.put(scan_with_depth());

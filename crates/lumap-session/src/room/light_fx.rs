@@ -18,8 +18,8 @@ use lumap_sources::glyphs;
 use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::apart::{room_seed, ApartLook, RoomApart};
-use lumap_vision::room_fx::comes_apart::{enforce_frame_safety, LandingGuard};
 pub use lumap_vision::room_fx::comes_apart::RevealTrigger;
+use lumap_vision::room_fx::comes_apart::{enforce_frame_safety, LandingGuard};
 use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{
     ChristmasRoom, Evening, Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography,
@@ -279,7 +279,9 @@ pub(super) fn render(
             portals.render(out, &fields, &drive);
             portals.take_strikes()
         }
-        RoomEffect::ChristmasRoom => render_christmas(fx, out, inputs, &fields, &drive, frame.tuning),
+        RoomEffect::ChristmasRoom => {
+            render_christmas(fx, out, inputs, &fields, &drive, frame.tuning)
+        }
         RoomEffect::SecondAgo => {
             let effect = fx
                 .second_ago

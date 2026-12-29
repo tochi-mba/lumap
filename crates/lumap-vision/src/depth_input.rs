@@ -791,8 +791,7 @@ impl DepthIngestState {
             BridgePacket::BodyJoint(j) => {
                 let key = (j.body_id, j.joint_index);
                 if j.confidence <= 0.0 {
-                    self.joints
-                        .retain(|x| (x.body_id, x.joint_index) != key);
+                    self.joints.retain(|x| (x.body_id, x.joint_index) != key);
                     self.joint_seen_s.retain(|(k, _)| *k != key);
                     return;
                 }

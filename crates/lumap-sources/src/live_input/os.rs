@@ -476,10 +476,14 @@ impl StderrCapture {
                 .name("lumap-kinect-err".into())
                 .spawn(move || {
                     use std::io::BufRead as _;
-                    for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
+                    for line in std::io::BufReader::new(stream)
+                        .lines()
+                        .map_while(Result::ok)
+                    {
                         let trimmed = line.trim();
                         if !trimmed.is_empty() {
-                            let kept: String = trimmed.chars().take(MAX_STDERR_LINE_CHARS).collect();
+                            let kept: String =
+                                trimmed.chars().take(MAX_STDERR_LINE_CHARS).collect();
                             if let Ok(mut guard) = last_ref.lock() {
                                 *guard = Some(kept);
                             }
@@ -882,8 +886,11 @@ mod tests {
         let script = {
             use std::os::unix::fs::PermissionsExt as _;
             let path = dir.join("fake-bridge.sh");
-            std::fs::write(&path, "#!/bin/sh\necho 'No power on USB 3 port' >&2\nexit 2\n")
-                .unwrap();
+            std::fs::write(
+                &path,
+                "#!/bin/sh\necho 'No power on USB 3 port' >&2\nexit 2\n",
+            )
+            .unwrap();
             let mut perms = std::fs::metadata(&path).unwrap().permissions();
             perms.set_mode(0o755);
             std::fs::set_permissions(&path, perms).unwrap();

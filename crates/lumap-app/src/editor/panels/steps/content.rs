@@ -252,7 +252,8 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         },
         Tile::Look(_)
         | Tile::Source(_)
-        | Tile::Screen | Tile::BringToLife(_)
+        | Tile::Screen
+        | Tile::BringToLife(_)
         | Tile::HiddenStrip
         | Tile::SnowDome
         | Tile::FineGridFromScan
@@ -558,7 +559,12 @@ pub fn library_contents(
     remix_ui::apply_menu_pick(editor, &mut state.library.remix, &mut menu);
     menu.apply(editor, canvas, actions);
     if let Some(Tile::BringToLife(t)) = clicked {
-        super::bring_to_life_ui::handle_tile_click(editor, super::map::current_projector(editor, canvas).as_deref(), t, ui.ctx());
+        super::bring_to_life_ui::handle_tile_click(
+            editor,
+            super::map::current_projector(editor, canvas).as_deref(),
+            t,
+            ui.ctx(),
+        );
     } else if let Some(t) = clicked {
         press_tile_at(editor, canvas, &mut state.library, t, now);
     }

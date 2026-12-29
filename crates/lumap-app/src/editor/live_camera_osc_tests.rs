@@ -367,17 +367,27 @@ fn bridge_hands_keep_their_own_index_and_require_a_scan() {
     let webcam = [sample_hand(0.1, 0.2, false)];
     let mut pkts_both = tracker.build_packets(&webcam, &[], None);
     tracker.emit_bridge_hands(&bridge, &mut pkts_both);
-    assert!(pkts_both.iter().any(|(a, args)| a == "/lumap/hand/0" && args[3] == 1.0));
-    assert!(pkts_both.iter().any(|(a, args)| a == "/lumap/hand/6" && args[3] == 1.0));
+    assert!(pkts_both
+        .iter()
+        .any(|(a, args)| a == "/lumap/hand/0" && args[3] == 1.0));
+    assert!(pkts_both
+        .iter()
+        .any(|(a, args)| a == "/lumap/hand/6" && args[3] == 1.0));
 
     // When the webcam hand disappears, bridge hand stays at slot 6 and slot 0 clears.
     let mut pkts_bridge_only = tracker.build_packets(&[], &[], None);
     tracker.emit_bridge_hands(&bridge, &mut pkts_bridge_only);
-    assert!(pkts_bridge_only.iter().any(|(a, args)| a == "/lumap/hand/0" && args[3] == 0.0));
-    assert!(pkts_bridge_only.iter().any(|(a, args)| a == "/lumap/hand/6" && args[3] == 1.0));
+    assert!(pkts_bridge_only
+        .iter()
+        .any(|(a, args)| a == "/lumap/hand/0" && args[3] == 0.0));
+    assert!(pkts_bridge_only
+        .iter()
+        .any(|(a, args)| a == "/lumap/hand/6" && args[3] == 1.0));
 
     // When the bridge hand disappears, slot 6 clears once.
     let mut pkts_gone = tracker.build_packets(&[], &[], None);
     tracker.emit_bridge_hands(&[], &mut pkts_gone);
-    assert!(pkts_gone.iter().any(|(a, args)| a == "/lumap/hand/6" && args[3] == 0.0));
+    assert!(pkts_gone
+        .iter()
+        .any(|(a, args)| a == "/lumap/hand/6" && args[3] == 0.0));
 }

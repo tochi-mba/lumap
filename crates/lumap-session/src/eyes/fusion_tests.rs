@@ -73,8 +73,18 @@ fn covering_camera_a_continues_hand_tracking_from_camera_b() {
     let scan = two_cam_scan();
     let mut fusion = RoomFusion::default();
     let t0 = Instant::now() + Duration::from_secs(5);
-    let main_seen = report(MAIN, t0, 1.0, vec![hand_at(80.0, 45.0, 48.0, 1.0, 1, false)]);
-    let side_seen = report(SIDE, t0, 1.0, vec![hand_at(80.0, 45.0, 48.0, 1.0, 2, false)]);
+    let main_seen = report(
+        MAIN,
+        t0,
+        1.0,
+        vec![hand_at(80.0, 45.0, 48.0, 1.0, 1, false)],
+    );
+    let side_seen = report(
+        SIDE,
+        t0,
+        1.0,
+        vec![hand_at(80.0, 45.0, 48.0, 1.0, 2, false)],
+    );
 
     let both = fusion
         .best_hand_on(
@@ -127,10 +137,28 @@ fn trust_scoring_prefers_proved_larger_fresher_camera_and_rejects_unproved() {
     let mut fusion = WallFusion::default();
     let t0 = Instant::now() + Duration::from_secs(5);
     // Main sees a tiny distant hand (16 px < 40 px); Side sees a clear 50 px hand.
-    let tiny_main = report(MAIN, t0, 1.0, vec![hand_at(80.0, 45.0, 16.0, 1.0, 1, false)]);
-    let clear_side = report(SIDE, t0, 1.0, vec![hand_at(80.0, 45.0, 50.0, 1.0, 2, false)]);
+    let tiny_main = report(
+        MAIN,
+        t0,
+        1.0,
+        vec![hand_at(80.0, 45.0, 16.0, 1.0, 1, false)],
+    );
+    let clear_side = report(
+        SIDE,
+        t0,
+        1.0,
+        vec![hand_at(80.0, 45.0, 50.0, 1.0, 2, false)],
+    );
     let pick = fusion
-        .select_best_hand(&scan, &[&tiny_main, &clear_side], |_| true, None, None, t0, 1.0)
+        .select_best_hand(
+            &scan,
+            &[&tiny_main, &clear_side],
+            |_| true,
+            None,
+            None,
+            t0,
+            1.0,
+        )
         .unwrap();
     assert_eq!(pick.camera, SIDE);
 
@@ -169,8 +197,18 @@ fn two_cameras_disagreeing_never_average_and_emit_check_sentence_after_one_secon
     let scan = two_cam_scan();
     let mut fusion = WallFusion::default();
     let t0 = Instant::now() + Duration::from_secs(5);
-    let main_r = report(MAIN, t0, 1.0, vec![hand_at(70.0, 45.0, 50.0, 1.0, 1, false)]);
-    let side_r = report(SIDE, t0, 1.0, vec![hand_at(82.0, 45.0, 50.0, 1.0, 2, false)]);
+    let main_r = report(
+        MAIN,
+        t0,
+        1.0,
+        vec![hand_at(70.0, 45.0, 50.0, 1.0, 1, false)],
+    );
+    let side_r = report(
+        SIDE,
+        t0,
+        1.0,
+        vec![hand_at(82.0, 45.0, 50.0, 1.0, 2, false)],
+    );
 
     let first = fusion
         .select_best_hand(
@@ -187,8 +225,18 @@ fn two_cameras_disagreeing_never_average_and_emit_check_sentence_after_one_secon
     assert!(fusion.disagreement_sentence().is_none());
 
     let later = t0 + Duration::from_millis(1200);
-    let main_2 = report(MAIN, later, 2.2, vec![hand_at(70.0, 45.0, 50.0, 1.0, 1, false)]);
-    let side_2 = report(SIDE, later, 2.2, vec![hand_at(82.0, 45.0, 50.0, 1.0, 2, false)]);
+    let main_2 = report(
+        MAIN,
+        later,
+        2.2,
+        vec![hand_at(70.0, 45.0, 50.0, 1.0, 1, false)],
+    );
+    let side_2 = report(
+        SIDE,
+        later,
+        2.2,
+        vec![hand_at(82.0, 45.0, 50.0, 1.0, 2, false)],
+    );
     let held = fusion
         .select_best_hand(
             &scan,
@@ -246,8 +294,18 @@ fn multiple_hands_deduplicate_and_cap_two_per_person() {
     let scan = two_cam_scan();
     let mut fusion = RoomFusion::default();
     let t0 = Instant::now() + Duration::from_secs(5);
-    let main_r = report(MAIN, t0, 1.0, vec![hand_at(80.0, 45.0, 48.0, 1.0, 1, false)]);
-    let side_r = report(SIDE, t0, 1.0, vec![hand_at(81.0, 45.0, 48.0, 1.0, 2, false)]);
+    let main_r = report(
+        MAIN,
+        t0,
+        1.0,
+        vec![hand_at(80.0, 45.0, 48.0, 1.0, 1, false)],
+    );
+    let side_r = report(
+        SIDE,
+        t0,
+        1.0,
+        vec![hand_at(81.0, 45.0, 48.0, 1.0, 2, false)],
+    );
     assert_eq!(fusion.merged_hand_count(&scan, &[&main_r, &side_r], t0), 1);
 
     let person = PersonView {

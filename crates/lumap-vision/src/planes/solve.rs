@@ -514,8 +514,10 @@ mod tests {
     fn without_3d_normals_same_plane_and_creases_still_solve_cleanly() {
         let p0 = Plane3::new(0.02, 0.0, 1.0);
         let p1 = Plane3::new(0.021, 0.0005, 1.002);
-        let n0 = PlaneNode::from_readings("left", &grid_readings(p0, 0.1), p0, vec![[0.0, 0.0]], 1.0);
-        let n1 = PlaneNode::from_readings("right", &grid_readings(p1, 0.1), p1, vec![[1.0, 0.0]], 1.0);
+        let n0 =
+            PlaneNode::from_readings("left", &grid_readings(p0, 0.1), p0, vec![[0.0, 0.0]], 1.0);
+        let n1 =
+            PlaneNode::from_readings("right", &grid_readings(p1, 0.1), p1, vec![[1.0, 0.0]], 1.0);
         let crease = CreaseConstraint {
             plane_a: 0,
             plane_b: 1,

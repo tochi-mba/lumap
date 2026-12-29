@@ -132,9 +132,8 @@ fn edges_disagree_note(ui: &mut egui::Ui, scan: &ScanData) {
         return;
     }
     if let Some(msg) = edges_disagree_line(&scan.room3d_answer()) {
-        let shown = ui.add(
-            egui::Label::new(RichText::new(msg).color(crate::theme::WARNING).small()).wrap(),
-        );
+        let shown = ui
+            .add(egui::Label::new(RichText::new(msg).color(crate::theme::WARNING).small()).wrap());
         shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, msg));
     }
 }

@@ -174,7 +174,13 @@ fn guest_words_do_not_use_owners_open_question_or_context() {
     let mut e = guest_room();
     let surface_id = e.project.surfaces[0].id.clone();
     // Owner starts a conversation that leaves an open question in TalkContext.
-    let _ = e.tell_companion_as("put a clock", TellFrom::Lumap, CompanionAsker::Owner, None, 1.0);
+    let _ = e.tell_companion_as(
+        "put a clock",
+        TellFrom::Lumap,
+        CompanionAsker::Owner,
+        None,
+        1.0,
+    );
     let q_before = e.companion.tell.context.open_question.clone();
     let turns_before = e.companion.tell.turns.len();
     // A guest replying with the surface name cannot see or resolve the owner's context.

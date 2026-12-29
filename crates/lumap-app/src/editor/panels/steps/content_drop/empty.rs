@@ -165,7 +165,8 @@ fn source_kind_for_output(
         Tile::Look(_)
         | Tile::Source(_)
         | Tile::Light(_)
-        | Tile::Screen | Tile::BringToLife(_)
+        | Tile::Screen
+        | Tile::BringToLife(_)
         | Tile::HiddenStrip
         | Tile::SnowDome
         | Tile::FineGridFromScan

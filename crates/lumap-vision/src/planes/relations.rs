@@ -127,7 +127,9 @@ pub struct RelationDecision {
 pub fn normal_angle_deg(a: [f64; 3], b: [f64; 3]) -> Option<f64> {
     let na = norm3(a)?;
     let nb = norm3(b)?;
-    let dot = (na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2]).abs().clamp(0.0, 1.0);
+    let dot = (na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2])
+        .abs()
+        .clamp(0.0, 1.0);
     Some(dot.acos().to_degrees())
 }
 
@@ -137,7 +139,9 @@ pub fn normal_angle_deg(a: [f64; 3], b: [f64; 3]) -> Option<f64> {
 pub fn upright_error_deg(normal: [f64; 3], vertical: [f64; 3]) -> Option<f64> {
     let n = norm3(normal)?;
     let v = norm3(vertical)?;
-    let dot = (n[0] * v[0] + n[1] * v[1] + n[2] * v[2]).abs().clamp(0.0, 1.0);
+    let dot = (n[0] * v[0] + n[1] * v[1] + n[2] * v[2])
+        .abs()
+        .clamp(0.0, 1.0);
     let ang_from_v = dot.acos();
     Some((FRAC_PI_2 - ang_from_v).abs().to_degrees())
 }
@@ -264,7 +268,10 @@ pub fn plain_label(relation: &PlaneRelation, kept: bool, other_name: Option<&str
     match (relation.kind, kept) {
         (RelationKind::RightAngle, true) => format!("Square to {target}"),
         (RelationKind::RightAngle, false) => {
-            format!("Stands open by {:.0} degrees", relation.measured_deg.round())
+            format!(
+                "Stands open by {:.0} degrees",
+                relation.measured_deg.round()
+            )
         }
         (RelationKind::Parallel, true) => format!("Parallel to {target}"),
         (RelationKind::Parallel, false) => {

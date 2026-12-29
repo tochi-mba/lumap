@@ -180,10 +180,7 @@ pub fn spot_coverage_quality(scan: &ScanData, camera: &str, norm_pos: Vec2) -> f
         };
         let owner_scale = match merged.best_camera.get(idx).copied().flatten() {
             Some(cam_idx) => {
-                let best_name = merged
-                    .camera_ids
-                    .get(cam_idx as usize)
-                    .map(String::as_str);
+                let best_name = merged.camera_ids.get(cam_idx as usize).map(String::as_str);
                 if best_name == Some(camera) || best_name.is_none() {
                     1.0
                 } else {
@@ -661,7 +658,9 @@ impl RoomFusion {
     /// True while any projector still holds a `Seen`, `Guessed`, or `Gone` person track.
     #[must_use]
     pub fn keep_dimmed(&self, projector: &str) -> bool {
-        self.walls.get(projector).is_some_and(WallFusion::keep_dimmed)
+        self.walls
+            .get(projector)
+            .is_some_and(WallFusion::keep_dimmed)
     }
 
     /// Formats `/people/...` OSC messages for `projector`.

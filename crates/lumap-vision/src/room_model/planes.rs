@@ -346,15 +346,11 @@ mod tests {
         let true_e = [0.25, -0.1, 0.001];
         let h_g_true = compose_shared_homography(&h_f, true_e, crease);
 
-        let samples: Vec<([f64; 2], [f64; 2])> = [
-            [80.0, 20.0],
-            [110.0, 60.0],
-            [90.0, 120.0],
-            [140.0, 100.0],
-        ]
-        .into_iter()
-        .map(|cam| (cam, project_homography(&h_g_true, cam).unwrap()))
-        .collect();
+        let samples: Vec<([f64; 2], [f64; 2])> =
+            [[80.0, 20.0], [110.0, 60.0], [90.0, 120.0], [140.0, 100.0]]
+                .into_iter()
+                .map(|cam| (cam, project_homography(&h_g_true, cam).unwrap()))
+                .collect();
 
         let h_g = shared_edge_homography(&h_f, crease, &samples).unwrap();
         // On crease x = 50, H_F and H_G map identically.
@@ -371,7 +367,8 @@ mod tests {
         assert!((got[1] - want[1]).abs() < 1e-4);
 
         // One-parameter known-epipole recovery works even from 1 reading.
-        let h_g_1 = shared_edge_homography_along_epipole(&h_f, crease, true_e, &samples[..1]).unwrap();
+        let h_g_1 =
+            shared_edge_homography_along_epipole(&h_f, crease, true_e, &samples[..1]).unwrap();
         let got1 = project_homography(&h_g_1, [120.0, 80.0]).unwrap();
         assert!((got1[0] - want[0]).abs() < 1e-4);
         assert!((got1[1] - want[1]).abs() < 1e-4);
@@ -381,7 +378,17 @@ mod tests {
         assert_eq!(carried, [[10.0, 20.0], [10.0, 90.0]]);
 
         // Per-plane squareness check.
-        assert!(directions_are_square_f([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 800.0, 1e-6));
-        assert!(!directions_are_square_f([1.0, 0.2, 0.0], [1.0, 0.3, 0.0], 800.0, 0.01));
+        assert!(directions_are_square_f(
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            800.0,
+            1e-6
+        ));
+        assert!(!directions_are_square_f(
+            [1.0, 0.2, 0.0],
+            [1.0, 0.3, 0.0],
+            800.0,
+            0.01
+        ));
     }
 }

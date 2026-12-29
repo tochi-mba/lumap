@@ -272,8 +272,8 @@ fn red_square_cutout_leaves_home_black_and_never_both_full_light() {
     for _ in 0..180 {
         fx.render_default(&mut out, &drive, 1.0 / 30.0);
         let home_px = out.get(42, 44);
-        let home_luma = (f32::from(home_px[0]) + f32::from(home_px[1]) + f32::from(home_px[2]))
-            / (3.0 * 255.0);
+        let home_luma =
+            (f32::from(home_px[0]) + f32::from(home_px[1]) + f32::from(home_px[2])) / (3.0 * 255.0);
         let mut away_red = 0u32;
         for y in 0..SIZE.1 {
             for x in 0..SIZE.0 {
@@ -391,5 +391,8 @@ fn clutter_and_degenerate_suggestions_are_rejected_safely() {
     ];
     let fx = ThingsWalk::with_cutouts(&fields, &photo, SIZE, &suggestions, &[], 9);
     assert_eq!(fx.cutout_count(), 0);
-    assert!(!fx.has_objects(), "falls back cleanly when nothing qualifies");
+    assert!(
+        !fx.has_objects(),
+        "falls back cleanly when nothing qualifies"
+    );
 }

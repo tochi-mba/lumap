@@ -188,7 +188,12 @@ mod tests {
             creds.password
         );
         let scrubbed = scrub_secrets(&log, Some(&creds));
-        for secret in [creds.password.as_str(), upper.as_str(), lower.as_str(), basic.as_str()] {
+        for secret in [
+            creds.password.as_str(),
+            upper.as_str(),
+            lower.as_str(),
+            basic.as_str(),
+        ] {
             assert!(!scrubbed.contains(secret), "leaked {secret} in {scrubbed}");
         }
         assert!(scrubbed.contains("Basic ***"), "{scrubbed}");

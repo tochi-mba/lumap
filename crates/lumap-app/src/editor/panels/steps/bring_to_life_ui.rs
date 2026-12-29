@@ -126,7 +126,11 @@ pub fn apply_treatment(
     editor.status = if editor.scans.get(&proj).is_some() {
         format!("{} is ready on {proj} using {content}.", treatment.label())
     } else {
-        format!("{} added on {proj}. {}", treatment.label(), fx::NO_SCAN_MESSAGE)
+        format!(
+            "{} added on {proj}. {}",
+            treatment.label(),
+            fx::NO_SCAN_MESSAGE
+        )
     };
     Ok(created)
 }
@@ -307,10 +311,7 @@ fn render_delete_row(
     _actions: &mut Actions,
     ui_state: &mut UiState,
 ) {
-    let count = editor
-        .path
-        .as_deref()
-        .map_or(0, brought_media::count_files);
+    let count = editor.path.as_deref().map_or(0, brought_media::count_files);
     ui.add_space(4.0);
     let btn = ui
         .add_enabled_ui(!editor.show_mode, |ui| {
@@ -400,18 +401,17 @@ pub fn draw_preview(painter: &egui::Painter, img: Rect, _treatment: MediaTreatme
 }
 
 /// Inspector controls for [`SourceKind::BringToLife`].
-pub fn controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    cfg: &BringToLife,
-) {
+pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, cfg: &BringToLife) {
     ui.separator();
     ui.label(RichText::new(cfg.treatment.label()).strong());
     ui.label(RichText::new(cfg.treatment.keeps_line()).weak().small());
 
     if editor.scans.get(&cfg.projector).is_none() {
-        ui.label(RichText::new(fx::NO_SCAN_MESSAGE).color(crate::theme::WARNING).small());
+        ui.label(
+            RichText::new(fx::NO_SCAN_MESSAGE)
+                .color(crate::theme::WARNING)
+                .small(),
+        );
     }
     if editor.rules.watch.camera_at.is_none() && !editor.presence.seeing {
         ui.label(RichText::new(fx::NO_CAMERA_MESSAGE).weak().small());

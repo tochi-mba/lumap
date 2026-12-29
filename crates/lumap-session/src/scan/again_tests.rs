@@ -528,7 +528,10 @@ fn plan_rematch_on_fake_scans_moves_asks_keeps_missing_and_adopts() {
     let mut plan = plan_rematch(&editor.project, &old, &new);
     assert!(plan.camera_same());
     assert_eq!(plan.old_folder, old.folder);
-    assert_eq!((plan.moved_count, plan.ask_count, plan.stay_count), (1, 1, 1));
+    assert_eq!(
+        (plan.moved_count, plan.ask_count, plan.stay_count),
+        (1, 1, 1)
+    );
     assert!(plan.actions.iter().any(|a| matches!(
         a,
         SurfaceAction::Stay {

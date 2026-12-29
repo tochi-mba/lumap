@@ -348,12 +348,33 @@ mod tests {
         use crate::planes::{Plane3, PlaneReading};
         let p = Plane3::new(0.0, 0.0, 1.0);
         let readings = vec![
-            PlaneReading { u: 0.0, v: 0.0, k: 1.0, sigma: 0.05 },
-            PlaneReading { u: 1.0, v: 0.0, k: 1.0, sigma: 0.05 },
-            PlaneReading { u: 0.0, v: 1.0, k: 1.0, sigma: 0.05 },
-            PlaneReading { u: 1.0, v: 1.0, k: 1.0, sigma: 0.05 },
+            PlaneReading {
+                u: 0.0,
+                v: 0.0,
+                k: 1.0,
+                sigma: 0.05,
+            },
+            PlaneReading {
+                u: 1.0,
+                v: 0.0,
+                k: 1.0,
+                sigma: 0.05,
+            },
+            PlaneReading {
+                u: 0.0,
+                v: 1.0,
+                k: 1.0,
+                sigma: 0.05,
+            },
+            PlaneReading {
+                u: 1.0,
+                v: 1.0,
+                k: 1.0,
+                sigma: 0.05,
+            },
         ];
-        let node = PlaneNode::from_readings("wall", &readings, p, vec![[0.0, 0.0], [1.0, 1.0]], 1.0);
+        let node =
+            PlaneNode::from_readings("wall", &readings, p, vec![[0.0, 0.0], [1.0, 1.0]], 1.0);
         let mut obs = Vec::new();
         obs.extend(seg(0, 10.0, 0.0, 200.0, 0.0, 10, 0.5));
         obs.extend(seg(1, 200.0, 10.0, 200.0, 150.0, 10, 0.5));
@@ -361,7 +382,10 @@ mod tests {
         obs.extend(seg(3, 0.0, 10.0, 0.0, 150.0, 10, 0.5));
         // Close parallel edge 5 px away from top edge (door frame vs door).
         obs.extend(seg(4, 10.0, 5.0, 200.0, 5.0, 10, 0.5));
-        let faces = [FaceSpec { id: "wall".into(), edges: vec![0, 1, 2, 3] }];
+        let faces = [FaceSpec {
+            id: "wall".into(),
+            edges: vec![0, 1, 2, 3],
+        }];
         let out = solve_whole_room_with_planes(
             &[node],
             &[],

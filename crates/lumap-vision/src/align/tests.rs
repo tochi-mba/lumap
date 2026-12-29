@@ -834,7 +834,10 @@ fn coded_inset_rejects_wrong_code_and_too_narrow_and_handles_narrow_3_6() {
         &|_| Some(1.0),
         &Settings::default(),
     );
-    assert_eq!(why(got_thin.checks), vec![Some(Why::TooNarrow); 4]);
+    assert_eq!(
+        got_thin.checks.iter().map(Check::why).collect::<Vec<_>>(),
+        vec![Some(Why::TooNarrow); 4]
+    );
 
     // 2. Wrong interior code (frames A and B swapped) returns Why::WrongTarget.
     let normal = vec![coded_rect("box", 0, 60.0, 50.0, 160.0, 130.0)];
@@ -863,7 +866,10 @@ fn coded_inset_rejects_wrong_code_and_too_narrow_and_handles_narrow_3_6() {
         &|_| Some(1.0),
         &Settings::default(),
     );
-    assert_eq!(why(got_bad.checks), vec![Some(Why::WrongTarget); 4]);
+    assert_eq!(
+        got_bad.checks.iter().map(Check::why).collect::<Vec<_>>(),
+        vec![Some(Why::WrongTarget); 4]
+    );
 
     // 3. Narrow surface (24 px wide) uses 3 px single/dual fallback insets and reads within 0.3 px.
     let narrow = vec![coded_rect("strip", 0, 60.0, 40.0, 84.0, 140.0)];
