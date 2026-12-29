@@ -159,12 +159,7 @@ fn send_http_text_opt(
 }
 
 /// Sends one of the page's own files with `no-cache` so browsers always revalidate.
-fn send_static(
-    request: tiny_http::Request,
-    mime: &str,
-    text: &'static str,
-    cookie: Option<&str>,
-) {
+fn send_static(request: tiny_http::Request, mime: &str, text: &'static str, cookie: Option<&str>) {
     let r = tiny_http::Response::from_string(text).with_status_code(200);
     respond_sec(request, r, mime, "no-cache", cookie, false);
 }
