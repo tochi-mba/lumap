@@ -279,7 +279,7 @@ pub struct ScanSession {
     /// What the sheet tells of this projector's scan.
     story: story::Story,
     /// The projector's light, turned down when it burns the camera's picture.
-    pub(super) dimming: dimming::Dimming,
+    dimming: dimming::Dimming,
     /// The camera's focus and exposure, held for the scan.
     camera_set: camera_set::CameraSet,
     /// The photos, when they are kept.

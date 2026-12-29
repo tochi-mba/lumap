@@ -130,6 +130,10 @@ impl Dimming {
 }
 
 impl ScanSession {
+    pub(in crate::scan) fn dimming_level(&self) -> u8 {
+        self.dimming.level()
+    }
+
     /// Whether lumap turned its own light down for the projector being scanned.
     pub fn dimmed(&self) -> bool {
         self.dimming.level < FULL

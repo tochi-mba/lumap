@@ -427,7 +427,7 @@ impl super::session::ScanSession {
         if !editor.open_outputs.contains(&id) {
             editor.open_outputs.push(id.clone());
         }
-        if let Some(frame) = self.walk.begin((w, h), self.dimming.level(), now) {
+        if let Some(frame) = self.walk.begin((w, h), self.dimming_level(), now) {
             editor.scan_pattern = Some((id, std::sync::Arc::new(frame)));
         }
         if !matches!(self.phase, super::session::Phase::Adjust(_)) {
@@ -510,7 +510,7 @@ impl super::session::ScanSession {
         let latest = hub
             .ensure(&self.camera, now)
             .and_then(|s| self.watched(s).latest());
-        let tick = self.walk.tick(latest.as_deref(), self.dimming.level(), now);
+        let tick = self.walk.tick(latest.as_deref(), self.dimming_level(), now);
         if let Some(frame) = tick.wall_redraw {
             if let Some((id, _, _)) = self.projectors.get(self.current) {
                 editor.scan_pattern = Some((id.clone(), std::sync::Arc::new(frame)));

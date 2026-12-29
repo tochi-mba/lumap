@@ -75,7 +75,6 @@ impl PackSummary {
 struct CopyItem {
     src: PathBuf,
     rel: String,
-    bytes: u64,
 }
 
 /// Plan produced from loading a show and inspecting every referenced file or folder.
@@ -258,7 +257,6 @@ impl Planner {
             self.items.push(CopyItem {
                 src: candidate,
                 rel: entry_name.clone(),
-                bytes,
             });
         }
         self.mapped.insert(key, entry_name.clone());
@@ -303,11 +301,7 @@ impl Planner {
             } else if let Ok(meta) = fs::metadata(&child) {
                 let bytes = meta.len();
                 self.total_bytes = self.total_bytes.saturating_add(bytes);
-                self.items.push(CopyItem {
-                    src: child,
-                    rel,
-                    bytes,
-                });
+                self.items.push(CopyItem { src: child, rel });
             }
         }
     }
