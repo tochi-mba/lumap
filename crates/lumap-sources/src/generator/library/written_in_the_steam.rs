@@ -295,10 +295,7 @@ type TextPlan = (Vec<Stroke>, f64, Vec<char>);
 /// # Errors
 /// Returns [`alphabet::TOO_LONG_MESSAGE`] if strokes would fall below 4 projector pixels.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn plan_text(
-    text: &str,
-    c: &Canvas,
-) -> Result<Option<TextPlan>, &'static str> {
+pub(super) fn plan_text(text: &str, c: &Canvas) -> Result<Option<TextPlan>, &'static str> {
     let Some(layout) = alphabet::layout_words(text, c)? else {
         return Ok(None);
     };
