@@ -364,10 +364,10 @@ mod tests {
         };
         assert!(app.needs_clap_safety_cap());
         assert!(safe_clap_colour_level(1.0) <= CLAP_COLOUR_MAX_LEVEL);
-        assert!(CLAP_COLOUR_MAX_HZ <= 3.0);
+        const { assert!(CLAP_COLOUR_MAX_HZ <= 3.0) };
 
         let mut extra = toml::Table::new();
-        write_own_apps(&mut extra, &[app.clone()]);
+        write_own_apps(&mut extra, std::slice::from_ref(&app));
         assert_eq!(read_own_apps(&extra), vec![app]);
         write_own_apps(&mut extra, &[]);
         assert!(!extra.contains_key(OWN_APPS_KEY));
