@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [phone-camera.md, camera-check.md, scan.md, several-cameras.md, ../interactive/hands.md]
 ---
 # The camera
@@ -356,15 +356,29 @@ and **Stop allowing**. A webcam plugged into this computer has no address, so lu
 
 </details>
 
-## Depth sensors (planned)
+## Depth sensors (Kinect)
 
-Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
-what a webcam can see.
+Any standard webcam works on Windows, macOS and Linux with nothing extra to install. For pitch-black rooms, beam dimming,
+and 3D body tracking, lumap supports plug-and-play Kinect depth sensors on Windows through the bundled helper
+(`lumap-kinect-bridge.exe` beside `lumap.exe`):
 
-A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet. When a
-future depth helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with
-growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press **Try again**, naming unknown sensors
+- **Kinect v1 (Xbox 360 / Microsoft 1414):** needs its 12V power adapter and the **Kinect for Windows SDK v1.8**.
+  Includes control for the **tilt motor**.
+- **Kinect v2 (Xbox One):** needs a USB 3.0 controller/adapter and the **Kinect for Windows SDK v2.0**.
+
+lumap detects a connected Kinect and starts the helper automatically. If something is missing, the **Camera** card shows
+direct guidance for missing drivers, 12V power, or restarting the sensor, along with a **Try again** button after
+retries. If the helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times
+with growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press **Try again**, naming unknown sensors
 (*This depth sensor is not one lumap knows.*) and version mismatches directly.
+
+Once connected, the Camera card shows a live depth preview and the sensor feeds:
+
+- **Wall touch distance** for reaching toward or touching mapped surfaces.
+- **Dark-room presence and beam dimming** in total darkness without room lights.
+- **Kinect v1 tilt motor** adjustments from the Camera card when a v1 sensor is attached.
+- **Game Mode OSC** for skeleton joints (`/lumap/stage/body/<id>/joint/<idx>`), viewer eye position and head aim
+  (`/lumap/stage/viewer/0`), and depth hands (`/lumap/stage/hand/<6..11>`).
 
 ## Use my phone
 

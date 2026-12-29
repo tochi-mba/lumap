@@ -45,3 +45,11 @@ Takes about 15 minutes. Keep your back to the projector lens while watching the 
 - Dots flickering or flipping between seen and unseen while the camera is still.
 - Phone remote lagging or missing the overlay on a `Full` or `Room` link, or showing it on a `Guest` link.
 - Note: camera type, room brightness, delay shown on the card, exact words seen, and the newest log in `%LOCALAPPDATA%\lumap\logs`.
+
+## Edge cases to poke
+
+- Daylight or bright window washing out the wall: lumap should accumulate faint light over about 6.4 s or say **Cannot tell** instead of telling you to turn the camera.
+- Unplug the camera or lock a phone camera mid-aim: aiming should pause honestly rather than keeping stale dots or claiming **Got it**.
+- Open a `Guest` phone remote link while aiming: the live dots, arrow, and words must appear on `Full` and `Room` links only, never on `Guest`.
+- Toggle **Aiming tick sound** and **Aiming buzz** rapidly while moving the camera, and verify starting a show or pressing `Esc` cancels aiming cleanly.
+- Press `Ctrl+K` and run **Aim the camera** again after **Blackout** ends to confirm it starts fresh from a clean grey grid.

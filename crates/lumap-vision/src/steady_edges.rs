@@ -410,11 +410,12 @@ fn solve_6x6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
             b.swap(col, pivot);
         }
         let diag = a[col][col];
+        let pivot_row = a[col];
         for r in (col + 1)..6 {
             let factor = a[r][col] / diag;
             a[r][col] = 0.0;
-            for c in (col + 1)..6 {
-                a[r][c] -= factor * a[col][c];
+            for (dst, src) in a[r][(col + 1)..6].iter_mut().zip(&pivot_row[(col + 1)..6]) {
+                *dst -= factor * *src;
             }
             b[r] -= factor * b[col];
         }
@@ -422,8 +423,8 @@ fn solve_6x6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
     let mut x = [0.0_f64; 6];
     for r in (0..6).rev() {
         let mut sum = b[r];
-        for c in (r + 1)..6 {
-            sum -= a[r][c] * x[c];
+        for (coeff, val) in a[r][(r + 1)..6].iter().zip(&x[(r + 1)..6]) {
+            sum -= *coeff * *val;
         }
         let val = sum / a[r][r];
         if !val.is_finite() {

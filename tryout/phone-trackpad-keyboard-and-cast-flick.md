@@ -83,9 +83,10 @@ phone can click anything on this computer: turn it off again at the end.
 
 ## Where this stands
 
-- Not built yet: flicking a photo off the phone so that it lands on a shelf (the open to-do
-  `media-flick-it-at-the-wall`). Today you choose the wall and press the button, or flick up
-  on the sheet to send.
+- Not built yet: flicking a photo off the phone so that it lands on a physical shelf (the open
+  to-do `media-flick-it-at-the-wall`). The remote endpoint already handles Aim-and-Flick swipes
+  (`crates/lumap-control/src/web/cast.rs`), and today you choose the wall and press the button
+  or flick up on the sheet to send.
 - This sheet used to name *Phone Trackpad*, *Couch Keyboard* and *Cast / Flick-to-wall* as
   buttons. On the phone they are under **The computer** and **Send to a wall**.
 - The to-dos this sheet named when it was written (`screens-phone-trackpad`,

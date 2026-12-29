@@ -47,3 +47,9 @@ Payload immediately follows the 32-byte header:
   mask/skeleton state and falls back seamlessly to standard RGB webcam tracking.
 - The sidecar receives `--parent-pid <pid>` and exits immediately if lumap exits or crashes so no
   USB sensor stays locked.
+- The helper also accepts newline-delimited live control commands on `stdin` (`TILT <deg>` for
+  Kinect v1 clamped to `-27..27` with a 1.2 s cooldown, and `WALL_Z <meters>` for proximity
+  touch calibration).
+- When previously tracked joints, hands, touches, or the viewer head disappear from a new body
+  frame, the helper emits explicit zero-confidence / release packets (`confidence = 0`,
+  `touching = 0`, `seen = 0`).

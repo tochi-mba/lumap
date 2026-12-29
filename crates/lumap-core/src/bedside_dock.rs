@@ -22,7 +22,7 @@ pub const PATH_LIGHT_FADE_OUT_SECS: f64 = 8.0;
 /// Stable id for the 1-click "Night stand-up path light" rule preset.
 pub const NIGHT_STANDUP_PRESET_ID: &str = "night_standup_path_light";
 /// Honest guidance surfaced alongside the 1-click stand-up preset.
-pub const NIGHT_STANDUP_HONEST_NOTE: &str = "In total darkness lumap cannot see you stand up without an infrared camera or a little light. The big button on the bedside phone always works.";
+pub const NIGHT_STANDUP_HONEST_NOTE: &str = "In total darkness lumap sees you stand up with a Kinect depth sensor or an infrared camera (or a little light). The big button on the bedside phone always works.";
 
 fn default_duration_secs() -> f64 {
     DEFAULT_PATH_LIGHT_DURATION_SECS
@@ -385,9 +385,9 @@ mod tests {
             .rule
             .conditions
             .contains(&RuleCondition::SunIs { up: false }));
+        assert!(preset.note.contains("Kinect"));
         assert!(preset.note.contains("infrared camera"));
         assert!(preset.note.contains("bedside phone always works"));
-        assert!(!preset.note.to_ascii_lowercase().contains("kinect"));
     }
 
     #[test]

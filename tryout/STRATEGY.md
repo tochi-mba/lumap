@@ -46,7 +46,9 @@ A fast pre-rig confidence pass requiring only the laptop (`gear: [laptop-only]`)
 Grouped by physical setup so you only wire up each piece of gear once:
 
 1. **`dark-room-projector`**: Projector + room surfaces, Hidden Strip Lights,
-   Last Light, crisp projector-resolution cutout masks, and generative scenes.
+   Last Light, crisp projector-resolution cutout masks, generative scenes, and
+   pitch-black presence / beam dimming with plug-and-play Kinect v1/v2 depth
+   sensors.
 2. **`phone-remote-sofa`**: Known phones, Guest isolation, resilience against
    stalled requests, Trackpad, Couch Keyboard, Cast/Flick, Gyro Pointer, On the
    Wall inventory, Wall Sketchpad, Camera Palette Sampler, Walk the Room,
@@ -55,9 +57,11 @@ Grouped by physical setup so you only wire up each piece of gear once:
    propagation, surface-anchored clock chimes, Spatial Soundboard mini-map,
    and Gyro pointer spatial audio.
 4. **`camera-and-scan`**: Phone as a camera, Borrow a Colour, Wi-Fi cameras and
-   their password, Scan the room and Fit all to scan, Snap to edges, Try your
-   hands, dark-room presence and Vision OSC multi-hand/touch. (The Kinect depth
-   bridge is not built: see `todo/kinect-decide-wire-or-say-not-yet.md`.)
+   their password, Scan the room and Fit all to scan, Snap to edges, Room FX
+   occluder anchoring and upright scan planes, Try your hands, dark-room
+   presence, Vision OSC multi-hand/touch, and plug-and-play Kinect v1 (Xbox 360,
+   12V power, SDK v1.8, tilt motor) and Kinect v2 (Xbox One, USB 3.0, SDK v2.0)
+   depth sensors.
 5. **`party-multiplayer`**: Up to 8 phones as players, Crowd voting & Cheer
    pulses, Adaptive Room Game Kit (`stage.json` v2 + spatial audio OSC), and
    controller gyro radial menus & grab/snap.

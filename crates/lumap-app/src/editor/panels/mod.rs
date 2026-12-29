@@ -312,6 +312,8 @@ pub struct Actions {
     pub proof_dismiss: bool,
     /// *Party now*: ask what the room dances to.
     pub party: bool,
+    /// Optional Kinect depth sensor action from the Camera card.
+    pub kinect: Option<steps::kinect_ui::KinectAction>,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -622,6 +624,8 @@ pub struct PanelState {
     pub try_hand: steps::try_hand::TryHand,
     /// The games' moving pictures, and which game Play starts.
     pub films: steps::game_films::Films,
+    /// Optional Kinect depth sensor panel state for the Camera card.
+    pub kinect: steps::kinect_ui::KinectPanelState,
 }
 
 impl Default for PanelState {
@@ -768,6 +772,7 @@ impl Default for PanelState {
             live_close_dont_ask: false,
             looks_wrong: looks_wrong::LooksWrongState::default(),
             try_hand: steps::try_hand::TryHand::default(),
+            kinect: steps::kinect_ui::KinectPanelState::default(),
         }
     }
 }

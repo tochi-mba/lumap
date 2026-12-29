@@ -57,5 +57,7 @@ that is a fail: stop with `Escape`.
 
 ## Where this stands
 
-- Written, and not built or run when this sheet was made. The other two lamp games are still on
-  the to-do `game-lamp-games`.
+- `Pass it on` is built and wired into the **Game Mode** list (`GameKind::PassItOn` in
+  `crates/lumap-core/src/arcade/games.rs`), ready to try on a real ring of players and a
+  controller.
+- The other two lamp games are still open on to-do `game-lamp-games`.

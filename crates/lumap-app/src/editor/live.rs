@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 mod borrow_ring;
 #[path = "lent_cameras.rs"]
 mod lent_cameras;
+#[path = "live_kinect.rs"]
+pub(crate) mod live_kinect;
 
 /// What a use of the camera hears while it is held off.
 pub const BUSY: &str = lumap_core::camera_recording_truth::LAB_BUSY_USER_MSG;
@@ -191,6 +193,7 @@ pub struct LiveState {
     pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
     /// Cached perceptual wall colour `(scan_ptr, RoomColour)` for `sync_ambient_room_light`.
     pub(crate) room_colour_cache: Option<(usize, RoomColour)>,
+    pub(crate) kinect: live_kinect::KinectState,
     /// Last show identity `(machine_id, show_key, show_dir)` pushed to `widget::files`.
     widget_files_ctx: Option<(String, String, String)>,
     /// Last `live_show_running` flag pushed to `widget::files`.
@@ -788,6 +791,7 @@ impl LumapApp {
             scans.watch_camera(&self.camera, device, now);
         }
         self.followed_camera();
+        self.tick_kinect(now);
         self.tick_vision(now);
         if let Some(v) = &self.vision {
             let views = &self.editor.project.camera.views;

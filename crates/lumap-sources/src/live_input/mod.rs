@@ -13,6 +13,8 @@ pub mod display_id;
 pub mod feed;
 pub mod gamepad;
 pub mod input_inject;
+pub mod kinect;
+pub mod kinect_probe;
 pub mod localtime;
 pub mod newest;
 pub mod notice_colour;

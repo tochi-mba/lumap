@@ -9,7 +9,7 @@ use lumap_session::beam::ramp::{limit_show_jump, RasterRamp};
 use lumap_session::beam::{
     both, climb_rise_secs, dark, delay_note, is_weak_projector_view, scene_luma,
     watched_share_view, window_width_secs, BeamScanView, BeamVerdict, BeamWatch, PersonHold,
-    WatchSource, Watched, BESIDE_PROJECTOR_NOTE, CLEAR, DARK, MAIN_CAMERA_HELD_NOTE,
+    WatchSource, Watched, BESIDE_PROJECTOR_NOTE, CLEAR, DARK, MAIN_CAMERA_HELD_NOTE, RASTER,
     RECENT_PERSON_SECS, RISE_SECS,
 };
 use lumap_session::scan::ScanData;
@@ -108,6 +108,14 @@ impl LumapApp {
             .scans
             .timing(&slot.hub_key())
             .map_or(0, lumap_session::scan::times::Timing::as_ms)
+    }
+
+    /// Active depth report from the vision worker (when running) or standalone Kinect ingest.
+    fn current_depth_report(&self) -> lumap_vision::depth_input::DepthReport {
+        self.vision.as_ref().map_or_else(
+            || self.live.kinect.latest_report().clone(),
+            |v| v.seen().depth,
+        )
     }
 
     /// Works out what every projector may light now, from what its side cameras last saw.
@@ -259,6 +267,34 @@ impl LumapApp {
                 .lost_slots
                 .insert(slot.id.clone(), slot_lost);
             watched.push((slot.id.clone(), sees));
+        }
+
+        // Merge active Kinect depth silhouette into dark-room beam protection for every projector.
+        let kinect_beam = self
+            .current_depth_report()
+            .beam_dimming_bytes(RASTER.0, RASTER.1)
+            .and_then(|bytes| BeamRaster::new(RASTER.0, RASTER.1, bytes));
+        if let Some(kb) = &kinect_beam {
+            let person_in_depth = kb.data.iter().any(|&v| v > 0);
+            for projector in &projectors {
+                if person_in_depth {
+                    self.live
+                        .beams
+                        .last_seen_person
+                        .insert(projector.clone(), now);
+                }
+                wanted_by_proj
+                    .entry(projector.clone())
+                    .and_modify(|cur| *cur = both(cur, kb))
+                    .or_insert_with(|| kb.clone());
+            }
+            for slot in &slots {
+                self.editor
+                    .beam_notes
+                    .entry(slot.id.clone())
+                    .or_default()
+                    .push("Kinect depth silhouette active for dark-room beam dimming.".to_string());
+            }
         }
 
         // Apply per-projector frame-clock ramp (and 10 s show-jump limiting when someone was seen).

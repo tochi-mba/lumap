@@ -38,6 +38,7 @@ pub mod hand_shutter;
 pub mod hand_sight;
 pub mod hand_watch;
 pub mod helpers;
+pub mod kinect_settings;
 pub mod lab;
 pub mod last_light_room;
 pub mod levels;

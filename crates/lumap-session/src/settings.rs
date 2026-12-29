@@ -163,6 +163,9 @@ pub struct Settings {
     /// True once the user has acknowledged that beam dimming is a comfort, not a safety device.
     #[serde(default)]
     pub beam_dimming_acknowledged: bool,
+    /// Optional Kinect depth sensor bridge mode, sensor choice, wall distance, and tilt.
+    #[serde(default)]
+    pub kinect: crate::kinect_settings::KinectSettings,
 }
 
 /// Which shows are recorded without anyone pressing *Record now*.
@@ -587,6 +590,7 @@ impl Default for Settings {
             sound_delays_ms: std::collections::BTreeMap::new(),
             projector_delay_ms: 0,
             beam_dimming_acknowledged: false,
+            kinect: crate::kinect_settings::KinectSettings::default(),
         }
     }
 }

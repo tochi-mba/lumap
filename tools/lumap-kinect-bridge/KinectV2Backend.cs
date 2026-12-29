@@ -1,73 +1,577 @@
-namespace LumapKinectBridge;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Threading;
 
-/// <summary>
-/// Kinect v2 (Xbox One / Windows v2) backend using Kinect for Windows SDK v2.0:
-/// - 512x424 active Time-of-Flight depth + IR + BodyIndexFrame segmentation mask
-/// - 6 full skeletons + FaceFrame head pose
-/// - Dedicated USB 3.0 controller + Xbox One PC USB 3.0 Adapter (or 12V mod)
-/// </summary>
-public sealed class KinectV2Backend : IKinectBackend
+namespace LumapKinectBridge
 {
-    public const int DepthWidth = 512;
-    public const int DepthHeight = 424;
-
-    private readonly float _wallPlaneZM;
-    private readonly float _touchMinM;
-    private readonly float _touchMaxM;
-    private object? _sensor;
-
-    public KinectV2Backend(float wallPlaneZM, float touchMinM, float touchMaxM)
+    /// <summary>
+    /// Kinect v2 (Xbox One / Windows v2) backend using reflection against
+    /// Kinect for Windows SDK v2.0 (<c>Microsoft.Kinect.dll</c> v2.0.0.0).
+    /// </summary>
+    public sealed class KinectV2Backend : IKinectBackend
     {
-        _wallPlaneZM = wallPlaneZM;
-        _touchMinM = touchMinM;
-        _touchMaxM = touchMaxM;
-    }
+        public const int DepthWidth = 512;
+        public const int DepthHeight = 424;
+        private const int MaxBodies = 6;
+        private const int MaxJoints = 25;
+        private const int JointHead = 3;
+        private const int JointHandLeft = 7;
+        private const int JointHandRight = 11;
+        private const int AvailabilityTimeoutMs = 2500;
 
-    public string Name => "Kinect v2 (512x424, SDK v2.0)";
+        private const string AssemblyStrongName =
+            "Microsoft.Kinect, Version=2.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35";
 
-    public bool TryOpen()
-    {
-        // Runtime probe: Microsoft.Kinect v2.0 KinectSensor.GetDefault()
-        Type? sensorType = Type.GetType("Microsoft.Kinect.KinectSensor, Microsoft.Kinect, Version=2.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
-        if (sensorType is null)
+        private readonly object _controlLock = new object();
+        private readonly float _touchMinM;
+        private readonly float _touchMaxM;
+        private float _wallPlaneZM;
+
+        private Assembly _sdkAssembly;
+        private object _sensor;
+        private object _depthReader;
+        private object _bodyIndexReader;
+        private object _bodyReader;
+        private object _coordinateMapper;
+        private Type _bodyType;
+        private int _bodyCount;
+
+        private MethodInfo _depthAcquire;
+        private MethodInfo _depthCopyToArray;
+        private MethodInfo _bodyIndexAcquire;
+        private MethodInfo _bodyIndexCopyToArray;
+        private MethodInfo _bodyAcquire;
+        private MethodInfo _bodyGetAndRefresh;
+        private MethodInfo _mapCameraToDepth;
+
+        private PropertyInfo _bodyIsTrackedProp;
+        private PropertyInfo _bodyJointsProp;
+        private PropertyInfo _handLeftStateProp;
+        private PropertyInfo _handRightStateProp;
+        private PropertyInfo _kvpValueProp;
+        private PropertyInfo _jointTypeProp;
+        private PropertyInfo _jointTrackingStateProp;
+        private PropertyInfo _jointPositionProp;
+
+        public string Diagnostic { get; private set; }
+        public bool RuntimeFound { get; private set; }
+
+        public string Name
         {
-            return false;
+            get { return "Kinect v2 (512x424, SDK v2.0)"; }
         }
-        _sensor = sensorType.GetMethod("GetDefault")?.Invoke(null, null);
-        return _sensor is not null;
-    }
 
-    public void Run(WireProtocol wire, CancellationToken ct)
-    {
-        // When built against Microsoft.Kinect v2.0 + Microsoft.Kinect.Face:
-        // 1. Open MultiSourceFrameReader(FrameSourceTypes.Depth | BodyIndex | Body | Infrared).
-        // 2. For each frame:
-        //    - BodyIndexFrame: bodyIndex[i] != 255 => silhouette[i] = 255, else 0.
-        //    - DepthFrame: copy 16-bit depthMm[512 * 424].
-        //    - Call wire.SendDepthFrame(SensorKind.KinectV2, 512, 424, tsMs, silhouette, depthMm).
-        //    - Map up to 6 full skeletons + HandState (Lasso/Closed -> pinch = 1.0):
-        //        /lumap/bridge/body/<b>/joint/<j>  [u, v, z_m, confidence]
-        //        /lumap/bridge/body/<b>/hand/<h>   [u, v, pinch, z_m, confidence]
-        //    - Map FaceFrameRotationQuaternion -> yaw, pitch, head joint -> /lumap/bridge/viewer/0.
-        //    - Classify 1-3 cm wall-plane proximity taps (|z_m - _wallPlaneZM| in [_touchMinM, _touchMaxM]):
-        //        /lumap/bridge/touch/v2-hand-<b>-<h>  [u, v, dist_m, touching]
-        byte[] emptyMask = new byte[DepthWidth * DepthHeight];
-        ushort[] emptyDepth = new ushort[DepthWidth * DepthHeight];
-        while (!ct.IsCancellationRequested)
+        public KinectV2Backend(float wallPlaneZM, float touchMinM, float touchMaxM)
         {
-            ulong ts = (ulong)Environment.TickCount64;
-            wire.SendDepthFrame(SensorKind.KinectV2, DepthWidth, DepthHeight, ts, emptyMask, emptyDepth);
-            wire.SendOscFloats("/lumap/bridge/ping", 1.0f);
-            Thread.Sleep(33);
+            _wallPlaneZM = wallPlaneZM;
+            _touchMinM = touchMinM;
+            _touchMaxM = touchMaxM;
+            Diagnostic = "Not probed yet.";
         }
-    }
 
-    public void Dispose()
-    {
-        if (_sensor is IDisposable d)
+        public void SetWallZ(float meters)
         {
-            d.Dispose();
+            if (!BridgeHelpers.IsFinite(meters) || meters <= 0.1f || meters >= 20.0f)
+            {
+                return;
+            }
+            lock (_controlLock)
+            {
+                _wallPlaneZM = meters;
+            }
         }
-        _sensor = null;
+
+        public void SetTilt(int degrees)
+        {
+            // Kinect v2 has no motorized tilt base; safe no-op.
+        }
+
+        public bool TryOpen()
+        {
+            string sdkEnv = Environment.GetEnvironmentVariable("KINECTSDK20_DIR");
+            string envPath = string.IsNullOrEmpty(sdkEnv)
+                ? string.Empty
+                : Path.Combine(sdkEnv, "Assemblies", "Microsoft.Kinect.dll");
+            string[] fallbackPaths = new string[]
+            {
+                @"C:\Windows\Microsoft.NET\assembly\GAC_MSIL\Microsoft.Kinect\v4.0_2.0.0.0__31bf3856ad364e35\Microsoft.Kinect.dll",
+                @"C:\Program Files\Microsoft SDKs\Kinect\v2.0_1409\Assemblies\Microsoft.Kinect.dll",
+                envPath,
+            };
+
+            _sdkAssembly = BridgeHelpers.TryLoadKinectAssembly(AssemblyStrongName, fallbackPaths);
+            if (_sdkAssembly == null)
+            {
+                RuntimeFound = false;
+                Diagnostic = "Kinect for Windows SDK v2.0 runtime (Microsoft.Kinect 2.0) is not installed.";
+                return false;
+            }
+
+            Type sensorType = _sdkAssembly.GetType("Microsoft.Kinect.KinectSensor", false);
+            if (sensorType == null)
+            {
+                RuntimeFound = false;
+                Diagnostic = "Microsoft.Kinect 2.0 assembly is missing KinectSensor.";
+                return false;
+            }
+
+            RuntimeFound = true;
+            MethodInfo getDefault = sensorType.GetMethod("GetDefault", BindingFlags.Public | BindingFlags.Static);
+            if (getDefault == null)
+            {
+                Diagnostic = "Kinect v2 KinectSensor.GetDefault() was not found.";
+                return false;
+            }
+
+            object sensor = null;
+            try
+            {
+                sensor = getDefault.Invoke(null, null);
+                if (sensor == null)
+                {
+                    Diagnostic = "Kinect SDK v2.0 is installed, but no default Kinect v2 sensor was returned.";
+                    return false;
+                }
+
+                MethodInfo openMethod = sensorType.GetMethod("Open", Type.EmptyTypes);
+                PropertyInfo isAvailableProp = sensorType.GetProperty("IsAvailable");
+                openMethod.Invoke(sensor, null);
+
+                Stopwatch wait = Stopwatch.StartNew();
+                bool available = false;
+                while (wait.ElapsedMilliseconds < AvailabilityTimeoutMs)
+                {
+                    object availObj = isAvailableProp != null ? isAvailableProp.GetValue(sensor, null) : null;
+                    if (availObj is bool && (bool)availObj)
+                    {
+                        available = true;
+                        break;
+                    }
+                    Thread.Sleep(50);
+                }
+
+                if (!available)
+                {
+                    SafeCloseSensor(sensor);
+                    Diagnostic = "Kinect v2 did not become available within 2.5 s. Check the USB 3.0 Adapter and 12V power.";
+                    return false;
+                }
+
+                _sensor = sensor;
+                Diagnostic = "Kinect v2 sensor connected (512x424).";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SafeCloseSensor(sensor);
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Diagnostic = "Failed to open Kinect v2 sensor: " + inner.Message;
+                return false;
+            }
+        }
+
+        public void Run(WireProtocol wire, CancellationToken ct)
+        {
+            if (_sensor == null || _sdkAssembly == null)
+            {
+                return;
+            }
+            if (!OpenReaders())
+            {
+                return;
+            }
+
+            int px = DepthWidth * DepthHeight;
+            ushort[] depthMm = new ushort[px];
+            byte[] bodyIndexRaw = new byte[px];
+            byte[] silhouette = new byte[px];
+            Array bodies = Array.CreateInstance(_bodyType, _bodyCount);
+
+            HashSet<string> prevJoints = new HashSet<string>();
+            HashSet<string> prevHands = new HashSet<string>();
+            Dictionary<string, TouchRecord> prevTouches = new Dictionary<string, TouchRecord>();
+            bool hadViewer = false;
+
+            Stopwatch clock = Stopwatch.StartNew();
+            long lastPingMs = -500;
+
+            while (!ct.IsCancellationRequested)
+            {
+                bool didWork = false;
+                if (ProcessBodyIndexFrame(bodyIndexRaw, silhouette))
+                {
+                    didWork = true;
+                }
+                if (ProcessDepthFrame(wire, clock, depthMm, silhouette))
+                {
+                    didWork = true;
+                }
+                if (ProcessBodyFrame(
+                    wire,
+                    bodies,
+                    ref prevJoints,
+                    ref prevHands,
+                    ref prevTouches,
+                    ref hadViewer))
+                {
+                    didWork = true;
+                }
+
+                long nowMs = clock.ElapsedMilliseconds;
+                if (nowMs - lastPingMs >= 500)
+                {
+                    wire.SendOscFloats("/lumap/bridge/ping", 1.0f);
+                    lastPingMs = nowMs;
+                }
+
+                if (!didWork)
+                {
+                    Thread.Sleep(10);
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            SafeDispose(_bodyReader);
+            SafeDispose(_bodyIndexReader);
+            SafeDispose(_depthReader);
+            _bodyReader = null;
+            _bodyIndexReader = null;
+            _depthReader = null;
+
+            SafeCloseSensor(_sensor);
+            _sensor = null;
+            _coordinateMapper = null;
+        }
+
+        private bool OpenReaders()
+        {
+            try
+            {
+                Type sensorType = _sensor.GetType();
+                object depthSource = sensorType.GetProperty("DepthFrameSource").GetValue(_sensor, null);
+                object bodyIndexSource = sensorType.GetProperty("BodyIndexFrameSource").GetValue(_sensor, null);
+                object bodySource = sensorType.GetProperty("BodyFrameSource").GetValue(_sensor, null);
+                _coordinateMapper = sensorType.GetProperty("CoordinateMapper").GetValue(_sensor, null);
+
+                _depthReader = depthSource.GetType().GetMethod("OpenReader", Type.EmptyTypes).Invoke(depthSource, null);
+                _bodyIndexReader = bodyIndexSource.GetType().GetMethod("OpenReader", Type.EmptyTypes).Invoke(bodyIndexSource, null);
+                _bodyReader = bodySource.GetType().GetMethod("OpenReader", Type.EmptyTypes).Invoke(bodySource, null);
+
+                _depthAcquire = _depthReader.GetType().GetMethod("AcquireLatestFrame", Type.EmptyTypes);
+                _bodyIndexAcquire = _bodyIndexReader.GetType().GetMethod("AcquireLatestFrame", Type.EmptyTypes);
+                _bodyAcquire = _bodyReader.GetType().GetMethod("AcquireLatestFrame", Type.EmptyTypes);
+
+                PropertyInfo bodyCountProp = bodySource.GetType().GetProperty("BodyCount");
+                _bodyCount = bodyCountProp != null ? Convert.ToInt32(bodyCountProp.GetValue(bodySource, null), CultureInfo.InvariantCulture) : MaxBodies;
+                if (_bodyCount <= 0)
+                {
+                    _bodyCount = MaxBodies;
+                }
+
+                _bodyType = _sdkAssembly.GetType("Microsoft.Kinect.Body", true);
+                _bodyIsTrackedProp = _bodyType.GetProperty("IsTracked");
+                _bodyJointsProp = _bodyType.GetProperty("Joints");
+                _handLeftStateProp = _bodyType.GetProperty("HandLeftState");
+                _handRightStateProp = _bodyType.GetProperty("HandRightState");
+
+                Type jointType = _sdkAssembly.GetType("Microsoft.Kinect.Joint", true);
+                _jointTypeProp = jointType.GetProperty("JointType");
+                _jointTrackingStateProp = jointType.GetProperty("TrackingState");
+                _jointPositionProp = jointType.GetProperty("Position");
+
+                Type camPointType = _sdkAssembly.GetType("Microsoft.Kinect.CameraSpacePoint", true);
+                _mapCameraToDepth = _coordinateMapper.GetType().GetMethod(
+                    "MapCameraPointToDepthSpace",
+                    new Type[] { camPointType });
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Diagnostic = "Failed to open Kinect v2 readers: " + inner.Message;
+                Console.Error.WriteLine(Diagnostic);
+                return false;
+            }
+        }
+
+        private bool ProcessBodyIndexFrame(byte[] bodyIndexRaw, byte[] silhouette)
+        {
+            object frame = null;
+            try
+            {
+                frame = _bodyIndexAcquire.Invoke(_bodyIndexReader, null);
+                if (frame == null)
+                {
+                    return false;
+                }
+                if (_bodyIndexCopyToArray == null)
+                {
+                    _bodyIndexCopyToArray = frame.GetType().GetMethod("CopyFrameDataToArray", new Type[] { typeof(byte[]) });
+                }
+                _bodyIndexCopyToArray.Invoke(frame, new object[] { bodyIndexRaw });
+                int px = bodyIndexRaw.Length;
+                for (int i = 0; i < px; i++)
+                {
+                    silhouette[i] = bodyIndexRaw[i] != 255 ? (byte)255 : (byte)0;
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                SafeDispose(frame);
+            }
+        }
+
+        private bool ProcessDepthFrame(WireProtocol wire, Stopwatch clock, ushort[] depthMm, byte[] silhouette)
+        {
+            object frame = null;
+            try
+            {
+                frame = _depthAcquire.Invoke(_depthReader, null);
+                if (frame == null)
+                {
+                    return false;
+                }
+                if (_depthCopyToArray == null)
+                {
+                    _depthCopyToArray = frame.GetType().GetMethod("CopyFrameDataToArray", new Type[] { typeof(ushort[]) });
+                }
+                _depthCopyToArray.Invoke(frame, new object[] { depthMm });
+                ulong tsMs = (ulong)clock.ElapsedMilliseconds;
+                wire.SendDepthFrame(SensorKind.KinectV2, DepthWidth, DepthHeight, tsMs, silhouette, depthMm);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                SafeDispose(frame);
+            }
+        }
+
+        private bool ProcessBodyFrame(
+            WireProtocol wire,
+            Array bodies,
+            ref HashSet<string> prevJoints,
+            ref HashSet<string> prevHands,
+            ref Dictionary<string, TouchRecord> prevTouches,
+            ref bool hadViewer)
+        {
+            object frame = null;
+            try
+            {
+                frame = _bodyAcquire.Invoke(_bodyReader, null);
+                if (frame == null)
+                {
+                    return false;
+                }
+                if (_bodyGetAndRefresh == null)
+                {
+                    Type listType = typeof(IList<>).MakeGenericType(_bodyType);
+                    _bodyGetAndRefresh = frame.GetType().GetMethod("GetAndRefreshBodyData", new Type[] { listType });
+                }
+                _bodyGetAndRefresh.Invoke(frame, new object[] { bodies });
+
+                float wallZ;
+                lock (_controlLock)
+                {
+                    wallZ = _wallPlaneZM;
+                }
+
+                HashSet<string> curJoints = new HashSet<string>();
+                HashSet<string> curHands = new HashSet<string>();
+                Dictionary<string, TouchRecord> curTouches = new Dictionary<string, TouchRecord>();
+                bool hasViewer = false;
+                int bodySlot = 0;
+
+                for (int i = 0; i < bodies.Length && bodySlot < MaxBodies; i++)
+                {
+                    object body = bodies.GetValue(i);
+                    if (body == null)
+                    {
+                        continue;
+                    }
+                    object trackedObj = _bodyIsTrackedProp.GetValue(body, null);
+                    if (!(trackedObj is bool) || !(bool)trackedObj)
+                    {
+                        continue;
+                    }
+                    EmitBody(wire, body, bodySlot, wallZ, curJoints, curHands, curTouches, ref hasViewer);
+                    bodySlot++;
+                }
+
+                BridgeHelpers.EmitTrackingReleases(wire, prevJoints, curJoints, prevHands, curHands, prevTouches, curTouches, hadViewer, hasViewer);
+                prevJoints = curJoints;
+                prevHands = curHands;
+                prevTouches = curTouches;
+                hadViewer = hasViewer;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                SafeDispose(frame);
+            }
+        }
+
+        private void EmitBody(
+            WireProtocol wire,
+            object body,
+            int bodySlot,
+            float wallZ,
+            HashSet<string> curJoints,
+            HashSet<string> curHands,
+            Dictionary<string, TouchRecord> curTouches,
+            ref bool hasViewer)
+        {
+            IEnumerable joints = _bodyJointsProp.GetValue(body, null) as IEnumerable;
+            if (joints == null)
+            {
+                return;
+            }
+
+            bool leftPinch = IsPinchState(_handLeftStateProp.GetValue(body, null));
+            bool rightPinch = IsPinchState(_handRightStateProp.GetValue(body, null));
+
+            foreach (object entry in joints)
+            {
+                if (entry == null)
+                {
+                    continue;
+                }
+                if (_kvpValueProp == null)
+                {
+                    _kvpValueProp = entry.GetType().GetProperty("Value");
+                }
+                object joint = _kvpValueProp != null ? _kvpValueProp.GetValue(entry, null) : entry;
+                if (joint == null)
+                {
+                    continue;
+                }
+
+                string trackState = _jointTrackingStateProp.GetValue(joint, null).ToString();
+                if (trackState == "NotTracked")
+                {
+                    continue;
+                }
+                float conf = trackState == "Tracked" ? 1.0f : 0.5f;
+                int jointIdx = Convert.ToInt32(_jointTypeProp.GetValue(joint, null), CultureInfo.InvariantCulture);
+                if (jointIdx < 0 || jointIdx >= MaxJoints)
+                {
+                    continue;
+                }
+
+                object pos = _jointPositionProp.GetValue(joint, null);
+                bool okX, okY, okZ;
+                float px = BridgeHelpers.ReadFloatMember(pos, "X", out okX);
+                float py = BridgeHelpers.ReadFloatMember(pos, "Y", out okY);
+                float pz = BridgeHelpers.ReadFloatMember(pos, "Z", out okZ);
+                if (!okX || !okY || !okZ || !BridgeHelpers.IsFinite(px) || !BridgeHelpers.IsFinite(py) || !BridgeHelpers.IsFinite(pz))
+                {
+                    continue;
+                }
+
+                object depthPt = _mapCameraToDepth.Invoke(_coordinateMapper, new object[] { pos });
+                bool okDx, okDy;
+                float dx = BridgeHelpers.ReadFloatMember(depthPt, "X", out okDx);
+                float dy = BridgeHelpers.ReadFloatMember(depthPt, "Y", out okDy);
+                if (!okDx || !okDy || !BridgeHelpers.IsFinite(dx) || !BridgeHelpers.IsFinite(dy))
+                {
+                    continue;
+                }
+
+                float u = BridgeHelpers.Clamp01(dx / DepthWidth);
+                float v = BridgeHelpers.Clamp01(dy / DepthHeight);
+
+                string jointAddr = string.Format(CultureInfo.InvariantCulture, "/lumap/bridge/body/{0}/joint/{1}", bodySlot, jointIdx);
+                wire.SendOscFloats(jointAddr, u, v, pz, conf);
+                curJoints.Add(jointAddr);
+
+                if (jointIdx == JointHead && !hasViewer)
+                {
+                    wire.SendOscFloats("/lumap/bridge/viewer/0", px, py, pz, 0.0f, 0.0f, 1.0f);
+                    hasViewer = true;
+                }
+
+                if (jointIdx == JointHandLeft || jointIdx == JointHandRight)
+                {
+                    int handSlot = jointIdx == JointHandLeft ? 0 : 1;
+                    float pinch = handSlot == 0 ? (leftPinch ? 1.0f : 0.0f) : (rightPinch ? 1.0f : 0.0f);
+                    string handAddr = string.Format(CultureInfo.InvariantCulture, "/lumap/bridge/body/{0}/hand/{1}", bodySlot, handSlot);
+                    wire.SendOscFloats(handAddr, u, v, pinch, pz, conf);
+                    curHands.Add(handAddr);
+
+                    float dist = Math.Abs(pz - wallZ);
+                    if (pz > 0.0f && dist >= _touchMinM && dist <= _touchMaxM)
+                    {
+                        string touchAddr = string.Format(CultureInfo.InvariantCulture, "/lumap/bridge/touch/v2-hand-{0}-{1}", bodySlot, handSlot);
+                        wire.SendOscFloats(touchAddr, u, v, dist, 1.0f);
+                        curTouches[touchAddr] = new TouchRecord(touchAddr, u, v, dist);
+                    }
+                }
+            }
+        }
+
+        private static bool IsPinchState(object stateObj)
+        {
+            if (stateObj == null)
+            {
+                return false;
+            }
+            string name = stateObj.ToString();
+            return name == "Closed" || name == "Lasso";
+        }
+
+        private static void SafeDispose(object obj)
+        {
+            IDisposable disp = obj as IDisposable;
+            if (disp != null)
+            {
+                try
+                {
+                    disp.Dispose();
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void SafeCloseSensor(object sensor)
+        {
+            if (sensor == null)
+            {
+                return;
+            }
+            try
+            {
+                MethodInfo closeMethod = sensor.GetType().GetMethod("Close", Type.EmptyTypes);
+                if (closeMethod != null)
+                {
+                    closeMethod.Invoke(sensor, null);
+                }
+            }
+            catch
+            {
+            }
+            SafeDispose(sensor);
+        }
     }
 }

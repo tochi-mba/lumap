@@ -10,6 +10,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) depth sensor support on Windows, with automatic detection and helper startup, missing-driver and power guidance on the Camera card, live depth preview, wall touch distance, Kinect v1 tilt motor, dark-room presence and beam dimming, and Game Mode OSC for skeleton joints, viewer eye pose, and depth hands.
 - A kept camera sighting is tied to the display it saw, so another display of the same size at the same desktop place cannot inherit exact beam-mask trust until checked again.
 - Turning every camera off persists across restarts until you press **Turn the camera on**.
 - The camera pill tells the truth about recording and kept scan photos, with **Do not keep photos**, **Show the photo**, and **Delete kept photos**.

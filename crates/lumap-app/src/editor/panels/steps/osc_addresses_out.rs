@@ -30,7 +30,7 @@ pub const VISION_OSC: &[Osc] = &[
     ),
     command(
         "/lumap/stage/viewer/0",
-        "Planned, not sent yet: a viewer's eye position and head aim from a depth sensor",
+        "A viewer's eye position and head aim from a depth sensor",
         "x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)",
         "/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1",
     ),
@@ -102,7 +102,7 @@ pub const VISION_OSC: &[Osc] = &[
     ),
     command(
         "/lumap/stage/body/<id>/joint/<idx>",
-        "Planned, not sent yet: a skeleton joint from a depth sensor such as a Kinect",
+        "A skeleton joint from a depth sensor such as a Kinect",
         "x, y, z_m, confidence (0 to 1)",
         "/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0",
     ),

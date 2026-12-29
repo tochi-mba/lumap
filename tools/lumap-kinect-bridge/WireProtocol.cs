@@ -1,144 +1,323 @@
-using System.Buffers.Binary;
+using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace LumapKinectBridge;
-
-public enum SensorKind : byte
+namespace LumapKinectBridge
 {
-    Generic = 0,
-    KinectV1 = 1,
-    KinectV2 = 2,
-}
-
-/// <summary>
-/// Shared LMDP v1 binary depth/silhouette encoder and localhost OSC UDP sender
-/// matching <c>crates/lumap-vision/src/depth_input.rs</c>.
-/// </summary>
-public sealed class WireProtocol : IDisposable
-{
-    public const ushort ProtocolVersion = 1;
-    public const int HeaderBytes = 32;
-    public const byte FlagSilhouette = 1 << 0;
-    public const byte FlagDepthMm = 1 << 1;
-
-    private readonly IPEndPoint _tcpEndpoint;
-    private readonly IPEndPoint _udpEndpoint;
-    private readonly UdpClient _udp = new();
-    private TcpClient? _tcp;
-    private NetworkStream? _stream;
-
-    public WireProtocol(int tcpPort, int udpPort)
+    public enum SensorKind : byte
     {
-        _tcpEndpoint = new IPEndPoint(IPAddress.Loopback, tcpPort);
-        _udpEndpoint = new IPEndPoint(IPAddress.Loopback, udpPort);
+        Generic = 0,
+        KinectV1 = 1,
+        KinectV2 = 2,
+        Lidar = 3,
+        RealSense = 4,
     }
 
-    public void SendDepthFrame(
-        SensorKind sensor,
-        uint width,
-        uint height,
-        ulong timestampMs,
-        ReadOnlySpan<byte> silhouette,
-        ReadOnlySpan<ushort> depthMm = default)
+    /// <summary>
+    /// Shared LMDP v1 binary depth/silhouette encoder and localhost OSC UDP sender
+    /// matching <c>crates/lumap-vision/src/depth_input.rs</c>.
+    /// </summary>
+    public sealed class WireProtocol : IDisposable
     {
-        int px = checked((int)(width * height));
-        if (silhouette.Length != px)
+        public const ushort ProtocolVersion = 1;
+        public const int HeaderBytes = 32;
+        public const byte FlagSilhouette = 1 << 0;
+        public const byte FlagDepthMm = 1 << 1;
+        public const uint MaxFrameWidth = 1920;
+        public const uint MaxFrameHeight = 1080;
+        public const int MaxPayloadBytes = 8 * 1024 * 1024;
+        public const int MaxOscPacketBytes = 4096;
+
+        private static readonly byte[] Magic = new byte[] { (byte)'L', (byte)'M', (byte)'D', (byte)'P' };
+
+        private readonly IPEndPoint _tcpEndpoint;
+        private readonly IPEndPoint _udpEndpoint;
+        private readonly UdpClient _udp;
+        private TcpClient _tcp;
+        private NetworkStream _stream;
+        private byte[] _txBuffer;
+
+        public WireProtocol(int tcpPort, int udpPort)
         {
-            throw new ArgumentException("Silhouette length must equal width * height.");
+            _tcpEndpoint = new IPEndPoint(IPAddress.Loopback, tcpPort);
+            _udpEndpoint = new IPEndPoint(IPAddress.Loopback, udpPort);
+            _udp = new UdpClient();
+            _txBuffer = new byte[0];
         }
 
-        bool hasDepth = !depthMm.IsEmpty;
-        if (hasDepth && depthMm.Length != px)
+        public static byte[] EncodeDepthFrame(
+            SensorKind sensor,
+            uint width,
+            uint height,
+            ulong timestampMs,
+            byte[] silhouette,
+            ushort[] depthMm)
         {
-            throw new ArgumentException("Depth buffer length must equal width * height.");
+            int frameLen = ValidateFrameArgs(width, height, silhouette, depthMm);
+            byte[] frame = new byte[frameLen];
+            WriteDepthFrameInto(frame, 0, sensor, width, height, timestampMs, silhouette, depthMm);
+            return frame;
         }
 
-        int depthBytes = hasDepth ? px * 2 : 0;
-        int frameLen = HeaderBytes + px + depthBytes;
-        byte[] packet = new byte[4 + frameLen];
-        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(0, 4), (uint)frameLen);
-
-        Span<byte> header = packet.AsSpan(4, HeaderBytes);
-        "LMDP"u8.CopyTo(header[..4]);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[4..6], ProtocolVersion);
-        header[6] = (byte)sensor;
-        header[7] = (byte)(FlagSilhouette | (hasDepth ? FlagDepthMm : 0));
-        BinaryPrimitives.WriteUInt32LittleEndian(header[8..12], width);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[12..16], height);
-        BinaryPrimitives.WriteUInt64LittleEndian(header[16..24], timestampMs);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[24..28], (uint)px);
-        BinaryPrimitives.WriteUInt32LittleEndian(header[28..32], (uint)depthBytes);
-
-        silhouette.CopyTo(packet.AsSpan(4 + HeaderBytes, px));
-        if (hasDepth)
+        public static byte[] FrameWithLengthPrefix(byte[] frame)
         {
-            Span<byte> dst = packet.AsSpan(4 + HeaderBytes + px, depthBytes);
-            for (int i = 0; i < px; i++)
+            if (frame == null)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(dst.Slice(i * 2, 2), depthMm[i]);
+                throw new ArgumentNullException("frame");
+            }
+            byte[] packet = new byte[4 + frame.Length];
+            WriteUInt32LE(packet, 0, (uint)frame.Length);
+            Buffer.BlockCopy(frame, 0, packet, 4, frame.Length);
+            return packet;
+        }
+
+        public static byte[] EncodeOscFloats(string address, float[] args)
+        {
+            if (string.IsNullOrEmpty(address) || address[0] != '/')
+            {
+                throw new ArgumentException("OSC address must start with '/'.", "address");
+            }
+            int argCount = args == null ? 0 : args.Length;
+            byte[] addrBytes = PadOscString(address);
+            byte[] tagBytes = PadOscString("," + new string('f', argCount));
+            int totalLen = addrBytes.Length + tagBytes.Length + (argCount * 4);
+            if (totalLen > MaxOscPacketBytes)
+            {
+                throw new ArgumentException("OSC packet exceeds maximum allowed size.");
+            }
+
+            byte[] msg = new byte[totalLen];
+            Buffer.BlockCopy(addrBytes, 0, msg, 0, addrBytes.Length);
+            Buffer.BlockCopy(tagBytes, 0, msg, addrBytes.Length, tagBytes.Length);
+            int offset = addrBytes.Length + tagBytes.Length;
+            for (int i = 0; i < argCount; i++)
+            {
+                WriteSingleBE(msg, offset, args[i]);
+                offset += 4;
+            }
+            return msg;
+        }
+
+        public void SendDepthFrame(
+            SensorKind sensor,
+            uint width,
+            uint height,
+            ulong timestampMs,
+            byte[] silhouette,
+            ushort[] depthMm)
+        {
+            int frameLen = ValidateFrameArgs(width, height, silhouette, depthMm);
+            int packetLen = 4 + frameLen;
+            if (_txBuffer.Length < packetLen)
+            {
+                _txBuffer = new byte[packetLen];
+            }
+
+            WriteUInt32LE(_txBuffer, 0, (uint)frameLen);
+            WriteDepthFrameInto(_txBuffer, 4, sensor, width, height, timestampMs, silhouette, depthMm);
+
+            try
+            {
+                EnsureTcp();
+                if (_stream != null)
+                {
+                    _stream.Write(_txBuffer, 0, packetLen);
+                }
+            }
+            catch
+            {
+                ResetTcp();
             }
         }
 
-        try
+        public void SendOscFloats(string address, params float[] args)
         {
-            EnsureTcp();
-            _stream?.Write(packet, 0, packet.Length);
+            byte[] msg = EncodeOscFloats(address, args);
+            try
+            {
+                _udp.Send(msg, msg.Length, _udpEndpoint);
+            }
+            catch
+            {
+                // Transient loopback UDP errors should not tear down capture.
+            }
         }
-        catch
+
+        public void Dispose()
         {
             ResetTcp();
+            _udp.Close();
         }
-    }
 
-    public void SendOscFloats(string address, params float[] args)
-    {
-        byte[] addrBytes = PadOscString(address);
-        byte[] tagBytes = PadOscString("," + new string('f', args.Length));
-        byte[] msg = new byte[addrBytes.Length + tagBytes.Length + args.Length * 4];
-        addrBytes.CopyTo(msg, 0);
-        tagBytes.CopyTo(msg, addrBytes.Length);
-        int offset = addrBytes.Length + tagBytes.Length;
-        foreach (float v in args)
+        private static int ValidateFrameArgs(uint width, uint height, byte[] silhouette, ushort[] depthMm)
         {
-            BinaryPrimitives.WriteSingleBigEndian(msg.AsSpan(offset, 4), v);
-            offset += 4;
+            if (width == 0 || height == 0 || width > MaxFrameWidth || height > MaxFrameHeight)
+            {
+                throw new ArgumentOutOfRangeException("width", "Frame dimensions out of allowed range.");
+            }
+            if (silhouette == null)
+            {
+                throw new ArgumentNullException("silhouette");
+            }
+            int px = checked((int)(width * height));
+            if (silhouette.Length != px)
+            {
+                throw new ArgumentException("Silhouette length must equal width * height.", "silhouette");
+            }
+            bool hasDepth = depthMm != null && depthMm.Length > 0;
+            if (hasDepth && depthMm.Length != px)
+            {
+                throw new ArgumentException("Depth buffer length must equal width * height.", "depthMm");
+            }
+            int depthBytes = hasDepth ? px * 2 : 0;
+            int total = HeaderBytes + px + depthBytes;
+            if (total > MaxPayloadBytes)
+            {
+                throw new ArgumentException("Encoded depth frame exceeds maximum payload size.");
+            }
+            return total;
         }
-        _udp.Send(msg, msg.Length, _udpEndpoint);
-    }
 
-    private void EnsureTcp()
-    {
-        if (_tcp is { Connected: true } && _stream is not null)
+        private static void WriteDepthFrameInto(
+            byte[] dst,
+            int offset,
+            SensorKind sensor,
+            uint width,
+            uint height,
+            ulong timestampMs,
+            byte[] silhouette,
+            ushort[] depthMm)
         {
-            return;
+            int px = silhouette.Length;
+            bool hasDepth = depthMm != null && depthMm.Length > 0;
+            int depthBytes = hasDepth ? px * 2 : 0;
+            byte flags = (byte)(FlagSilhouette | (hasDepth ? FlagDepthMm : 0));
+
+            Buffer.BlockCopy(Magic, 0, dst, offset, 4);
+            WriteUInt16LE(dst, offset + 4, ProtocolVersion);
+            dst[offset + 6] = (byte)sensor;
+            dst[offset + 7] = flags;
+            WriteUInt32LE(dst, offset + 8, width);
+            WriteUInt32LE(dst, offset + 12, height);
+            WriteUInt64LE(dst, offset + 16, timestampMs);
+            WriteUInt32LE(dst, offset + 24, (uint)px);
+            WriteUInt32LE(dst, offset + 28, (uint)depthBytes);
+
+            int silOffset = offset + HeaderBytes;
+            Buffer.BlockCopy(silhouette, 0, dst, silOffset, px);
+
+            if (hasDepth)
+            {
+                int depthOffset = silOffset + px;
+                if (BitConverter.IsLittleEndian)
+                {
+                    Buffer.BlockCopy(depthMm, 0, dst, depthOffset, depthBytes);
+                }
+                else
+                {
+                    for (int i = 0; i < px; i++)
+                    {
+                        WriteUInt16LE(dst, depthOffset + (i * 2), depthMm[i]);
+                    }
+                }
+            }
         }
-        _tcp = new TcpClient { NoDelay = true };
-        _tcp.Connect(_tcpEndpoint);
-        _stream = _tcp.GetStream();
-    }
 
-    private void ResetTcp()
-    {
-        _stream?.Dispose();
-        _tcp?.Dispose();
-        _stream = null;
-        _tcp = null;
-    }
+        private void EnsureTcp()
+        {
+            if (_tcp != null && _tcp.Connected && _stream != null)
+            {
+                return;
+            }
+            ResetTcp();
+            TcpClient client = new TcpClient();
+            client.NoDelay = true;
+            client.SendTimeout = 250;
+            IAsyncResult ar = client.BeginConnect(_tcpEndpoint.Address, _tcpEndpoint.Port, null, null);
+            bool connected = ar.AsyncWaitHandle.WaitOne(200, false);
+            if (!connected)
+            {
+                client.Close();
+                throw new SocketException((int)SocketError.TimedOut);
+            }
+            client.EndConnect(ar);
+            _tcp = client;
+            _stream = client.GetStream();
+        }
 
-    private static byte[] PadOscString(string text)
-    {
-        byte[] utf8 = Encoding.UTF8.GetBytes(text);
-        int padded = ((utf8.Length + 1) + 3) & ~3;
-        byte[] buf = new byte[padded];
-        utf8.CopyTo(buf, 0);
-        return buf;
-    }
+        private void ResetTcp()
+        {
+            if (_stream != null)
+            {
+                try
+                {
+                    _stream.Dispose();
+                }
+                catch
+                {
+                }
+                _stream = null;
+            }
+            if (_tcp != null)
+            {
+                try
+                {
+                    _tcp.Close();
+                }
+                catch
+                {
+                }
+                _tcp = null;
+            }
+        }
 
-    public void Dispose()
-    {
-        ResetTcp();
-        _udp.Dispose();
+        private static byte[] PadOscString(string text)
+        {
+            byte[] utf8 = Encoding.UTF8.GetBytes(text);
+            int padded = ((utf8.Length + 1) + 3) & ~3;
+            byte[] buf = new byte[padded];
+            Buffer.BlockCopy(utf8, 0, buf, 0, utf8.Length);
+            return buf;
+        }
+
+        internal static void WriteUInt16LE(byte[] dst, int offset, ushort value)
+        {
+            dst[offset] = (byte)(value & 0xFF);
+            dst[offset + 1] = (byte)((value >> 8) & 0xFF);
+        }
+
+        internal static void WriteUInt32LE(byte[] dst, int offset, uint value)
+        {
+            dst[offset] = (byte)(value & 0xFF);
+            dst[offset + 1] = (byte)((value >> 8) & 0xFF);
+            dst[offset + 2] = (byte)((value >> 16) & 0xFF);
+            dst[offset + 3] = (byte)((value >> 24) & 0xFF);
+        }
+
+        internal static void WriteUInt64LE(byte[] dst, int offset, ulong value)
+        {
+            WriteUInt32LE(dst, offset, (uint)(value & 0xFFFFFFFFUL));
+            WriteUInt32LE(dst, offset + 4, (uint)(value >> 32));
+        }
+
+        internal static void WriteSingleBE(byte[] dst, int offset, float value)
+        {
+            byte[] raw = BitConverter.GetBytes(value);
+            if (BitConverter.IsLittleEndian)
+            {
+                dst[offset] = raw[3];
+                dst[offset + 1] = raw[2];
+                dst[offset + 2] = raw[1];
+                dst[offset + 3] = raw[0];
+            }
+            else
+            {
+                dst[offset] = raw[0];
+                dst[offset + 1] = raw[1];
+                dst[offset + 2] = raw[2];
+                dst[offset + 3] = raw[3];
+            }
+        }
     }
 }

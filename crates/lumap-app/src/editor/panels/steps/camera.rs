@@ -149,6 +149,7 @@ fn card_body(
     if is_kinect_camera(&device) {
         ui.add(egui::Label::new(RichText::new(KINECT_COLOUR_ONLY_NOTE).weak().small()).wrap());
     }
+    super::kinect_ui::section(ui, &mut state.kinect, actions);
     if hub.looking() {
         looking(ui);
     }
@@ -199,9 +200,9 @@ fn card_body(
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
 }
 
-/// Exact notice shown under a Kinect camera in the camera list (decision D14).
+/// Notice shown under a Kinect camera in the camera list.
 pub(crate) const KINECT_COLOUR_ONLY_NOTE: &str =
-    "lumap uses this Kinect's colour picture only. Its depth sensor is not used yet.";
+    "Kinect supports dark-room depth, person mask, and body tracking on Windows.";
 
 /// True when `device` names a Kinect camera.
 #[must_use]
@@ -229,6 +230,7 @@ fn none_found(
     if ui.button("Look for cameras again").clicked() {
         hub.refresh();
     }
+    super::kinect_ui::section(ui, &mut state.kinect, actions);
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, names);
     if !state.scan_sheet {
         super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
@@ -296,7 +298,7 @@ fn picker(
 fn seldom(
     ui: &mut egui::Ui,
     editor: &Editor,
-    state: &PanelState,
+    state: &mut PanelState,
     device: &str,
     actions: &mut Actions,
 ) {
@@ -306,6 +308,7 @@ fn seldom(
         .open(on.then_some(true))
         .show(ui, |ui| {
             hold_and_busy(ui, state, actions);
+            super::kinect_ui::more_row(ui, &mut state.kinect, actions);
             super::camera_slots::lag_readout(ui, editor, device);
             let verdict = lumap_core::camera_speed::camera_speed_verdict(
                 editor.scans.timing(device).map(|t| t.lag().as_secs_f64()),
@@ -545,7 +548,7 @@ mod tests {
         assert!(!is_kinect_camera("Logitech C920"));
         assert_eq!(
             KINECT_COLOUR_ONLY_NOTE,
-            "lumap uses this Kinect's colour picture only. Its depth sensor is not used yet."
+            "Kinect supports dark-room depth, person mask, and body tracking on Windows."
         );
     }
 }

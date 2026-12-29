@@ -6,7 +6,7 @@ priority: 1
 area: games
 gear: [phone, projector, stereo-or-surround]
 session: party-multiplayer
-todos: [game-a-card-only-you-can-see, a-full-crowd-cannot-be-faked, sketch-and-votes-end-with-the-party, game-kit-carries-depth-and-photo]
+todos: [game-a-card-only-you-can-see, a-full-crowd-cannot-be-faked, sketch-and-votes-end-with-the-party]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -72,9 +72,11 @@ flashing light.
 
 ## Where this stands
 
-- Not for this sheet: a game of your own made with the Unity or Godot kit, its `stage.json`
-  and the sound messages on `/lumap/stage/audio/*`. That needs a game engine, not a sofa. See
-  the guide, Developers, The game kit. Open to-do: `game-kit-carries-depth-and-photo`.
+- Not for this sheet: a game of your own made with the Unity or Godot kit, its `stage.json`,
+  optional 16-bit greyscale `depth.png`, per-export-confirmed `room.jpg` (both now built in
+  the **Complete Game Kit** dialog and unticked by default), and the sound messages on
+  `/lumap/stage/audio/*`. That needs a game engine, not a sofa. See the guide, Developers,
+  The game kit.
 - Not built yet: a card dealt to one player's phone only (the guide says *planned*). To-do:
   `game-a-card-only-you-can-see`.
 - The to-dos this sheet named when it was written (`phones-as-players`,

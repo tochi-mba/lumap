@@ -340,6 +340,9 @@ impl LumapApp {
             }
             self.lend_cameras();
         }
+        if let Some(ka) = actions.kinect.clone() {
+            self.handle_kinect_action(ka, now);
+        }
         if let Some((sid, slow)) = &actions.closeup_surface {
             if let Some((proj, area)) = surface_projector_box(&self.editor, sid) {
                 let _ = self.lab.submit(LabRequest::Closeup {

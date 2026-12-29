@@ -161,16 +161,31 @@ impl LumapApp {
         self.watch_desk(asked.desk.as_deref(), now);
         let elsewhere = self.watch_people(asked.people.as_deref(), now);
         let here = self.watch_wall(asked, now);
+        let mut standalone_presence = None;
         if self.vision.is_none() {
-            // Nothing at the wall: the cursor follows the hand at the desk, and controller
-            // pointers still stream OSC to Game Mode with zero camera attached.
+            // Nothing at the wall: the cursor follows the hand at the desk, and Kinect depth plus
+            // controller pointers still stream OSC to Game Mode with zero camera attached.
             self.desk_cursor(now);
-            self.stream_game_vision(&Seen::default());
+            let depth = self.live.kinect.latest_report.clone();
+            let size = depth.mask.as_ref().map_or((0, 0), |m| (m.width, m.height));
+            self.stream_game_vision(&Seen {
+                size,
+                depth,
+                ..Seen::default()
+            });
+            if presence && !self.optical_scan_active() {
+                standalone_presence = self.live.kinect.standalone_ingest.fallback_presence().map(
+                    |(energy, centre)| PresenceReading {
+                        motion: energy,
+                        at: centre.map(|c| [c.x, c.y]),
+                    },
+                );
+            }
         }
         self.end_unwatched_hands();
         self.watch_fist(now);
         self.set_the_camera_for_hands(now);
-        elsewhere.or(here)
+        elsewhere.or(here).or(standalone_presence)
     }
 
     /// Hands that draw at a desk, through the desk's own camera.
@@ -234,6 +249,22 @@ impl LumapApp {
         let lit = self.spot_inputs(now);
         let delay = self.lag_of(Some(&device)).unwrap_or_default();
         let v = self.vision.as_ref()?;
+        let kinect_rx = self.live.kinect.receiver();
+        {
+            let shared = v.shared();
+            let mut guard = shared
+                .depth_bridge
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let changed = match (&*guard, &kinect_rx) {
+                (Some(a), Some(b)) => !std::sync::Arc::ptr_eq(a, b),
+                (None, None) => false,
+                _ => true,
+            };
+            if changed {
+                *guard = kinect_rx;
+            }
+        }
         v.set_delay(delay);
         v.want(Wants {
             spot: asked.spot,

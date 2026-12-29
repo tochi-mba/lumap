@@ -21,7 +21,7 @@ if ($setup.ExitCode -ne 0) {
     throw "The installer exited with $($setup.ExitCode)."
 }
 
-foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
+foreach ($needed in @("lumap.exe", "lumap-kinect-bridge.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
 }
 
@@ -74,6 +74,7 @@ $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $Zip).Path)
 try {
     foreach ($zipNeeded in @(
         "lumap.exe",
+        "lumap-kinect-bridge.exe",
         "LICENSE.md",
         "NOTICE.md",
         "THIRD-PARTY-LICENCES.txt",
@@ -213,6 +214,16 @@ try {
     Write-Host "Installed $asstLine"
 } finally {
     Remove-Item $assistantOut -ErrorAction SilentlyContinue
+}
+
+$bridgeOut = Join-Path $env:TEMP "lumap-smoke-bridge.txt"
+try {
+    $bridge = Start-Process -FilePath (Join-Path $app "lumap-kinect-bridge.exe") -ArgumentList "--self-test" -Wait -PassThru -RedirectStandardOutput $bridgeOut
+    if ($bridge.ExitCode -ne 0) { throw "Installed lumap-kinect-bridge.exe --self-test exited with $($bridge.ExitCode)." }
+    $bridgeLine = Get-Content $bridgeOut -TotalCount 1
+    Write-Host "Installed $bridgeLine"
+} finally {
+    Remove-Item $bridgeOut -ErrorAction SilentlyContinue
 }
 
 Write-Host "Uninstalling"

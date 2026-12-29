@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [action-camera.md, beam-dimming.md, scan.md, ../interactive/audience-view.md]
 ---
 # Several cameras
@@ -199,7 +199,9 @@ A saved show keeps its spots with its scans, in `<show>.scan/walkaround/<spot>/`
 
 </details>
 
-## Depth sensors (planned)
+## Depth sensors (Kinect)
 
 Two ordinary cameras are enough for blind spots, for turning the light off where somebody stands, and for touching the
-wall. A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth feed yet.
+wall in lit rooms. For total darkness, live depth preview, wall touch distance, Kinect v1 tilt control, beam dimming,
+and Game Mode body OSC, lumap supports plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) sensors on Windows.
+See [Depth sensors (Kinect)](camera.md#depth-sensors-kinect) for power, USB 3.0, and SDK requirements.

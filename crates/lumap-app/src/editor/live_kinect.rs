@@ -1,0 +1,629 @@
+//! Optional Kinect depth sensor auto-probe, bridge supervisor lifecycle, standalone polling
+//! (when no RGB webcam worker is running), and Camera card action handling.
+
+use super::LumapApp;
+use crate::editor::panels::steps::kinect_ui::KinectAction;
+use lumap_session::kinect_settings::{KinectMode, KinectSensorChoice, KinectSettings};
+use lumap_sources::live_input::depth_bridge::DepthBridgeReceiver;
+use lumap_sources::live_input::kinect::{
+    kinect_bridge_path, KinectBridgeConfig, KinectBridgeController, KinectSensorArg,
+};
+use lumap_sources::live_input::kinect_probe::{
+    evaluate_readiness, open_kinect_driver_page, probe_kinect_hardware, KinectHardwareProbe,
+    KinectReadiness,
+};
+use lumap_vision::depth_input::{DepthIngestState, DepthReport};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
+
+/// How often to re-probe USB hardware while no ready Kinect is attached.
+const PROBE_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Persistent runtime state for the optional Kinect depth sensor bridge.
+pub(crate) struct KinectState {
+    probe_rx: Option<mpsc::Receiver<KinectHardwareProbe>>,
+    pub(crate) probe: KinectHardwareProbe,
+    pub(crate) readiness: KinectReadiness,
+    pub(crate) initial_probed: bool,
+    pub(crate) last_probe_at: Option<Instant>,
+    pub(crate) receiver: Option<Arc<DepthBridgeReceiver>>,
+    pub(crate) controller: KinectBridgeController,
+    pub(crate) standalone_ingest: DepthIngestState,
+    pub(crate) latest_report: DepthReport,
+    started_at: Instant,
+    last_sent_wall_z: Option<f32>,
+    last_sent_tilt: Option<i8>,
+    pub(crate) start_error: Option<String>,
+}
+
+impl Default for KinectState {
+    fn default() -> Self {
+        Self {
+            probe_rx: None,
+            probe: KinectHardwareProbe::default(),
+            readiness: KinectReadiness::NotConnected,
+            initial_probed: false,
+            last_probe_at: None,
+            receiver: None,
+            controller: KinectBridgeController::new(0, 0),
+            standalone_ingest: DepthIngestState::default(),
+            latest_report: DepthReport::default(),
+            started_at: Instant::now(),
+            last_sent_wall_z: None,
+            last_sent_tilt: None,
+            start_error: None,
+        }
+    }
+}
+
+impl KinectState {
+    /// Clones the active localhost depth bridge receiver, if started.
+    pub(crate) fn receiver(&self) -> Option<Arc<DepthBridgeReceiver>> {
+        self.receiver.clone()
+    }
+
+    /// Returns the most recently ingested depth/body report.
+    pub(crate) fn latest_report(&self) -> &DepthReport {
+        &self.latest_report
+    }
+
+    /// Starts a non-blocking background hardware/driver/power probe thread.
+    pub(crate) fn start_probe(&mut self, now: Instant) {
+        if self.probe_rx.is_some() {
+            return;
+        }
+        self.last_probe_at = Some(now);
+        self.initial_probed = true;
+        let (tx, rx) = mpsc::channel();
+        match std::thread::Builder::new()
+            .name("lumap-kinect-probe".into())
+            .spawn(move || {
+                let _ = tx.send(probe_kinect_hardware());
+            }) {
+            Ok(_) => self.probe_rx = Some(rx),
+            Err(e) => {
+                log::warn!("cannot start Kinect hardware probe: {e}");
+                self.probe_rx = None;
+            }
+        }
+    }
+
+    /// Maps persistent sensor selection into the bridge CLI `--sensor` argument.
+    pub(crate) const fn sensor_arg(choice: KinectSensorChoice) -> KinectSensorArg {
+        match choice {
+            KinectSensorChoice::Auto => KinectSensorArg::Auto,
+            KinectSensorChoice::V1 => KinectSensorArg::V1,
+            KinectSensorChoice::V2 => KinectSensorArg::V2,
+        }
+    }
+
+    /// Pure activation policy deciding whether the Kinect bridge should run this frame.
+    pub(crate) const fn should_run(
+        mode: KinectMode,
+        sensor: KinectSensorChoice,
+        readiness: &KinectReadiness,
+        camera_busy: bool,
+        optical_scan_active: bool,
+    ) -> bool {
+        if camera_busy || optical_scan_active {
+            return false;
+        }
+        match mode {
+            KinectMode::Off => false,
+            KinectMode::On => true,
+            KinectMode::Auto => {
+                matches!(readiness, KinectReadiness::Ready { .. })
+                    || (matches!(readiness, KinectReadiness::MultipleDetected)
+                        && !matches!(sensor, KinectSensorChoice::Auto))
+            }
+        }
+    }
+
+    fn poll_probe(&mut self) {
+        let Some(rx) = self.probe_rx.as_ref() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(probe) => {
+                self.probe = probe;
+                self.readiness = evaluate_readiness(&self.probe, kinect_bridge_path().is_some());
+                self.probe_rx = None;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.probe_rx = None;
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+}
+
+impl LumapApp {
+    /// Ticks Kinect hardware probing, bridge supervision, standalone ingest, and panel sync.
+    pub(crate) fn tick_kinect(&mut self, now: Instant) {
+        self.live.kinect.poll_probe();
+        if !cfg!(test) && self.live.kinect.probe_rx.is_none() {
+            let should_reprobe = matches!(
+                self.live.kinect.readiness,
+                KinectReadiness::NotConnected
+                    | KinectReadiness::NeedsDriver { .. }
+                    | KinectReadiness::NeedsPower { .. }
+            );
+            let due = !self.live.kinect.initial_probed
+                || (should_reprobe
+                    && self
+                        .live
+                        .kinect
+                        .last_probe_at
+                        .is_some_and(|at| now.saturating_duration_since(at) >= PROBE_INTERVAL));
+            if due {
+                self.live.kinect.start_probe(now);
+            }
+        }
+        let clamped = self.settings.kinect.clamped();
+        let want_running = KinectState::should_run(
+            clamped.mode,
+            clamped.sensor,
+            &self.live.kinect.readiness,
+            self.live.camera_busy,
+            self.optical_scan_active(),
+        );
+        self.sync_kinect_supervisor(want_running, &clamped, now);
+        self.poll_kinect_ingest(now);
+        self.sync_kinect_panel(clamped);
+    }
+
+    fn sync_kinect_supervisor(
+        &mut self,
+        want_running: bool,
+        clamped: &KinectSettings,
+        now: Instant,
+    ) {
+        if !want_running {
+            self.live.kinect.controller.set_enabled(false);
+            self.live.kinect.last_sent_wall_z = None;
+            self.live.kinect.last_sent_tilt = None;
+            if let Some(rx) = self.live.kinect.receiver.take() {
+                rx.stop();
+            }
+            return;
+        }
+        if self.live.kinect.receiver.is_none() {
+            match DepthBridgeReceiver::start(0, 0) {
+                Ok(rx) => {
+                    self.live.kinect.receiver = Some(Arc::new(rx));
+                    self.live.kinect.start_error = None;
+                }
+                Err(e) => {
+                    self.live.kinect.start_error =
+                        Some(format!("Could not open local depth port: {e}"));
+                    self.live.kinect.controller.set_enabled(false);
+                    return;
+                }
+            }
+        }
+        let Some(rx) = self.live.kinect.receiver.as_ref() else {
+            return;
+        };
+        let (tcp_port, udp_port) = (rx.tcp_addr().port(), rx.udp_addr().port());
+        self.live.kinect.controller.set_ports(tcp_port, udp_port);
+        self.live.kinect.controller.set_config(KinectBridgeConfig {
+            sensor: KinectState::sensor_arg(clamped.sensor),
+            wall_z_m: clamped.wall_distance_m,
+            override_exe: None,
+        });
+        self.live.kinect.controller.set_enabled(true);
+        self.live.kinect.controller.tick(now);
+        if self.live.kinect.controller.is_running() {
+            self.push_live_kinect_controls(clamped);
+        } else {
+            self.live.kinect.last_sent_wall_z = None;
+            self.live.kinect.last_sent_tilt = None;
+        }
+    }
+
+    fn push_live_kinect_controls(&mut self, clamped: &KinectSettings) {
+        let wall_changed = self
+            .live
+            .kinect
+            .last_sent_wall_z
+            .is_none_or(|prev| (prev - clamped.wall_distance_m).abs() > 1e-4);
+        if wall_changed
+            && self
+                .live
+                .kinect
+                .controller
+                .send_wall_z(clamped.wall_distance_m)
+        {
+            self.live.kinect.last_sent_wall_z = Some(clamped.wall_distance_m);
+        }
+        if self.live.kinect.last_sent_tilt != Some(clamped.tilt_degrees)
+            && self.live.kinect.controller.send_tilt(clamped.tilt_degrees)
+        {
+            self.live.kinect.last_sent_tilt = Some(clamped.tilt_degrees);
+        }
+    }
+
+    fn poll_kinect_ingest(&mut self, now: Instant) {
+        let now_s = now
+            .saturating_duration_since(self.live.kinect.started_at)
+            .as_secs_f64();
+        if let Some(v) = &self.vision {
+            self.live.kinect.latest_report = v.seen().depth;
+        } else if let Some(rx) = &self.live.kinect.receiver {
+            let poll = rx.poll();
+            if self.live.kinect.standalone_ingest.poll_raw(
+                poll.latest_frame.as_deref(),
+                &poll.osc_packets,
+                now_s,
+            ) {
+                log::info!("{}", self.live.kinect.standalone_ingest.status_text());
+            }
+            self.live.kinect.latest_report = self.live.kinect.standalone_ingest.report();
+        } else {
+            if self.live.kinect.standalone_ingest.tick_watchdog(now_s) {
+                log::info!("{}", self.live.kinect.standalone_ingest.status_text());
+            }
+            self.live.kinect.latest_report = self.live.kinect.standalone_ingest.report();
+        }
+    }
+
+    fn sync_kinect_panel(&mut self, clamped: KinectSettings) {
+        let k = &self.live.kinect;
+        let p = &mut self.panels.kinect;
+        p.readiness = k.readiness.clone();
+        p.probing = k.probe_rx.is_some();
+        p.supervisor_state = k.controller.state().clone();
+        p.supervisor_status = k.controller.status().to_string();
+        p.last_error = k
+            .start_error
+            .clone()
+            .or_else(|| k.controller.last_error().map(str::to_string));
+        p.report = k.latest_report.clone();
+        p.settings = clamped;
+        p.has_scan = !self.editor.scans.ready().is_empty();
+        // Scans measure angles without metric scale (see `scan::room3d::Room3d::Known`).
+        p.scan_median_depth_m = None;
+    }
+
+    /// Handles a user action emitted by the Kinect controls in the Camera card.
+    pub(crate) fn handle_kinect_action(&mut self, action: KinectAction, now: Instant) {
+        match action {
+            KinectAction::CheckAgain => {
+                self.live.kinect.start_probe(now);
+            }
+            KinectAction::TryAgain => {
+                self.live.kinect.controller.try_again();
+                self.live.kinect.start_error = None;
+            }
+            KinectAction::OpenDriverPage(model) => {
+                open_kinect_driver_page(model);
+            }
+            KinectAction::SetMode(mode) => {
+                self.settings.kinect.mode = mode;
+                self.settings.save();
+                self.panels.kinect.settings = self.settings.kinect.clamped();
+            }
+            KinectAction::SetSensor(sensor) => {
+                self.settings.kinect.sensor = sensor;
+                self.settings.save();
+                let clamped = self.settings.kinect.clamped();
+                self.panels.kinect.settings = clamped.clone();
+                if self.live.kinect.controller.is_running() {
+                    let (tcp_port, udp_port) = self
+                        .live
+                        .kinect
+                        .receiver
+                        .as_ref()
+                        .map_or((0, 0), |rx| (rx.tcp_addr().port(), rx.udp_addr().port()));
+                    let cfg = KinectBridgeConfig {
+                        sensor: KinectState::sensor_arg(sensor),
+                        wall_z_m: clamped.wall_distance_m,
+                        override_exe: None,
+                    };
+                    self.live
+                        .kinect
+                        .controller
+                        .restart_with(cfg, tcp_port, udp_port);
+                    self.live.kinect.last_sent_wall_z = None;
+                    self.live.kinect.last_sent_tilt = None;
+                }
+            }
+            KinectAction::SetWallDistance(z) => {
+                self.settings.kinect.wall_distance_m = z;
+                self.settings.kinect = self.settings.kinect.clamped();
+                self.settings.save();
+                let clamped_z = self.settings.kinect.wall_distance_m;
+                self.panels.kinect.settings = self.settings.kinect.clone();
+                if self.live.kinect.controller.send_wall_z(clamped_z) {
+                    self.live.kinect.last_sent_wall_z = Some(clamped_z);
+                }
+            }
+            KinectAction::SetTilt(deg) => {
+                self.settings.kinect.tilt_degrees = deg;
+                self.settings.kinect = self.settings.kinect.clamped();
+                self.settings.save();
+                let clamped_deg = self.settings.kinect.tilt_degrees;
+                self.panels.kinect.settings = self.settings.kinect.clone();
+                if self.live.kinect.controller.send_tilt(clamped_deg) {
+                    self.live.kinect.last_sent_tilt = Some(clamped_deg);
+                }
+            }
+            KinectAction::UseScanDistance => {
+                if let Some(m) = self.panels.kinect.scan_median_depth_m {
+                    self.handle_kinect_action(KinectAction::SetWallDistance(m), now);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::editor::panels::Actions;
+    use crate::editor::Editor;
+    use lumap_core::camview::CameraView;
+    use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
+    use lumap_sources::live_input::depth_bridge::send_tcp_frame;
+    use lumap_sources::live_input::kinect_probe::KinectModel;
+    use lumap_vision::depth_input::{
+        encode_depth_frame, DepthMaskFrame, SensorKind, WATCHDOG_TIMEOUT_SECS,
+    };
+    use std::net::UdpSocket;
+
+    fn test_app() -> LumapApp {
+        crate::editor::ui_tests::app(Editor::new(demo_project(), None))
+    }
+
+    fn person_frame(width: u32, height: u32) -> DepthMaskFrame {
+        let mut sil = vec![0u8; (width * height) as usize];
+        for y in (height / 4)..(height * 3 / 4) {
+            for x in (width / 3)..(width * 2 / 3) {
+                sil[(y * width + x) as usize] = 255;
+            }
+        }
+        DepthMaskFrame {
+            width,
+            height,
+            silhouette: sil,
+            depth_mm: None,
+            sensor: SensorKind::KinectV1,
+            timestamp_ms: 42,
+        }
+    }
+
+    #[test]
+    fn should_run_policy_matrix() {
+        let ready = KinectReadiness::Ready {
+            model: KinectModel::V1,
+        };
+        let multi = KinectReadiness::MultipleDetected;
+        let missing = KinectReadiness::NotConnected;
+        let needs_drv = KinectReadiness::NeedsDriver {
+            model: KinectModel::V2,
+            also_check_power: false,
+        };
+
+        assert!(!KinectState::should_run(
+            KinectMode::Off,
+            KinectSensorChoice::Auto,
+            &ready,
+            false,
+            false
+        ));
+        assert!(!KinectState::should_run(
+            KinectMode::On,
+            KinectSensorChoice::Auto,
+            &ready,
+            true,
+            false
+        ));
+        assert!(!KinectState::should_run(
+            KinectMode::On,
+            KinectSensorChoice::Auto,
+            &ready,
+            false,
+            true
+        ));
+        assert!(KinectState::should_run(
+            KinectMode::On,
+            KinectSensorChoice::Auto,
+            &missing,
+            false,
+            false
+        ));
+        assert!(KinectState::should_run(
+            KinectMode::Auto,
+            KinectSensorChoice::Auto,
+            &ready,
+            false,
+            false
+        ));
+        assert!(!KinectState::should_run(
+            KinectMode::Auto,
+            KinectSensorChoice::Auto,
+            &missing,
+            false,
+            false
+        ));
+        assert!(!KinectState::should_run(
+            KinectMode::Auto,
+            KinectSensorChoice::Auto,
+            &needs_drv,
+            false,
+            false
+        ));
+        assert!(!KinectState::should_run(
+            KinectMode::Auto,
+            KinectSensorChoice::Auto,
+            &multi,
+            false,
+            false
+        ));
+        assert!(KinectState::should_run(
+            KinectMode::Auto,
+            KinectSensorChoice::V2,
+            &multi,
+            false,
+            false
+        ));
+    }
+
+    #[test]
+    fn poll_probe_updates_readiness_from_channel() {
+        let mut app = test_app();
+        let (tx, rx) = mpsc::channel();
+        app.live.kinect.probe_rx = Some(rx);
+        tx.send(KinectHardwareProbe::default()).unwrap();
+        app.tick_kinect(Instant::now());
+        assert!(app.live.kinect.probe_rx.is_none());
+        assert_eq!(app.live.kinect.readiness, KinectReadiness::NotConnected);
+        assert!(!app.panels.kinect.probing);
+        assert_eq!(app.panels.kinect.readiness, KinectReadiness::NotConnected);
+    }
+
+    #[test]
+    fn actions_clamp_persist_and_dispatch_via_lab_check_actions() {
+        let mut app = test_app();
+        let now = Instant::now();
+        app.live.kinect.start_error = Some("port busy".into());
+
+        let actions = Actions {
+            kinect: Some(KinectAction::TryAgain),
+            ..Actions::default()
+        };
+        app.run_lab_check_actions(&actions, now);
+        assert_eq!(app.live.kinect.start_error, None);
+
+        app.handle_kinect_action(KinectAction::SetMode(KinectMode::On), now);
+        assert_eq!(app.settings.kinect.mode, KinectMode::On);
+
+        app.handle_kinect_action(KinectAction::SetSensor(KinectSensorChoice::V2), now);
+        assert_eq!(app.settings.kinect.sensor, KinectSensorChoice::V2);
+
+        app.handle_kinect_action(KinectAction::SetWallDistance(99.0), now);
+        assert!((app.settings.kinect.wall_distance_m - 8.0).abs() < 1e-5);
+        app.handle_kinect_action(KinectAction::SetWallDistance(f32::NAN), now);
+        assert!((app.settings.kinect.wall_distance_m - 2.2).abs() < 1e-5);
+
+        app.handle_kinect_action(KinectAction::SetTilt(-45), now);
+        assert_eq!(app.settings.kinect.tilt_degrees, -27);
+
+        app.panels.kinect.scan_median_depth_m = Some(3.4);
+        app.handle_kinect_action(KinectAction::UseScanDistance, now);
+        assert!((app.settings.kinect.wall_distance_m - 3.4).abs() < 1e-5);
+        assert!((app.panels.kinect.settings.wall_distance_m - 3.4).abs() < 1e-5);
+    }
+
+    fn send_wall_touch_udp(udp_addr: std::net::SocketAddr) {
+        let udp_tx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut touch_pkt = Vec::new();
+        touch_pkt.extend_from_slice(b"/lumap/bridge/touch/wall\0\0\0\0");
+        touch_pkt.extend_from_slice(b",ffff\0\0\0");
+        for val in [0.5f32, 0.5, 0.02, 1.0] {
+            touch_pkt.extend_from_slice(&val.to_be_bytes());
+        }
+        udp_tx.send_to(&touch_pkt, udp_addr).unwrap();
+    }
+
+    #[test]
+    fn standalone_kinect_polls_feeds_dark_room_presence_streams_osc_and_dims_beams() {
+        let mut app = test_app();
+        let t0 = Instant::now();
+        app.live.kinect.started_at = t0;
+        app.settings.kinect.mode = KinectMode::On;
+        app.editor.project.camera.views.push(CameraSlot {
+            id: "kinect-slot".into(),
+            name: "Kinect".into(),
+            kind: CameraKind::Device {
+                device: "missing-webcam".into(),
+            },
+            role: CameraRole::Main,
+            view: CameraView::default(),
+            beam_dimming: true,
+            looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::Auto,
+        });
+
+        // First tick opens the localhost receiver because mode is On.
+        app.tick_kinect(t0);
+        let rx = app.live.kinect.receiver().unwrap();
+        let (tcp_addr, udp_addr) = (rx.tcp_addr(), rx.udp_addr());
+
+        // Send a Kinect silhouette frame over TCP and a wall-touch OSC packet over UDP.
+        let wire = encode_depth_frame(&person_frame(32, 18)).unwrap();
+        send_tcp_frame(tcp_addr, &wire).unwrap();
+
+        let osc_rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        osc_rx
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        app.editor.project.game.enabled = true;
+        app.editor.project.game.stream_vision = true;
+        app.editor.project.game.osc_host = "127.0.0.1".into();
+        app.editor.project.game.osc_port = osc_rx.local_addr().unwrap().port();
+        send_wall_touch_udp(udp_addr);
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let now = loop {
+            let step = Instant::now();
+            app.tick_kinect(step);
+            if app.live.kinect.latest_report().active
+                && !app.live.kinect.latest_report().touches.is_empty()
+            {
+                break step;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "standalone Kinect frame did not arrive"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        };
+
+        assert!(app.vision.is_none());
+        assert!(app.panels.kinect.report.active);
+
+        // Standalone dark-room presence and Game Mode OSC work with zero webcam.
+        let reading = app
+            .watch_vision(now, true)
+            .expect("standalone Kinect presence");
+        assert!(reading.motion > 0.1);
+        assert!(!reading.cannot_see);
+
+        let mut buf = [0u8; 2048];
+        let mut got_touch_osc = false;
+        while let Ok((n, _)) = osc_rx.recv_from(&mut buf) {
+            if buf[..n].starts_with(b"/lumap/stage/touch/wall") {
+                got_touch_osc = true;
+                break;
+            }
+        }
+        assert!(
+            got_touch_osc,
+            "expected /lumap/stage/touch/wall over Game Mode OSC"
+        );
+
+        // Beam dimming merges Kinect silhouette for Kinect-only rigs with beam_dimming enabled.
+        app.tick_beams(now);
+        let proj_id = app
+            .editor
+            .project
+            .outputs
+            .iter()
+            .find(|o| o.enabled)
+            .unwrap()
+            .id
+            .clone();
+        let raster = app.editor.beams.get(&proj_id).expect("Kinect beam raster");
+        let mid = (raster.height as usize / 2) * raster.width as usize + raster.width as usize / 2;
+        assert_eq!(raster.data[mid], 255);
+        assert_eq!(raster.data[0], 0);
+
+        // Watchdog falls back cleanly after 1.5 s without new frames.
+        app.settings.kinect.mode = KinectMode::Off;
+        app.tick_kinect(now + Duration::from_secs_f64(WATCHDOG_TIMEOUT_SECS + 0.1));
+        assert!(app.live.kinect.receiver().is_none());
+        assert!(!app.live.kinect.latest_report().active);
+    }
+}

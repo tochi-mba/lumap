@@ -75,11 +75,14 @@ something in it: keep your back to the projector and do not look into its lens.
 
 ## Where this stands
 
-- Not built yet: a role called *Backup*, and a one-second handover from a covered main camera
-  to a second one. The roles are *Main*, *Second view*, *Audience view*, *Drawing* and *Film
-  only*. The guide says a scanned second camera can take over hand tracking when the main one
-  is nudged in a live show; nothing in the app shows that it did. To-do:
-  `camera-a-second-camera-takes-over-softly` (the handover, and the cameras' trust table that
-  has no caller today).
+- Built in `0.17.0` (`docs/rig/several-cameras.md`): if the main camera is nudged, frozen, or
+  unplugged during a live show, a positively confirmed scanned second camera takes over hand
+  tracking softly over 1 second, the camera pill and phone remote explain why, **Put it back**
+  returns hands after 2 seconds of steadiness, **Scan again** is offered outside live shows,
+  failed cameras rest with doubling pauses (2, 4, 8 s; 60 s on password rejection), and **Main**
+  may watch for beam dimming once scanned.
+- Not built yet: a separate role literally named *Backup*. The roles are *Main*, *Second view*,
+  *Audience view*, *Drawing* and *Film only*. To-do `camera-a-second-camera-takes-over-softly`
+  tracks the remaining rig check and follow-ups.
 - The to-dos this sheet named when it was written (`use-my-phone-as-a-camera`,
   `light-borrow-a-colour`, `every-camera-earns-its-say`) are not in `todo/` now.

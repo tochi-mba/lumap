@@ -1,87 +1,132 @@
 ---
 id: dark-room-presence-and-kinect-bridge
-title: Dark-room presence and several hands over OSC (the Kinect depth bridge is not built)
+title: Dark-room presence, plug-and-play Kinect v1/v2 depth, and Game Mode OSC
 status: untested
 priority: 2
 area: scan
-gear: [webcam, projector]
+gear: [kinect, webcam, projector]
 session: camera-and-scan
-todos: [kinect-decide-wire-or-say-not-yet, vision-ir-dark-room-presence-and-hands]
+todos: [vision-ir-dark-room-presence-and-hands]
 added: 2026-12-18
 last_tested: ""
 ---
 
-**The Kinect part of this sheet cannot be tried.** The Kinect bridge is a stub: nothing in
-lumap starts it, the helper program (`tools/lumap-kinect-bridge`) sends empty data and never
-reads the sensor, and the installer does not ship it. Plugging in a Kinect gives lumap its
-colour picture only, like any webcam. The to-do `kinect-decide-wire-or-say-not-yet` is where
-the owner decides whether to build it or take it out. Do not buy or wire a Kinect for this
-sheet. What can be tried today, with an ordinary webcam, is below.
+Try plug-and-play Kinect depth sensors (Xbox 360 Kinect v1 and Xbox One Kinect v2) on Windows,
+plus dark-room presence with an ordinary webcam. lumap detects connected Kinect sensors and
+starts the bundled `lumap-kinect-bridge.exe` helper (beside `lumap.exe`) automatically.
 
-Takes about 20 minutes. You stand in the projector's light: do not look into its lens.
+Takes about 25 minutes. You stand in the projector's light: do not look into its lens.
 
 ## Setup
 
-- A dark room with the projector on, and a webcam (or the phone as a camera) that sees the
-  wall and the space in front of it. A scan of the room made with that camera.
+- **Windows PC** with lumap installed (confirm `lumap-kinect-bridge.exe` sits beside `lumap.exe`).
+- **Kinect v1 (Xbox 360 / Microsoft 1414):** plug into its **12V power adapter** and USB, and
+  install **Kinect for Windows SDK v1.8**.
+- **Kinect v2 (Xbox One):** plug into a **USB 3.0** controller/adapter with its power adapter,
+  and install **Kinect for Windows SDK v2.0**.
+- Optional fallback: a webcam (or phone camera) that sees the wall and the space in front of it.
+- A projector aimed at the wall and a scan of the room.
 - A show with an ambient scene. In **Ambient**, on the *Ambient scene* card under the room
   switch, tick *Wake on camera motion*.
-- To watch the messages: any OSC monitor on this computer, listening where lumap sends. The
-  addresses are listed in **Perform**, tab *Control*, section *OSC addresses*.
+- To watch Game Mode OSC messages: any OSC monitor on this computer listening on the port named
+  in Game Mode (default `9001`). The addresses are listed in **Perform**, tab *Control*, section
+  *OSC addresses*.
 
 ## Steps to try
 
-1. Walk out of the room for the time set under *Rest after quiet*. *See:* the badge beside the
-   switch says **Presence: Resting**, and the wall dims to its clocks.
-2. Walk back in, with only the projector's light on. *See:* **Presence: Greeting**, then
-   **Presence: Active**; the scene comes up.
-3. Sit still in the light for two minutes. *See:* the badge stays **Active**; no bar says the
-   projector was bumped.
-4. Hold one open hand up to the camera. *See:* **I see someone** beside the badge. In the OSC
-   monitor: `/lumap/hand/0` with x, y, pinch and seen.
-5. Hold up two hands, or stand two people side by side. *See in the monitor:* `/lumap/hand/0`
-   and `/lumap/hand/1`, each following its own hand.
-6. Cover the camera's lens for ten seconds, then uncover it. *See:* the badge holds what it
-   last knew; nothing wakes or sleeps because of the gap.
+### A. Plug-and-play Kinect detection and Camera card checks
+
+1. Before installing the SDK (or with the 12V power adapter unplugged on Kinect v1), plug in the
+   Kinect and open **Rig** -> **Camera**.
+   *See:* the Camera card shows clear guidance for the missing driver, missing 12V power, or
+   restarting the sensor instead of failing silently.
+2. Connect 12V power and install the matching SDK (v1.8 for Kinect v1, v2.0 for Kinect v2).
+   Restart lumap if prompted (or press **Try again** on the Camera card).
+   *See:* lumap detects the Kinect automatically, starts `lumap-kinect-bridge.exe`, and shows a
+   **live depth preview** on the Camera card.
+3. With **Kinect v1**, adjust the **tilt motor** control on the Camera card.
+   *See:* the sensor head pitches smoothly up and down and the depth preview shifts with it.
+4. Set the **wall distance** on the Camera card (or press **Use scan distance** after scanning),
+   then walk closer to and farther from the mapped wall and hold a hand near the surface.
+   *See:* **Use scan distance** fills in the measured distance from the scan, and the **wall touch
+   distance** reading updates smoothly as your hand approaches the wall.
+
+### B. Dark-room presence and beam dimming
+
+1. Turn off all room lights (total darkness, or only the projector's light).
+2. Walk out of the room for the time set under *Rest after quiet*.
+   *See:* the badge beside the switch says **Presence: Resting**, and the wall dims to its clocks.
+3. Walk back into the room in total darkness.
+   *See:* **Presence: Greeting**, then **Presence: Active**; the ambient scene comes up even with
+   the room lights off.
+4. Stand in front of the projector beam (with beam dimming enabled for the sensor/camera).
+   *See:* the projector beam dims around your body silhouette and restores cleanly when you step away.
+5. Sit still in the light for two minutes.
+   *See:* the badge stays **Active**; no bar says the projector was bumped.
+
+### C. Game Mode OSC (body, viewer, and depth hands)
+
+1. Open the OSC monitor on port `9001` (or the port set in Game Mode).
+2. Stand in front of the Kinect.
+   *See:* skeleton joint messages on `/lumap/stage/body/<id>/joint/<idx>` (`x`, `y`, `z_m`,
+   `confidence`) and viewer eye/head pose on `/lumap/stage/viewer/0` (`x`, `y`, `z`, `yaw`,
+   `pitch`, `seen`).
+3. Raise one hand and then both hands.
+   *See:* depth hand tracking on `/lumap/stage/hand/<6..11>` (with `z_m` populated), and with a
+   webcam fallback `/lumap/hand/0` and `/lumap/hand/1`.
+4. Step out of the sensor's view.
+   *See:* `/lumap/stage/viewer/0` reports `seen = 0` once when lost, and hands clear within about
+   a second and a half.
+
+### D. Webcam fallback check
+
+1. Unplug the Kinect and switch to a regular webcam. Cover its lens for ten seconds, then uncover it.
+   *See:* the badge holds what it last knew; nothing wakes or sleeps because of the gap.
+2. Unplug the webcam as well.
+   *See:* **Presence: Manual only**, and the scene stays as bright as it is set.
 
 ## What good looks like
 
-- Standing or sitting still in the beam never counts as a moved projector, and never locks
-  presence.
-- A moving look or a blinking clock on the wall never wakes an empty room.
-- Each hand keeps its number until it leaves the picture; the numbers follow the real hands
-  smoothly.
-- A hand that has gone is reported as not seen within about a second and a half, and nothing
-  it held stays held.
+- Kinect v1 and v2 are both detected automatically with zero manual CLI helper launches.
+- Missing SDK drivers, unplugged 12V power, or restart needs are named plainly on the Camera card.
+- Live depth preview, wall touch distance, and (on v1) tilt motor respond smoothly.
+- Pitch-dark presence and beam dimming work reliably without room lights.
+- Skeleton joints, viewer pose, and depth hands arrive steadily on Game Mode OSC and clear cleanly
+  when a person leaves.
+- Standing or sitting still never counts as a moved projector or locks presence.
 
 ## What a fail looks like, and what to note
 
-- An empty room that wakes by itself, or a room that goes dark with somebody in it.
-- Two hands that swap numbers, or a hand that jumps to a corner of the picture.
-- Note: how dark the room was (a phone photo with the lights as they were), which camera, the
-  badge's words, a few lines from the OSC monitor, and the newest log in
+- Camera card stays blank or silent when the SDK or 12V power is missing.
+- `lumap-kinect-bridge.exe` crashes or loops without showing its last error line and **Try again**.
+- An empty dark room wakes by itself, or a room sleeps with somebody standing in front of the Kinect.
+- Skeleton joints, viewer pose, or `/lumap/stage/hand/<6..11>` freeze, jump, or fail to send `seen = 0`.
+- Note: Kinect model (v1 / 1414 or v2), SDK version installed, USB controller (USB 3.0 for v2),
+  exact Camera card wording, a few lines from the OSC monitor, and the newest log in
   `%LOCALAPPDATA%\lumap\logs`.
 
 ## Edge cases to poke
 
-- Pitch dark, with a black wall: the badge should say **Presence: Cannot see**, not Dark.
-- Two people crossing in front of the wall: do the hand numbers stay with their people?
-- *Less sensitive*, *Normal* and *More sensitive* on the card.
-- Unplug the camera: **Presence: Manual only**, and the scene stays as bright as it is set.
+- Unplug the Kinect mid-session and plug it back in: does lumap retry with growing waits (2, 4, 8,
+  16, 32 s) and reconnect cleanly, or recover on **Try again**?
+- Pitch dark with only a webcam (no Kinect): the badge should say **Presence: Cannot see**, not Dark.
+- Two people crossing in front of the Kinect: do body IDs and `/lumap/stage/hand/<6..11>` stay
+  consistent?
+- *Less sensitive*, *Normal* and *More sensitive* on the Ambient scene card.
 
 ## Back to normal
 
-- Untick *Wake on camera motion* if it was off before. Close the OSC monitor.
+- Untick *Wake on camera motion* if it was off before. Close the OSC monitor. Leave the Kinect
+  aimed or unplug it if finished.
 
 ## Where this stands
 
-- Not built yet, and not to be tried: starting `lumap-kinect-bridge`; depth and skeleton
-  joints on `/lumap/stage/body/<id>/joint/<idx>`; a viewer's eye on `/lumap/stage/viewer/0`
-  (the list of OSC addresses in lumap says *Planned, not sent yet* for both); falling back from
-  the depth bridge to the webcam; the bridge reconnecting. To-do: `kinect-decide-wire-or-say-not-yet`,
-  and after it `kinect-bridge-says-why-it-stopped`, `kinect-bridge-socket-blocks-on-windows`
-  and `kinect-empty-mask-must-not-mean-nobody`.
-- `/lumap/stage/touch/<id>` is sent, but for somebody staying in a camera zone, not for a
-  finger on the wall: this sheet used to say otherwise.
+- Plug-and-play Kinect v1 and v2 detection, bundled `lumap-kinect-bridge.exe` startup, Camera card
+  diagnostics (driver prompt for SDK v1.8 / v2.0, 12V power check, restart, **Try again**), live
+  depth preview, wall distance with **Use scan distance**, wall touch distance, Kinect v1 tilt
+  motor, dark-room presence, beam dimming, and Game Mode OSC
+  (`/lumap/stage/body/<id>/joint/<idx>`, `/lumap/stage/viewer/0`, `/lumap/stage/hand/<6..11>`) are
+  wired and ready to verify on real Kinect hardware.
+- `/lumap/stage/touch/<id>` is sent for somebody staying in a camera zone.
 - Open to-dos for the dark: `vision-ir-dark-room-presence-and-hands`,
   `hands-no-false-signs-in-a-full-room`.

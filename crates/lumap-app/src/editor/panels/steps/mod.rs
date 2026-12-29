@@ -52,6 +52,7 @@ pub mod game_launcher;
 pub mod gamepad_ui;
 pub mod hand_marks;
 pub mod haptic_studio;
+pub mod kinect_ui;
 pub mod lamp_menu;
 pub mod lamp_ui;
 mod last_light_ui;

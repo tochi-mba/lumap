@@ -48,6 +48,14 @@ and once on X11 (`echo $XDG_SESSION_TYPE` says which you are on).
 - Note: operating system and version, desktop session (Windows, Wayland, or X11), which **Copy**
   button was pressed, and what arrived in the text editor.
 
+## Edge cases to poke
+
+- Test on Windows, Linux Wayland, and Linux X11 (`echo $XDG_SESSION_TYPE`), noting any difference between `Ctrl+C`/`Ctrl+V` and clicking **Copy**.
+- With an empty clipboard or non-text content (such as a screenshot), press `Ctrl+V` inside a lumap text box: nothing should crash or paste garbage.
+- Copy a long invite URL with query parameters and paste it into the text editor: verify no characters are truncated or mangled.
+- Open a page with an invite link, close it without clicking **Copy link**, and verify your previous clipboard text is untouched.
+- Paste into both a surface name field and the `Ctrl+K` command search box to make sure both accept clipboard text.
+
 ## Back to normal
 
 - Close the test text editor without saving. Nothing in the show needs to be changed.

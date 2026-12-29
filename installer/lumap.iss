@@ -73,6 +73,7 @@ Name: "startup"; Description: "When this computer starts, put the last show on t
 [Files]
 Source: "prepare-upgrade.ps1"; Flags: dontcopy
 Source: "{#Source}\lumap\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\lumap\lumap-kinect-bridge.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lumap\ffmpeg\*"; DestDir: "{app}\ffmpeg"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\models\*"; DestDir: "{app}\models"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Source}\lumap\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
