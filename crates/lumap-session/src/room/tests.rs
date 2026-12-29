@@ -435,11 +435,11 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
         state
     };
     let (one, three) = (run(1.0), run(3.0));
-    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
+    assert!((one.light.clock - 1.0).abs() < 1e-9, "{}", one.light.clock);
     assert!(
-        (three.clock - 3.0).abs() < 1e-9,
+        (three.light.clock - 3.0).abs() < 1e-9,
         "three times the pace, not nine: {}",
-        three.clock
+        three.light.clock
     );
     // The scan's one line, a third of the size.
     let line = one.light.trace.as_ref().unwrap();
@@ -449,7 +449,11 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     // Turning the speed up changes the pace from here on, never where the light is.
     let mut state = run(1.0);
     let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
+    assert!(
+        (state.light.clock - 1.2).abs() < 1e-9,
+        "{}",
+        state.light.clock
+    );
     assert_eq!((frame.width, frame.height), (106, 60));
     // The light is on the line; away from it, only at most the faint edge of its bloom.
     let lit = |x: usize, y: usize| frame.rgba[(y * 106 + x) * 4 + 3];
@@ -465,7 +469,7 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     assert!((30..75).all(|x| lit(x, 55) < 20));
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
-    assert!((state.clock - 1.2).abs() < 1e-9);
+    assert!((state.light.clock - 1.2).abs() < 1e-9);
     // No scan: nothing to run along, and a clear frame.
     let mut bare = State::default();
     let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);

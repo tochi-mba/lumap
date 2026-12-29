@@ -481,6 +481,8 @@ impl RoomEffect {
             Self::Letters
                 | Self::ShadowFill
                 | Self::ShadowMonsters
+                | Self::KeepShadow
+                | Self::SecondAgo
                 | Self::Snow
                 | Self::Bounce
                 | Self::MarbleRun
@@ -620,7 +622,7 @@ impl RoomEffect {
             | Self::Thunderstorm => true,
             Self::River => true,
             Self::SecondAgo => false,
-            Self::KeepShadow => false,
+            Self::KeepShadow => true,
             Self::Stillness => true,
         }
     }
