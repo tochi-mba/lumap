@@ -591,14 +591,14 @@ fn warp_rgba(src: &Rgba, field: &SlideField) -> Rgba {
         let (x1, y1) = ((x0 + 1).min(wu - 1), (y0 + 1).min(h as usize - 1));
         let (tx, ty) = (sx - x0 as f64, sy - y0 as f64);
         let mut out = [255u8; 4];
-        for c in 0..3 {
+        for (c, output) in out[..3].iter_mut().enumerate() {
             let p00 = f64::from(src.data[(y0 * wu + x0) * 4 + c]);
             let p10 = f64::from(src.data[(y0 * wu + x1) * 4 + c]);
             let p01 = f64::from(src.data[(y1 * wu + x0) * 4 + c]);
             let p11 = f64::from(src.data[(y1 * wu + x1) * 4 + c]);
             let top = p00 * (1.0 - tx) + p10 * tx;
             let bot = p01 * (1.0 - tx) + p11 * tx;
-            out[c] = (top * (1.0 - ty) + bot * ty).round().clamp(0.0, 255.0) as u8;
+            *output = (top * (1.0 - ty) + bot * ty).round().clamp(0.0, 255.0) as u8;
         }
         out
     })

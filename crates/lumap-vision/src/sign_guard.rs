@@ -806,7 +806,7 @@ mod tests {
         let pinch_pose = hand(Held::Pinch, base, 60.0, 2);
         let mut still_on = true;
         for step in 0..135 {
-            let t = step as f64 / 30.0;
+            let t = f64::from(step) / 30.0;
             let out = guard.filter(&pinch_pose, &reading(Gesture::Pinch, 0.9), t, &[]);
             still_on &= out[gesture_index(Gesture::Pinch)].accepted;
         }
@@ -836,7 +836,7 @@ mod tests {
         let base = Vec2::new(300.0, 340.0);
         // Hold still long enough to latch the pinch.
         for step in 0..12 {
-            let t = step as f64 / 30.0;
+            let t = f64::from(step) / 30.0;
             let pose = hand(Held::Pinch, base, 60.0, 1);
             let _ = guard.filter(&pose, &reading(Gesture::Pinch, 0.95), t, &[]);
         }

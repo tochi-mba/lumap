@@ -234,7 +234,7 @@ impl BundleProblem {
         Some(out)
     }
 
-    fn total_cost(&self, res: &[f64], sigma: f64) -> f64 {
+    fn total_cost(res: &[f64], sigma: f64) -> f64 {
         res.iter().map(|r| huber_val(*r / sigma)).sum()
     }
 
@@ -258,7 +258,7 @@ impl BundleProblem {
             let r = self.all_residuals(&self.params)?;
             let mut abs_r: Vec<f64> = r.iter().map(|v| v.abs()).collect();
             let sigma = (1.4826 * median(&mut abs_r)?).max(min_sigma);
-            let was = self.total_cost(&r, sigma);
+            let was = Self::total_cost(&r, sigma);
             let (u, g_c, point_cache) = self.build_schur(sigma)?;
             last_sigma = sigma;
             last_u.clone_from(&u);
@@ -289,7 +289,7 @@ impl BundleProblem {
                     t.pt = sub3(t.pt, d_pt);
                 }
                 if let Some(rn) = self.all_residuals(&next_p) {
-                    let now = self.total_cost(&rn, sigma);
+                    let now = Self::total_cost(&rn, sigma);
                     if now < was {
                         let rel = (was - now) / was.max(1e-12);
                         self.params = next_p;

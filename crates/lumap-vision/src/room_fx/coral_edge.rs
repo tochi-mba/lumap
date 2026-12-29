@@ -101,7 +101,7 @@ impl BlockCap {
             self.counts[cell] += 1;
         }
         let mut scales = [1.0f32; BLOCK_COLS * BLOCK_ROWS];
-        for c in 0..(BLOCK_COLS * BLOCK_ROWS) {
+        for (c, scale) in scales.iter_mut().enumerate() {
             if self.counts[c] == 0 {
                 continue;
             }
@@ -112,7 +112,7 @@ impl BlockCap {
             } else {
                 1.0
             };
-            scales[c] = s;
+            *scale = s;
             self.prev[c] = mean * s;
         }
         for (i, v) in buf.iter_mut().enumerate() {

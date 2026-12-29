@@ -288,7 +288,7 @@ impl WallClassifier {
         let mut differ = 0usize;
         let mut valid = 0usize;
         let mut deltas = Vec::with_capacity(obs.len() / 2);
-        for i in 0..obs.len() {
+        for (i, &o) in obs.iter().enumerate() {
             if !input.reach[i] {
                 continue;
             }
@@ -301,7 +301,6 @@ impl WallClassifier {
                 continue;
             }
             valid += 1;
-            let o = obs[i];
             let mid = 0.5 * (e_lo + e_hi);
             let raw_delta = (o - mid) / input.gain.max(0.1);
             deltas.push(raw_delta);
@@ -415,7 +414,7 @@ impl WallClassifier {
         }
         let alpha = (1.0 - (-dt / AMBIENT_TAU_SECS).exp()) as f32;
         let gain = input.gain.max(0.1);
-        for i in 0..obs.len() {
+        for (i, &o) in obs.iter().enumerate() {
             if !input.reach[i] || labels[i] != CellLabel::Empty {
                 continue;
             }
@@ -456,13 +455,12 @@ impl WallClassifier {
                 let dy = b.centroid.1 - centroid.1;
                 dx.hypot(dy) <= 6.0
             });
-            let (id, first_seen, is_person) = match matched {
-                Some(prev) => (prev.id, prev.first_seen, prev.is_person || person_hit),
-                None => {
-                    let id = self.next_id;
-                    self.next_id = self.next_id.saturating_add(1);
-                    (id, input.t_secs, person_hit)
-                }
+            let (id, first_seen, is_person) = if let Some(prev) = matched {
+                (prev.id, prev.first_seen, prev.is_person || person_hit)
+            } else {
+                let id = self.next_id;
+                self.next_id = self.next_id.saturating_add(1);
+                (id, input.t_secs, person_hit)
             };
             if !is_person && input.t_secs - first_seen >= FURNITURE_AGE_SECS && added.is_none() {
                 let offsets: Vec<f32> = cells

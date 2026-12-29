@@ -227,6 +227,7 @@ pub struct CodedReading {
 }
 
 /// Measures every side of `area_idx` using coded inset photo pairs in linear light.
+#[allow(clippy::too_many_arguments)] // Keep the captured inputs explicit at the call site.
 pub fn measure_coded(
     sides: &[Side],
     area_idx: usize,

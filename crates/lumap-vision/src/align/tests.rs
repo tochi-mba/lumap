@@ -796,7 +796,7 @@ fn coded_inset_measures_box_in_front_of_wall_within_03px_across_8_photos() {
             r.median
         );
         let sigma = res.sigma_px[i].unwrap();
-        assert!(sigma >= 0.035 && sigma < 0.25, "side {i} sigma {sigma}");
+        assert!((0.035..0.25).contains(&sigma), "side {i} sigma {sigma}");
     }
 }
 

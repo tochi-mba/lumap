@@ -22,7 +22,7 @@ use std::collections::HashMap;
 pub const MAX_MULTI_VIEW_POINTS: usize = 500;
 /// Minimum shared points needed to initialize the seed camera pair.
 const MIN_PAIR_POINTS: usize = 40;
-/// Minimum 3D-to-2D correspondences required to localize an extra view via PnP.
+/// Minimum 3D-to-2D correspondences required to localize an extra view via `PnP`.
 const MIN_PNP_POINTS: usize = 6;
 /// Focal lengths tried during seed-pair initialization, as shares of picture width.
 const FOCAL_SCALES: [f64; 8] = [0.45, 0.55, 0.67, 0.82, 1.0, 1.22, 1.5, 1.85];

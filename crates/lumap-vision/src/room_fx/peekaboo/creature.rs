@@ -154,7 +154,7 @@ impl Creature {
             (to[0] * o[0] + to[1] * o[1]) / len * far,
         ];
         // Soft upward wall-bounce glow tying the peeking creature to the real shelf lip.
-        self.wall_bounce(
+        Self::wall_bounce(
             out,
             fields,
             wall_relief,
@@ -212,7 +212,6 @@ impl Creature {
     /// Soft upward glow fanning from the shelf lip behind the creature.
     #[allow(clippy::too_many_arguments)]
     fn wall_bounce(
-        &self,
         out: &mut Rgba,
         fields: &RoomFields,
         wall_relief: f32,

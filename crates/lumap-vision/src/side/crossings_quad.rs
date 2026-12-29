@@ -582,7 +582,7 @@ mod tests {
         ];
         let arc_tl: Vec<Vec2> = (0..=8)
             .map(|i| {
-                let a = std::f64::consts::PI + (i as f64 / 8.0) * std::f64::consts::FRAC_PI_2;
+                let a = std::f64::consts::PI + (f64::from(i) / 8.0) * std::f64::consts::FRAC_PI_2;
                 Vec2::new(r + a.cos() * r, r + a.sin() * r)
             })
             .collect();
@@ -703,7 +703,7 @@ mod tests {
             }
             (0..=8)
                 .map(|i| {
-                    let a = start + (i as f64 / 8.0) * std::f64::consts::FRAC_PI_2;
+                    let a = start + (f64::from(i) / 8.0) * std::f64::consts::FRAC_PI_2;
                     Vec2::new(cx + a.cos() * eff, cy + a.sin() * eff)
                 })
                 .collect()

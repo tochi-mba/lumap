@@ -493,8 +493,7 @@ pub fn refine_correction_map(
     };
     let n = map.gain_rgb.len().min(observed_linear.len());
     let mut clipped = 0usize;
-    for i in 0..n {
-        let obs = observed_linear[i];
+    for (i, &obs) in observed_linear.iter().take(n).enumerate() {
         if !valid_albedo(obs) {
             continue;
         }
@@ -571,8 +570,8 @@ pub fn render_fade_frame_into(
             continue;
         }
         let corr = correction.gain_rgb[i];
-        for c in 0..3 {
-            let lin = (level + (corr[c] - level) * t).clamp(0.0, level);
+        for (c, &gain) in corr.iter().enumerate() {
+            let lin = (level + (gain - level) * t).clamp(0.0, level);
             out.data[off + c] = linear_to_srgb_u8(lin);
         }
         out.data[off + 3] = 255;

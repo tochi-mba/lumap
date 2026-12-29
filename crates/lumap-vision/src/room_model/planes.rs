@@ -162,8 +162,8 @@ pub fn shared_edge_homography(
     if used < 2 {
         return None;
     }
-    for d in 0..3 {
-        ata[d][d] += 1e-8;
+    for (d, row) in ata.iter_mut().enumerate() {
+        row[d] += 1e-8;
     }
     let e = solve_3x3(ata, atb)?;
     Some(compose_shared_homography(h_f, e, crease))
@@ -226,8 +226,8 @@ fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
     for col in 0..3 {
         let mut pivot = col;
         let mut best = a[col][col].abs();
-        for row in (col + 1)..3 {
-            let v = a[row][col].abs();
+        for (row, coefficients) in a.iter().enumerate().skip(col + 1) {
+            let v = coefficients[col].abs();
             if v > best {
                 best = v;
                 pivot = row;
@@ -240,13 +240,15 @@ fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
             a.swap(col, pivot);
             b.swap(col, pivot);
         }
-        let diag = a[col][col];
-        for row in (col + 1)..3 {
-            let f = a[row][col] / diag;
-            for k in (col + 1)..3 {
-                a[row][k] -= f * a[col][k];
+        let coefficients = a[col];
+        let pivot_value = b[col];
+        let diag = coefficients[col];
+        for (row, value) in a.iter_mut().zip(&mut b).skip(col + 1) {
+            let factor = row[col] / diag;
+            for (coefficient, pivot_coefficient) in row.iter_mut().zip(coefficients).skip(col + 1) {
+                *coefficient -= factor * pivot_coefficient;
             }
-            b[row] -= f * b[col];
+            *value -= factor * pivot_value;
         }
     }
     let mut x = [0.0_f64; 3];

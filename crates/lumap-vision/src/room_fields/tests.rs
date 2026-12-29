@@ -660,9 +660,9 @@ fn occluder_anchors_snaps_and_orients_rail_and_curtain_rim_anchors() {
     // Verified upright rail placed slightly left of the curtain edge with inverted normal (+1, 0).
     let mut rail = feature(
         FeatureKind::Upright,
-        167.0 / w as f64,
+        167.0 / f64::from(w),
         0.2,
-        169.0 / w as f64,
+        169.0 / f64::from(w),
         0.8,
     );
     rail.normal = [1.0, 0.0];

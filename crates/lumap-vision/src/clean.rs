@@ -596,7 +596,9 @@ mod tests {
                         ^ seed.wrapping_mul(131)
                         ^ salt.wrapping_mul(17))
                         % 19;
-                    let q = (base_val(x) + hval as f64 - 9.0).round().clamp(0.0, 255.0) as u8;
+                    let q = (base_val(x) + f64::from(hval) - 9.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
                     [q, q, q]
                 })
             };

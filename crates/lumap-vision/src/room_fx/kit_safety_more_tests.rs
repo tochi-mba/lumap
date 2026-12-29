@@ -27,7 +27,7 @@ use crate::trace::Trace;
 const RATE: usize = 30;
 
 fn hostile_nature_drive<'a>(fields: &'a RoomFields, people: &'a Gray, i: usize) -> NatureDrive<'a> {
-    let on = (i / 3) % 2 == 0;
+    let on = (i / 3).is_multiple_of(2);
     let pulse = if on { 1.0 } else { 0.0 };
     NatureDrive {
         fields,

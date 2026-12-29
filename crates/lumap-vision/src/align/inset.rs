@@ -151,12 +151,11 @@ pub fn sample_linear(img: &Gray, p: Vec2, response: Option<&CameraResponse>) -> 
         return 0.0;
     }
     let fb;
-    let curve = match response {
-        Some(r) => r,
-        None => {
-            fb = CameraResponse::fallback(0, 0.0);
-            &fb
-        }
+    let curve = if let Some(r) = response {
+        r
+    } else {
+        fb = CameraResponse::fallback(0, 0.0);
+        &fb
     };
     let max_x = f64::from(img.width - 1);
     let max_y = f64::from(img.height - 1);
@@ -391,6 +390,11 @@ pub fn draw_single_coded_frame(
     } else {
         (base_level, lit_level)
     };
+    struct PreparedArea {
+        outer: Vec<Vec2>,
+        inner: Option<Vec<Vec2>>,
+        bbox: [u32; 4],
+    }
     let mut out = Gray::from_fn(size.0, size.1, |_, _| bg);
     if size.0 == 0 || size.1 == 0 {
         return out;
@@ -398,11 +402,6 @@ pub fn draw_single_coded_frame(
     // Prepare front-to-back occlusion records (highest z checked first).
     let mut order: Vec<usize> = (0..areas.len()).collect();
     order.sort_by(|&a, &b| areas[b].z.cmp(&areas[a].z).then_with(|| b.cmp(&a)));
-    struct PreparedArea {
-        outer: Vec<Vec2>,
-        inner: Option<Vec<Vec2>>,
-        bbox: [u32; 4],
-    }
     let prepared: Vec<PreparedArea> = order
         .into_iter()
         .filter_map(|idx| {
@@ -664,7 +663,7 @@ mod tests {
         assert_eq!(a.get(60, 40), DEFAULT_BASE_LEVEL);
 
         let blown_photo = Rgba::from_fn(120, 80, |x, y| {
-            let v = if x >= 40 && x <= 110 && y >= 20 && y <= 60 {
+            let v = if (40..=110).contains(&x) && (20..=60).contains(&y) {
                 252
             } else {
                 40

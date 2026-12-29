@@ -1,4 +1,4 @@
-use super::*;
+use super::{lamp_tone, share, Cell, Icicle, Lamp, Rng, ICICLES};
 
 /// The colour of the lamp nearest `p` and how much of it shows there, within `reach` of one.
 pub(super) fn lit_by(
