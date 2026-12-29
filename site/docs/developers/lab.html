@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="build.html">Building lumap from source</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -366,7 +378,9 @@ a projector's picture is always drawn this way with each screen a dark card carr
 name, and <code>GET /lab/ui.png</code> answers <code>409</code> while a screen is uncovered or the screen picker is
 open (cover the screens with <em><a class="term" data-term="screen-or-window" href="../design/screens.html">Cover all</a></em> first). No switch lets them out. <a class="term" data-term="keep" href="../perform/party.html">Keep</a> the editor window up during a show: while it is minimised, eframe sleeps 10 ms
 every frame, so the projectors run a little slower.
-<code>GET /lab/ui/tree</code> returns accessible <a class="term" data-term="widget" href="../design/widgets.html">widgets</a>; <code>POST /lab/ui</code> injects ONE event, a single
+<code>GET /lab/ui/tree</code> returns accessible <a class="term" data-term="widget" href="../design/widgets.html">widgets</a>, with window titles offered to be shown again or
+listed in the open window picker replaced by <code>(the title of a window)</code> (also inside longer labels
+and values); clicking a picker row by its <code>rect</code> with <code>click_at</code> still selects it. <code>POST /lab/ui</code> injects ONE event, a single
 object named by <code>kind</code> (not a list): <code>{&quot;kind&quot;: &quot;click&quot;, &quot;label&quot;: &quot;Scan the room&quot;}</code> (with
 <code>&quot;nth&quot;: 1</code> for the second of that label), <code>{&quot;kind&quot;: &quot;click_at&quot;, &quot;x&quot;: 120, &quot;y&quot;: 40}</code>,
 <code>{&quot;kind&quot;: &quot;type&quot;, &quot;label&quot;: &quot;Name&quot;, &quot;text&quot;: &quot;Dream&quot;}</code> (no <code>label</code>: the focused field; with
@@ -669,7 +683,43 @@ flashes, and projector wall toasts cleanly while live.</p>
 <li>Unknown surface, output, cue, and look errors from the command bus append up to three nearest known names (<code>Did you mean ...?</code>).</li>
 <li>Unclassified free-form <code>Reply::Error</code> strings keep the legacy <code>{&quot;error&quot;: &quot;...&quot;}</code> body so existing callers stay compatible.</li>
 </ul>
-<p>Common codes include <code>unauthorized</code>, <code>forbidden_origin</code>, <code>forbidden_host</code>, <code>paused_at_editor</code>, <code>operator_busy</code>, <code>window_not_open</code>, <code>no_camera</code>, <code>camera_asleep</code>, <code>camera_frozen</code>, <code>camera_needs_restart</code>, <code>camera_busy</code>, <code>scan_waiting_advice</code>, <code>scan_already_running</code>, <code>show_running</code>, <code>unknown_surface</code>, <code>unknown_projector</code>, <code>unknown_cue</code>, <code>unknown_look</code>, <code>unknown_param</code>, <code>nothing_to_undo</code>, <code>go_guard_held</code>, <code>manual_override</code>, <code>no_show_file</code>, <code>stopped_at_editor</code>, <code>bad_request</code>, <code>not_found</code>, <code>method_not_allowed</code>, <code>body_too_large</code>, <code>timeout</code>, <code>lab_shutting_down</code>, <code>request_dropped</code>, <code>mcp_timeout</code>, and <code>mcp_profile_forbidden</code>.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Structured refusals"><table class="api-table">
+<thead><tr><th scope="col">Code</th><th scope="col">Status</th><th scope="col">Why</th><th scope="col">Fix</th><th scope="col">Retry (ms)</th></tr></thead>
+<tbody>
+<tr><td><code>unauthorized</code></td><td>401</td><td>The request is missing a valid X-Lumap-Lab session token.</td><td><code>GET /lab/ping</code> (read <code>session.json</code> for the current token)</td><td>-</td></tr>
+<tr><td><code>forbidden_origin</code></td><td>403</td><td>Browser requests carrying an Origin header are blocked for security.</td><td>Ask a person to send the request from a local script without an Origin header</td><td>-</td></tr>
+<tr><td><code>forbidden_host</code></td><td>403</td><td>Only loopback Host headers matching the bound port are accepted.</td><td><code>GET /lab/ping</code> with <code>Host: 127.0.0.1:7414</code></td><td>-</td></tr>
+<tr><td><code>paused_at_editor</code></td><td>423</td><td>The operator paused lab automation from the editor Lab pill.</td><td>Ask the person at the editor to click Resume on the Lab pill</td><td>2000</td></tr>
+<tr><td><code>operator_busy</code></td><td>409</td><td>The person at the editor is interacting with the UI or has a dialog open.</td><td><code>GET /lab/rig</code></td><td>1500</td></tr>
+<tr><td><code>window_not_open</code></td><td>409</td><td>A projector frame can only be captured while its output window is open.</td><td><code>{&quot;do&quot;:&quot;open_window&quot;}</code></td><td>-</td></tr>
+<tr><td><code>no_camera</code></td><td>409</td><td>No camera is configured or connected for this show.</td><td><code>GET /lab/camera.json</code></td><td>-</td></tr>
+<tr><td><code>camera_asleep</code></td><td>503</td><td>The camera did not send a live room picture in time (for example, a phone screen went to sleep).</td><td>Ask the person to wake the phone or open the camera app</td><td>3000</td></tr>
+<tr><td><code>camera_frozen</code></td><td>503</td><td>The camera is repeating identical frames instead of sending fresh video.</td><td>Ask the person to restart the camera stream or check the camera cable</td><td>3000</td></tr>
+<tr><td><code>camera_needs_restart</code></td><td>503</td><td>The camera stopped streaming live frames and cannot recover on its own.</td><td>Ask the person to turn the camera off and back on</td><td>-</td></tr>
+<tr><td><code>camera_busy</code></td><td>409</td><td>The camera is held busy so photos, scans, and recordings are temporarily paused.</td><td><code>{&quot;do&quot;:&quot;camera&quot;,&quot;busy&quot;:false}</code></td><td>2000</td></tr>
+<tr><td><code>scan_waiting_advice</code></td><td>409</td><td>A room scan is paused waiting for confirmation or adjustment advice.</td><td><code>{&quot;do&quot;:&quot;scan_control&quot;,&quot;verb&quot;:&quot;accept&quot;}</code></td><td>-</td></tr>
+<tr><td><code>scan_already_running</code></td><td>409</td><td>A room scan or wall check already owns the projectors and camera.</td><td><code>GET /lab/rig</code></td><td>2000</td></tr>
+<tr><td><code>show_running</code></td><td>409</td><td>Show mode or a running show prevents destructive edits while the wall is live.</td><td><code>GET /lab/state?brief=1</code> (wait until <code>run</code> is null or <code>live</code> is false)</td><td>2000</td></tr>
+<tr><td><code>unknown_surface</code></td><td>404</td><td>No surface in the current show matches that id or name.</td><td><code>GET /lab/state?brief=1</code> (includes up to three nearest names)</td><td>-</td></tr>
+<tr><td><code>unknown_projector</code></td><td>404</td><td>No projector output in the current show matches that id.</td><td><code>GET /lab/state?brief=1</code> (includes up to three nearest names)</td><td>-</td></tr>
+<tr><td><code>unknown_cue</code></td><td>404</td><td>No cue in the current show matches that request.</td><td><code>GET /lab/state?brief=1</code> (includes up to three nearest names)</td><td>-</td></tr>
+<tr><td><code>unknown_look</code></td><td>404</td><td>No built-in look matches that name.</td><td><code>GET /lab/state?brief=1</code> (includes up to three nearest names)</td><td>-</td></tr>
+<tr><td><code>unknown_param</code></td><td>400</td><td>No parameter in the current show matches that address.</td><td><code>GET /lab/state?brief=1</code></td><td>-</td></tr>
+<tr><td><code>nothing_to_undo</code></td><td>409</td><td>There are no steps available on the undo or redo stack.</td><td><code>GET /lab/state?brief=1</code></td><td>-</td></tr>
+<tr><td><code>go_guard_held</code></td><td>409</td><td>The GO guard is holding the next cue to prevent accidental double-triggers.</td><td><code>GET /lab/state?brief=1</code></td><td>1000</td></tr>
+<tr><td><code>manual_override</code></td><td>409</td><td>Manual ambient takeover is active, so rules leave the scene alone.</td><td><code>{&quot;do&quot;:&quot;ambient&quot;,&quot;hold&quot;:false}</code></td><td>-</td></tr>
+<tr><td><code>no_show_file</code></td><td>409</td><td>The current show has not been saved to a file path yet.</td><td><code>{&quot;do&quot;:&quot;save&quot;,&quot;path&quot;:&quot;show.lumap&quot;}</code></td><td>-</td></tr>
+<tr><td><code>stopped_at_editor</code></td><td>409</td><td>The person at the editor clicked Stop on the active lab task.</td><td>Ask the person at the editor before running again</td><td>-</td></tr>
+<tr><td><code>bad_request</code></td><td>400</td><td>The request syntax, query parameter, id, or JSON body was invalid.</td><td><code>GET /lab/state?brief=1</code></td><td>-</td></tr>
+<tr><td><code>not_found</code></td><td>404</td><td>No lab endpoint exists at that path.</td><td><code>GET /lab/ping</code></td><td>-</td></tr>
+<tr><td><code>method_not_allowed</code></td><td>405</td><td>That endpoint requires a different HTTP method.</td><td><code>GET /lab/ping</code> (or the method named in <code>fix</code>)</td><td>-</td></tr>
+<tr><td><code>body_too_large</code></td><td>413</td><td>The request body exceeded the server size limit.</td><td><code>POST /lab/act</code> with smaller bodies</td><td>-</td></tr>
+<tr><td><code>timeout</code></td><td>504</td><td>The app did not respond before the request timeout expired.</td><td><code>GET /lab/ping</code></td><td>1000</td></tr>
+<tr><td><code>lab_shutting_down</code></td><td>503</td><td>The lab server is shutting down and cannot serve new requests.</td><td>Ask the person to restart lumap with <code>--lab</code></td><td>2000</td></tr>
+<tr><td><code>request_dropped</code></td><td>500</td><td>The app dropped the pending request before sending a reply.</td><td><code>GET /lab/ping</code></td><td>500</td></tr>
+<tr><td><code>mcp_timeout</code></td><td>504</td><td>The editor did not execute the MCP bus command within 3 seconds.</td><td><code>GET /lab/ping</code></td><td>1000</td></tr>
+<tr><td><code>mcp_profile_forbidden</code></td><td>403</td><td>The active MCP capability profile does not expose that tool.</td><td>Ask the person to restart the MCP server with the show or studio profile</td><td>-</td></tr>
+</tbody></table></div>
 <h3 id="post-labproof-proof-sheet"><code>POST /lab/proof</code> (<code>proof-sheet</code>) <a class="heading-link" href="#post-labproof-proof-sheet" aria-label="Link to: POST /lab/proof (proof-sheet)"><span aria-hidden="true">#</span></a></h3>
 <p>Steps through cues (<code>{&quot;cues&quot;: &quot;all&quot;}</code> for every non-hit cue or the current look when no cues exist, <code>{&quot;cues&quot;: &quot;current&quot;}</code> for the current look only, or <code>{&quot;cues&quot;: [&quot;id-or-name&quot;, ...]}</code> with optional <code>&quot;surfaces&quot;: [...]</code>), waits out fades, waits up to <code>20 s</code> with a status warning if room presence sees someone in the view, photographs through the camera, projects what was meant into camera pixels via each projector's room scan map, and scores every surface worst-first using <code>outline_check</code> (edges), <code>glare_check</code> + <code>lint</code> (light), and meant-vs-captured diff (<code>nothing_arrived</code>). Without a scan, degrades gracefully to <code>photos_only</code>. Writes the visual proof sheet PNG locally to <code>sheet_path</code> and omits <code>sheet_png_base64</code> (<code>photos_local_only: true</code>) unless <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> photo permission (<code>allow_photos</code>) is enabled. Returns JSON:
 <code>{&quot;ok&quot;: true, &quot;mode&quot;: &quot;scanned&quot; | &quot;photos_only&quot; | &quot;mixed&quot;, &quot;sheet_path&quot;, &quot;sheet_png_base64&quot;, &quot;photos_local_only&quot;, &quot;warnings&quot;: [...], &quot;marks&quot;: [{&quot;scene&quot;, &quot;cue_id&quot;, &quot;cue_name&quot;, &quot;surface&quot;, &quot;projector&quot;, &quot;mark&quot;, &quot;severity&quot;, &quot;summary&quot;, &quot;edge_offset_px&quot;, &quot;meant_luma&quot;, &quot;captured_luma&quot;, &quot;glare_peak&quot;, &quot;lint_codes&quot;, &quot;fix&quot;}, ...], &quot;scenes&quot;: [...]}</code>. Every non-<code>ok</code> mark carries a directly runnable <code>fix</code> action payload for <code>POST /lab/act</code>.</p>
@@ -684,7 +734,7 @@ flashes, and projector wall toasts cleanly while live.</p>
             <a class="prev" rel="prev" href="mcp.html"><span>Previous</span>MCP</a>
             <a class="next" rel="next" href="logs.html"><span>Next</span>The logs</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

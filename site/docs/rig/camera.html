@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -211,7 +223,7 @@
           <li class="level-2"><a href="#where-the-pictures-go">Where the pictures go</a></li>
           <li class="level-3"><a href="#agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show</a></li>
           <li class="level-3"><a href="#a-camera-at-an-address-waits-for-your-yes">A camera at an address waits for your yes</a></li>
-          <li class="level-2"><a href="#cameras-for-a-dark-room">Cameras for a dark room</a></li>
+          <li class="level-2"><a href="#depth-sensors-planned">Depth sensors (planned)</a></li>
           <li class="level-2"><a href="#use-my-phone">Use my phone</a></li>
         </ul>
       </nav>
@@ -319,7 +331,7 @@ settings back after each:</p>
 <summary>How it works</summary>
 <p>One camera is set at a time. A scan or a check comes first: hands give the camera back as it starts, and have it set
 again afterwards. Hands also leave the camera as it is while the show is filmed, while its picture is content on the
-wall, while <strong><a class="term" data-term="borrow-a-colour" href="../design/library.html#light-and-set-up">Borrow a Colour</a></strong> looks through it, and while it keeps the projector's light out of people's eyes. With a
+wall, while <strong><a class="term" data-term="borrow-a-colour" href="../design/library.html#borrow-a-colour">Borrow a Colour</a></strong> looks through it, and while it keeps the projector's light out of people's eyes. With a
 <strong>Drawing webcam</strong>, that is the one set for hands.</p>
 <p>If the camera is unplugged meanwhile, or lumap ends without warning, its own settings are kept on this computer. lumap
 puts them back when it next starts or next sets that camera. A setting you change in the camera's own app meanwhile
@@ -354,10 +366,11 @@ over a live show.</p>
 <li>Click it to see what the camera is used for, whether a film or scan photo is kept, and what may be sent on.</li>
 <li>Press <strong>Turn the camera off</strong> to make everything let go of every camera. A camera's picture on the wall goes black,
 a film under way ends, every live camera preview (including the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s camera preview and published
-<code>/api/companion/view.png</code>) is cleared immediately, and <strong>The camera is off</strong> is shown with <strong>Turn the camera on
-again</strong>. This choice is saved in your computer's settings, stays off after a restart, and appears on the
-<strong>Before you go live</strong> check.</li>
-<li>Press <strong>Turn the camera on again</strong> when you want them back.</li>
+<code>/api/companion/view.png</code>) is cleared immediately, any active 30-second companion camera-view ask window ends so
+turning the camera back on does not resume sending old frames, and <strong>The camera is off</strong> is shown with
+<strong>Turn the camera on</strong>. This choice is saved in your computer's settings, stays off after a restart, fails closed if
+the settings file or <code>camera_off</code> cannot be read, and appears on the <strong>Before you go live</strong> check.</li>
+<li>Press <strong>Turn the camera on</strong> when you want them back.</li>
 </ol>
 <p><strong>Show a small dot on the wall while it is on</strong> puts a dot in the corner of every projector, for guests.</p>
 <details>
@@ -373,10 +386,11 @@ sent before is not kept.</p>
 <p>Camera pictures, scans and recordings stay on this computer: scans in <code>&lt;show&gt;.scan/</code>, films in <code>recordings</code> beside the
 show file. While a scan runs or has a kept room photo (<code>camera.png</code>), the camera mark says so instead of saying
 &quot;Nothing is recorded&quot;: <strong>&quot;The scan keeps one photo of your room, in this show's folder. Nothing leaves this
-computer.&quot;</strong> From there you can press <strong>Show the photo</strong>, toggle <strong>Do not keep photos</strong> (which stops future scans from
-writing <code>camera.png</code>, though <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a> cannot show your room and edges cannot be found again without it), or press
-<strong>Delete kept photos</strong> with a one-step confirmation. Three things can send a picture further, and each is off until
-you turn it on:</p>
+computer.&quot;</strong> When <strong>Do not keep photos</strong> is on during a scan, it says <strong>&quot;Do not keep photos is on, so this scan keeps no
+room photo. Nothing leaves this computer.&quot;</strong> From there you can press <strong>Show the photo</strong>, toggle <strong>Do not keep photos</strong>
+(which stops future scans from writing <code>camera.png</code>, though <a class="term" data-term="practice-wall" href="../get-started/wall-sim.html">Wall Sim</a> cannot show your room and edges cannot be found
+again without it), or press <strong>Delete kept photos</strong> with a one-step confirmation. Screen readers hear the scan start and
+end once. Three things can send a picture further, and each is off until you turn it on:</p>
 <ul>
 <li><strong>The Co-Pilot</strong> sends a room photo to Claude only with <strong>Allow sending room photos to Claude</strong> ticked. A step that
 needs a photo asks first, with <strong>Allow photos &amp; approve</strong>.</li>
@@ -397,7 +411,8 @@ companion's view (<code>/api/companion/view.png</code>) gets the camera's pictur
 window opened when a person asks that program something: by voice, in lumap, or on a paired phone. A program that only
 asks for the picture gets none, and neither a guest's phone nor lumap's own automatic actions open that window. Turning
 the camera off, unticking the permission (or the permission going off any other way), turning the companion off, or
-opening another show takes that picture down at once. The remote then answers with no picture until a new one is
+opening another show takes that picture down at once. The remote then answers with no picture (canonical refusal reason:
+<em>&quot;no one has asked in the last 30 s&quot;</em> when outside an ask window) until a new one is
 allowed.</p>
 </details>
 <h3 id="agreed-to-on-this-computer-for-this-show">Agreed to on this computer, for this show <a class="heading-link" href="#agreed-to-on-this-computer-for-this-show" aria-label="Link to: Agreed to on this computer, for this show"><span aria-hidden="true">#</span></a></h3>
@@ -515,14 +530,18 @@ yes with it. <code>lumap render</code> goes by the same answers: a camera you ha
 opened, and the command says so.</li>
 </ul>
 </details>
-<h2 id="cameras-for-a-dark-room">Cameras for a dark room <a class="heading-link" href="#cameras-for-a-dark-room" aria-label="Link to: Cameras for a dark room"><span aria-hidden="true">#</span></a></h2>
+<h2 id="depth-sensors-planned">Depth sensors (planned) <a class="heading-link" href="#depth-sensors-planned" aria-label="Link to: Depth sensors (planned)"><span aria-hidden="true">#</span></a></h2>
 <p>Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
 what a webcam can see.</p>
-<p>A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet.</p>
+<p>A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet. When a
+future depth helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with
+growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Try again</a></strong>, naming unknown sensors
+(<em>This depth sensor is not one lumap knows.</em>) and version mismatches directly.</p>
 <h2 id="use-my-phone">Use my phone <a class="heading-link" href="#use-my-phone" aria-label="Link to: Use my phone"><span aria-hidden="true">#</span></a></h2>
 <p>On the Camera card, open <strong>Use my phone</strong> and choose <strong>Android</strong> or <strong>iPhone</strong>. lumap shows the steps for your computer,
 watches for the phone, and offers <strong>Use this phone camera</strong> when it arrives. The whole way is in
-<a href="phone-camera.html">A phone as the camera</a>.</p>
+<a href="phone-camera.html">A phone as the camera</a>. When searching for network cameras, <strong>Find cameras</strong> searches all local Wi-Fi
+and Ethernet adapters, not only the default route.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -536,7 +555,7 @@ watches for the phone, and offers <strong>Use this phone camera</strong> when it
             <a class="prev" rel="prev" href="test-patterns.html"><span>Previous</span>Test cards and test patterns</a>
             <a class="next" rel="next" href="camera-check.html"><span>Next</span>Check that a camera sees the wall</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20camera&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

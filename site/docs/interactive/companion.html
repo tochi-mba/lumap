@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="each-game.html">The room games, one by one</a></li>
             <li><a href="game-night.html">A game night</a></li>
             <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="own-app.html">Make your own app</a></li>
             <li><a href="companion.html" aria-current="page">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -318,7 +330,9 @@ told &quot;That needs a yes at the computer: answer it in lumap, where the quest
 waiting.&quot; and the question stays up for you to answer at the computer.</li>
 </ul>
 <p>Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
-you paired (with an invite link or a <a class="term" data-term="pin-1" href="phone-remote.html">PIN</a>). A guest's phone and an outside AI cannot. A program or
+you paired (with an invite link or a <a class="term" data-term="pin-1" href="phone-remote.html">PIN</a>). A spoken yes answers only a question you raised by voice
+or in lumap; anything raised by a guest's phone, another phone, or an outside AI needs a tap in
+lumap or on your phone. A guest's phone and an outside AI cannot. A program or
 script that uses the full or room link without a paired phone counts as an outside AI. A guest's
 phone may ask for the first group only, at most one change every 20 seconds for each paired phone
 (guests on a link with no paired phone share one 20 seconds); your own phone is never held back.
@@ -368,7 +382,10 @@ keeps them in <code>ambient-room.toml</code> across shows.</li>
 requests in the Companion card or Phone Remote (<code>put a clock on the wall</code>, <code>quiet for an hour</code>,
 <code>show only clock and companion</code>, <code>undo all that</code>) using <code>POST /api/companion/tell</code>. Hold an open
 palm in front of a camera (or tap <em>Quiet for an hour</em>) to hush spoken replies; tap <em>Hide the
-ambient room pieces</em> or <em>Wake up</em> anytime. It speaks only when you talk to it; choosing that
+ambient room pieces</em> or <em>Wake up</em> anytime. A hush lasts across a restart until its time passes
+(one that ended while lumap was closed does not come back), <em>Go away</em> stays until you call it
+back, and the talk choice is kept with them on this computer only (<code>companion-manners.toml</code>),
+never inside a shared show. It speaks only when you talk to it; choosing that
 yourself is planned, and so is always-on wake word capture, which waits on built-in speech
 recognition. Speaker output pans
 horizontally to match the companion's position on the wall across stereo or surround outputs.</li>
@@ -395,10 +412,10 @@ to connect an assistant.</p>
             <li><a href="../developers/companion.html">The companion API</a><span>Put your own AI character on the wall over HTTP, OSC or MCP.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
+            <a class="prev" rel="prev" href="own-app.html"><span>Previous</span>Make your own app</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

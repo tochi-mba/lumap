@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html">Light up your wall</a></li>
+            <li><a href="first-show.html">Your first show</a></li>
             <li><a href="window.html">The window</a></li>
             <li><a href="top-bar.html">The top bar and the command palette</a></li>
             <li><a href="wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -211,6 +223,8 @@
           <li class="level-2"><a href="#one-lumap-at-a-time">One lumap at a time</a></li>
           <li class="level-2"><a href="#the-settings-file">The settings file</a></li>
           <li class="level-2"><a href="#safety-copies-when-a-folder-cannot-be-written">Safety copies when a folder cannot be written</a></li>
+          <li class="level-2"><a href="#pack-a-show-to-send">Pack a show to send</a></li>
+          <li class="level-2"><a href="#working-with-git">Working with git</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -391,6 +405,32 @@ line, and asks before closing.</li>
 <tr><td>lumap closed from a live show</td><td>Flushed once per waiting show (one read each)</td><td>Shows that still fail stay listed and warn before closing</td></tr>
 <tr><td>Power cut</td><td>In lumap's safety copy folder</td><td>Offered for recovery on the next start</td></tr>
 </tbody></table></div>
+<h2 id="pack-a-show-to-send">Pack a show to send <a class="heading-link" href="#pack-a-show-to-send" aria-label="Link to: Pack a show to send"><span aria-hidden="true">#</span></a></h2>
+<p>To move a show and its media to another computer from the command line, run:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="lumap pack my-show.lumap.toml -o my-show-pack">Copy</button><pre tabindex="0"><code>lumap pack my-show.lumap.toml -o my-show-pack</code></pre></div>
+<ul>
+<li>Add <code>--zip</code> to write one <code>.zip</code> file (uncompressed STORE entries) instead of a folder.</li>
+<li>Add <code>--with-scan</code> to include room scan folders (off by default because scans are large).</li>
+<li>Every copied picture, video, frame folder, song, and scan is rewritten to a relative path
+(<code>media/...</code>, <code>scans/...</code>) inside the pack; the open show file is never changed.</li>
+<li>Existing output names are never overwritten: lumap adds <code> (2)</code>, <code> (3)</code>, and so on.</li>
+<li>When any referenced file is missing, <code>lumap pack</code> prints which files were left out and exits
+with code 1 unless <code>--allow-missing</code> is given.</li>
+</ul>
+<h2 id="working-with-git">Working with git <a class="heading-link" href="#working-with-git" aria-label="Link to: Working with git"><span aria-hidden="true">#</span></a></h2>
+<p>If you keep a show folder in git:</p>
+<ul>
+<li>Ignore lumap's side files beside the show: <code>&lt;name&gt;.autosave</code>, <code>&lt;name&gt;.history/</code>, and
+<code>.tmp-*</code> / <code>.*.tmp</code> temporary files created during atomic saves.</li>
+<li>Saving rewrites the <a class="term" data-term="toml" href="../reference/project-file.html">TOML</a> file cleanly, so hand-written comments are dropped, and opening an
+older show format migrates it up to the current schema automatically.</li>
+</ul>
+<p>A <code>.gitignore</code> for a show folder:</p>
+<div class="code-block"><button class="copy-button" type="button" data-copy="*.autosave&#10;*.other.autosave&#10;*.history/&#10;.*.tmp&#10;.tmp-*">Copy</button><pre tabindex="0"><code class="language-gitignore">*.autosave
+*.other.autosave
+*.history/
+.*.tmp
+.tmp-*</code></pre></div>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -401,7 +441,7 @@ line, and asks before closing.</li>
             <a class="prev" rel="prev" href="wall-sim.html"><span>Previous</span>Wall Sim</a>
             <a class="next" rel="next" href="../rig/projectors.html"><span>Next</span>Projectors and displays</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

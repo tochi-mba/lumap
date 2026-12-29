@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -211,24 +223,30 @@ with the track's title beside it, a <em>Radial spectrum</em>, an <em>Oscilloscop
 moment at the loudest point. It draws 30 times a second. Both lumap's own player and live
 system audio from other apps (on Windows) drive the spectrum and trace with sixteen frequency
 bands from 40 Hz to 12 kHz; when only a level meter is available, they follow loudness instead.</li>
-<li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the days in a row. <em>Check in
-today</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>, OSC <code>/source/&lt;id&gt;/checkin</code> (<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day
-back), or <code>POST /api/widget/habit</code> with <code>{}</code> (today where the show is), <code>{&quot;date&quot;: ...}</code>,
-<code>{&quot;undo&quot;: true}</code> or <code>{&quot;source&quot;: id}</code>.</li>
+<li><strong>Habit grid</strong> keeps twelve weeks of check-ins with the days in a row. At most three lines of
+text sit beside or under the dots (streak, label and optional note), with changes fading smoothly
+over a second without jumping. <em>Check in today</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>, OSC <code>/source/&lt;id&gt;/checkin</code>
+(<code>YYYY-MM-DD</code>; a leading <code>-</code> takes a day back), or <code>POST /api/widget/habit</code> with <code>{}</code> (today
+where the show is), <code>{&quot;date&quot;: ...}</code>, <code>{&quot;undo&quot;: true}</code> or <code>{&quot;source&quot;: id}</code>.</li>
 <li><strong>Day agenda</strong> shows today's events on a timeline with a glowing needle at now, and what
-is on now or next. Type <code>09:00-10:00 Title</code> lines, or choose a <code>.ics</code> file (repeats, all-day events and
-times in UTC or with a <code>TZID</code> are read, a named zone through the file's own <code>VTIMEZONE</code>
-block, winter or summer time as on that date; <code>EXDATE</code> removes a cancelled repeat).</li>
+is on now or next in at most three single-line rows (when, title, then), fading smoothly over a
+second when the text or past state changes. Type <code>09:00-10:00 Title</code> lines, or choose a <code>.ics</code>
+file (repeats, all-day events and times in UTC or with a <code>TZID</code> are read, a named zone through
+the file's own <code>VTIMEZONE</code> block, winter or summer time as on that date; <code>EXDATE</code> removes a
+cancelled repeat).</li>
 <li><strong>System HUD</strong> shows this computer's CPU, memory, graphics (or the output's frame rate) and
 disk (or temperature) as four arcs with half a minute of history. lumap asks Windows, macOS or
 Linux for the numbers every two seconds. Some computers give no temperature, and macOS never does.
 The readings stay on the computer, and lumap stops asking 20 seconds after the widget was last
 shown.</li>
 <li><strong>Status tiles</strong> are up to six badges (<code>Label: Value</code>, 3 x 2 or 2 x 3 on a usual wall, in a row
-on a strip, one under another on a door); a value like <em>Open</em>,
-<em>Offline</em> or <em>Low</em> makes its badge's dot glow. Set one with OSC <code>/source/&lt;id&gt;/tile/&lt;0-5&gt;</code> or
-<code>POST /api/widget/tile</code> <code>{&quot;tile&quot;: 0, &quot;text&quot;: &quot;Door: Open&quot;}</code> (or <code>&quot;label&quot;</code> and <code>&quot;value&quot;</code>;
-<code>&quot;source&quot;</code> for a widget other than the first), from Home Assistant or a shortcut.</li>
+on a strip, one under another on a door), each with a hairline outline and no filled panel. Calm
+badges show a quiet ring; a value that needs attention (like <em>Open</em>, <em>Offline</em> or <em>Low</em>) shows a
+steady diamond outline beside its word, never flashing or blinking. Long labels and values stay
+to one line each and fade smoothly over a second when they change. Set one with OSC
+<code>/source/&lt;id&gt;/tile/&lt;0-5&gt;</code> or <code>POST /api/widget/tile</code> <code>{&quot;tile&quot;: 0, &quot;text&quot;: &quot;Door: Open&quot;}</code> (or
+<code>&quot;label&quot;</code> and <code>&quot;value&quot;</code>; <code>&quot;source&quot;</code> for a widget other than the first), from Home Assistant or a
+shortcut.</li>
 <li><strong><a class="term" data-term="breath-pacer" href="../ambient/room-lamp.html#breathing-and-flashes">Breath pacer</a></strong> opens and closes a flower of light to <em>Box 4-4-4-4</em>, <em>4-7-8</em> or
 <em>Coherent 5.5-5.5</em> (5.5 s in, 5.5 s out) breathing, naming each stage and its seconds. The room lamp's
 <em>Paced breath</em> and the breath rumble follow it.</li>
@@ -241,9 +259,9 @@ by name. They go in time with the song the computer is playing, or round by them
 <p>Wall widgets: <em>Moon &amp; sun</em> works out sunrise and sunset for the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a>'s location (the
 time zone's guess only when none is set). A <em>Message board</em> can be rewritten from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone
 remote</a>'s Show tab, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/source/&lt;id&gt;/text</code> or <code>POST /api/widget/message</code> with <code>{&quot;text&quot;: ...}</code>
-(and <code>&quot;source&quot;: id</code> when there are several). The <em>Weather forecast</em> card shows what was typed until <em>Allow internet
-fetch (opt-in)</em> is on and a <em>Weather place</em> is typed: then it fetches the forecast for that place
-from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
+(and <code>&quot;source&quot;: id</code> when there are several). The <em>Weather forecast</em> card shows a quiet picture with no temperature or sky until you type
+weather or turn on <em>Allow internet fetch (opt-in)</em> and type a <em>Weather place</em>: then it fetches the
+forecast for that place from the free Open-Meteo service every half hour. When it cannot, the last forecast stays and
 says how old it is (<a href="widgets.html#when-a-widget-has-nothing-to-show">when a widget has nothing to
 show</a>). Two requests leave the computer: the place's name, as typed, goes to <code>geocoding-api.open-meteo.com</code>,
 which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),
@@ -259,7 +277,7 @@ else is sent.</p>
             <a class="prev" rel="prev" href="widgets.html"><span>Previous</span>Widgets</a>
             <a class="next" rel="next" href="clocks.html"><span>Next</span>Clocks</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20and%20studio%20widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-widgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

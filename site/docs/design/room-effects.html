@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -214,6 +226,8 @@
           <li class="level-2"><a href="#steer-the-river">Steer the river</a></li>
           <li class="level-2"><a href="#stillness-grows">Stillness grows</a></li>
           <li class="level-2"><a href="#a-second-ago">A second ago</a></li>
+          <li class="level-2"><a href="#your-things-go-for-a-walk">Your things go for a walk</a></li>
+          <li class="level-2"><a href="#keep-a-shadow">Keep a shadow</a></li>
           <li class="level-2"><a href="#christmas-room">Christmas room</a></li>
           <li class="level-2"><a href="#colour-and-big-moments">Colour and big moments</a></li>
           <li class="level-3"><a href="#big-moment-now">Big moment now</a></li>
@@ -221,6 +235,7 @@
           <li class="level-3"><a href="#what-the-effects-share">What the effects share</a></li>
           <li class="level-2"><a href="#hidden-strip-lights">Hidden Strip Lights</a></li>
           <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
+          <li class="level-2"><a href="#fade-the-room">Fade the Room</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -239,12 +254,12 @@ it. The effects stay off it.</li>
 <p><strong>Room content</strong> (Design ▸ <em><a class="term" data-term="library" href="library.html">Library</a></em>, filter <em>Room FX</em>). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run, <a class="term" data-term="cascade-and-pool" href="#settings-and-the-physics-effects">Cascade and pool</a>, <a class="term" data-term="bioluminescent-overgrowth" href="#settings-and-the-physics-effects">Bioluminescent
 overgrowth</a>, <a class="term" data-term="room-wave-tank" href="#settings-and-the-physics-effects">Room wave tank</a>, <a class="term" data-term="perching-fireflies" href="#settings-and-the-physics-effects">Perching fireflies</a>, and the ten <a href="#ten-room-wonders">room wonders</a>
-(<a class="term" data-term="rising-tide" href="#ten-room-wonders">Rising tide</a> to <a class="term" data-term="thunderstorm" href="#ten-room-wonders">Thunderstorm</a>); Paint with light (a phone torch, laser
+(<a class="term" data-term="rising-tide" href="#ten-room-wonders">Rising tide</a> to <a class="term" data-term="thunderstorm" href="#ten-room-wonders">Thunderstorm</a>); <a class="term" data-term="paint-with-light" href="wall-apps.html">Paint with light</a> (a phone torch, laser
 or glow stick), <a class="term" data-term="paint-with-your-hand" href="../interactive/hands.html">Paint with your hand</a> (pinch to draw, open hand to stop, a fist
 held for a second to clear) and the Camera itself. Nine more draw from the scan alone and answer to the room; they are further down this page. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; <em>Clear the paint</em> (or <code>/paint/&lt;id&gt;/clear</code>), which Undo takes back.
 A room effect's settings (intensity, audio, clutter, camera) and the physics effects are described below.
-The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em><a class="term" data-term="whole-room" href="whole-room.html">Whole room</a></em>
+The panel's <em>Show on</em> list puts a room or paint source on one projector or the <em>Whole room</em>
 (every scanned projector, edited as one). Shadow fill and Shadow monsters lay a soft pool
 of light where the wall is dark, so a shadow has light to stand in. The pool fades to black
 well before the edges of the picture, so no lit rectangle shows on a dark wall; stand near
@@ -370,6 +385,9 @@ controllers, each has its share. A controller thuds softly when a crowd of point
 Xbox controller cannot tell that it is shaken.</li>
 <li><strong>With <em>Live camera reaction</em> on</strong>, people's shadows push the points aside.</li>
 <li><strong>With no scan</strong>, a drawn room comes apart in place of yours. On a bare wall, drifts of stars do.</li>
+<li><strong>Big moment</strong> (<em>Big moment now</em> or <kbd>E</kbd>): breaks the room apart immediately into points (or bursts the gathered shape) and brings every point back home to the pixel.</li>
+<li><strong>Moved projector or camera</strong>: if alignment drift is detected after the scan, the panel warns that the projector or camera has moved while letting the effect keep running.</li>
+<li><strong>Safety and frame budget</strong>: every live frame passes through <code>LandingGuard</code> (outer border cleared to black, large pale-wall areas capped below white, and a sliding 3 Hz flash limit on transitions). The point ceiling defaults to <code>40,000</code> points at a third of <code>1920x1080</code> (<code>640x360</code>); <code>point_budget_for_8ms</code> scales the ceiling down from a real laptop timing measurement when hardware benchmarks are recorded.</li>
 </ul>
 <p>Its settings are above the ones every room effect has:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The room comes apart"><table class="api-table">
@@ -535,6 +553,49 @@ near you.</p>
 <h2 id="a-second-ago">A second ago <a class="heading-link" href="#a-second-ago" aria-label="Link to: A second ago"><span aria-hidden="true">#</span></a></h2>
 <p>Move in front of the projector to see rings trace where you have just been. The effect uses the
 tracked silhouettes and fades the older positions.</p>
+<h2 id="your-things-go-for-a-walk">Your things go for a walk <a class="heading-link" href="#your-things-go-for-a-walk" aria-label="Link to: Your things go for a walk"><span aria-hidden="true">#</span></a></h2>
+<p><em>Your things go for a walk</em> (<code>lumap_vision::room_fx::things_walk</code>) shines a soft plain white
+light inside the real outline of found room objects, fades the home spot dark over at least <code>0.6</code> s,
+and walks a feathered colour photo <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a> on two short legs of light along the nearest level ledge
+or the foot of the wall before climbing home. With two or more walkers, alternating return rounds
+swap their home spots.</p>
+<ul>
+<li><strong>Clean cut-outs:</strong> automatic candidates need a confidence score of at least <code>0.35</code> and at least
+<code>1 %</code> of the projector frame; <code>may_walk</code> accepts a per-outline override (<code>Some(true)</code> for <em>This
+one may walk</em>, <code>Some(false)</code> for <em>This one stays</em>). Each outline is pulled inward by <code>2 px</code> and
+feathered by <code>2 px</code>, gently brightened so dark objects stay visible, given a thin rim line, and
+never drawn larger than its real size.</li>
+<li><strong>Safety:</strong> fades in and out over <code>2</code> real seconds, caps peak light at two thirds on dark/mid
+walls and one third on pale walls, limits block brightness rises and beat hops within <code>3</code> Hz, and
+stays black on people, keep-dark clutter, and the border of the projector's light.</li>
+<li><strong>Not yet wired here:</strong> <code>ThingsWalk</code> is mounted in <code>lumap-vision</code> but not yet hooked into a
+<code>RoomEffect</code> variant, <a class="term" data-term="library" href="library.html">Library</a> tile, or the canvas right-click menu (<em>This one may walk</em> / <em>This
+one stays</em>) in <code>lumap-app</code>.</li>
+</ul>
+<h2 id="keep-a-shadow">Keep a shadow <a class="heading-link" href="#keep-a-shadow" aria-label="Link to: Keep a shadow"><span aria-hidden="true">#</span></a></h2>
+<p><em>Keep a shadow</em> (also referred to as <em>Keep your shadow</em>) paints the wall in glow-in-the-dark light.
+A ring of light closes for 4 seconds while everyone holds still, the wall fills softly with light
+(holding until a delayed camera has seen it), and when the light fades back down each person's
+shadow stays dark on the glowing wall. New poses lie over older, fainter ones.</p>
+<p>After about 9 seconds each kept figure scratches its head, turns sideways, and walks off to stand
+in line along the longest level ledge (or along the foot of the wall when there is no ledge) at a
+fifth of its height. Up to 12 people are taken in one pose and up to 30 figures stay in memory; when
+the line is full, the oldest figure walks off. Kept outlines live only in memory and are forgotten
+when lumap closes.</p>
+<ul>
+<li><strong>Without a camera:</strong> the room's own shadows stay. A crossing lamp sweeps the wall now and then
+and charges it, located controllers charge it in their own colours from where they stand, and a
+held trigger or a torch writes on it.</li>
+<li><strong>Camera expectations:</strong> everything drawn comes from shapes already taken, never the live <a class="term" data-term="mask" href="masks-and-pins.html">mask</a>
+of the moment, so the effect's whole picture stays inside what the camera expects and kept dark
+shapes are never re-detected as people.</li>
+<li><strong>Safety:</strong> the charging wash rises slowly (<code>0.8</code> s), falls slowly (<code>1.3</code> s), never starts twice
+within <code>8</code> real seconds regardless of <em>Speed</em> or repeated triggers, and caps light below pure
+white (<code>0.94</code> effective channel ceiling, <code>0.92</code> on the closing ring and hot tint). Press <kbd>E</kbd>, use
+<strong>Big moment now</strong>, or send <code>/source/&lt;id&gt;/moment</code> to start a ring by hand.</li>
+<li><strong>Not yet wired here:</strong> a separate pool-only mode, configurable countdown/count/walk-off controls,
+and saving kept outlines inside the show file are not part of this build.</li>
+</ul>
 <h2 id="christmas-room">Christmas room <a class="heading-link" href="#christmas-room" aria-label="Link to: Christmas room"><span aria-hidden="true">#</span></a></h2>
 <p><em>Christmas room</em> dresses your own room in light. Strings of small lights run along the shelves, round
 the door and the picture frames, and hang in curves between them. Garlands and icicles hang from the
@@ -668,6 +729,24 @@ wooden foot round one mapped object, such as a mug on a shelf. Its snow lies on 
 top edge and flies up when you shake a controller, press <em>Shake dome</em>, set <code>/source/&lt;id&gt;/shake</code> or
 pass a hand through it.
 See <a href="creatures-and-illusions.html#dome-over-your-mug">Mote and 3D illusions</a>.</p>
+<h2 id="fade-the-room">Fade the Room <a class="heading-link" href="#fade-the-room" aria-label="Link to: Fade the Room"><span aria-hidden="true">#</span></a></h2>
+<p><em>Fade the Room</em> (Design &gt; <em><a class="term" data-term="library" href="library.html">Library</a></em>, under <em>Light</em> and <em>Room FX</em>) uses a dark room scan to shine
+inverse-coloured light across the wall so real colours drain toward black and white and, in <em>Blank</em>
+mode, pale doors and darker walls sink toward an even grey mist.</p>
+<ul>
+<li><strong>Measured colours or fallback</strong>: when a scan includes <code>wall_return.bin</code> (measured by the six
+plain colour photos at the end of a scan), <em>Fade the Room</em> uses that 3x3 colour-return map
+directly. Older scans without <code>wall_return.bin</code> still work by falling back cleanly to the scan's
+colour photo and showing a plain-English note suggesting a fresh scan.</li>
+<li><strong>Settings</strong>: <em>How far</em> (<em>Colour</em>, <em>Black and white</em>, or <em>Blank</em>; default <em>Black and white</em>),
+<em>Time to fade</em> (<code>5</code> to <code>120 s</code>, default <code>40 s</code>), <em>Light level</em> (<code>20</code> to <code>80 %</code>, default <code>45 %</code>),
+and <em>People keep their colour</em> (on by default; shines plain soft light on people seen by the
+camera). Each setting has a <a class="term" data-term="osc-address" href="../reference/osc.html">parameter address</a> under <code>/source/&lt;id&gt;/</code> (<code>fade_stage</code>,
+<code>fade_seconds</code>, <code>fade_light_level</code>, <code>people_keep_colour</code>) and supports undo and <a class="term" data-term="midi-learn" href="../perform/control.html#midi-learn">MIDI learn</a>.</li>
+<li><strong>Safety and ambient light</strong>: the level stays between <code>20</code> and <code>80 %</code> (never full white) with
+fades of five seconds or longer so nothing flashes. When the scan's black frame is too bright, a
+warning reminds you to close the curtains. Do not look into the projector.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -679,7 +758,7 @@ See <a href="creatures-and-illusions.html#dome-over-your-mug">Mote and 3D illusi
             <a class="prev" rel="prev" href="creatures-and-illusions.html"><span>Previous</span>Mote and 3D illusions</a>
             <a class="next" rel="next" href="design-on-the-room.html"><span>Next</span>Design on the room</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/room-effects.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Room%20effects&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Froom-effects.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

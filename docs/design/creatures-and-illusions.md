@@ -170,7 +170,7 @@ A creature lives in one place at a time, even when a room uses more than one pro
   projector draws only the part that falls inside its frame. Crossing from one projector to the
   next leaves no gap and never draws a second copy.
 - **One surface per projector:** Putting the same creature on a second surface of the same
-  projector is refused with *"<Name> is already on this projector (on <Surface>). A creature lives
+  projector is refused with *"`<Name>` is already on this projector (on `<Surface>`). A creature lives
   in one place."* Choose *Move it here* to move it, or *Leave it* where it is.
 - **Roads and restarts:** After a scan, the ledges, lips, corners and peaks form one road graph of
   *walk*, *climb*, *leap* and *hidden* legs. Every leg lasts its real length divided by speed,
@@ -185,5 +185,5 @@ A creature lives in one place at a time, even when a room uses more than one pro
   and stopping at depth steps.
 - **Lamp target:** A surface pin named `lamp` sets where a creature watches; otherwise it uses the
   located controller. Because the controller is located once and not followed, the card says
-  *"The controller was found at <time>. If you moved it, press Locate again."*
+  *"The controller was found at `<time>`. If you moved it, press Locate again."*
 - **Shows and blackout:** During a show, a creature obeys its cue; *Blackout* hides it completely.

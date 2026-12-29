@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+            <li><a href="whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -219,6 +231,7 @@
           <li class="level-3"><a href="#a-phone-camera-stops-freezes-or-shows-black">A phone camera stops, freezes or shows black</a></li>
           <li class="level-3"><a href="#the-scan-stops-at-fix-the-camera-first">The scan stops at &quot;Fix the camera first&quot;</a></li>
           <li class="level-3"><a href="#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
+          <li class="level-3"><a href="#lumap-could-not-find-the-flat-faces-in-this-scan">lumap could not find the flat faces in this scan</a></li>
           <li class="level-3"><a href="#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
           <li class="level-3"><a href="#the-cameras-picture-is-on-its-side">The camera's picture is on its side</a></li>
           <li class="level-3"><a href="#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect">A Wi-Fi camera didn't expose a standard stream or fails to connect</a></li>
@@ -250,6 +263,7 @@
           <li class="level-3"><a href="#quiet-hours">Quiet hours</a></li>
           <li class="level-2"><a href="#the-go-live-check">The go-live check</a></li>
           <li class="level-2"><a href="#my-pictures-went-dark-after-the-show">My pictures went dark after the show</a></li>
+          <li class="level-2"><a href="#copy-or-paste-does-not-reach-another-program">Copy or paste does not reach another program</a></li>
           <li class="level-2"><a href="#get-help">Get help</a></li>
         </ul>
       </nav>
@@ -372,9 +386,10 @@ part that arrived rather than leaving the surface empty.</li>
 <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a>) and pick it again. If its drive was unplugged, plug it in: lumap shows the picture
 again by itself.</li>
 <li>If it is a video, see the next entry.</li>
-<li>If a film says <em>This film ends at ... of ...: the file looks cut off. Copy it again.</em>, the copy
-or download stopped before the end. Copy the whole film back: lumap keeps the last picture up
-(or loops as set) and plays the full film once the file is replaced.</li>
+<li>If a film says <em>This film ends at ... of ...: the file looks cut off. Copy it again.</em> (with a
+warning icon in Design and on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s trouble line), the copy or download stopped
+before the end. Copy the whole film back: in a live show the wall shows no words and keeps the
+last picture up (or loops as set), and lumap plays the full film once the file is replaced.</li>
 </ol>
 <h3 id="a-video-will-not-play">A video will not play <a class="heading-link" href="#a-video-will-not-play" aria-label="Link to: A video will not play"><span aria-hidden="true">#</span></a></h3>
 <p>The inspector says <em>ffmpeg was not found, so this video cannot play.</em>, and the go-live check
@@ -519,14 +534,25 @@ surfaces: close the curtains or scan after dark.</em></p>
 <li>Or tick <strong>Scan carefully (slower, for daylight)</strong> on Rig's <strong>Camera</strong> card, or press <strong>Try
 again carefully (slower, for daylight)</strong>. It takes two or three times as long.</li>
 </ol>
+<h3 id="lumap-could-not-find-the-flat-faces-in-this-scan">lumap could not find the flat faces in this scan <a class="heading-link" href="#lumap-could-not-find-the-flat-faces-in-this-scan" aria-label="Link to: lumap could not find the flat faces in this scan"><span aria-hidden="true">#</span></a></h3>
+<p><em>lumap could not find the flat faces in this scan, so it shows what it found by colour. A scan with
+less daylight usually helps.</em></p>
+<p>Under 60 % of valid readings lay on flat planes, so lumap kept the colour-based surface finder
+instead of geometry-based planes.</p>
+<ol>
+<li>Reduce daylight or <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamps</a> and press <strong>Scan again</strong> (or tick <strong>Scan carefully (slower, for
+daylight)</strong>).</li>
+<li>Make sure the camera is steady, in focus, and sees the whole lit area.</li>
+<li>Open <strong>Scan details</strong> on the finished scan sheet to inspect the reading share, curved and unread
+counts, and per-face error in projector pixels. You can still draw or merge outlines by hand.</li>
+</ol>
 <h3 id="outlines-land-beside-the-real-edges">Outlines land beside the real edges <a class="heading-link" href="#outlines-land-beside-the-real-edges" aria-label="Link to: Outlines land beside the real edges"><span aria-hidden="true">#</span></a></h3>
 <ol>
 <li>Check the camera did not move since the scan (the status bar offers <strong>Re-align</strong>).</li>
 <li>Drag the corners onto the real edges by hand: a scan places the projector, your corners
 place the surface.</li>
 <li><a class="term" data-term="scan-again" href="../rig/scan.html#what-the-scan-verdict-means">Scan again</a> with the camera nearer, so the projection fills most of its picture.</li>
-<li>If the scan says &quot;Depth not sure: the walls did not line up with the edges in the photo&quot;,
-scan again from another spot so lumap can verify the room's depth.</li>
+<li>If the scan says <em>&quot;Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth.&quot;</em>, lumap refused the two-scan depth because a wall disagreed with its straight photo edges by more than 3 degrees. Your flat shapes remain usable; scan again from another spot (with clear room edges visible) for depth.</li>
 </ol>
 <h3 id="the-cameras-picture-is-on-its-side">The camera's picture is on its side <a class="heading-link" href="#the-cameras-picture-is-on-its-side" aria-label="Link to: The camera's picture is on its side"><span aria-hidden="true">#</span></a></h3>
 <p>A phone in portrait sends the room on its side. On Rig's <strong>Camera</strong> card, press <strong>Rotate left</strong>
@@ -891,6 +917,17 @@ leaves your content alone when <strong>Keep my surface content</strong> is ticke
 surface moved after making the show, <strong><a class="term" data-term="beat--energy" href="../perform/show-maker.html">Beat &amp; energy</a></strong> (or <strong>Show maker</strong> without songs) marks it
 <em>Out of date</em> and says <em>The show was made before you moved <code>&lt;surface&gt;</code>. Make it again to follow it.</em>
 with <strong><a class="term" data-term="make-it-again" href="../perform/show-maker.html">Make it again</a></strong>.</p>
+<h2 id="copy-or-paste-does-not-reach-another-program">Copy or paste does not reach another program <a class="heading-link" href="#copy-or-paste-does-not-reach-another-program" aria-label="Link to: Copy or paste does not reach another program"><span aria-hidden="true">#</span></a></h2>
+<p>If pressing a <strong>Copy</strong> button shows <em>Copied</em> in lumap but pasting in another program gives nothing
+(or pasting into a lumap text box does nothing):</p>
+<ol>
+<li>Check that you are running a build with clipboard support enabled (<code>eframe</code>'s <code>clipboard</code>
+feature in <code>Cargo.toml</code>; <code>cargo xtask check-docs</code> fails if it is missing).</li>
+<li>On Linux, check whether another program or clipboard manager is holding the selection, and note
+whether the session is Wayland or X11 (<code>echo $XDG_SESSION_TYPE</code>).</li>
+<li>If an invite link needs to reach a phone quickly, lumap never copies links by itself: press
+<strong>Copy link</strong> on that row and paste it where you want to send it.</li>
+</ol>
 <h2 id="get-help">Get help <a class="heading-link" href="#get-help" aria-label="Link to: Get help"><span aria-hidden="true">#</span></a></h2>
 <p>Ask on <a href="https://github.com/tochi-mba/lumap/issues">GitHub issues</a>. Attach:</p>
 <ul>
@@ -917,9 +954,9 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
-            <a class="next" rel="next" href="whats-new/0-16.html"><span>Next</span>What's new in lumap 0.16</a>
+            <a class="next" rel="next" href="whats-new/0-17.html"><span>Next</span>What's new in lumap 0.17</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

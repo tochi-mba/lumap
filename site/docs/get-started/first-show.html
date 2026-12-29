@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Build one worked show by hand from the welcome screen to GO, with three cues and a saved file.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Your first show - lumap docs - REX Technologies">
+  <meta property="og:description" content="Build one worked show by hand from the welcome screen to GO, with three cues and a saved file.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/get-started/first-show.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/get-started/first-show.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Your first show - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
+          <details open><summary>Get started</summary><ul>
+            <li><a href="first-light.html">Light up your wall</a></li>
+            <li><a href="first-show.html" aria-current="page">Your first show</a></li>
+            <li><a href="window.html">The window</a></li>
+            <li><a href="top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="wall-sim.html">Wall Sim</a></li>
+            <li><a href="files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#before-you-start">Before you start</a></li>
+          <li class="level-2"><a href="#part-1-open-the-demo-show">Part 1: Open the demo show</a></li>
+          <li class="level-2"><a href="#part-2-set-up-your-projector-in-rig">Part 2: Set up your projector in Rig</a></li>
+          <li class="level-2"><a href="#part-3-fit-the-surface-in-design">Part 3: Fit the surface in Design</a></li>
+          <li class="level-2"><a href="#part-4-put-a-look-on-the-surface">Part 4: Put a look on the surface</a></li>
+          <li class="level-2"><a href="#part-5-build-three-cues-in-perform">Part 5: Build three cues in Perform</a></li>
+          <li class="level-2"><a href="#part-6-go-live-and-save">Part 6: Go live and save</a></li>
+          <li class="level-2"><a href="#what-you-made-and-where-next">What you made and where next</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#quickstart">Get started</a></li><li aria-current="page">Your first show</li></ol></nav>
+<h1 id="your-first-show">Your first show</h1>
+<p>From opening lumap to a mapped wall, three cues and a live <strong><a class="term" data-term="go" href="../perform/cues.html">GO</a></strong> fade in about ten minutes.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> For the fastest guided setup, start with <a href="first-light.html">Light up your wall</a> first. Use this
+page when you want to build a show step by step by hand. A projector is optional: without one, the
+show plays in the <strong><a class="term" data-term="practice-wall" href="wall-sim.html">Practice wall</a></strong> preview.</p>
+</div>
+<h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li>lumap installed and open on your computer (see <a href="first-light.html#install-lumap">Light up your wall</a>).</li>
+<li>A projector plugged in as an extended display, or no projector yet if you want to practise on
+screen.</li>
+</ul>
+<h2 id="part-1-open-the-demo-show">Part 1: Open the demo show <a class="heading-link" href="#part-1-open-the-demo-show" aria-label="Link to: Part 1: Open the demo show"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>On the welcome screen, click <strong>Start from the demo</strong> (or <strong>One projector only</strong> for a single
+wall).</li>
+</ol>
+<p><img src="../../images/welcome.png" alt="The welcome screen with Start from the demo and One projector only." width="1400" height="860" loading="lazy"></p>
+<p><strong>You should see:</strong> the editor open with a ready-made show so you have a surface to move right away.</p>
+<p><strong>If you do not:</strong> close any earlier message box and press <code>Menu &gt; Home</code> to return to the welcome
+screen. See <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+<h2 id="part-2-set-up-your-projector-in-rig">Part 2: Set up your projector in Rig <a class="heading-link" href="#part-2-set-up-your-projector-in-rig" aria-label="Link to: Part 2: Set up your projector in Rig"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open the <strong>Rig</strong> <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a> along the top.</li>
+<li>If you have more than one display connected, click <strong>Use every display</strong>. With one screen, click
+<strong>Add a projector</strong> instead.</li>
+<li>Press <kbd>I</kbd> to flash each projector's name on its wall so you know which output goes where.</li>
+</ol>
+<p><img src="../../images/left.png" alt="The left output showing a blended edge and alignment markings." width="640" height="360" loading="lazy"></p>
+<p><strong>You should see:</strong> one projector card per display, listed in <strong><a class="term" data-term="rig" href="window.html#rig">Rig</a></strong>.</p>
+<p><strong>If you do not:</strong> press the Windows key and <kbd>P</kbd> together and choose <em>Extend</em>. If the projector
+still does not appear, see <a href="../rig/projectors.html">Projectors and displays</a> and
+<a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+<h2 id="part-3-fit-the-surface-in-design">Part 3: Fit the surface in Design <a class="heading-link" href="#part-3-fit-the-surface-in-design" aria-label="Link to: Part 3: Fit the surface in Design"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open the <strong>Design</strong> <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a> along the top.</li>
+<li>Press <kbd>G</kbd> to turn on the alignment grid <a class="term" data-term="overlay" href="../design/canvas.html">overlay</a>.</li>
+<li>Click the surface on the canvas and drag its four corners onto your real wall. Use the arrow keys
+to nudge the selected corner into place.</li>
+</ol>
+<p><img src="../../images/overlay-grid.png" alt="The alignment grid overlay drawn across a mapped surface." width="640" height="360" loading="lazy"></p>
+<p><strong>You should see:</strong> the picture corners lined up with the edges of your wall while editing. The
+grid never shows during a live show.</p>
+<p><strong>If you do not:</strong> make sure the surface is not locked, and check that the projector's display is
+switched on. See <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+<h2 id="part-4-put-a-look-on-the-surface">Part 4: Put a look on the surface <a class="heading-link" href="#part-4-put-a-look-on-the-surface" aria-label="Link to: Part 4: Put a look on the surface"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>In <strong>Design</strong>, open the <strong>Library</strong> tab.</li>
+<li>Open <strong>Looks</strong>.</li>
+<li>Click a look to put it on the selected surface.</li>
+</ol>
+<p><img src="../../images/generators.png" alt="Six built-in looks rendered at one moment." width="640" height="360" loading="lazy"></p>
+<p><strong>You should see:</strong> the surface animating with the look you picked, with no media files needed.</p>
+<p><strong>If you do not:</strong> click the surface first so lumap knows where to place the look. See
+<a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+<h2 id="part-5-build-three-cues-in-perform">Part 5: Build three cues in Perform <a class="heading-link" href="#part-5-build-three-cues-in-perform" aria-label="Link to: Part 5: Build three cues in Perform"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Open the <strong>Perform</strong> <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a> along the top.</li>
+<li>Click <strong>Keep this look as a new cue</strong> to store cue 1.</li>
+<li>Switch back to <strong>Design</strong>, pick a second look, return to <strong>Perform</strong> and click
+<strong>Keep this look as a new cue</strong> to store cue 2.</li>
+<li>Change the look or surface brightness once more, then click <strong>Keep this look as a new cue</strong> to
+store cue 3.</li>
+<li>Press <kbd>Space</kbd> to run <strong>GO</strong> and fade from cue 1 to cue 2.</li>
+</ol>
+<p><img src="../../images/editor.png" alt="The lumap editor open on the demo show." width="1400" height="860" loading="lazy"></p>
+<p><strong>You should see:</strong> three cues listed in <strong>Perform</strong>, with cue 2 fading in smoothly when you press
+<kbd>Space</kbd>.</p>
+<p><strong>If you do not:</strong> make sure you are not still typing inside a text field, because <kbd>Space</kbd> types a
+space there instead of triggering <strong>GO</strong>. See <a href="../perform/cues.html">Cues and GO</a>.</p>
+<h2 id="part-6-go-live-and-save">Part 6: Go live and save <a class="heading-link" href="#part-6-go-live-and-save" aria-label="Link to: Part 6: Go live and save"><span aria-hidden="true">#</span></a></h2>
+<ol>
+<li>Press <kbd>F10</kbd> to open the go-live check.</li>
+<li>Press <kbd>F10</kbd> again to lock the show and open the projector outputs.</li>
+<li>Press <kbd>B</kbd> to test <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, then <kbd>B</kbd> again to return to the wall.</li>
+<li>Press <kbd>Escape</kbd> twice to leave live mode.</li>
+<li>Press <kbd>Ctrl+S</kbd> to save your show as a <code>.lumap.toml</code> file.</li>
+</ol>
+<p><strong>You should see:</strong> the show locked cleanly during live playback, instant blackout on <kbd>B</kbd>, and your
+show saved on disk.</p>
+<p><strong>If you do not:</strong> read any warning line in the go-live check before pressing <kbd>F10</kbd> a second time.
+See <a href="../perform/go-live.html">Go live</a> and <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+<h2 id="what-you-made-and-where-next">What you made and where next <a class="heading-link" href="#what-you-made-and-where-next" aria-label="Link to: What you made and where next"><span aria-hidden="true">#</span></a></h2>
+<p>You now have a mapped surface, a built-in look, three <a class="term" data-term="cue" href="../perform/cues.html">cues</a> and a saved show you can play with
+<kbd>Space</kbd>.</p>
+<ul>
+<li>Scan your room automatically with a camera: <a href="../rig/scan.html">Scan the room</a>.</li>
+<li>Add songs and build cues to the beat: <a href="../perform/music.html">Music</a>.</li>
+<li>Control the show from a phone: <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone remote</a>.</li>
+<li>Leave a calm scene running between shows: <a href="../ambient/room-switch.html">The ambient scene</a>.</li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="first-light.html">Light up your wall</a><span>From opening lumap for the first time to something beautiful on your wall, one question a page.</span></li>
+            <li><a href="window.html">The window</a><span>The welcome screen, the five workspaces, and what each side of the window is for.</span></li>
+            <li><a href="wall-sim.html">Wall Sim</a><span>See the show on a picture of your room, with no projector plugged in.</span></li>
+            <li><a href="../rig/projectors.html">Projectors and displays</a><span>Tell lumap which projector is plugged into which display.</span></li>
+            <li><a href="../perform/cues.html">Cues and GO</a><span>Keep a look as a cue, and fade from one to the next.</span></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="first-light.html"><span>Previous</span>Light up your wall</a>
+            <a class="next" rel="next" href="window.html"><span>Next</span>The window</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/first-show.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Your%20first%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffirst-show.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

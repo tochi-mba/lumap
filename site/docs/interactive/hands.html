@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="each-game.html">The room games, one by one</a></li>
             <li><a href="game-night.html">A game night</a></li>
             <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="own-app.html">Make your own app</a></li>
             <li><a href="companion.html">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -214,13 +226,20 @@
 MediaPipe, Apache-2.0). The installer puts them in a <code>models</code> folder beside <code>lumap.exe</code>. They run on
 this computer, and no picture leaves it. The <code>LUMAP_MODELS</code> environment variable points at another
 folder. If you build lumap yourself, <code>installer/fetch-models.ps1</code> downloads them.</p>
-<p>lumap follows two hands at most. The one it has followed longest is the one that draws, grabs and
-makes signs. Somebody else's hand takes over when it is held up open and the first has done nothing
-for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is hidden
-for a moment, up to a third of a second, is still the same hand when it comes back. Left or right
-hand makes no difference.</p>
-<p>A hand near the camera is found at once. One across the room can take most of a second: lumap looks
-at one part of the picture at a time, first where something moved and where it sees a shadow.</p>
+<p>lumap follows two hands at most per camera. When several <a class="term" data-term="proven" href="../rig/alignment.html#check-and-correct">proven</a> cameras see the wall, lumap fuses their hand tracks
+into one shared list so covering or blocking one camera lets another keep tracking your hand. The hand it has followed
+longest is the one that draws, grabs and makes signs. Somebody else's hand takes over when it is held up open and the
+first has done nothing for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is
+hidden for a moment, up to a third of a second, is still the same hand when it comes back. Left or right hand is
+worked out from each camera's scan map rather than assuming a selfie picture, and no face or camera picture is kept.</p>
+<p>A hand near the camera is found at once. In the last rig measurement, hands were read reliably up
+to 1.5 m (8 of 8), partly at 2 m (2 of 8), and not at 2.5 m; re-measuring real room distances
+requires a camera rig. Across the room, finding a hand can take most of a second: lumap looks at
+one part of the picture at a time, first where something moved and where it sees a shadow.</p>
+<p>When lumap is not sure, it does nothing and never guesses. Low-confidence readings, carried frames,
+non-finite timestamps, hands resting passively or oscillating while talking, and hands reaching
+without stopping open first are held back instead of firing signs. A sign guard also suppresses
+signs inside or just leaving a head zone when head zones are supplied.</p>
 <p><strong>Paint with your hand</strong> (Design, the <em><a class="term" data-term="room-effect" href="../design/room-effects.html">Room FX</a></em> group of the <strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong>). Open your hand, then
 pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Before the first line, stop with your hand open for a fifth of
 a second, so that lumap can tell you from somebody who reaches for a glass. After that, draw one line
@@ -290,13 +309,15 @@ can read it, but a hand that is found shows at once.</p>
 <tr><td>No hand seen</td><td>Hold one hand up, open, where the camera can see it, or come closer</td></tr>
 <tr><td>Come closer</td><td>Your palm, from the wrist to the knuckles, is too short in the picture. The line gives its length and the length it needs: a fortieth of the picture's longer side, which is 32 pixels of 1280. How near that is depends on the camera's lens</td></tr>
 <tr><td>It is too dark</td><td>Turn on a light</td></tr>
+<tr><td>The camera sees nothing: is the lens covered?</td><td>The picture is black and even all over, not a dim room with things in it. Take the lens cap off, or move whatever covers the camera</td></tr>
 <tr><td>Too dark to keep up with a quick hand</td><td>Your hand is followed while it moves slowly. Turn on a light for <a href="#quick-hands">quick hands</a></td></tr>
+<tr><td>Hands are slow: signs may come late</td><td>The camera is being read slowly for a few seconds. Close other apps that use the camera or computer, or move more slowly</td></tr>
 <tr><td>The camera is late</td><td>It is more than 0.4 seconds behind, and the line says by how much. Everything your hand does shows that much later: move slowly, or use a webcam on a cable</td></tr>
 <tr><td>Not in front of the picture on the wall</td><td>The scan knows only the part of the wall that the projector lights: move your hand there</td></tr>
 <tr><td>Scan the room first</td><td>Signs work without a scan. Drawing on the wall and moving corners need one made with this camera</td></tr>
 <tr><td>The camera has moved</td><td>Put it back where it was, or scan again</td></tr>
 <tr><td>The camera stopped</td><td>Wake the phone, or check the cable</td></tr>
-<tr><td>Hands cannot be followed here</td><td>The hand files are missing, or this lumap was built without hand tracking. The line names what is missing, and <em>Get the lumap installer</em> opens the page to get it. <em><a class="term" data-term="paint-with-light" href="../design/room-effects.html">Paint with light</a></em> works without them</td></tr>
+<tr><td>Hands cannot be followed here</td><td>The hand files are missing, or this lumap was built without hand tracking. The line names what is missing, and <em>Get the lumap installer</em> opens the page to get it. <em><a class="term" data-term="paint-with-light" href="../design/wall-apps.html">Paint with light</a></em> works without them</td></tr>
 </tbody></table></div>
 <p>Hands are tracked in the camera's picture, so a hand that is backlit, far away or half out of the
 picture may not be found.</p>
@@ -311,7 +332,7 @@ picture may not be found.</p>
             <a class="prev" rel="prev" href="zones-and-gestures.html"><span>Previous</span>Zones and gestures</a>
             <a class="next" rel="next" href="audience-view.html"><span>Next</span>Looks right from the audience's seat</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/hands.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Paint%20and%20grab%20with%20your%20hand&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fhands.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/hands.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Paint%20and%20grab%20with%20your%20hand&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fhands.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

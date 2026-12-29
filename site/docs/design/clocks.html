@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -202,6 +214,7 @@
           <li class="level-2"><a href="#put-a-clock-on-a-surface">Put a clock on a surface</a></li>
           <li class="level-2"><a href="#settings">Settings</a></li>
           <li class="level-2"><a href="#more-on-each-face">More on each face</a></li>
+          <li class="level-2"><a href="#hour-moments">Hour moments</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -241,7 +254,7 @@ has a tile.</li>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Settings"><table class="api-table">
 <thead><tr><th scope="col">Setting</th><th scope="col">What it does</th><th scope="col">Address</th></tr></thead>
 <tbody>
-<tr><td><em>Clock face</em></td><td>Which face</td><td><code>/source/&lt;id&gt;/face</code>: a name such as <code>split_flip</code>, or the place in the menu from 0</td></tr>
+<tr><td><em>Clock face</em></td><td>Which face</td><td><code>/source/&lt;id&gt;/face</code>: a name such as <code>split_flip</code>, or the place in the menu from 0 (<code>digital</code> still loads as a <em>Pulse</em> style)</td></tr>
 <tr><td><em>Show seconds</em></td><td>Seconds, on the faces that have them</td><td><code>/source/&lt;id&gt;/seconds</code></td></tr>
 <tr><td><em>24 hours</em></td><td>24 hours or 12</td><td><code>/source/&lt;id&gt;/hours24</code></td></tr>
 <tr><td><em>Wide digits</em></td><td>Digits three times as wide as tall, to fill a shelf or the dark space under a counter</td><td><code>/source/&lt;id&gt;/wide</code></td></tr>
@@ -266,6 +279,28 @@ it. They are worked out for the place set under <em>Day parts</em> in <a class="
 the middle, digits stand in a row on a wall or a shelf and one above another on a door, the word clock
 is one line on a strip, and the sun horizon runs along it with the time beside it. <em>Wide digits</em> only
 matters while no surface shows the clock. One clock on several surfaces is drawn for the largest.</p>
+<p><em>Digits</em> is kept as a saved style inside <em>Pulse</em>, so older shows that saved <code>face = &quot;digital&quot;</code> still
+open and render the same way, and searching for <code>Digits</code> in the <a class="term" data-term="library" href="library.html">Library</a> or Ctrl+K still finds it.</p>
+<h2 id="hour-moments">Hour moments <a class="heading-link" href="#hour-moments" aria-label="Link to: Hour moments"><span aria-hidden="true">#</span></a></h2>
+<p>Each clock face has its own calm visual moment at the top of the hour:</p>
+<ul>
+<li><em>Hands</em>: a soft warm sweep moving around the dial.</li>
+<li><em>Orbit</em>: a quiet wave rolling around the rim dots.</li>
+<li><em>Pulse</em> (and legacy <em>Digits</em>): a soft pulse across the countdown dot row.</li>
+<li><em>Words</em>: a warm glow drifting across the lit words.</li>
+<li><em><a class="term" data-term="split-flap" href="#more-on-each-face">Split flap</a></em>: a gentle left-to-right ripple across the tiles.</li>
+<li><em><a class="term" data-term="sun-horizon" href="#more-on-each-face">Sun horizon</a></em>: a slow shimmer across the daylight arc.</li>
+<li><em>Bauhaus</em>: a soft angular swell around the quarter-circle wedge.</li>
+</ul>
+<p>The hour moment is built for a bedroom wall: it lasts at most 6 seconds (4.5 seconds by default),
+never flashes full white, changes brightness slowly (well under 3 times a second), stays silent
+unless the room's sound for clocks is turned on, and returns the face byte-for-byte to its resting
+look when it ends. It skips night hours unless <em>Also at night</em> is turned on, and never runs while a
+show <a class="term" data-term="cue" href="../perform/cues.html">cue</a> holds the clock.</p>
+<p>In the core clock model, <em>Mark the hour</em> starts on by default, <em>Also at night</em> starts off, and
+faces with a choice offer <code>&quot;a sweep&quot;</code> or <code>&quot;a chime of light&quot;</code>. Only the clock's lit pixels are
+touched, so blank wall space stays dark and the clock's unstretched shape is kept on tall (<code>1:3</code>)
+doors and wide (<code>3:1</code>) shelves.</p>
 <p>In a bright room every face drops its faint marks and draws the rest thicker. <em>Hands</em>, <em>Digits</em> and
 <em>Bauhaus</em> then drop their seconds too.</p>
 <p>A clock held still with <code>LUMAP_CLOCK_TIME</code> also holds its date at the March equinox.</p>
@@ -280,7 +315,7 @@ matters while no surface shows the clock. One clock on several surfaces is drawn
             <a class="prev" rel="prev" href="room-widgets.html"><span>Previous</span>Room and studio widgets</a>
             <a class="next" rel="next" href="status-and-now-playing.html"><span>Next</span>Device status and now playing</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/clocks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Clocks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fclocks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/clocks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Clocks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fclocks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

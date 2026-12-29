@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -298,7 +310,7 @@ shows its placeholder, the companion its drawn face, and the sound is the built-
 <tr><td>Video</td><td>Any film that <code>ffmpeg</code> can read. The installer has it: see <a href="../get-started/files.html#where-ffmpeg-comes-from">Where ffmpeg comes from</a></td></tr>
 <tr><td>Sequence</td><td>A folder of numbered PNG or JPEG pictures, or a GIF, shown as a film</td></tr>
 <tr><td>One after another</td><td>Photos, films or other content that take turns on one surface. Made by dropping several files</td></tr>
-<tr><td>Generator</td><td>73 patterns in nine groups, with speed and tint: see <a href="looks.html">Looks</a></td></tr>
+<tr><td>Generator</td><td>74 patterns in nine groups, with speed and tint: see <a href="looks.html">Looks</a></td></tr>
 <tr><td>Spout</td><td>The picture of another program on Windows. No name means the active sender: see <a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></td></tr>
 <tr><td>Room view</td><td>Other content laid over the whole room: see <a class="term" data-term="room-view" href="design-on-the-room.html">Design on the room</a></td></tr>
 <tr><td>Room edges</td><td>A light along the edges of your room: see <a class="term" data-term="room-view" href="design-on-the-room.html#light-the-edges-of-the-room">Design on the room</a></td></tr>
@@ -329,8 +341,10 @@ showed until the new one is ready.</li>
 <li><strong>Colours.</strong> A photo saved in Display P3 (iPhones do), Adobe RGB or another wide colour space is shown in
 the right colours for a projector, from the colour profile in the file. A film of 720 lines or more (or
 1280 wide) that does not say how its colours are stored is read as BT.709, as video players do. An HDR
-film (iPhone, HDR10) is brought to the projector's range. A VP8 or VP9 WebM with a transparent
-background stays transparent.</li>
+film (iPhone HLG, HDR10 PQ) is mapped to the projector's BT.709 range when <code>ffmpeg</code> includes <code>zscale</code>
+and <code>tonemap</code>, placing diffuse white (203 nits, ITU-R BT.2408) near ordinary white (about 245 of 255),
+keeping blacks true and rolling highlights off smoothly instead of clipping. A VP8 or VP9 WebM with a
+transparent background stays transparent.</li>
 <li><strong>Dark photos and black.</strong> At default projector colour settings lumap sends exact black
 (<code>0, 0, 0</code>) for true black pixels in a photo, with no grey lift added. If a dark photo still
 shows a grey rectangle on the wall, check for near-black noise or bars inside the file, check
@@ -354,8 +368,9 @@ under it shows, or true black. A <a class="term" data-term="crossfade" href="../
 <thead><tr><th scope="col">What happened</th><th scope="col">On the wall</th><th scope="col">On your screen</th></tr></thead>
 <tbody>
 <tr><td>The file is missing or will not open, or <a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a> is not there</td><td>The last picture, or nothing</td><td>Which file, and why</td></tr>
+<tr><td>A photo is still being copied (a half-copied PNG or JPEG)</td><td>The last picture, or nothing (after a minute unchanged, a JPEG without its end is shown anyway)</td><td><em>This photo is not all there yet. lumap will try again when the copy has finished.</em></td></tr>
 <tr><td>A film stops in the middle</td><td>The last picture</td><td>The same</td></tr>
-<tr><td>A film ends well before its length (a file cut short)</td><td>The last picture, or loops as set</td><td><em>This film ends at ... of ...: the file looks cut off. Copy it again.</em></td></tr>
+<tr><td>A film ends well before its length (a file cut short)</td><td>The last picture, or loops as set (no words on the wall)</td><td>Warning icon and <em>This film ends at ... of ...: the file looks cut off. Copy it again.</em> in Design and on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>'s trouble line</td></tr>
 <tr><td>A folder of pictures goes away while it plays (a drive that was pulled out)</td><td>The last picture</td><td>The same</td></tr>
 <tr><td>A Spout sender goes away</td><td>The last picture</td><td>The same</td></tr>
 <tr><td>The camera or a shared screen goes away</td><td>See <a href="camera-as-content.html">The camera as content</a> and <a class="term" data-term="screen-or-window" href="screens.html">Screens and windows</a></td><td>Its own row says so</td></tr>
@@ -384,7 +399,7 @@ played goes on from where it stopped. A file that has not changed is tried again
             <a class="prev" rel="prev" href="wall-apps.html"><span>Previous</span>Wall apps</a>
             <a class="next" rel="next" href="looks.html"><span>Next</span>Looks</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/media.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Images%2C%20video%20and%20other%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmedia.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/media.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Images%2C%20video%20and%20other%20content&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fmedia.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

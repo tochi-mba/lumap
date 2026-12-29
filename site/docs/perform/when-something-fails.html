@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -241,11 +253,13 @@ show the desktop.</p>
 <li>Run <code>lumap logs why</code> in a terminal to read what happened.</li>
 </ol>
 <h2 id="the-picture-stutters">The picture stutters <a class="heading-link" href="#the-picture-stutters" aria-label="Link to: The picture stutters"><span aria-hidden="true">#</span></a></h2>
-<p>The line at the bottom of the live screen says <em>Smooth</em>, or how many pictures were missed in the last minute and what is
-heavy. When one source keeps falling behind, the line names it as <code>&lt;Name&gt; is slow here</code> with a <strong>Lighter</strong> button beside it.
-Frame pacing follows the fastest active projector's refresh rate (up to 240 Hz, or 30 fps while saving power). When a
-look cannot keep up, the shared step-down ladder eases it from full rate to half rate or quarter rate so films and
-cameras stay responsive.</p>
+<p>The line at the bottom of the editor and live screen says <em>Smooth</em>, or how many pictures were missed in the last minute and
+what is heavy. When one or more sources keep falling behind, the line names the slowest one as <code>&lt;Name&gt; is slow here</code> with
+a <strong>Lighter</strong> button beside it. Frame pacing follows the fastest active projector's refresh rate (up to 240 Hz, or 30 fps
+while saving power). When a look cannot keep up, the shared step-down ladder eases its update rate on CPU and <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">GPU</a> (full
+rate, half rate, or quarter rate) and halves GPU look resolution while keeping its last picture on the wall so films and
+cameras stay responsive. Once a look is already at half size and quarter rate, <strong>Lighter</strong> disables itself (unless a screen
+share can still lower its capture rate).</p>
 <ol>
 <li>Close other programs: browsers with video, games, screen recorders.</li>
 <li>Plug a laptop in.</li>
@@ -305,7 +319,7 @@ outside a live show too.</p>
             <a class="prev" rel="prev" href="beat-cut.html"><span>Previous</span>Takes and beat cut</a>
             <a class="next" rel="next" href="../reference/shortcuts.html"><span>Next</span>Keyboard shortcuts</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/when-something-fails.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20something%20fails%20in%20a%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fwhen-something-fails.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/when-something-fails.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20something%20fails%20in%20a%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fwhen-something-fails.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

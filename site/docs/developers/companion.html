@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="build.html">Building lumap from source</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -273,7 +285,7 @@ companion did it: a refusal or a question comes afterwards, said by the companio
 <thead><tr><th scope="col">Method &amp; Path</th><th scope="col">Payload</th><th scope="col">Purpose</th></tr></thead>
 <tbody>
 <tr><td><code>GET /api/companion</code></td><td>-</td><td>Returns live <code>position</code>, <code>target</code>, <code>mood</code>, <code>placement</code>, <code>camera_person</code>, <code>surfaces</code>, <code>vision</code>, <code>surface_policy</code>, <code>permissions</code>, <code>dead_zones</code>, and <code>safe_spots</code>.</td></tr>
-<tr><td><code>GET /api/companion/view.png</code></td><td>-</td><td>Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In <code>live_camera</code> mode there is a picture only for 30 s after a person's message went to an outside AI (<code>user_message</code> with <code>answered_by: outside_ai</code>, sent by voice, in lumap or from a paired phone); before and after that it answers <code>503</code>, and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn.</td></tr>
+<tr><td><code>GET /api/companion/view.png</code></td><td>-</td><td>Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In <code>live_camera</code> mode there is a picture only for 30 s after a person's message went to an outside AI (<code>user_message</code> with <code>answered_by: outside_ai</code>, sent by voice, in lumap or from a paired phone); before and after that it answers <code>503</code> (canonical reason: <code>&quot;no one has asked in the last 30 s&quot;</code>), and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn.</td></tr>
 <tr><td><code>GET /api/companion/zones</code></td><td>-</td><td>Returns per-surface legibility stats (<code>SurfaceZoneStats</code>), blurry/shadow/clutter/unmapped rect clusters, scanned <code>room_features</code>, and active policies.</td></tr>
 <tr><td><code>GET /api/companion/events</code></td><td><code>?since=&lt;seq&gt;</code></td><td>Returns what happened after event <code>&lt;seq&gt;</code>: <code>protocol</code>, <code>latest_seq</code> and <code>events</code>, each with <code>seq</code>, <code>kind</code>, <code>at_s</code>, <code>message</code>, and <code>position</code> and <code>data</code> when it has them.</td></tr>
 <tr><td><code>POST /api/companion/vision</code></td><td><code>{&quot;mode&quot;?: &quot;simulated_wall&quot;, &quot;mask_blurry_zones&quot;?: true, &quot;mask_fill&quot;?: &quot;transparent&quot;, ...}</code></td><td>Refused to an outside AI (&quot;... The owner changes this in lumap, on the AI Companion card.&quot;): the owner sets what the AI sees in lumap.</td></tr>
@@ -388,7 +400,10 @@ redo are <code>Never</code>: show mode is the owner's alone, and undo would take
 work (<em>Undo what it did tonight</em> takes back the companion's). Saving writes the show's file,
 and showing or hiding the projector windows and a <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> are done by lumap's own window,
 so a yes would run nothing; they are <code>Never</code> too, as is selecting a surface (the editor's
-selection is the owner's, and the companion has no use for it). The test
+selection is the owner's, and the companion has no use for it). When any of the six shell-only
+commands (<code>save</code>, <code>toggle_projectors</code>, <code>rescan_displays</code>, <code>scan_all</code>, <code>align_check</code>,
+<code>apply_room_effect</code>) is sent directly on the headless command bus, it returns an error with a
+plain sentence telling the person what to do instead (never <code>deferred-to-shell</code> or fake success). The test
 <code>every_asks_first_command_runs_after_a_yes_and_every_never_is_refused</code> walks
 <code>command_examples</code> and fails when the table promises a yes that the bus refuses.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Rights and Undo tonight"><table class="api-table">
@@ -403,7 +418,9 @@ selection is the owner's, and the companion has no use for it). The test
 <p>A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
 run spends money. <code>CompanionAsk</code> holds the one request waiting for a yes; &quot;yes&quot; or &quot;no&quot; typed or
 spoken, <strong>Yes, do it</strong> under the talk box, or <code>Editor::approve_companion_ask</code> answers it, and
-<code>may_say_yes</code> lets only <code>owner</code>, <code>phone</code> and <code>voice</code> approve. A question lapses after
+<code>may_say_yes(answerer, raiser)</code> lets <code>owner</code> and <code>phone</code> approve any ask, while <code>voice</code> may
+approve only asks raised by <code>owner</code> or <code>voice</code> (others reply with <code>SPOKEN_YES_NEEDS_TAP</code> and keep
+the waiting ask open). A question lapses after
 <code>ASK_LAPSES_AFTER_SECS</code> (60 s) and the companion says nothing was done; a late yes runs nothing.
 While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
 one from the owner, a phone or a voice replaces it by saying which question now waits. Each
@@ -457,7 +474,7 @@ touch the wrong value: the show is undone back to just after it.</p>
             <a class="prev" rel="prev" href="film-kit.html"><span>Previous</span>The film kit</a>
             <a class="next" rel="next" href="companion-clients.html"><span>Next</span>Companion clients for Python and Node</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

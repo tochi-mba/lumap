@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -221,6 +233,7 @@
           <li class="level-2"><a href="#reading-sub-pixel-positions-from-grey-values">Reading sub-pixel positions from grey values</a></li>
           <li class="level-2"><a href="#how-far-off-each-reading-may-be">How far off each reading may be</a></li>
           <li class="level-2"><a href="#whole-scan-warnings-on-the-result-card">Whole-scan warnings on the result card</a></li>
+          <li class="level-2"><a href="#coded-inset-light-alignment-check">Coded inset-light alignment check</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -432,18 +445,17 @@ during a scan: when the disk refuses or falls behind, the photos are given up an
 <li><strong>One flat wall: no depth here.</strong> A bare flat wall still gives a good surface, with nothing extra to do.</li>
 <li><strong>The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker.</strong> Too few clean readings came back to measure the room.</li>
 </ul>
-<p>If a scan contradicts itself, lumap refuses its sizes with <strong>This scan does not agree with itself, so lumap does not trust its sizes.</strong> and offers <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>. lumap also checks fitted walls against straight edges in the room photo: if they disagree by more than 3 degrees, shapes stay flat rather than guessing wrong depth, while featureless walls with no straight edges stay unchecked.</p>
+<p>If a scan contradicts itself, lumap refuses its sizes with <strong>This scan does not agree with itself, so lumap does not trust its sizes.</strong> and offers <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>.</p>
+<p>For two-scan depth (from two cameras together or two <a class="term" data-term="walkaround" href="several-cameras.html#walkaround">walkaround</a> spots), lumap also checks each solved face normal against the straight horizontal edges seen on that face in the photo (the <strong>3 degree rule</strong>): if any checked face disagrees by more than 3 degrees, the room depth is refused and shapes stay flat (or fall back to the single-scan answer), showing: <em>&quot;Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth.&quot;</em> Featureless faces with no long straight edges are marked <strong>not checked</strong>, never wrong.</p>
+<p>For single-view scans and fallback results, lumap evaluates the room's flat faces, straight photo edges, and the camera's honest lens uncertainty on a background thread (and keeps that verdict beside the room), while flat walls and sparse scans answer right away without delaying the results sheet. Multi-view scans wait for the camera lens check to finish before grading the room so a measured lens is never replaced by a guess.</p>
 <h2 id="when-the-end-of-the-light-cannot-be-found">When the end of the light cannot be found <a class="heading-link" href="#when-the-end-of-the-light-cannot-be-found" aria-label="Link to: When the end of the light cannot be found"><span aria-hidden="true">#</span></a></h2>
 <p><a class="term" data-term="room-effect" href="../design/room-effects.html">Room effects</a> fade out before the place where the projector's light ends. When the camera read less than
 5 % of the projector's picture, lumap cannot tell where that is and uses the whole picture, so effects
 may show its edge. The result then says so. Darken the room or face the wall more squarely, then scan
 again.</p>
 <h2 id="how-the-scan-checks-itself">How the scan checks itself <a class="heading-link" href="#how-the-scan-checks-itself" aria-label="Link to: How the scan checks itself"><span aria-hidden="true">#</span></a></h2>
-<p>When a scan ends, lumap looks over what it read, and checks the worst places again close up: at most six, in about four minutes. The sheet
-says which places and how long is left. <strong>Skip the close-up checks</strong> stops them. To turn them off, untick
-<strong>Check unsure places close up after a scan</strong> in Settings.</p>
-<p><strong>Look closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing. Reading the
-close-up photos runs in the background so the window keeps responding (<em>reading close-up...</em>).</p>
+<p>When a scan ends, lumap looks over what it read and, when doubtful cells exist, runs <strong>one short second pass</strong> of at most 20 photos over the whole picture (about 40 to 50 seconds). The sheet says <em>Looking again at the parts lumap is not sure of</em> with the time left; <strong>Stop scanning</strong> keeps the scan as it was before the pass, and <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> or starting a show ends it immediately. If somebody walks through the light and breaks a pair's sum check, the sheet says <em>Something moved. Taking that photo again.</em> once and repeats the pair. A second round runs automatically only if it would improve at least 2 % of the lit area (two rounds at most).</p>
+<p>The by-hand close-up checks stay available for a single surface or box: <strong>Look closer</strong> in a surface's <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> checks that one surface close up whenever the room is not showing. Reading the close-up photos runs in the background so the window keeps responding (<em>reading close-up...</em>).</p>
 <details>
 <summary>How it works</summary>
 <p>When a scan ends, lumap looks over what it read before it says it is done.</p>
@@ -630,6 +642,15 @@ taken twice names what spoiled its first try.</p>
 decoded share (camera pixels and projector coverage; 70 % or more of the projector is <strong><a class="term" data-term="good" href="scan.html#what-the-scan-verdict-means">Good</a></strong>, under 15 % is <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong>),
 mean contrast (12 levels or more is usable), lens residual (<code>rms_after</code> in px; under 1 px is sharp), precision in projector px,
 suspect stripe pairs, and any closing check mismatch.</p>
+<p>While decoding, lumap checks every stripe pair for smooth per-pair camera slide tied to the white photo frame (<code>steady</code> in <code>scan.toml</code>).
+Round 1 compares the stripe-free sum <code>P_k/g + Q_k/h</code> against <code>white + black</code> per 64 px node (Evidence B) and splits a pair into
+separate pattern and inverse fields only when bar-interior Evidence B shifts differ by more than 0.2 camera px. Round 2 combines
+Evidence B with stripe zero-crossings at least 8 camera px from depth jumps (Evidence A, using a leave-one-pair-out local plane
+from neighbouring bar interiors), solved jointly with Tukey robust weights and bending regularization, and re-decodes only when a
+pair's field changed by more than 0.02 camera px. Accepted fields also align colour stripe frames before building the clean photo,
+and <code>scan.toml</code> records <code>pair_shifts_px</code>, <code>pairs_split</code>, <code>rounds</code>, and <code>evidence_a_edges</code>. A field is applied only when held-out
+observations improve by at least 10 %; otherwise the photos are left untouched and the scan card notes <em>The camera's picture was
+steady: nothing to correct</em> or <em>The picture slid, but lumap could not measure it safely</em> (a quiet detail, not a warning).</p>
 </details>
 <h2 id="wall-directions-for-squaring">Wall directions for squaring <a class="heading-link" href="#wall-directions-for-squaring" aria-label="Link to: Wall directions for squaring"><span aria-hidden="true">#</span></a></h2>
 <p><strong><a class="term" data-term="fit-to-scan" href="../design/whole-room.html#map-with-the-wall">Square to the object</a></strong> and <strong>Make level</strong> go by the room's own upright and level edges, not by the camera's view. <strong>Square as I see it</strong>
@@ -648,17 +669,24 @@ turned more than 50 degrees (up to 60 degrees) they stay within 4.2 %. If a face
 few straight edges, lumap falls back cleanly to camera-view squaring.</p>
 </details>
 <h2 id="how-lumap-learns-your-phones-lens">How lumap learns your phone's lens <a class="heading-link" href="#how-lumap-learns-your-phones-lens" aria-label="Link to: How lumap learns your phone's lens"><span aria-hidden="true">#</span></a></h2>
-<p>lumap starts from a guess for your phone's lens (scaled to the picture's size), then refines it from right angles in
-the room and from a second scan taken after turning the phone slightly while the projector stood still. To give lumap
+<p>lumap starts from a guess for your phone's lens (0.70 of the picture's width on 16:9, scaled by
+the diagonal for other shapes, with 15 % error), then refines it from pairs of level directions
+60 to 120 degrees apart (ignoring any single pair more than 2 errors from the guess) and from a
+second scan taken after turning the phone slightly while the projector stood still. To give lumap
 a second angle, nudge the phone and scan again.</p>
 <p>Until the lens is measured, sizes and shapes say <strong>about</strong>. Once a second scan measures it, the finish sheet says:
 <em>&quot;lumap now knows this camera's lens. Sizes are right to about 3 %.&quot;</em> If the projector moved between the two scans,
-lumap refuses the lens update quietly without changing the scan, and notes it under <strong>Room measurement details</strong>.</p>
+lumap refuses the lens update quietly without changing the scan, and notes it under <strong>Room measurement details</strong>:
+<em>&quot;The projector moved between the two scans, so the lens was not measured.&quot;</em> Experts see the reading in the same
+section, for example <em>&quot;Lens: 911 px, +/- 1.3 %, from a turned phone&quot;</em>. Estimates are keyed by camera and picture
+size, so a zoom or <a class="term" data-term="crop" href="../design/surfaces.html">crop</a> change is treated as a separate camera.</p>
 <h2 id="the-flat-faces-of-the-room">The flat faces of the room <a class="heading-link" href="#the-flat-faces-of-the-room" aria-label="Link to: The flat faces of the room"><span aria-hidden="true">#</span></a></h2>
 <p>From one scan lumap can work out every flat face the light reached: walls, a door leaf, the side
 of a box, a cabinet front. It uses the readings, not the colours of the photo, so a white box on
-a white wall still has its own faces, and a poster does not become one. Nothing in the app uses
-this yet: the scan still finds its surfaces as before.</p>
+a white wall still has its own faces, and a poster does not become one. When flat planes cover at
+least 60 % of the readings, the finished scan card shows their count and uses them to place
+surfaces (falling back to the colour finder below 60 % with a plain note to scan again with less
+daylight).</p>
 <ul>
 <li><strong>How it works.</strong> On a flat face the <a class="term" data-term="relief" href="scan.html#what-it-found">relief</a> (see &quot;Relief and the lens bend&quot;) changes evenly. The
 photo is cut into squares of 5 to 16 pixels, and squares join, the flattest first, for as long
@@ -803,7 +831,38 @@ pixels decoded (or fewer than <code>25 %</code> without a lens fit). The scan ve
 <strong><a class="term" data-term="scan-again" href="scan.html#what-the-scan-verdict-means">Scan again</a></strong> so patchy results are not trusted.</li>
 <li><strong>Frozen camera stream</strong> (<code>[X] The camera's picture froze during the scan. Scan again, and keep the phone awake and on Wi-Fi.</code>): recorded as a <code>frozen</code> trouble in <code>scan.toml</code> (not counted as a
 blurry spot) and shown with <strong>Scan again</strong>.</li>
+<li><strong>Glare and clipping on the sensor</strong> (<code>A shiny place was too bright to read</code>): <a class="term" data-term="glare" href="calibration-studio.html">glare</a> and <a class="term" data-term="clipped" href="#how-the-scan-checks-itself">clipped</a>
+checks multiply the exposure-normalised white and black photos back by the scan's saved gains so
+a clipped spot is caught even after evening out exposure, and a merely bright spot (such as 200
+of 255) is not falsely called glare.</li>
+<li><strong>Fallback camera response</strong>: when too few clear edges exist to fit the camera's tone curve,
+lumap falls back to <a class="term" data-term="gamma" href="colour.html">gamma</a> <code>2.2</code> and shows the fallback notice on the finished scan sheet.</li>
 </ul>
+<h2 id="coded-inset-light-alignment-check">Coded inset-light alignment check <a class="heading-link" href="#coded-inset-light-alignment-check" aria-label="Link to: Coded inset-light alignment check"><span aria-hidden="true">#</span></a></h2>
+<p>The <a class="term" data-term="alignment-check" href="alignment.html">alignment check</a> in <code>lumap-vision::align::{code, inset, measure}</code> replaces single-line edge
+detection with paired inset-light frames so neighbouring surfaces never bleed together and
+depth-edge or paint-colour jumps cancel out:</p>
+<ol>
+<li><strong>Graph colouring</strong>: flattened surfaces (ordered by <code>z</code>) closer than <code>16</code> projector pixels
+form a proximity graph coloured smallest-last. Planar rooms need at most six colours, each
+mapped to a distinct 2-of-4 pair code (four pairs, eight photos). Extra colours beyond six
+receive pair <code>0</code> plus one dedicated pair so dual-inset separation holds bidirectionally.
+Rooms with one to three colours use one pair per colour and fall back to the scan's local
+scale for zero-inset extrapolation.</li>
+<li><strong>Paired inverse frames</strong>: each pair projects frame <kbd>A</kbd> (lit inset polygons at an
+exposure-safe level capped below white, dim base elsewhere) and frame <kbd>B</kbd> (exact inverse).
+If a lit face clips at or above <code>BLOWN</code>, that pair repeats once at half contrast above base.</li>
+<li><strong>Linear-light zero crossing</strong>: for every sample along a side, both frames are linearized
+(using the camera response curve or <a class="term" data-term="gamma" href="colour.html">gamma</a> <code>2.2</code> fallback), the scan's black frame is
+subtracted, and the zero crossing of <code>(A - B) / (A + B)</code> gives each inset edge on the
+object's own face.</li>
+<li><strong>Extrapolation and guards</strong>: dual insets (<code>6</code> and <code>14</code> px, or <code>3</code> and <code>6</code> px for surfaces
+<code>16</code> to <code>40</code> px wide) extrapolate via <code>(far * l_near - near * l_far) / (far - near)</code>.
+Readings are rejected when the observed gap disagrees with the scan scale outside
+<code>0.5..=1.5</code> or when the surface's interior on/off pattern disagrees with its assigned code
+(<em>the light fell on something else</em>). Surfaces narrower than <code>16</code> px report <em>too narrow to
+check</em>.</li>
+</ol>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -815,7 +874,7 @@ blurry spot) and shown with <strong>Scan again</strong>.</li>
             <a class="prev" rel="prev" href="scan-daylight.html"><span>Previous</span>Scan in daylight</a>
             <a class="next" rel="next" href="calibration-studio.html"><span>Next</span>The Calibration Studio</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

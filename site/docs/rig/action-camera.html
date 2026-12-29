@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -331,13 +343,14 @@ stay there.</li>
 another computer is called without it. An address written in a way two programs could read as two different computers
 (a <code>#</code> or a second <code>@</code> before the path, a backslash or a space in the address, or an <a class="term" data-term="ip-address" href="../perform/control.html#osc">IP address</a> written as one long
 number) is refused. lumap's own picture readers do not follow a camera that sends them on to another address.</li>
-<li>An <code>http://</code> stream decoded by <code>ffmpeg</code> with a password goes through a small loopback proxy on <code>127.0.0.1</code> with a
-random per-stream <a class="term" data-term="token" href="../developers/lab.html">token</a>, so the password stays off <code>ffmpeg</code>'s command line and redirects are not followed. An
-<code>https://</code> or RTSP stream is decoded by <code>ffmpeg</code>, which is given the password in the address because <code>ffmpeg</code> lacks a
-header option for RTSP credentials and lumap does not terminate TLS for <code>https://</code>. Before that, lumap asks an
-<code>rtsp://</code> camera without the password whether it sends callers on to another address, and does not open one that
-does. A camera that only does so after it has the password, and an <code>https://</code> or <code>rtsps://</code> one, is not caught by
-this.</li>
+<li>Both <code>http://</code> and <code>https://</code> streams decoded by <code>ffmpeg</code> with a password go through a small loopback proxy on
+<code>127.0.0.1</code> with a random per-stream <a class="term" data-term="token" href="../developers/lab.html">token</a>, so the password stays off <code>ffmpeg</code>'s command line and redirects are not
+followed. For <code>https://</code>, the proxy also checks the camera's <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">certificate</a> against the remembered fingerprint for that
+session scope. An RTSP
+stream (<code>rtsp://</code> or <code>rtsps://</code>) is decoded by <code>ffmpeg</code>, which is given the password in the address because <code>ffmpeg</code>
+lacks a header option for RTSP credentials. Before that, lumap asks an <code>rtsp://</code> camera without the password whether
+it sends callers on to another address, and does not open one that does. A camera that only does so after it has the
+password, and an <code>rtsps://</code> one, is not caught by this.</li>
 </ul>
 </details>
 <h2 id="the-password-of-a-network-camera">The password of a network camera <a class="heading-link" href="#the-password-of-a-network-camera" aria-label="Link to: The password of a network camera"><span aria-hidden="true">#</span></a></h2>
@@ -377,19 +390,20 @@ control so you can inspect where the camera pointed before changing anything.</l
 of them. lumap remembers the SHA-256 fingerprint of the certificate first seen for each camera
 address (<code>scheme://host:port</code>) and warns when it changes (<em>&quot;This camera now shows a different
 identity than before. If you did not change it, do not go on.&quot;</em>, with <strong>Use it anyway</strong> and
-<strong>Stop</strong>). Note: live TLS certificate capture from <code>https://</code> and <code>rtsps://</code> streams decoded by
-<code>ffmpeg</code> is not yet wired to real camera hardware.</li>
+<strong>Stop</strong>). <code>https://</code> streams with credentials decoded by <code>ffmpeg</code> check certificates through
+the loopback TLS proxy; <code>rtsps://</code> streams decoded directly by <code>ffmpeg</code> do not yet capture
+certificates, and neither loopback proxy has been verified on real camera hardware yet.</li>
 <li><strong>To take it back:</strong> press <strong>Forget password</strong> on the camera's row. Taking a camera off the list
 keeps its password, so that undo brings back a camera that works; the addresses still
 remembered are under the list of cameras, each with <strong>Forget password</strong>. Undo never brings back
 a forgotten password. During a show, forgetting waits until the show is over. A picture that
 runs goes on until the camera is opened again.</li>
 <li><strong>What it does not do:</strong> an address is only an address. On another network, another device may
-answer at it, and an <code>http://</code> camera is told the password unencrypted. While an <code>rtsp://</code>,
-<code>rtsps://</code>, or <code>https://</code> picture runs (or an <code>rtsp://</code> one is tested), other programs you run can
-read it while the camera is on, because <code>ffmpeg</code> takes the password on its command line. Plain
-<code>http://</code> streams decoded by <code>ffmpeg</code> use a local loopback proxy so the password stays off
-<code>ffmpeg</code>'s command line (verified with a fake spawner and loopback camera; not yet tested on real
+answer at it, and an <code>http://</code> camera is told the password unencrypted. While an <code>rtsp://</code> or
+<code>rtsps://</code> picture runs (or an <code>rtsp://</code> one is tested), other programs you run can read it while
+the camera is on, because <code>ffmpeg</code> takes the password on its command line. Plain <code>http://</code> and
+<code>https://</code> streams decoded by <code>ffmpeg</code> use a local loopback proxy so the password stays off
+<code>ffmpeg</code>'s command line (verified with a fake spawner and loopback proxy; not yet tested on real
 camera hardware).</li>
 </ul>
 <h2 id="action-cameras-over-wi-fi">Action cameras over Wi-Fi <a class="heading-link" href="#action-cameras-over-wi-fi" aria-label="Link to: Action cameras over Wi-Fi"><span aria-hidden="true">#</span></a></h2>
@@ -420,7 +434,7 @@ phone app). For all other Wi-Fi cameras, check that the camera is powered on and
             <a class="prev" rel="prev" href="beam-dimming.html"><span>Previous</span>When somebody stands in the beam</a>
             <a class="next" rel="next" href="scan.html"><span>Next</span>Scan the room</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/action-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Wi-Fi%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Faction-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/action-camera.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Wi-Fi%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Faction-camera.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

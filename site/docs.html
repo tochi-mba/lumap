@@ -55,13 +55,21 @@
           <p id="docs-search-status" aria-live="polite"></p>
           <p id="docs-search-none" hidden>Try another word, look it up in the <a href="docs/reference/glossary.html">glossary</a>, or see <a href="docs/reference/troubleshooting.html">Troubleshooting</a>.</p>
         </div>
-      <p class="docs-version">These docs describe lumap 0.16.1: <a href="docs/reference/whats-new/0-16.html">what's new in it</a>. An older lumap has the docs for its own version in the docs folder beside it.</p>
+      <p class="docs-version">These docs describe lumap 0.17.0: <a href="docs/reference/whats-new/0-17.html">what's new in it</a>. An older lumap has the docs for its own version in the docs folder beside it.</p>
     </section>
     <div class="docs-cards">
       <section class="docs-card" id="make">
         <h2>Make</h2>
         <p>Build your own looks, room effects and safety-checked wall apps.</p>
         <ul>
+          <li><a href="docs/make/index.html">Make your own</a><span>Choose how to make a look, effect, game, mask, or Wall app.</span></li>
+          <li><a href="docs/make/01-remix.html">Step 1: Change one I like</a><span>Start from a made thing and change its settings.</span></li>
+          <li><a href="docs/make/02-describe.html">Step 2: Say what I want</a><span>Describe the thing you want to make.</span></li>
+          <li><a href="docs/make/03-sentence.html">Step 3: Fill in a sentence</a><span>Choose the inputs and actions for a made thing.</span></li>
+          <li><a href="docs/make/04-picture.html">Step 4: Draw or bring a picture</a><span>Draw a picture or bring one into the show.</span></li>
+          <li><a href="docs/make/05-blocks.html">Step 5: Build from blocks</a><span>Assemble a made thing from blocks.</span></li>
+          <li><a href="docs/make/06-write.html">Step 6: Write the instructions</a><span>Write the instructions for a made thing.</span></li>
+          <li><a href="docs/make/07-program.html">Step 7: Bring another program</a><span>Connect a program you made elsewhere.</span></li>
           <li><a href="docs/make/safety.html">Keeping made things safe</a><span>How lumap caps flashes, large bright areas and slow frame rates on anything you make or import.</span></li>
         </ul>
       </section>
@@ -70,6 +78,7 @@
         <p>What lumap is, how to get it, and what is where on the screen.</p>
         <ul>
           <li><a href="docs/get-started/first-light.html">Light up your wall</a><span>From opening lumap for the first time to something beautiful on your wall, one question a page.</span></li>
+          <li><a href="docs/get-started/first-show.html">Your first show</a><span>Build one worked show by hand from the welcome screen to GO, with three cues and a saved file.</span></li>
           <li><a href="docs/get-started/window.html">The window</a><span>The welcome screen, the five workspaces, and what each side of the window is for.</span></li>
           <li><a href="docs/get-started/top-bar.html">The top bar and the command palette</a><span>What every button along the top does, and how to jump to anything by typing its name.</span></li>
           <li><a href="docs/get-started/wall-sim.html">Wall Sim</a><span>See the show on a picture of your room, with no projector plugged in.</span></li>
@@ -170,6 +179,7 @@
           <li><a href="docs/interactive/each-game.html">The room games, one by one</a><span>What you do in each of the games, and how it is won.</span></li>
           <li><a href="docs/interactive/game-night.html">A game night</a><span>Play several rounds, with points that add up and a table on the wall.</span></li>
           <li><a href="docs/interactive/own-game.html">Make your own game</a><span>Write a game as one sentence, and play it on your wall while you choose the words.</span></li>
+          <li><a href="docs/interactive/own-app.html">Make your own app</a><span>Make a Wall app from one sentence and keep it with your show.</span></li>
           <li id="companion"><a href="docs/interactive/companion.html">AI Companion</a><span>Put a talking character on the wall.</span></li>
           <li><a href="docs/interactive/co-pilot.html">Co-Pilot</a><span>Ask Claude to change the show, and approve each change.</span></li>
           <li><a href="docs/interactive/zones-and-gestures.html">Zones and gestures</a><span>Start something when a person moves or makes a sign with a hand.</span></li>
@@ -207,6 +217,7 @@
           <li><a href="docs/reference/glossary.html">Glossary</a><span>What each word in the app and in these docs means.</span></li>
           <li><a href="docs/reference/requirements.html">System requirements</a><span>The computer, graphics, camera and network lumap needs.</span></li>
           <li id="troubleshooting"><a href="docs/reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+          <li><a href="docs/reference/whats-new/0-17.html">What's new in lumap 0.17</a><span>Stronger camera trust and consent, multi-adapter camera discovery, safer night presence, and real-scan Room FX improvements.</span></li>
           <li><a href="docs/reference/whats-new/0-16.html">What's new in lumap 0.16</a><span>A unified dark Studio refresh across every workspace, hardened phone remote controls, and automatic phone reachability diagnostics.</span></li>
           <li><a href="docs/reference/whats-new/0-15.html">What's new in lumap 0.15</a><span>Five new room games, any number of controllers, and cameras that recover by themselves.</span></li>
           <li><a href="docs/reference/whats-new/0-14.html">What's new in lumap 0.14</a><span>Sony controllers by themselves, an ambient scene that stays on its shapes, and music from any app.</span></li>
@@ -219,6 +230,7 @@
         <p>Make a game, a character or a script that works with lumap.</p>
         <ul>
           <li><a href="docs/developers/build-on-lumap.html">Build on lumap</a><span>What you can make with lumap, and which page to open for it.</span></li>
+          <li><a href="docs/developers/build.html">Building lumap from source</a><span>Prerequisites, build commands, and running the local CI gate.</span></li>
           <li id="games"><a href="docs/developers/game-kit.html">The game kit</a><span>Make a game in Unity, Godot or another engine that plays on the room.</span></li>
           <li><a href="docs/developers/unity.html">Unity, step by step</a><span>Send your Unity game to lumap and draw on the real walls.</span></li>
           <li><a href="docs/developers/touchdesigner.html">TouchDesigner, step by step</a><span>Put your TouchDesigner picture on the mapped wall, and bring the room into TouchDesigner.</span></li>

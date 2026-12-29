@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="build.html">Building lumap from source</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -203,6 +215,11 @@
           <li class="level-2"><a href="#python">Python</a></li>
           <li class="level-2"><a href="#node">Node</a></li>
           <li class="level-2"><a href="#where-it-may-stand">Where it may stand</a></li>
+          <li class="level-2"><a href="#your-own-companion-in-ten-minutes">Your own companion in ten minutes</a></li>
+          <li class="level-3"><a href="#python-1">Python</a></li>
+          <li class="level-3"><a href="#node-1">Node</a></li>
+          <li class="level-3"><a href="#mcp-client">MCP client</a></li>
+          <li class="level-3"><a href="#custom-models-and-offline-bench">Custom models and offline bench</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -251,6 +268,37 @@ const frame = await ai.viewPng();</code></pre></div>
 <p>Every move keeps off places that are out of focus, in shadow, cluttered, not mapped, or that you
 marked as a <a class="term" data-term="dead-zone" href="../interactive/companion.html">dead zone</a>. <em>What your AI sees</em> in the <em><a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a></em> card shows the picture it gets: the
 clean picture, the wall as it really looks, both side by side, or with the unreadable parts cut out.</p>
+<h2 id="your-own-companion-in-ten-minutes">Your own companion in ten minutes <a class="heading-link" href="#your-own-companion-in-ten-minutes" aria-label="Link to: Your own companion in ten minutes"><span aria-hidden="true">#</span></a></h2>
+<h3 id="python-1">Python <a class="heading-link" href="#python-1" aria-label="Link to: Python"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Turn on <em>Enable AI Companion</em> and click <strong>Start remote</strong> on Perform -&gt; Control.</li>
+<li>Copy the room <a class="term" data-term="token" href="lab.html">token</a> into <code>LUMAP_TOKEN</code> in your shell.</li>
+<li>Click <strong>Export Companion SDK...</strong> (Interactive -&gt; <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> -&gt; More -&gt; Connect AI).</li>
+<li>Run a loop that polls <code>ai.events(since=seq)</code> and answers only <code>user_message</code> events with
+<code>answered_by == &quot;outside_ai&quot;</code>.</li>
+</ol>
+<h3 id="node-1">Node <a class="heading-link" href="#node-1" aria-label="Link to: Node"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Export the SDK folder from <strong>Export Companion SDK...</strong> with <code>LUMAP_TOKEN</code> set.</li>
+<li>Import <code>./lumap_companion.mjs</code>, call <code>await ai.move(...)</code>, <code>await ai.say(...)</code>, and check
+<code>await ai.events(seq)</code> every second (or subscribe via SSE format helpers in
+<code>lumap_core::companion::dev_kit</code>).</li>
+</ol>
+<h3 id="mcp-client">MCP client <a class="heading-link" href="#mcp-client" aria-label="Link to: MCP client"><span aria-hidden="true">#</span></a></h3>
+<ol>
+<li>Under Interactive -&gt; AI Companion -&gt; More -&gt; <strong>Connect AI (MCP &amp; SDK)</strong>, pick your profile
+(<em>Companion only</em>, <em>Companion and show</em>, or <em>Everything</em>).</li>
+<li>Click <strong>Copy Claude Desktop set-up</strong> or <strong>Copy Cursor set-up</strong>, or run
+<code>lumap mcp-companion --remote 127.0.0.1:8080 --token &lt;key&gt;</code>.</li>
+<li>Every tool call is checked by the single rights table (<code>Does it</code>, <code>Says it, waits for a yes</code>,
+<code>Never</code>). Custom tools (<code>OwnToolRegistry</code>) stay blocked until the owner approves them by name.</li>
+</ol>
+<h3 id="custom-models-and-offline-bench">Custom models and offline bench <a class="heading-link" href="#custom-models-and-offline-bench" aria-label="Link to: Custom models and offline bench"><span aria-hidden="true">#</span></a></h3>
+<ul>
+<li>Any OpenAI-compatible chat endpoint works via <code>BrainEndpoint</code> (<a class="term" data-term="http" href="lab.html">HTTPS</a> remote, or plain HTTP only on
+<code>127.0.0.1</code> / <code>localhost</code>, referencing an environment variable name rather than a raw API key).</li>
+<li>Replaying a recorded evening with no projector is supported by <code>dev_kit::run_bench</code>.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -260,7 +308,7 @@ clean picture, the wall as it really looks, both side by side, or with the unrea
             <a class="prev" rel="prev" href="companion.html"><span>Previous</span>The companion API</a>
             <a class="next" rel="next" href="mcp.html"><span>Next</span>MCP</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion-clients.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Companion%20clients%20for%20Python%20and%20Node&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion-clients.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion-clients.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Companion%20clients%20for%20Python%20and%20Node&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion-clients.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

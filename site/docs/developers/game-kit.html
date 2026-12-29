@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="build.html">Building lumap from source</a></li>
             <li><a href="game-kit.html" aria-current="page">The game kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -236,6 +248,8 @@ Breaker</a> uses the same roles: a portal <a class="term" data-term="warp" href=
 <tbody>
 <tr><td><code>stage.json</code></td><td>The room for a game, version 2 (below).</td></tr>
 <tr><td><code>stage_template.png</code></td><td>Every surface to scale, to line a scene up on.</td></tr>
+<tr><td><code>depth.png</code></td><td>Optional 16-bit greyscale depth picture from the room scan (off by default; white is nearest to the camera / farthest out from the wall, black is the wall or unknown; size recorded as <code>depth_size: [width, height]</code> in <code>stage.json</code>).</td></tr>
+<tr><td><code>room.jpg</code></td><td>Optional JPEG photograph of the room from the last scan (off by default, asked about on every export because it shows your room; never sent to guests or the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>).</td></tr>
 <tr><td><code>baked_warp.json</code>, <code>warp_&lt;projector&gt;.png</code>, <code>blend_&lt;projector&gt;.png</code></td><td>Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running.</td></tr>
 <tr><td><code>unity/*.cs</code></td><td><code>LumapStage</code> (loads <a class="term" data-term="stagejson" href="#stagejson-version-2">stage.json</a>, sizes the <a href="https://docs.unity3d.com/ScriptReference/RenderTexture.html">RenderTexture</a>, reloads on change), <code>LumapSpout</code> (gives the picture and its name to <a class="term" data-term="klakspout" href="unity.html">KlakSpout</a>'s sender), <code>LumapInput</code> (keys and buttons with either of Unity's input systems), <code>LumapWarpOutput</code> (the baked warp on a camera of its own), <code>LumapVisionOsc</code> (camera, players and phone gamepad over OSC), <code>LumapHaptics</code> (rumble and light bar), <code>LumapBakedWarpBinder</code> (feeds a warp material), <code>LumapSpatialAudio</code> (maps stage coordinates onto calibrated audio speakers), <code>LumapRoomBreaker</code>.</td></tr>
 <tr><td><code>unity/builtin</code>, <code>unity/urp</code>, <code>unity/hdrp</code></td><td>The baked warp shader for each pipeline.</td></tr>
@@ -259,6 +273,8 @@ first of them.</li>
 <code>stage_x</code>, <code>stage_y</code>, <code>surface_id</code> and <code>confidence</code>. <code>/game/lamp/&lt;number&gt;/rgb</code> colours that one.</li>
 <li><code>projectors</code>: where each projector's picture lies on the stage, as <code>[x, y, width, height]</code>.
 <a class="term" data-term="keep" href="../perform/party.html">Keep</a> words inside one of them. Left out when the game has one surface to itself.</li>
+<li><code>depth_size</code>: <code>[width, height]</code> of <code>depth.png</code> when the optional depth picture was exported.
+Omitted otherwise.</li>
 <li><code>room_features</code>: what the room scans found (<a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a>, lips, corners, clutter to keep dark),
 each with <code>kind</code>, <code>output_id</code>, <code>outline_flat</code> on the stage, <code>keep_dark</code> and <code>score</code>.</li>
 <li><code>safe_map</code>, once the <a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> has mapped the wall: the legibility grid of one projector
@@ -321,6 +337,13 @@ within a second.</p>
 each player does with it. The addresses are in
 <a href="../reference/osc.html#what-lumap-sends-to-a-game">OSC addresses</a>; the kit's scripts for <a class="term" data-term="unity" href="unity.html">Unity</a> and Godot
 read them. Without a room scan, the place on the stage is only roughly right.</p>
+<p>When <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> is on and <strong>Send what the camera sees to the game (OSC)</strong> is ticked, lumap follows
+hands by itself without needing <em><a class="term" data-term="try-your-hands" href="../interactive/hands.html#try-your-hands">Try your hands</a></em>, a hand rule, or a built-in game switched on. One
+status line beside the box says whether hands are being followed (<em>Following hands</em>) or why not
+(<em>The camera is off</em> with <strong>Turn the camera on again</strong>, <em>No camera</em>, or <em>Hands cannot be followed
+with this camera</em>). Turning Game Mode or the box off stops following hands unless something else
+still wants them. Game Mode hands are sent out over OSC only; they never trigger <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> or start
+a recording.</p>
 <p><em>Check my game</em> says which part works, and what to do about the rest: the sender's name, the picture,
 its size, whether the game hears lumap, and the controllers. For the fourth, press <em>Start listening</em>
 under <em>Control from other apps (OSC)</em>, so the game can answer.</p>
@@ -357,10 +380,10 @@ Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 
             <li><a href="film-kit.html">The film kit</a><span>Make a film in Blender, After Effects, DaVinci Resolve or Premiere that fits the room, and bring it back.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="build-on-lumap.html"><span>Previous</span>Build on lumap</a>
+            <a class="prev" rel="prev" href="build.html"><span>Previous</span>Building lumap from source</a>
             <a class="next" rel="next" href="unity.html"><span>Next</span>Unity, step by step</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

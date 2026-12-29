@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -218,7 +230,10 @@ widgets</em> section in seven foldable groups (<em>Clocks</em>, <em>Time &amp; d
 <em>Photos</em>, <em>This computer</em>, <em>Notifications</em>). Each group header can be reached and folded by
 keyboard. <em><a class="term" data-term="device-status" href="status-and-now-playing.html">Device status</a></em> is now named <em>Battery &amp; Wi-Fi</em>; searching for <code>Device status</code> still
 finds it. Click a tile to put it on the selected surfaces (or on every surface of the projector
-when none is selected), or drag it onto a surface.
+when none is selected), or drag it onto a surface. Placing a widget tile on a second surface
+makes a second widget with its own settings; use <em>Show this one here too</em> in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> to
+share one widget across surfaces. Dragging a widget tile onto a surface that is too small or too
+blurry is refused with the reason.
 Right-click a tile for <em>Apply to selected surfaces</em>, <em>Apply to all on this projector</em>, <em>Add to
 Ambient scene</em> and <em>Inspect settings...</em>. The <em>Creatures &amp; 3D</em> filter holds <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em> and the
 <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D illusions</a>; the <em>Looks</em> filter holds the looks.</li>
@@ -227,9 +242,13 @@ Ambient scene</em> and <em>Inspect settings...</em>. The <em>Creatures &amp; 3D<
 <li><strong>The Ambient workspace.</strong> <em>Ambient surface</em>, <em>Ambient content</em> and <em>Add to ambient</em> put one
 piece on a surface. <em>Ambient content</em> lists every clock face by name (<em>Clock with hands</em>, <em>Clock
 with digits</em>, <em><a class="term" data-term="orbit-clock" href="clocks.html#more-on-each-face">Orbit clock</a></em>, <em><a class="term" data-term="pulse-clock" href="clocks.html#more-on-each-face">Pulse clock</a></em>, <em><a class="term" data-term="word-clock" href="clocks.html#more-on-each-face">Word clock</a></em>, <em>Split flap clock</em>, <em>Sun horizon
-clock</em>, <em>Bauhaus clock</em>), <em>Notifications banner</em>, <em>Notifications glow</em>, <em>Now playing, atelier</em>
+clock</em>, <em><a class="term" data-term="bauhaus-clock" href="clocks.html#more-on-each-face">Bauhaus clock</a></em>), <em><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a></em>, <em>Notifications glow</em>, <em>Now playing, atelier</em>
 (and <em>minimal</em>, <em>neon</em>, <em>retro</em>), <em>Device status, orb</em> (and <em>minimal</em>, <em>neon</em>, <em>retro</em>), every
-look as <em>Look: &lt;name&gt;</em> and everything in the show as <em>Content: &lt;id&gt;</em>.</li>
+look as <em>Look: &lt;name&gt;</em> and everything in the show as <em>Content: &lt;id&gt;</em>.
+Every clock keeps its shape on tall (<code>1:3</code> door) and wide (<code>3:1</code> shelf) surfaces, and marks the
+top of each hour with a calm sub-6-second moment (see <a href="clocks.html#hour-moments">Clocks</a>). Saved
+shows using <code>face = &quot;digital&quot;</code> keep opening and resolve into <em>Pulse</em>; searching for <code>Digits</code>
+still finds it.</li>
 <li><strong>Widget gallery</strong> (a fold in the <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> workspace) lists all 15 widget kinds with a preview
 and an <em>Add &lt;name&gt;</em> button for the surface picked in <em>Widget surface</em>. All 15 are also in the
 Library under their groups.</li>
@@ -276,21 +295,21 @@ nothing burns into a lamp or a panel. Bright colours are softly capped to stay w
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The shape of a widget"><table class="api-table">
 <thead><tr><th scope="col">Widget</th><th scope="col">What it shows</th><th scope="col">Its own settings and addresses</th></tr></thead>
 <tbody>
-<tr><td><em>Timer &amp; Pomodoro</em></td><td>A focus timer with a ring, then a break</td><td><em>Minutes</em> (1 to 90), <em>Break minutes</em> (0 makes a plain timer), <em>Start timer</em> / <em>Pause timer</em>, <em>Reset timer</em>; <code>minutes</code>, <code>break_minutes</code>, <code>paused</code>, <code>reset</code></td></tr>
-<tr><td><em>Countdown</em></td><td>Days and hours to a date, hours, minutes and seconds on the last day, then how long ago</td><td><em>Target date</em> (<code>YYYY-MM-DD</code> or <code>YYYY-MM-DD HH:MM</code>, local time, or <code>New Year</code> for the next one, as a new countdown starts); <code>target_date</code></td></tr>
-<tr><td><em><a class="term" data-term="moon--sun" href="room-widgets.html#moon-and-sun-message-board-and-weather">Moon &amp; sun</a></em></td><td>Tonight's moon as it is lit, its name, sunrise and sunset</td><td>None. Worked out on the computer for the show's place, or a guess from the time zone when none is set</td></tr>
-<tr><td><em>Photo frame</em></td><td>The PNG and JPEG photos of a folder, in number order (2 before 10), fading one into the next</td><td><em>Local folder / file</em> with <em>Browse...</em>, <em>Seconds per photo</em>; <code>photo_seconds</code></td></tr>
-<tr><td><em>Quote of the day</em></td><td>One line of <em>Text</em>, a new one at local midnight</td><td>One quote per line; a name after <code>--</code></td></tr>
-<tr><td><em>To-do list</em></td><td>Up to six items with open items first in file order, then done ones, and <code>&quot;+N more&quot;</code> when not all fit; <code>[x]</code> ticked, <code>[ ]</code>, <code>-</code> or <code>*</code> open</td><td><em>Local folder / file</em> for a text file, else <em>Text</em></td></tr>
-<tr><td><em><a class="term" data-term="message-board" href="room-widgets.html#moon-and-sun-message-board-and-weather">Message board</a></em></td><td>One note in large letters</td><td><em>Text</em>; the phone remote shows the note and can send a new one</td></tr>
-<tr><td><em><a class="term" data-term="weather-forecast" href="room-widgets.html#moon-and-sun-message-board-and-weather">Weather forecast</a></em></td><td>Temperature, sky and a bar per hour</td><td><em>Text</em> as typed (<code>14 C Clear sky</code>, hourly numbers on the next line); <em>Allow internet fetch (opt-in)</em> and <em>Weather place</em></td></tr>
-<tr><td><em><a class="term" data-term="audio-scope" href="room-widgets.html">Audio scope</a></em></td><td>Moves with the music lumap hears</td><td><em>Widget mode</em>: <em>Vinyl platter</em>, <em>Radial spectrum</em>, <em>Oscilloscope ribbon</em>, <em>VU meters</em></td></tr>
-<tr><td><em><a class="term" data-term="habit-grid" href="room-widgets.html">Habit grid</a></em></td><td>Twelve weeks of check-ins as dots, with the streak</td><td><em>Check in today</em> / <em>Undo today's check-in</em>; <code>checkin</code> (<code>YYYY-MM-DD</code>, a leading <code>-</code> takes a day back), <code>POST /api/widget/habit</code></td></tr>
-<tr><td><em><a class="term" data-term="day-agenda" href="room-widgets.html">Day agenda</a></em></td><td>Today's events on a timeline and what is next</td><td><code>09:00-10:00 Title</code> lines, or an <code>.ics</code> file in <em>Local folder / file</em></td></tr>
+<tr><td><em>Timer &amp; Pomodoro</em></td><td>A focus timer with a ring, then a break; at zero it shows <em>Done</em> for 4 s and names what comes next, and a plain timer stops at zero until reset</td><td><em>Minutes</em> (1 to 90), <em>Break minutes</em> (0 makes a plain timer), <em>Celebrate at the end</em>, <em>Start the next one by itself</em>, <em>Start timer</em> / <em>Pause timer</em>, <em>Reset timer</em>; <code>minutes</code>, <code>break_minutes</code>, <code>paused</code>, <code>reset</code></td></tr>
+<tr><td><em>Countdown</em></td><td>Days and hours to a date, hours, minutes and seconds on the last day, a calm 6 s arrival celebration, then <em>Since ...</em> counting up</td><td><em>Target date</em> (<code>YYYY-MM-DD</code> or <code>YYYY-MM-DD HH:MM</code>, local time, or <code>New Year</code> for the next one, as a new countdown starts), <em>Pick a date</em> calendar and time picker (keyboard-navigable with <em>Previous month</em>, <em>Next month</em>, day buttons, <em>Include time</em> and <em>Apply date and time</em>, plus quick presets), <em>Celebrate at the end</em>; <code>target_date</code></td></tr>
+<tr><td><em><a class="term" data-term="moon--sun" href="room-widgets.html#moon-and-sun-message-board-and-weather">Moon &amp; sun</a></em></td><td>Tonight's moon as it is lit (with a slow evening turn on the lit limb), its name, sunrise and sunset</td><td>None. Worked out on the computer for the show's place, or a guess from the time zone when none is set</td></tr>
+<tr><td><em>Photo frame</em></td><td>The PNG and JPEG photos of a folder, in number order (2 before 10), crossing over with a slow drift and fade</td><td><em>Local folder / file</em> with <em>Browse...</em>, <em>Seconds per photo</em>; <code>photo_seconds</code></td></tr>
+<tr><td><em>Quote of the day</em></td><td>One line of <em>Text</em>, a new one at local midnight (quiet picture when empty)</td><td>One quote per line; a name after <code>--</code></td></tr>
+<tr><td><em>To-do list</em></td><td>Up to six items with open items first in file order, then done ones, and <code>&quot;+N more&quot;</code> when not all fit; <code>[x]</code> ticked, <code>[ ]</code>, <code>-</code> or <code>*</code> open</td><td><em>Local folder / file</em> for a text file, else <em>Text</em> (inspector shows <code>Showing 6 of N: M still to do.</code>; each item has a checkbox that writes <code>[x]</code> or <code>[ ]</code> back to the typed lines as one undo step, or to the local file with <em>Undo last file tick</em>)</td></tr>
+<tr><td><em><a class="term" data-term="message-board" href="room-widgets.html#moon-and-sun-message-board-and-weather">Message board</a></em></td><td>One note in large letters (quiet picture when empty)</td><td><em>Text</em>; the phone remote shows the note and can send a new one</td></tr>
+<tr><td><em><a class="term" data-term="weather-forecast" href="room-widgets.html#moon-and-sun-message-board-and-weather">Weather forecast</a></em></td><td>Temperature, sky and a bar per hour (quiet picture with no digits until typed or fetched)</td><td><em>Text</em> as typed (<code>14 C Clear sky</code>, hourly numbers on the next line); <em>Allow internet fetch (opt-in)</em> and <em>Weather place</em></td></tr>
+<tr><td><em><a class="term" data-term="audio-scope" href="room-widgets.html">Audio scope</a></em></td><td>Moves with the music lumap hears, drawn thick enough to read at 3 m and coloured by pitch and loudness (never full white, flash-safe at fast tempos). When nothing plays, the record stands still and reads <em>Nothing playing</em> and the scopes rest as a flat line; long song titles cut with <code>...</code> and scroll slowly</td><td><em>Widget mode</em>: <em>Vinyl platter</em>, <em>Radial spectrum</em>, <em>Oscilloscope ribbon</em>, <em><a class="term" data-term="vu-meter" href="room-widgets.html">VU meters</a></em></td></tr>
+<tr><td><em><a class="term" data-term="habit-grid" href="room-widgets.html">Habit grid</a></em></td><td>Twelve weeks of check-ins as dots, with the streak (up to three lines, fading changes over one second)</td><td><em>Check in today</em> / <em>Undo today's check-in</em>; <code>checkin</code> (<code>YYYY-MM-DD</code>, a leading <code>-</code> takes a day back), <code>POST /api/widget/habit</code></td></tr>
+<tr><td><em><a class="term" data-term="day-agenda" href="room-widgets.html">Day agenda</a></em></td><td>Today's events on a timeline and what is next (up to three lines, fading changes over one second)</td><td><code>09:00-10:00 Title</code> lines, or an <code>.ics</code> file in <em>Local folder / file</em></td></tr>
 <tr><td><em><a class="term" data-term="system-hud" href="room-widgets.html">System HUD</a></em></td><td>Gauges for this computer's processor, memory, graphics and disk</td><td>None</td></tr>
-<tr><td><em><a class="term" data-term="status-tiles" href="room-widgets.html">Status tiles</a></em></td><td>Up to six badges, <code>Label: Value</code>, one per line</td><td><em>Widget mode</em>: <em>3 x 2 tiles</em>, <em>2 x 3 tiles</em>; <code>tile/0</code> to <code>tile/5</code>, <code>POST /api/widget/tile</code></td></tr>
+<tr><td><em><a class="term" data-term="status-tiles" href="room-widgets.html">Status tiles</a></em></td><td>Up to six badges, <code>Label: Value</code>, one per line (quiet ring when calm, steady diamond outline for an alert; never flashes, no filled panel, fading changes over one second)</td><td><em>Widget mode</em>: <em>3 x 2 tiles</em>, <em>2 x 3 tiles</em>; <code>tile/0</code> to <code>tile/5</code>, <code>POST /api/widget/tile</code></td></tr>
 <tr><td><em><a class="term" data-term="breath-pacer" href="../ambient/room-lamp.html#breathing-and-flashes">Breath pacer</a></em></td><td>A petal of light opening and closing to a breathing rhythm</td><td><em>Widget mode</em>: <em>Box 4-4-4-4</em>, <em>4-7-8</em>, <em>Coherent 5.5-5.5</em></td></tr>
-<tr><td><em><a class="term" data-term="kinetic-lyrics" href="room-widgets.html">Kinetic lyrics</a></em></td><td><code>[mm:ss.xx]</code> lines in time with the song playing</td><td>Typed lines, or an <code>.lrc</code> file, or a folder of <code>.lrc</code> files matched to the song's title (in number order, 2 before 10, when no file matches)</td></tr>
+<tr><td><em><a class="term" data-term="kinetic-lyrics" href="room-widgets.html">Kinetic lyrics</a></em></td><td><code>[mm:ss.xx]</code> lines in time with the song playing: the active line stands out large with a traveling progress bar while previous and next lines slide smoothly in and out</td><td>Typed lines, or an <code>.lrc</code> file, or a folder of <code>.lrc</code> files matched to the song's title (in number order, 2 before 10, when no file matches)</td></tr>
 </tbody></table></div>
 <p>The numbers of a <strong>breathing pattern</strong> are seconds: breathe in, hold, breathe out. <em>4-7-8</em> is in for
 4, hold for 7, out for 8. <em>Box 4-4-4-4</em> holds again after breathing out. <em>Coherent 5.5-5.5</em> has no
@@ -306,14 +325,21 @@ exception: the wall says what it waits for and how old its forecast is (below).<
 <li><em>Photo frame</em> with no folder, a missing folder or no PNG/JPEG in it: a picture frame. A photo
 that will not decode is skipped.</li>
 <li><em>To-do list</em>, <em>Day agenda</em>, <em>Kinetic lyrics</em>: a file that cannot be read falls back to the
-typed <em>Text</em>. A changed file is read again within about two seconds.</li>
-<li><em>Countdown</em> with a date it cannot read: a clock at rest, and the inspector says how to write one.</li>
+typed <em>Text</em>. An empty file (or a to-do file with only bare <code>[ ]</code>/<code>[x]</code> marks) shows the quiet
+picture on the wall and <em>This file is empty.</em> in the inspector. A changed file is read again
+within about two seconds.</li>
+<li><em>Quote of the day</em> with no lines: quotation marks at rest, nothing invented.</li>
+<li><em>Countdown</em> with a date it cannot read: a clock at rest with no words on the wall; beside
+<em>Target date</em>, the inspector says <em>That is not a date. Pick one, or type 2027-01-01.</em></li>
 <li><em>Moon &amp; sun</em> on a day the sun does not rise or set there: <em>No sunrise today</em>.</li>
 <li><em>Message board</em> with no note: a speech bubble. <em>Status tiles</em> with none: a short list.</li>
 <li><em>Habit grid</em> with no check-in yet: the dots alone.</li>
 <li><em>System HUD</em>: empty gauges until the first reading, and on a system it cannot read.</li>
-<li><em>Weather forecast</em> with <em>Allow internet fetch (opt-in)</em> on: <em>Type the place the weather is
-for</em> until a place is typed, <em>Fetching the weather for &lt;place&gt;...</em> until the first forecast.
+<li><em>Weather forecast</em> with nothing typed and <em>Allow internet fetch (opt-in)</em> off: a quiet sun and
+cloud picture with no temperature or sky, and <em>No weather yet. Tick Allow internet fetch, or type
+today's weather below.</em> in the inspector. With <em>Allow internet fetch (opt-in)</em> on: <em>Type the
+place the weather is for</em> until a place is typed, <em>Fetching the weather for &lt;place&gt;...</em> until
+the first forecast.
 When a new one cannot be had, the last one stays. After an hour and a half it says from when it
 is (<em>as of 14:20</em>, <em>as of yesterday 14:20</em>) and is drawn fainter; hours that have passed leave
 the bars. After two days the wall shows only <em>--</em>. The reason is never on the wall: it is in the
@@ -332,8 +358,12 @@ only, 15 s limit) for two requests to Open-Meteo, a free service with no account
 latitude and longitude that came back (three decimals). The name is sent once: until lumap closes
 it remembers where the place is, and widgets that share a place ask once between them. Nothing else is sent; the answer becomes
 the widget's text. Every other widget reads only the clock, local files, the phone remote,
-the music lumap plays and the computer's own readings. The <em>Widget gallery</em> marks each widget
-<em>Local</em> or <em>Local (optional net)</em>.</p>
+the music lumap plays and the computer's own readings. Clean relative files beside the show
+load without asking; any widget file outside the show folder (including <code>..</code> paths or symlinks
+leading out) stays empty until the owner approves it on this computer with <strong>Show it</strong> (or
+remembers <strong>Not this one</strong>). During a live show nothing is asked and the widget stays quiet.
+Outside programs (<a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a>, the lab, <a class="term" data-term="companion-sdk" href="../developers/companion-clients.html">SDK</a> clients) can never approve a widget file. The <em>Widget
+gallery</em> marks each widget <em>Local</em> or <em>Local (optional net)</em>.</p>
 <h2 id="how-a-widget-is-made">How a widget is made <a class="heading-link" href="#how-a-widget-is-made" aria-label="Link to: How a widget is made"><span aria-hidden="true">#</span></a></h2>
 <p>This part is for people who write code. A widget is one function in
 <code>crates/lumap-sources/src/widget/</code> that draws the whole picture as it is now. It is given a <code>Ctx</code>
@@ -397,7 +427,7 @@ show, <code>time</code> measures them, and a name after that keeps to one.</p>
             <a class="prev" rel="prev" href="sing-to-the-door.html"><span>Previous</span>Sing to the door</a>
             <a class="next" rel="next" href="room-widgets.html"><span>Next</span>Room and studio widgets</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwidgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwidgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

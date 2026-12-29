@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="each-game.html">The room games, one by one</a></li>
             <li><a href="game-night.html">A game night</a></li>
             <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="own-app.html">Make your own app</a></li>
             <li><a href="companion.html">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -219,7 +231,7 @@
 <thead><tr><th scope="col">Link</th><th scope="col">Opens</th><th scope="col">Cannot</th></tr></thead>
 <tbody>
 <tr><td><em>Full remote</em></td><td>everything, including <strong>Ask</strong>, the <strong>Hands</strong> switch (<code>/camera/hands</code>), the read-only beam dimming status line, and the last-night resume note (<strong>Noted</strong>)</td><td></td></tr>
-<tr><td><em>Show operator</em> (<code>?role=show</code>)</td><td>cues, <strong><a class="term" data-term="go" href="../perform/cues.html">GO</a></strong>, blackout, master, outputs, surfaces, recording, room effects' big moments, and the last-night resume note (<strong>Noted</strong>)</td><td>room, companion, game, Ask, Hands</td></tr>
+<tr><td><em>Show operator</em> (<code>?role=show</code>)</td><td>cues, <strong><a class="term" data-term="go" href="../perform/cues.html">GO</a></strong>, blackout, master, outputs, surfaces, room effects' big moments, and the last-night resume note (<strong>Noted</strong>)</td><td>recording, room, companion, game, Ask, Hands</td></tr>
 <tr><td><em>Room remote</em> (<code>?role=room</code>)</td><td>ambient, <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, notices, companion, blackout, the <strong>Hands</strong> switch (<code>/camera/hands</code>), room effects' big moments</td><td>cues, master, Ask</td></tr>
 <tr><td><em>Guest remote</em> (<code>?role=guest</code>)</td><td>the room lamp, the game pad, its difficulty, and Pause/Resume while seated</td><td>everything else</td></tr>
 <tr><td><em>Game pad</em> (<code>?role=game</code>)</td><td>the game pad, its difficulty, and Pause/Resume while seated</td><td>everything else</td></tr>
@@ -275,13 +287,14 @@ screen; Master and the show-position bar act on a drag, not a stray tap. One-tap
 <li><strong>The scene</strong>: your saved looks, one press each (<code>/api/ambient/atmospheres/recall</code>), its brightness, and its sound with <strong>Mute</strong>. When you changed something by hand, the line above says so and <strong><a class="term" data-term="manual-override" href="../ambient/presence.html#the-manual-override">Resume Auto</a></strong> (<code>/ambient/resume</code>) gives the room back.</li>
 <li><strong><a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">Room lamp</a></strong>: brightness and five colours. <strong>More for the lamp</strong> has the mode, the effect and any colour (sent as one value, <code>/lightbar/rgb</code>). The card is there when lumap has a lamp.</li>
 <li><strong>Good night</strong> (<code>/ambient/night</code>): the walls go warm and dim. Press again to end it. While a show runs it says that it starts when the show ends.</li>
-<li><strong>Friends are here</strong> (<code>/ambient/friends</code>): only the names of apps go on the wall, no messages, until the time it says. Press again when they have gone; see <a class="term" data-term="friends-are-here" href="../ambient/notifications.html#friends-are-here">Friends are here</a>.</li>
+<li><strong>Friends are here</strong> (<code>/ambient/friends</code>): only the names of apps go on the wall, no messages, until the time it says. A one-tap <em>Full</em> or <em>Room</em> link can turn it on, while only this computer or a paired <em>Full</em> or <em>Room</em> phone can end it (unpaired links see &quot;Ask at the computer to end this.&quot;); see <a class="term" data-term="friends-are-here" href="../ambient/notifications.html#friends-are-here">Friends are here</a>.</li>
 <li><strong>Send a photo</strong>: see below.</li>
 <li><strong>Open the bedside screen</strong>: see <a href="#bedside-nightstand-dock">the next section</a>.</li>
 <li><strong>Hands</strong> (<em>Full</em> and <em>Room</em> links only): <strong><a class="term" data-term="hands-off" href="hands.html">Hands on</a></strong> / <strong>Hands off</strong> switches camera hand tracking (<code>/camera/hands</code>). Guest, Show and Game links do not see it and are refused if they send it.</li>
 </ul>
 <p>On the <em>Full remote</em> only, a read-only line at the top shows when beam dimming is active (<em>Dimming on people: on</em>) or when the camera is lost (<em>Dimming on people: camera lost</em>). It has no control.
-On the <em>Full remote</em> and <em>Show operator</em> links, when last night's show is waiting for a projector or found one moved, a status line appears at the top of the <strong>Show</strong> tab with the same words as the app and a <strong>Noted</strong> button that clears it in both places.</p>
+On the <em>Full remote</em> and <em>Show operator</em> links, when last night's show is waiting for a projector or found one moved, a status line appears at the top of the <strong>Show</strong> tab with the same words as the app and a <strong>Noted</strong> button that clears it in both places.
+On the <em>Full remote</em>, <em>Show operator</em> and <em>Room remote</em> links, while a Set up <a class="term" data-term="test-card" href="../rig/test-patterns.html#the-four-test-cards">test card</a> or tool is on the wall, a status line says which one and where (for example, <em>On the wall: Grid, on projector left.</em>) with <strong>Take it off</strong> (<code>POST /api/tool/take-off</code>), which takes it off with no undo step and says <em>Taken off.</em> Guest and Game links never see it and are refused.</p>
 <p>Everything else is under <em>More</em>. Each group says in one line what is in it, and a group with nothing in it for this phone is not shown:</p>
 <ul>
 <li><strong>On the walls</strong>: a small map with everything that is up, to move it, change it, take it off or take it with you (<code>POST /api/wall/item/action</code>); <em>Big moment now</em>, a button for each room effect that has one (<code>/source/&lt;id&gt;/moment</code>; see <a class="term" data-term="room-effect" href="../design/room-effects.html#big-moment-now">Room effects</a>); and the light on the room's edges.</li>
@@ -303,8 +316,8 @@ On the <em>Full remote</em> and <em>Show operator</em> links, when last night's 
 <p>When lumap cannot be reached the page says so, and a press that did not arrive is taken back on the screen and never sent later.</p>
 <h2 id="match-object-sketchpad-pocket--shortcuts">Match object, Sketchpad, Pocket &amp; Shortcuts <a class="heading-link" href="#match-object-sketchpad-pocket--shortcuts" aria-label="Link to: Match object, Sketchpad, Pocket &amp; Shortcuts"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>Match object (<code>POST /api/room/palette</code>):</strong> Uses the rear phone camera viewfinder over <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a> -- or an instant native camera photo picker over plain LAN HTTP with no error banner -- to extract <code>primary</code>, <code>accent</code>, and <code>shadow</code> swatches for <em><a class="term" data-term="borrow-a-colour" href="../design/library.html#light-and-set-up">Borrow a Colour</a></em>, Room Edge glow, Room Lamp, and <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> tint. A show with <em>Borrow a Colour</em> in it then says &quot;Borrowed yellow.&quot; on the computer, as it does for a thing held in the ring on the wall. While a show runs nothing is changed, and the computer says so.</li>
-<li><strong>Phone Pocket &amp; Private Second Screen:</strong> Tap <strong>Take with me</strong> on any wall pin, checklist, web link, or <a class="term" data-term="companion" href="companion.html">Companion</a> answer (<code>POST /api/pocket/pull</code>) to store it offline in your phone browser (<code>http://</code> and <code>https://</code> links are sanitized). Switch on <strong>Keep personal messages here</strong> (<code>POST /api/second-screen/privacy</code>) to route personal notifications and full Companion replies exclusively to <code>Full</code> / <code>Room</code> phones while showing a calm neutral count dot (hidden during Focus) on shared walls; <code>Guest</code> and <code>Game</code> links cannot view the personal inbox (<code>403 Forbidden</code>) and can only read their own joined seat's private drawer, which no game fills yet.</li>
+<li><strong>Match object (<code>POST /api/room/palette</code>):</strong> Uses the rear phone camera viewfinder over <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a> -- or an instant native camera photo picker over plain LAN HTTP with no error banner -- to extract <code>primary</code>, <code>accent</code>, and <code>shadow</code> swatches for <em><a class="term" data-term="borrow-a-colour" href="../design/library.html#borrow-a-colour">Borrow a Colour</a></em>, Room Edge glow, Room Lamp, and <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> tint. A show with <em>Borrow a Colour</em> in it then says &quot;Borrowed yellow.&quot; on the computer, as it does for a thing held in the ring on the wall. While a show runs nothing is changed, and the computer says so.</li>
+<li><strong>Phone Pocket &amp; Private Second Screen:</strong> Tap <strong>Take with me</strong> on any wall pin, checklist, web link, or <a class="term" data-term="companion" href="companion.html">Companion</a> answer (<code>POST /api/pocket/pull</code>) to store it offline in your phone browser (<code>http://</code> and <code>https://</code> links are sanitized). Switch on <strong>Keep personal messages here</strong> (<code>POST /api/second-screen/privacy</code>) to route personal notifications and full Companion replies exclusively to paired <code>Full</code> / <code>Room</code> phones while showing a calm neutral count dot (hidden during Focus) on shared walls; unpaired <code>Full</code> / <code>Room</code> links receive a redacted notice without message text or codes, and <code>Guest</code> and <code>Game</code> links cannot view the personal inbox (<code>403 Forbidden</code>) and can only read their own joined seat's private drawer, which no game fills yet.</li>
 <li><strong>Live Wall Sketchpad &amp; Laser Ink (<code>/api/sketch/*</code>):</strong> Draws on an aspect-matched wall preview pad mapped flat onto that surface's projector plane, choosing <strong>Fades away</strong> (4 seconds) or <strong>Stays</strong>, with Undo, Clear, and per-wall guest permissions.</li>
 <li><strong>Spatial Soundboard (<code>/api/soundboard/*</code>):</strong> Drag ambient loops onto walls on the room mini-map or tap a wall corner for a one-shot chime, with an honest Mono / Stereo / Surround hardware capability banner matching your connected audio device. A phone picks a sound from the soundboard it was sent (the built-in sounds and the sound files you gave ambient pieces); any other name is refused, and a room holds at most 16 placed loops.</li>
 <li><strong>Room shortcuts &amp; NFC tags:</strong> Create scoped local deep links (<code>/go/&lt;slug&gt;?k=&lt;secret&gt;</code>) for <a class="term" data-term="atmosphere" href="../ambient/atmospheres.html">Atmospheres</a>, <a class="term" data-term="cue" href="../perform/cues.html">Cues</a>, Focus, or Wall Actions that trigger cleanly on tap from iOS Shortcuts, Android Routines, or NFC tags while obeying <code>LIVE LOCK</code> during live shows and supporting one-click key revocation or regeneration. Shortcut presses on the phone page use the same link rules as every other press: they are dropped when the page goes out of sight and are not sent while waiting for lumap.</li>
@@ -358,7 +371,7 @@ lumap starts it again a moment later.</p>
             <a class="prev" rel="prev" href="../ambient/power.html"><span>Previous</span>Power and battery</a>
             <a class="next" rel="next" href="game-mode.html"><span>Next</span>Game Mode and Room Breaker</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/phone-remote.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Phone%20remote&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fphone-remote.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/phone-remote.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Phone%20remote&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fphone-remote.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

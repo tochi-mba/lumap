@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -217,7 +229,7 @@ light before it scans, and says what to do when it does not.</p>
 seconds.</li>
 <li>Read the card.</li>
 </ol>
-<p>To turn the camera while watching the wall instead of the laptop, press <strong>Aim it</strong> on the camera card first: dots and an arrow guide the turn until the wall says <strong>Got it</strong>. See <a href="camera.html#choose-and-aim-a-camera">The camera</a>.</p>
+<p>To turn the camera while watching the wall instead of the laptop, press <strong>Aim it</strong> on the camera card first (or choose <strong>Aim the camera</strong> from the <kbd>Ctrl+K</kbd> <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a>): dots and an arrow guide the turn until the wall says <strong>Got it</strong>. If the projector's window is closed, lumap offers <strong>Open it and check</strong> and closes it again afterwards. If no squares appear, answer <strong>Do you see light squares on the wall?</strong> (<code>Yes</code> to aim toward them, <code>No</code> for <strong>Bring the window to the front</strong>). The same marks appear over the camera's picture and on <code>Full</code> and <code>Room</code> <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> links. <strong>Aiming tick sound</strong> and <strong>Aiming buzz</strong> can each be switched off. <a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a> and <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> stop aiming immediately, and the card says why. See <a href="camera.html#choose-and-aim-a-camera">The camera</a>.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What the card says"><table class="api-table">
 <thead><tr><th scope="col">The card says</th><th scope="col">What to do</th></tr></thead>
 <tbody>
@@ -235,8 +247,11 @@ camera sees nothing, the scan waits: <strong>Check again</strong> once the camer
 <strong>Scan without the check</strong> skips it once; <strong>Check that the camera sees the wall before a scan</strong> in
 Settings turns it off.</p>
 <h2 id="how-long-an-answer-counts">How long an answer counts <a class="heading-link" href="#how-long-an-answer-counts" aria-label="Link to: How long an answer counts"><span aria-hidden="true">#</span></a></h2>
-<p>An answer counts while the camera stands where it stood. Move it and the card says <strong>Sees the wall: not checked</strong>
-after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.</p>
+<p>An answer counts while the camera stands where it stood and the same physical display stands in the projector's place.
+A renamed display with the same hardware identity keeps its answer. If another display of the same size takes its place,
+the answer is dropped. Legacy answers saved without a display identity are never trusted for beam <a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a> or dimming
+around people until you check again. Move the camera and the card says <strong>Sees the wall: not checked</strong> after two seconds;
+put it back and the answer returns. Answers are kept beside the show's scans.</p>
 <h2 id="what-a-camera-is-for">What a camera is for <a class="heading-link" href="#what-a-camera-is-for" aria-label="Link to: What a camera is for"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Looks at</strong> says what a camera is for: <strong>The wall</strong>, <strong>People in the room</strong> or <strong>A desk</strong>. One that watches people is
 never told that it misses the wall, and lumap does not scan with it. <strong>It looks elsewhere on purpose</strong>, on the card or
@@ -252,7 +267,7 @@ when a scan waits, sets it to <strong>People in the room</strong>.</p>
             <a class="prev" rel="prev" href="camera.html"><span>Previous</span>The camera</a>
             <a class="next" rel="next" href="phone-camera.html"><span>Next</span>A phone as the camera</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera-check.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20that%20a%20camera%20sees%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera-check.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/camera-check.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Check%20that%20a%20camera%20sees%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcamera-check.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>

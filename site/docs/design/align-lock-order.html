@@ -56,10 +56,19 @@
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -144,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -173,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -181,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -200,6 +212,7 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#one-surface">One surface</a></li>
+          <li class="level-2"><a href="#what-lock-protects">What Lock protects</a></li>
           <li class="level-2"><a href="#the-bar-beside-a-surface">The bar beside a surface</a></li>
           <li class="level-2"><a href="#several-at-once">Several at once</a></li>
           <li class="level-2"><a href="#groups">Groups</a></li>
@@ -214,7 +227,7 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: One surface"><table class="api-table">
 <thead><tr><th scope="col">To do this</th><th scope="col">Do this</th></tr></thead>
 <tbody>
-<tr><td>Lock it, so that nothing nudges it</td><td><kbd>L</kbd>, or <em>Lock</em> on the bar beside it. The handles go away, and drags, nudges and menu edits leave it alone until unlocked. The same again unlocks it.</td></tr>
+<tr><td>Lock it, so that nothing changes its shape or place</td><td><kbd>L</kbd>, or <em>Lock</em> on the bar beside it. The handles go away, disabled edit controls say <em>Locked. Press L to unlock.</em>, and drags, nudges, Align, Precise fields, <em>Fill the whole picture</em>, Delete and <a class="term" data-term="mask" href="masks-and-pins.html">mask</a> edits are refused until unlocked. The same again unlocks it.</td></tr>
 <tr><td>Make a copy</td><td><kbd>Ctrl+D</kbd>, or <em>Duplicate</em> on the bar beside it</td></tr>
 <tr><td>Put it in front or behind</td><td><em>Front</em>, <em>Up</em>, <em>Down</em> and <em>Back</em> under <em>Layer order</em>, or drag its row in the <em>Layers</em> list</td></tr>
 <tr><td>Turn or mirror it</td><td>The <em>Align</em> menu: <em>Flip horizontal</em>, <em>Flip vertical</em></td></tr>
@@ -227,6 +240,14 @@
 quarter too.</p>
 <p>A right-click on a surface's row in the <em>Layers</em> list, or the <em>...</em> on the row, opens a menu with the
 rest: see <a href="canvas.html#right-click-menus">The canvas</a>.</p>
+<h2 id="what-lock-protects">What Lock protects <a class="heading-link" href="#what-lock-protects" aria-label="Link to: What Lock protects"><span aria-hidden="true">#</span></a></h2>
+<p>Lock is about a surface's <strong>shape and place</strong>:</p>
+<ul>
+<li>Dragging, arrow-key nudges, <em>Fill the whole picture</em>, <em>Align</em>, <em>Precise</em> fields, <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a>/mask edits, <em>Delete</em>, and camera square/snap/level edits are refused with one status line (<em>&quot;Left wall is locked. Press L to unlock it.&quot;</em>).</li>
+<li>Clicks on the canvas pass straight through a locked surface to whatever lies underneath. Select the locked surface from the <em>Layers</em> list (where it shows a padlock and <em>Locked</em>) to unlock it.</li>
+<li><a class="term" data-term="cue" href="../perform/cues.html">Cues</a> and live values (<em>Opacity</em>, <em>Level</em>, <em>Visible</em>) still play on a locked surface.</li>
+<li>Locking and unlocking are each one Undo step.</li>
+</ul>
 <h2 id="the-bar-beside-a-surface">The bar beside a surface <a class="heading-link" href="#the-bar-beside-a-surface" aria-label="Link to: The bar beside a surface"><span aria-hidden="true">#</span></a></h2>
 <p>A selected surface has a small bar with <em>Lock</em>, <em>Duplicate</em> and <em>More</em>. Most buttons in <em>More</em> have
 one word. Point at one for the rest:</p>
@@ -277,7 +298,7 @@ and which could not be fitted and why.</li>
             <a class="prev" rel="prev" href="masks-and-pins.html"><span>Previous</span>Masks and pins</a>
             <a class="next" rel="next" href="canvas.html"><span>Next</span>The canvas</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/align-lock-order.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Align%2C%20lock%20and%20order&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Falign-lock-order.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/align-lock-order.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Align%2C%20lock%20and%20order&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Falign-lock-order.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>
