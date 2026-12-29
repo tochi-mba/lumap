@@ -119,7 +119,7 @@ fn send_http_text(
     text: String,
     set_cookie: Option<String>,
 ) {
-    send_http_text_opt(request, status, mime, text, set_cookie, false);
+    send_http_text_opt(request, status, mime, text, set_cookie.as_deref(), false);
 }
 
 fn respond_sec<R: Read>(
@@ -151,11 +151,11 @@ fn send_http_text_opt(
     status: u16,
     mime: &str,
     text: String,
-    set_cookie: Option<String>,
+    set_cookie: Option<&str>,
     close: bool,
 ) {
     let r = tiny_http::Response::from_string(text).with_status_code(status);
-    respond_sec(request, r, mime, "no-store", set_cookie.as_deref(), close);
+    respond_sec(request, r, mime, "no-store", set_cookie, close);
 }
 
 /// Sends one of the page's own files with `no-cache` so browsers always revalidate.
@@ -163,10 +163,10 @@ fn send_static(
     request: tiny_http::Request,
     mime: &str,
     text: &'static str,
-    cookie: Option<String>,
+    cookie: Option<&str>,
 ) {
     let r = tiny_http::Response::from_string(text).with_status_code(200);
-    respond_sec(request, r, mime, "no-cache", cookie.as_deref(), false);
+    respond_sec(request, r, mime, "no-cache", cookie, false);
 }
 
 /// The running server.
@@ -384,7 +384,7 @@ fn handle_early_static_or_upload(
             if let Some(role) = kept.filter(|_| matches!(path, "/" | "/index.html")) {
                 assets::redirect_to_kept_role(request, role);
             } else {
-                send_static(request, mime, text, cookie);
+                send_static(request, mime, text, cookie.as_deref());
             }
             return None;
         }
