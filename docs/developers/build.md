@@ -13,7 +13,7 @@ Get lumap building, tested, and checked locally in about 15 minutes.
    - **Windows**: Visual Studio Build Tools with the *Desktop development with C++* workload (`vcvars64.bat`).
    - **macOS**: Xcode Command Line Tools (`xcode-select --install`).
    - **Linux**: `build-essential`, `pkg-config`, and ALSA / graphics / window development libraries used by `wgpu` and `winit`.
-3. **Python 3**: used by `cargo xtask ci` for site, doc, and todo checks.
+3. **Python 3**: used by `cargo xtask ci` for site, documentation, and task list checks.
 
 Optional tools used by extra checks in `cargo xtask ci`:
 
