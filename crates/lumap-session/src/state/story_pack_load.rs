@@ -64,7 +64,6 @@ impl Editor {
                     skipped += 1;
                 }
             }
-            placed > 0
         });
         self.status = if skipped > 0 {
             format!(

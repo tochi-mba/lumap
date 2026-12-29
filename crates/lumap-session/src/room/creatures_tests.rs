@@ -5,7 +5,7 @@ use super::*;
 use crate::room::Runtime;
 use lumap_core::creature_roads::{RoadEdge, RoadKind, RoadNode};
 use lumap_core::geom::Vec2;
-use lumap_core::pet::PetLook;
+use lumap_core::pet::{PetCharacter, PetLook};
 use lumap_core::project::{demo_project, BlendMode, Crop, Fit, Pin, Source};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_render::software;

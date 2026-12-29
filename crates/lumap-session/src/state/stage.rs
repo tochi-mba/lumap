@@ -517,7 +517,8 @@ mod tests {
         assert!((raster.pass(0.05, 0.05) - 1.0).abs() < 1e-12);
 
         // Render white through the software renderer with NO camera dimming.
-        let white = lumap_sources::Frame::solid(1, 1, [255, 255, 255, 255]);
+        use lumap_core::warp::Warp as _;
+        let white = Frame::solid(1, 1, [255, 255, 255, 255]);
         let scene = lumap_render::Scene {
             output_id: output.clone(),
             width: 80,

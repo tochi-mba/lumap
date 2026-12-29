@@ -7,7 +7,7 @@
 //! views and refined jointly via Schur-complement Levenberg-Marquardt with Huber weighting and
 //! explicit stray rejection.
 
-use crate::depth::{add3, cross3, dot3, len3, norm3, scale3, sub3, CameraPose, StereoRoomCloud};
+use crate::depth::{add3, cross3, dot3, len3, scale3, sub3, CameraPose, StereoRoomCloud};
 use crate::lens::LensDistortion;
 use crate::stereo_fit::{
     least, median, mul, mul_v, ray, refine, transpose, turn, Dice, Fit, Pair, Refine, Step,

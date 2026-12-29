@@ -93,7 +93,6 @@ pub use auth::RemoteAuth;
 use companion::companion_view_response;
 pub(crate) use companion::{
     companion_ambient_change, companion_view_unavailable_reason, parse_companion_command,
-    NO_RECENT_ASK_REASON,
 };
 pub use intake::RemoteContact;
 pub use mcp_route::{mcp_profile_may_do, McpAssistantInfo};

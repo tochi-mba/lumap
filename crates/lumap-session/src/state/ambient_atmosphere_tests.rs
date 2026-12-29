@@ -553,10 +553,10 @@ fn warm_room_places_by_part_skipping_switch_and_hidden() {
     switch.id = "light_switch".into();
     switch.warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad {
         corners: [
-            lumap_core::geom::Vec2::new(0.0, 0.0),
-            lumap_core::geom::Vec2::new(0.05, 0.0),
-            lumap_core::geom::Vec2::new(0.05, 0.05),
-            lumap_core::geom::Vec2::new(0.0, 0.05),
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.05, 0.0),
+            Vec2::new(0.05, 0.05),
+            Vec2::new(0.0, 0.05),
         ],
     });
     let mut hidden = p.surfaces[0].clone();

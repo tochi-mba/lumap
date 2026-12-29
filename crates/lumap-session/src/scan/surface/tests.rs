@@ -426,7 +426,7 @@ fn seen_plane_doubt_reports_plain_sentence_and_corner_error_hover() {
 
     let mut photo_only = base.clone();
     photo_only.troubles.clear();
-    photo_only.focus = focus::Focus {
+    photo_only.focus = Focus {
         sharpest_px: None,
         kept: [None; 4],
     };

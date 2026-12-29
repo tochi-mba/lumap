@@ -178,7 +178,7 @@ impl ScanSession {
             );
             if step == super::second_pass_run::Step::Done {
                 if self.kind != Kind::Drift
-                    && matches!(self.purpose, super::Purpose::Room)
+                    && matches!(self.purpose, Purpose::Room)
                     && self.colour_probe.should_run()
                 {
                     self.colour_probe.begin();
@@ -426,7 +426,7 @@ impl ScanSession {
                 return;
             }
             if self.kind == Kind::Full
-                && matches!(self.purpose, super::Purpose::Room)
+                && matches!(self.purpose, Purpose::Room)
                 && self.second_pass.can_start()
             {
                 if let (Some((_, pw, ph)), Some(white), Some(black)) = (

@@ -773,7 +773,7 @@ mod tests {
                 let v = (24.0 + f64::from(pat.get(x, y)) * 0.75) as u8;
                 [v, v, v, 255]
             });
-            dec.add(i, &crate::Gray::from_rgba(&rgba));
+            dec.add(i, &Gray::from_rgba(&rgba));
             dec.add_color(i, &rgba);
         }
         let scan = dec.finish(&DecodeSettings::default());

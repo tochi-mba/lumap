@@ -171,7 +171,7 @@ impl BeamRaster {
             let py = (f64::from(y) + 0.5) / f64::from(height);
             for x in 0..width {
                 let px = (f64::from(x) + 0.5) / f64::from(width);
-                let pt = lumap_core::geom::Vec2::new(px, py);
+                let pt = Vec2::new(px, py);
                 let mut ceiling = 1.0_f64;
                 for (mask, cap) in &masks {
                     let cov = mask.coverage(pt).clamp(0.0, 1.0);

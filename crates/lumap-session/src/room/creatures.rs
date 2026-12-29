@@ -18,8 +18,8 @@ use lumap_core::creature_roads::{
 };
 use lumap_core::game::ControllerLocation;
 use lumap_core::pet::{
-    NightWindow, PetCharacter, PetConfig, PetContext, PetInteraction, PetLife, PetPeer, PetPose,
-    PetState, PetStep,
+    NightWindow, PetConfig, PetContext, PetInteraction, PetLife, PetPeer, PetPose, PetState,
+    PetStep,
 };
 use lumap_core::project::{Project, SourceKind, Surface};
 use lumap_sources::Frame;

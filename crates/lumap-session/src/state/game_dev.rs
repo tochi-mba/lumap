@@ -262,7 +262,7 @@ impl Editor {
 
     /// Primary ready scan used for optional depth/photo game-kit exports.
     #[must_use]
-    pub fn primary_scan_for_kit(&self) -> Option<std::sync::Arc<crate::scan::ScanData>> {
+    pub fn primary_scan_for_kit(&self) -> Option<Arc<crate::scan::ScanData>> {
         for out in &self.project.outputs {
             if out.enabled {
                 if let Some(scan) = self.scans.get(&out.id) {
