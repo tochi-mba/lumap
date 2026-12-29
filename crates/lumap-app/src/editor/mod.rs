@@ -204,16 +204,13 @@ fn clean_unsaved_scans(settings: &Settings) {
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let (settings, settings_trouble) = Settings::load_saying();
-    let (editor, startup_open_fail) = first_show(launch, &settings);
+    let (editor, fail) = first_show(launch, &settings);
     let told = Rc::new(RefCell::new(None));
     let tell = Rc::clone(&told);
     clean_unsaved_scans(&settings);
     panels::settings::speakers_start::use_saved_speakers();
-    let mut launch_for_app = launch.clone();
-    // With no show to go live with, the editor opens instead of the demo going live.
-    launch_for_app.show &= editor.path.is_some();
-    launch_for_app.start_up &= editor.path.is_some();
-    launch_for_app.osc_port = Some(launch.osc_port.unwrap_or(settings.osc_port));
+    let launch_for_app =
+        open_fail::launch_after_first_show(launch, &editor, fail.as_ref(), settings.osc_port);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("lumap")
@@ -278,7 +275,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             }
             window_size::fit(cc, app.settings.window);
             app.panels.error = settings_trouble;
-            app.open_fail = startup_open_fail;
+            app.open_fail = fail;
             app.live.keep_awake = true;
             app.panels.home = app.open_fail.is_some()
                 || (!launch_for_app.new_show
@@ -763,6 +760,7 @@ impl LumapApp {
                     fail.log();
                     self.panels.error = Some(fail.short_summary());
                     self.open_fail = Some(fail);
+                    self.panels.home |= !self.editor.show_mode;
                     false
                 }
             },
@@ -990,7 +988,7 @@ impl eframe::App for LumapApp {
         }
         self.look_for_displays(ui.ctx(), frame, Instant::now());
         self.note_what_is_open();
-        open_fail::sync_into(ui.ctx(), &mut self.open_fail);
+        open_fail::sync_into(ui.ctx(), &mut self.open_fail, self.editor.path.as_deref());
         self.frame(ui);
         open_fail::take_back(ui.ctx(), &mut self.open_fail);
         self.prune_gpu_caches(frame);

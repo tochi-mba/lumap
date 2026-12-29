@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [../perform/when-something-fails.md, requirements.md, ../developers/logs.md]
 ---
 # Troubleshooting
@@ -464,10 +464,14 @@ lumap says which file, and why, in a sentence. Nothing it offers changes or dele
   of it with the earlier versions. When it cannot keep one, it does not save over the file and
   offers *Save as a copy*. Nothing goes live and no
   projector window opens until a show has opened.
-- When you open it from inside lumap (the Menu, the recent list, a file dropped on the
-  window, the playlist): a message says the same and what to do next, and the show that was
-  open stays open. To be offered the autosave or an earlier version, close lumap and
-  double-click the file.
+- When you open it from inside lumap (the Menu, the recent list, or a file dropped on the
+  window) while no live show is running: lumap brings up the same *Could not open* card with all
+  available recovery buttons while keeping the show that was open underneath (press `Escape` or
+  *Continue editing* to return to it). If a live show or playlist is running, a message says
+  what went wrong without interrupting playback. Once the repaired file opens successfully, its
+  *could not be opened* mark in *Recent shows* clears automatically.
+- If lumap restarts after a graphics stall and the show file no longer opens, nothing goes live
+  and no projector shows the demo.
 
 What the reasons mean:
 
@@ -646,8 +650,10 @@ The card names the file and explains the problem in plain words:
 - **This show was made with a newer lumap:** update lumap to open it.
 
 The broken file is never changed or deleted, and stays in *Recent shows* marked *could not be
-opened*. Open **Details** on the card to read or copy the technical message (including the line
-and column when available). The same message is written to the run log.
+opened* until it opens successfully again. Open **Details** on the card to read or copy the
+technical message (including the line and column when available). The same message is written to
+the run log. Replaced autosaves and history copies belonging to an earlier show that used the
+same file name are never offered.
 
 ## Shows, party and night
 

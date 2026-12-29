@@ -388,6 +388,9 @@ impl LumapApp {
                         true
                     }
                     Err(e) => {
+                        let fail = super::open_fail::OpenFailure::for_path(&p, &e);
+                        fail.log();
+                        self.open_fail = Some(fail);
                         self.panels.error = Some(lumap_session::autosave::missing_show_notice(
                             std::path::Path::new(&path),
                             &e.to_string(),

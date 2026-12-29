@@ -67,7 +67,7 @@ impl OpenFailure {
     /// Builds an [`OpenFailure`] from a typed [`ProjectError`] for any open path.
     #[must_use]
     pub fn for_path(path: &Path, err: &ProjectError) -> Self {
-        let autosave = autosave::recoverable(path);
+        let autosave = autosave::recoverable(path).filter(|auto| !autosave::is_replaced(path, auto));
         let autosave_label = autosave.as_deref().map(autosave_button_label);
         let earlier_version = newest_earlier_version(path);
         Self::from_parts(path, err, autosave, autosave_label, earlier_version)
@@ -194,11 +194,34 @@ pub fn format_details(path: &Path, err: &ProjectError) -> String {
     }
 }
 
-/// Finds the newest earlier version in `<path>.history`, if present.
+/// Finds the newest readable earlier version of this show in `<path>.history`, skipping any
+/// copy from a former show that previously lived at `path`.
 fn newest_earlier_version(path: &Path) -> Option<PathBuf> {
     let store = versions::Store::of(path);
     let listed = store.listed().ok()?;
-    listed.into_iter().next().map(|(v, _)| v.file)
+    listed
+        .into_iter()
+        .find(|(v, former)| !former && lumap_core::project::Project::load(&v.file).is_ok())
+        .map(|(v, _)| v.file)
+}
+
+/// Adjusts `launch` after `first_show`: when no show opened (or opening failed), nothing goes
+/// live and any resumed live state from a restart is dropped so the demo never lights a wall.
+#[must_use]
+pub(crate) fn launch_after_first_show(
+    launch: &super::Launch,
+    editor: &super::Editor,
+    fail: Option<&OpenFailure>,
+    default_osc_port: u16,
+) -> super::Launch {
+    let mut next = launch.clone();
+    if fail.is_some() {
+        next.resumed = None;
+    }
+    next.show &= editor.path.is_some();
+    next.start_up &= editor.path.is_some();
+    next.osc_port = Some(launch.osc_port.unwrap_or(default_osc_port));
+    next
 }
 
 /// Builds the button label for opening an autosave, adding local `HH:MM` when known.
@@ -252,11 +275,30 @@ pub fn failed_recently(ctx: &egui::Context, path: &Path) -> bool {
     })
 }
 
+/// Clears `path` from the session's failed-recently set (called once the file opens again).
+pub fn clear_failed(ctx: &egui::Context, path: &Path) {
+    ctx.data_mut(|d| {
+        if let Some(mut set) = d.get_temp::<BTreeSet<PathBuf>>(failed_set_id()) {
+            if set.remove(path) {
+                d.insert_temp(failed_set_id(), set);
+            }
+        }
+    });
+}
+
 /// Syncs `slot` into `ctx` before the frame draws (so `start_page` sees it without modifying
-/// `PanelState` or `frame.rs`).
-pub fn sync_into(ctx: &egui::Context, slot: &mut Option<OpenFailure>) {
+/// `PanelState` or `frame.rs`), and clears the failed-recently marker once `open_path` succeeds.
+pub fn sync_into(ctx: &egui::Context, slot: &mut Option<OpenFailure>, open_path: Option<&Path>) {
     if let Some(fail) = slot.take() {
         store(ctx, fail);
+    }
+    if let Some(path) = open_path {
+        let active_fail = ctx
+            .data(|d| d.get_temp::<OpenFailure>(card_id()))
+            .is_some_and(|f| f.path == path);
+        if !active_fail {
+            clear_failed(ctx, path);
+        }
     }
 }
 
@@ -817,5 +859,84 @@ mod tests {
         let _ = std::fs::remove_file(&first_copy);
         let _ = std::fs::remove_file(&fb);
         let _ = std::fs::remove_file(&blocker);
+    }
+
+    #[test]
+    fn for_path_skips_replaced_autosave_and_former_or_broken_history_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("Room.lumap.toml");
+        let original = lumap_core::project::demo_project();
+        let store = versions::Store::of(&show);
+        // Keep a valid copy from a former show, then mark it replaced.
+        store
+            .keep(&original.to_toml().unwrap(), 100, versions::Why::Saved)
+            .unwrap();
+        store
+            .keep("not = [valid toml", 110, versions::Why::Replaced)
+            .unwrap();
+        // Keep a replaced autosave from a former show.
+        let aside = autosave::replaced_path(&show, 1);
+        original.save(&aside).unwrap();
+        std::fs::write(&show, "not = [valid toml").unwrap();
+        let err = lumap_core::project::Project::load(&show).unwrap_err();
+        let fail = OpenFailure::for_path(&show, &err);
+        assert_eq!(fail.autosave, None, "replaced autosave must not be offered");
+        assert_eq!(
+            fail.earlier_version, None,
+            "former/unreadable history version must not be offered"
+        );
+    }
+
+    #[test]
+    fn launch_after_first_show_clears_resumed_show_and_startup_on_failure() {
+        let launch = crate::editor::Launch {
+            project: Some(PathBuf::from("broken.lumap.toml")),
+            new_show: false,
+            open_show: false,
+            check_updates: false,
+            osc_port: None,
+            show: true,
+            restart_on_stall: None,
+            remote_port: None,
+            lab: None,
+            resumed: Some(crate::editor::Resumed {
+                windows: vec!["left".into()],
+                show: true,
+                ..crate::editor::Resumed::default()
+            }),
+            start_up: true,
+        };
+        let editor = crate::editor::Editor::new(lumap_core::project::demo_project(), None);
+        let fail = OpenFailure::from_parts(
+            Path::new("broken.lumap.toml"),
+            &ProjectError::Parse("bad".into()),
+            None,
+            None,
+            None,
+        );
+        let next = launch_after_first_show(&launch, &editor, Some(&fail), 9123);
+        assert!(next.resumed.is_none(), "must drop resumed live state");
+        assert!(!next.show && !next.start_up, "must not go live with demo");
+        assert_eq!(next.osc_port, Some(9123));
+    }
+
+    #[test]
+    fn sync_into_clears_recent_failed_marker_once_repaired_show_opens() {
+        let ctx = egui::Context::default();
+        let path = PathBuf::from("repaired.lumap.toml");
+        let fail = OpenFailure::from_parts(
+            &path,
+            &ProjectError::Parse("bad".into()),
+            None,
+            None,
+            None,
+        );
+        let mut slot = Some(fail);
+        sync_into(&ctx, &mut slot, None);
+        assert!(failed_recently(&ctx, &path));
+        // Card dismissed and the repaired file opens successfully: marker clears.
+        dismiss(&ctx);
+        sync_into(&ctx, &mut slot, Some(&path));
+        assert!(!failed_recently(&ctx, &path));
     }
 }

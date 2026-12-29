@@ -679,10 +679,14 @@ the file that would not open stays as it is until you save over it, and lumap fi
 of it with the earlier versions. When it cannot keep one, it does not save over the file and
 offers <em>Save as a copy</em>. Nothing goes live and no
 projector window opens until a show has opened.</li>
-<li>When you open it from inside lumap (the Menu, the recent list, a file dropped on the
-window, the playlist): a message says the same and what to do next, and the show that was
-open stays open. To be offered the autosave or an earlier version, close lumap and
-double-click the file.</li>
+<li>When you open it from inside lumap (the Menu, the recent list, or a file dropped on the
+window) while no live show is running: lumap brings up the same <em>Could not open</em> card with all
+available recovery buttons while keeping the show that was open underneath (press <kbd>Escape</kbd> or
+<em>Continue editing</em> to return to it). If a live show or playlist is running, a message says
+what went wrong without interrupting playback. Once the repaired file opens successfully, its
+<em>could not be opened</em> mark in <em>Recent shows</em> clears automatically.</li>
+<li>If lumap restarts after a graphics stall and the show file no longer opens, nothing goes live
+and no projector shows the demo.</li>
 </ul>
 <p>What the reasons mean:</p>
 <ul>
@@ -838,8 +842,10 @@ folder has a copy), or <strong>Start a new show</strong>.</li>
 <li><strong>This show was made with a newer lumap:</strong> update lumap to open it.</li>
 </ul>
 <p>The broken file is never changed or deleted, and stays in <em>Recent shows</em> marked <em>could not be
-opened</em>. Open <strong>Details</strong> on the card to read or copy the technical message (including the line
-and column when available). The same message is written to the run log.</p>
+opened</em> until it opens successfully again. Open <strong>Details</strong> on the card to read or copy the
+technical message (including the line and column when available). The same message is written to
+the run log. Replaced <a class="term" data-term="autosave" href="../get-started/files.html">autosaves</a> and history copies belonging to an earlier show that used the
+same file name are never offered.</p>
 <h2 id="shows-party-and-night">Shows, party and night <a class="heading-link" href="#shows-party-and-night" aria-label="Link to: Shows, party and night"><span aria-hidden="true">#</span></a></h2>
 <h3 id="party">Party <a class="heading-link" href="#party" aria-label="Link to: Party"><span aria-hidden="true">#</span></a></h3>
 <p><strong>Party now</strong> will not start, waits silently, or shows a warning before going live.</p>
@@ -956,7 +962,7 @@ line under <code>[camera]</code> (and any under <code>[[camera.views]]</code>) c
             <a class="prev" rel="prev" href="requirements.html"><span>Previous</span>System requirements</a>
             <a class="next" rel="next" href="whats-new/0-17.html"><span>Next</span>What's new in lumap 0.17</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/troubleshooting.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Troubleshooting&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Ftroubleshooting.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.0</span></p>
         </footer>
       </article>
     </div>
