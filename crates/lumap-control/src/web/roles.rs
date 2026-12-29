@@ -44,8 +44,8 @@ fn is_big_moment(address: &str) -> bool {
 /// If `address` is a pet interaction (`/source/<id>/pet/<action>`), returns `<action>`.
 fn pet_interaction(address: &str) -> Option<&str> {
     let rest = address.strip_prefix("/source/")?;
-    let (_id, action) = rest.split_once("/pet/")?;
-    (!_id.is_empty() && !_id.contains('/') && !action.contains('/')).then_some(action)
+    let (id, action) = rest.split_once("/pet/")?;
+    (!id.is_empty() && !id.contains('/') && !action.contains('/')).then_some(action)
 }
 
 impl RemoteRole {
