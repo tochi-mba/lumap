@@ -625,7 +625,7 @@ mod tests {
             .build_ui_state(|ui, a: &mut crate::editor::LumapApp| a.frame(ui), app(ed));
         crate::theme::apply(&h.ctx);
         h.state_mut().editor.cameras = Arc::clone(&cam) as Arc<_>;
-        h.state_mut().camera = listed(CameraHub::new(cam));
+        h.state_mut().camera = listed(CameraHub::new(cam.clone()));
         h.state_mut().panels.workspace = Workspace::Rig;
         h.run_steps(3);
 
@@ -702,7 +702,7 @@ mod tests {
             .build_ui_state(|ui, a: &mut crate::editor::LumapApp| a.frame(ui), app(ed));
         crate::theme::apply(&h.ctx);
         h.state_mut().editor.cameras = Arc::clone(&cam) as Arc<_>;
-        h.state_mut().camera = listed(CameraHub::new(cam));
+        h.state_mut().camera = listed(CameraHub::new(cam.clone()));
         h.state_mut().panels.workspace = Workspace::Design;
         h.run_steps(2);
 
@@ -730,7 +730,7 @@ mod tests {
         // Blackout wins over aiming, stops it, and tells the card why with an End blackout button.
         h.state_mut().editor.project.blackout = true;
         let now = Instant::now();
-        let mut dummy_hub = CameraHub::new(Arc::clone(&cam) as Arc<_>);
+        let mut dummy_hub = CameraHub::new(cam);
         assert!(h.state_mut().editor.tick_wall_aim(&mut dummy_hub, now));
         h.run_steps(3);
         assert!(!h.state().editor.sightings.is_aiming());
