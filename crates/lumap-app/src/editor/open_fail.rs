@@ -67,7 +67,8 @@ impl OpenFailure {
     /// Builds an [`OpenFailure`] from a typed [`ProjectError`] for any open path.
     #[must_use]
     pub fn for_path(path: &Path, err: &ProjectError) -> Self {
-        let autosave = autosave::recoverable(path).filter(|auto| !autosave::is_replaced(path, auto));
+        let autosave =
+            autosave::recoverable(path).filter(|auto| !autosave::is_replaced(path, auto));
         let autosave_label = autosave.as_deref().map(autosave_button_label);
         let earlier_version = newest_earlier_version(path);
         Self::from_parts(path, err, autosave, autosave_label, earlier_version)
@@ -924,13 +925,8 @@ mod tests {
     fn sync_into_clears_recent_failed_marker_once_repaired_show_opens() {
         let ctx = egui::Context::default();
         let path = PathBuf::from("repaired.lumap.toml");
-        let fail = OpenFailure::from_parts(
-            &path,
-            &ProjectError::Parse("bad".into()),
-            None,
-            None,
-            None,
-        );
+        let fail =
+            OpenFailure::from_parts(&path, &ProjectError::Parse("bad".into()), None, None, None);
         let mut slot = Some(fail);
         sync_into(&ctx, &mut slot, None);
         assert!(failed_recently(&ctx, &path));
