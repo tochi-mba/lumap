@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::carry_tags::{CarrySession, MAX_KEPT_VIEWS, MAX_POINTS_PER_VIEW, ONE_PLACE_ONLY_LINE};
+use crate::depth::norm3;
 use crate::depth::triangulate_ray_pair;
 use crate::features::blur;
 use crate::image::Gray;
