@@ -26,8 +26,12 @@ pub mod judge;
 pub mod ramp;
 
 pub use judge::{
-    delay_mode, delay_note, grow_cells, grow_cells_for_lag, is_weak_projector, patch_width_m,
-    DelayMode, PersonHold,
+    delay_mode, delay_note, grow_cells, grow_cells_for_lag, is_weak_projector,
+    is_weak_projector_parts, patch_width_m, DelayMode, PersonHold,
+};
+pub use lumap_vision::beam_main_watch::{
+    worst_measured_lag, WatchCameraRole, BESIDE_PROJECTOR_NOTE, BLACKOUT_WINS_NOTE,
+    MAIN_CAMERA_HELD_NOTE, UNSURE_DIM_NOTE,
 };
 pub use ramp::{
     both, climb_rise_secs, dark, dim_10, dim_30, window_width_secs, CLEAR, DARK, DIM_10, DIM_30,
@@ -44,9 +48,12 @@ use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
 use lumap_vision::{shadow, Gray};
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+/// Slot id used for the show's synthesized main camera slot when `views` has no `Main` entry.
+pub const MAIN_SLOT_ID: &str = "main";
 
 /// The raster's size across a projector's frame.
 pub const RASTER: (u32, u32) = (160, 90);
@@ -74,7 +81,73 @@ pub fn scene_luma(scene: &Scene) -> Gray {
     crate::room::shadows::luma(scene, RASTER)
 }
 
-/// A side camera's view of one projector, made small and ready to judge pictures with.
+/// Borrowed view of either an [`AuxScanView`] (second or audience camera) or a main camera's
+/// [`ScanData`] itself, so any scanned camera can drive beam dimming identically.
+#[derive(Clone, Copy)]
+pub struct BeamScanView<'a> {
+    /// Camera's white-lit room image.
+    pub white: &'a Gray,
+    /// Camera's black-lit room image.
+    pub black: &'a Gray,
+    /// Camera-to-projector correspondence.
+    pub corr: &'a lumap_vision::correspondence::Correspondence,
+    /// Projector-to-camera map.
+    pub map: &'a lumap_vision::correspondence::ProjectorMap,
+    /// Orientation of the camera image at scan time.
+    pub view: lumap_core::camview::CameraView,
+    /// Measured lag in milliseconds (`0` when unmeasured).
+    pub lag_ms: u64,
+}
+
+impl<'a> BeamScanView<'a> {
+    /// Wraps an auxiliary (`SecondView` or `AudienceView`) scan view.
+    #[must_use]
+    pub const fn from_aux(aux: &'a AuxScanView) -> Self {
+        Self {
+            white: &aux.white,
+            black: &aux.black,
+            corr: &aux.corr,
+            map: &aux.map,
+            view: aux.stats.view,
+            lag_ms: aux.lag_ms,
+        }
+    }
+
+    /// Wraps the main camera's own scan data, supplying its measured lag from `scan/times.rs`.
+    #[must_use]
+    pub const fn from_main(scan: &'a ScanData, lag_ms: u64) -> Self {
+        Self {
+            white: &scan.white,
+            black: &scan.black,
+            corr: &scan.corr,
+            map: &scan.map,
+            view: scan.stats.view,
+            lag_ms,
+        }
+    }
+
+    /// Looks up the scan view belonging to `camera_id` in `scan`, falling back to `scan` itself
+    /// when `is_main` is true and the scan matches the main camera.
+    #[must_use]
+    pub fn for_slot(
+        scan: &'a ScanData,
+        camera_id: &str,
+        is_main: bool,
+        camera_key: &str,
+        main_lag_ms: u64,
+    ) -> Option<Self> {
+        if let Some(aux) = scan.views.get(camera_id) {
+            return Some(Self::from_aux(aux));
+        }
+        let matches_main = is_main
+            && (camera_id == MAIN_SLOT_ID
+                || scan.stats.camera.is_empty()
+                || scan.stats.camera == camera_key);
+        matches_main.then(|| Self::from_main(scan, main_lag_ms))
+    }
+}
+
+/// A camera's view of one projector, made small and ready to judge pictures with.
 struct SideView {
     /// How many camera pixels go into one judged pixel, each way.
     step: u32,
@@ -90,7 +163,7 @@ struct SideView {
 }
 
 impl SideView {
-    fn new(view: &AuxScanView) -> Option<Self> {
+    fn new_from(view: &BeamScanView<'_>) -> Option<Self> {
         let camera = (view.white.width, view.white.height);
         if camera.0 == 0
             || camera.1 == 0
@@ -102,7 +175,7 @@ impl SideView {
             return None;
         }
         let step = camera.0.div_ceil(ACROSS).max(1);
-        let white = shrink(&view.white, step);
+        let white = shrink(view.white, step);
         let (w, h) = (white.width, white.height);
         let (pw, ph) = (f64::from(view.corr.proj_w), f64::from(view.corr.proj_h));
         let projector = (0..h)
@@ -131,12 +204,17 @@ impl SideView {
         Some(Self {
             step,
             camera,
-            black: shrink(&view.black, step),
+            black: shrink(view.black, step),
             white,
             projector,
             cells,
             watched,
         })
+    }
+
+    #[cfg(test)]
+    fn new(view: &AuxScanView) -> Option<Self> {
+        Self::new_from(&BeamScanView::from_aux(view))
     }
 
     /// What the camera should see of the empty room while the projector shows `shown`.
@@ -183,9 +261,22 @@ fn shrink(g: &Gray, step: u32) -> Gray {
 /// How much of a projector's frame `view`'s camera can watch, `0..=1`.
 #[must_use]
 pub fn watched_share(view: &AuxScanView) -> f64 {
-    SideView::new(view).map_or(0.0, |v| {
+    watched_share_view(&BeamScanView::from_aux(view))
+}
+
+/// How much of a projector's frame any [`BeamScanView`] (main, second, or audience) can watch,
+/// `0..=1`.
+#[must_use]
+pub fn watched_share_view(view: &BeamScanView<'_>) -> f64 {
+    SideView::new_from(view).map_or(0.0, |v| {
         v.cells.iter().flatten().count() as f64 / v.cells.len().max(1) as f64
     })
+}
+
+/// True when `view`'s projector contrast is too weak to clear 30 % automatically.
+#[must_use]
+pub fn is_weak_projector_view(view: &BeamScanView<'_>) -> bool {
+    is_weak_projector_parts(view.white, view.black, view.corr)
 }
 
 /// Keeps light off for a while where somebody was seen (see the module's words).
@@ -283,12 +374,12 @@ struct Judge {
 }
 
 impl Judge {
-    fn new(view: &AuxScanView) -> Option<Self> {
+    fn new_from(view: &BeamScanView<'_>) -> Option<Self> {
         let lag = (view.lag_ms > 0).then(|| view.lag_ms as f64 / 1000.0);
         let eff_lag = lag.unwrap_or(LAG_UNKNOWN);
         let n = RASTER.0 as usize * RASTER.1 as usize;
         Some(Self {
-            view: SideView::new(view)?,
+            view: SideView::new_from(view)?,
             lag,
             mode: delay_mode(view.lag_ms),
             grow: grow_cells_for_lag(eff_lag, RASTER.0),
@@ -298,6 +389,11 @@ impl Judge {
             prev_seen: vec![false; n],
             move_until: f64::NEG_INFINITY,
         })
+    }
+
+    #[cfg(test)]
+    fn new(view: &AuxScanView) -> Option<Self> {
+        Self::new_from(&BeamScanView::from_aux(view))
     }
 
     /// The projector shows `picture` (luma, the whole frame) from `t` on.
@@ -473,10 +569,25 @@ struct Shared {
     watched: Mutex<Vec<Watched>>,
     shows: Mutex<HashMap<String, Option<Arc<Scene>>>>,
     judged: Mutex<HashMap<String, Judged>>,
+    main_lag_ms: AtomicU64,
     stop: AtomicBool,
 }
 
-/// A side camera's worker. Dropping it tells the thread to end and does not wait for it.
+/// Source identity used by [`BeamWatch::start_with_source`] so main, second, and audience
+/// cameras all resolve their scan view cleanly.
+#[derive(Debug, Clone)]
+pub struct WatchSource {
+    /// Slot identifier (matches `scan.views` key, or [`MAIN_SLOT_ID`] for the main camera).
+    pub camera_id: String,
+    /// True when this camera owns the primary [`ScanData`] itself.
+    pub is_main: bool,
+    /// Hub device key matched against `scan.stats.camera` for main cameras.
+    pub camera_key: String,
+    /// Camera orientation at the moment this worker starts.
+    pub view: lumap_core::camview::CameraView,
+}
+
+/// A camera's beam-dimming worker. Dropping it tells the thread to end and does not wait for it.
 pub struct BeamWatch {
     shared: Arc<Shared>,
     stream: Arc<dyn CameraStream>,
@@ -504,16 +615,32 @@ impl BeamWatch {
         stream: Arc<dyn CameraStream>,
         hold: Arc<AtomicBool>,
     ) -> Self {
+        Self::start_with_source(
+            WatchSource {
+                camera_id: camera_id.to_string(),
+                is_main: camera_id == MAIN_SLOT_ID,
+                camera_key: camera_id.to_string(),
+                view,
+            },
+            stream,
+            hold,
+        )
+    }
+
+    /// Starts watching `stream` using full [`WatchSource`] identity (main, second, or audience).
+    #[must_use]
+    pub fn start_with_source(
+        source: WatchSource,
+        stream: Arc<dyn CameraStream>,
+        hold: Arc<AtomicBool>,
+    ) -> Self {
+        let view = source.view;
         let shared = Arc::new(Shared::default());
-        let (worker, watched, id) = (
-            Arc::clone(&shared),
-            Arc::clone(&stream),
-            camera_id.to_string(),
-        );
+        let (worker, watched) = (Arc::clone(&shared), Arc::clone(&stream));
         // A thread that cannot start never judges, and the projectors stay dark.
         if let Err(e) = std::thread::Builder::new()
             .name("lumap-beam".into())
-            .spawn(move || run(&worker, &watched, &id, &hold))
+            .spawn(move || run(&worker, &watched, &source, &hold))
         {
             log::warn!("beam dimming cannot watch: {e}");
         }
@@ -524,6 +651,11 @@ impl BeamWatch {
             noted: None,
             last_watched: Vec::new(),
         }
+    }
+
+    /// Updates the measured lag (from `scan/times.rs`) used when judging a main camera's scan.
+    pub fn set_main_lag_ms(&self, lag_ms: u64) {
+        self.shared.main_lag_ms.store(lag_ms, Ordering::Relaxed);
     }
 
     /// The camera orientation this worker was started for.
@@ -670,7 +802,7 @@ fn same_scene(a: Option<&Arc<Scene>>, b: Option<&Arc<Scene>>) -> bool {
 }
 
 #[allow(clippy::too_many_lines)]
-fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &AtomicBool) {
+fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, source: &WatchSource, hold: &AtomicBool) {
     let started = Instant::now();
     let mut kept: HashMap<String, Kept> = HashMap::new();
     let mut last_frame: Option<Arc<Frame>> = None;
@@ -692,11 +824,19 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, camera_id: &str, hold: &
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let main_lag_ms = shared.main_lag_ms.load(Ordering::Relaxed);
         kept.retain(|id, _| watched.iter().any(|w| w.projector == *id));
         for w in watched {
             let same = |k: &Kept| Arc::ptr_eq(&k.scan, &w.scan);
             if !kept.get(&w.projector).is_some_and(same) {
-                let judge = w.scan.views.get(camera_id).and_then(Judge::new);
+                let judge = BeamScanView::for_slot(
+                    &w.scan,
+                    &source.camera_id,
+                    source.is_main,
+                    &source.camera_key,
+                    main_lag_ms,
+                )
+                .and_then(|v| Judge::new_from(&v));
                 kept.insert(
                     w.projector.clone(),
                     Kept {

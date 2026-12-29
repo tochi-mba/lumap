@@ -44,6 +44,10 @@ pub struct CameraSetup {
     /// a hand-sign blackout tie or rule.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hand_signs_may_blackout: bool,
+    /// Whether the main camera (`device`, when not listed as a `Main` slot in `views`) dims
+    /// projector beams where somebody stands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beam_dimming: bool,
     /// What zones and gestures drive.
     #[serde(flatten)]
     pub map: CamMap,
@@ -61,6 +65,7 @@ impl CameraSetup {
             && !self.hand_ring_live
             && !self.hands_off
             && !self.hand_signs_may_blackout
+            && !self.beam_dimming
             && self.map.mappings.is_empty()
     }
 
@@ -106,7 +111,7 @@ impl CameraSetup {
                     },
                     role: CameraRole::Main,
                     view: self.view,
-                    beam_dimming: false,
+                    beam_dimming: self.beam_dimming,
                     looks_at: self.looks_at,
                     night_vision: crate::project::NightVisionMode::default(),
                 },
@@ -421,7 +426,7 @@ impl RoomEffect {
             Self::River => [0.12, 0.8, 1.0, 1.0],
             Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
             Self::KeepShadow => [0.55, 0.75, 1.0, 1.0],
-            Self::Stillness => [0.45, 0.85, 0.5, 1.0],
+            Self::Stillness => [0.45, 0.95, 0.5, 1.0],
         }
     }
 

@@ -108,6 +108,76 @@ fn face_width_px(poly: &[Vec2]) -> f64 {
     (hi - lo).max(0.0)
 }
 
+struct FittedFaces {
+    qs: Vec<[f64; 3]>,
+    orig_indices: Vec<usize>,
+    readings: Vec<PolishReading>,
+}
+
+fn remap_fitted_readings(
+    face_samples: Vec<Vec<(Vec2, f64)>>,
+    raw_readings: Vec<PolishReading>,
+) -> FittedFaces {
+    let mut qs = Vec::new();
+    let mut orig_indices = Vec::new();
+    let mut remap = vec![None; face_samples.len()];
+    for (orig, pts) in face_samples.into_iter().enumerate() {
+        if pts.len() < MIN_FACE_READINGS {
+            continue;
+        }
+        if let Some(q) = fit_relief_plane(&pts) {
+            remap[orig] = Some(qs.len());
+            qs.push(q);
+            orig_indices.push(orig);
+        }
+    }
+    let mut readings: Vec<PolishReading> = raw_readings
+        .into_iter()
+        .filter_map(|mut r| {
+            let dense = (*remap.get(r.face)?)?;
+            r.face = dense;
+            Some(r)
+        })
+        .collect();
+    if readings.len() > MAX_POLISH_READINGS {
+        let stride = readings.len().div_ceil(MAX_POLISH_READINGS);
+        readings = readings.into_iter().step_by(stride).collect();
+    }
+    FittedFaces {
+        qs,
+        orig_indices,
+        readings,
+    }
+}
+
+fn filter_readings_in_faces(
+    readings: Vec<PolishReading>,
+    orig_indices: &[usize],
+    planes: &Planes,
+    lens: Option<&LensDistortion>,
+    camera: &CameraIntrinsics,
+) -> Vec<PolishReading> {
+    let polys: Vec<Option<Vec<Vec2>>> = orig_indices
+        .iter()
+        .map(|&orig| {
+            let f = planes.faces.get(orig)?;
+            if f.outline.is_empty() {
+                return None;
+            }
+            Some(f.outline.iter().map(|&v| undistort_opt(lens, v)).collect())
+        })
+        .collect();
+    readings
+        .into_iter()
+        .filter(|r| {
+            polys.get(r.face).and_then(Option::as_deref).is_some_and(|poly| {
+                let p = camera.pixel(r.ray).unwrap_or(Vec2::ZERO);
+                inside_polygon(p, poly)
+            })
+        })
+        .collect()
+}
+
 fn fit_face_qs_and_readings(
     scan: &ScanData,
     rule: &TwoViewRule,
@@ -115,7 +185,7 @@ fn fit_face_qs_and_readings(
     camera: &CameraIntrinsics,
     planes: &Planes,
     face_count: usize,
-) -> (Vec<[f64; 3]>, Vec<PolishReading>) {
+) -> FittedFaces {
     let mut face_samples: Vec<Vec<(Vec2, f64)>> = vec![Vec::new(); face_count];
     let mut raw_readings: Vec<PolishReading> = Vec::new();
     let step = (scan.corr.cam_w.max(1) / 48).max(1);
@@ -152,16 +222,7 @@ fn fit_face_qs_and_readings(
             });
         }
     }
-    let face_qs: Vec<[f64; 3]> = face_samples
-        .iter()
-        .filter(|pts| pts.len() >= MIN_FACE_READINGS)
-        .filter_map(|pts| fit_relief_plane(pts))
-        .collect();
-    if raw_readings.len() > MAX_POLISH_READINGS {
-        let stride = raw_readings.len().div_ceil(MAX_POLISH_READINGS);
-        raw_readings = raw_readings.into_iter().step_by(stride).collect();
-    }
-    (face_qs, raw_readings)
+    remap_fitted_readings(face_samples, raw_readings)
 }
 
 /// Attempts the single-scan projective upgrade (`upgrade_from_trust` + `polish_room`) on `scan`.
@@ -220,35 +281,26 @@ pub fn try_single_scan_depth(scan: &ScanData, focal_px: Option<f64>) -> SingleSc
         return SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON);
     }
     let plane_count = planes.flat.len().min(MAX_FACES);
-    let (face_qs, readings) =
+    let fitted =
         fit_face_qs_and_readings(scan, &rule, lens.as_ref(), &camera, &planes, plane_count);
     let sample_ray = camera.ray(Vec2::new(camera.cx, camera.cy));
-    let upgraded = match upgrade_from_trust(&rule, camera, &verdict, &face_qs, sample_ray) {
+    let upgraded = match upgrade_from_trust(&rule, camera, &verdict, &fitted.qs, sample_ray) {
         Ok(room) => room,
         Err(UpgradeError::DepthNotSure(msg)) => return SingleScanOutcome::DepthUnsure(msg),
         Err(UpgradeError::BadIntrinsics) => return SingleScanOutcome::FlatOrTooFew,
     };
-    let normals: Vec<[f64; 3]> = face_qs
+    let normals: Vec<[f64; 3]> = fitted
+        .qs
         .iter()
         .map(|&q| sub3(q, upgraded.infinity))
         .collect();
-    let valid_readings: Vec<PolishReading> = readings
-        .into_iter()
-        .filter(|r| {
-            r.face < normals.len()
-                && planes.faces.get(r.face).is_some_and(|f| {
-                    !f.outline.is_empty() && {
-                        let p = camera.pixel(r.ray).unwrap_or(Vec2::ZERO);
-                        let poly: Vec<Vec2> = f
-                            .outline
-                            .iter()
-                            .map(|&v| undistort_opt(lens.as_ref(), v))
-                            .collect();
-                        inside_polygon(p, &poly)
-                    }
-                })
-        })
-        .collect();
+    let valid_readings = filter_readings_in_faces(
+        fitted.readings,
+        &fitted.orig_indices,
+        &planes,
+        lens.as_ref(),
+        &camera,
+    );
     let initial = PolishState {
         projector_matrix: upgraded.projector_matrix,
         epipole: upgraded.epipole,
@@ -300,5 +352,37 @@ mod tests {
         let unsure = SingleScanOutcome::DepthUnsure(PARALLEL_FACES_REASON);
         assert_eq!(unsure.heading(), Some(DEPTH_NOT_SURE));
         assert_eq!(unsure.reason(), Some(PARALLEL_FACES_REASON));
+    }
+
+    #[test]
+    fn remap_fitted_readings_drops_sparse_face_and_remaps_later_indices() {
+        let samples_for = |a: f64, b: f64, c: f64, count: usize| -> Vec<(Vec2, f64)> {
+            (0..count)
+                .map(|i| {
+                    let u = f64::from((i % 4) as u32) * 0.1 - 0.15;
+                    let v = f64::from((i / 4) as u32) * 0.1 - 0.15;
+                    (Vec2::new(u, v), a * u + b * v + c)
+                })
+                .collect()
+        };
+        let reading = |face: usize| PolishReading {
+            ray: [0.0, 0.0, 1.0],
+            proj: Vec2::new(10.0, 20.0),
+            face,
+            sigma_px: 0.5,
+        };
+        let face_samples = vec![
+            samples_for(0.0, 0.0, 0.2, 3),   // skipped: too few
+            samples_for(0.5, 0.0, 0.3, 16),  // becomes dense 0
+            samples_for(0.0, -0.4, 0.6, 16), // becomes dense 1
+        ];
+        let raw = vec![reading(0), reading(1), reading(2)];
+        let fitted = remap_fitted_readings(face_samples, raw);
+        assert_eq!(fitted.qs.len(), 2);
+        assert_eq!(fitted.orig_indices, vec![1, 2]);
+        assert_eq!(
+            fitted.readings.iter().map(|r| r.face).collect::<Vec<_>>(),
+            vec![0, 1]
+        );
     }
 }

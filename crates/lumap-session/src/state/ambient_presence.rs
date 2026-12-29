@@ -18,10 +18,12 @@
 
 use super::ambient_studio::RoomMode;
 use super::Editor;
+use lumap_core::camera_gap_night::{ReturnFade, ZoneGapGuard};
 use lumap_core::companion::places::{resolve_pin, resolve_place, room_surfaces, Unclear};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::presence::{PresenceConfig, PresenceOutput, PresenceState};
 use lumap_core::rules::{RuleAction, RuleEvent};
+use lumap_core::wake_dimmed::{ControlOrigin, DimReason, WakeOnControl};
 use lumap_sources::companion::{CompanionBubbleSource, CompanionFrameSource};
 use lumap_sources::status::canvas::{Canvas, Ink};
 use lumap_sources::{Frame, FrameSource};
@@ -306,8 +308,26 @@ pub struct PresenceRoom {
     pub(super) hydrated: bool,
     /// Last seen `project.ambient.level` when no override held (helps detect controller brightness changes).
     pub(super) last_level: Option<f64>,
+    /// Show-clock seconds when a debounced manual-override save should be queued.
+    pub(super) takeover_save_due: Option<f64>,
+    /// True after warning once about a failing override save (reset when one succeeds).
+    pub(super) takeover_save_warned: bool,
+    /// Legacy room safety sources awaiting acceptance before overwriting the room file.
+    pub(super) room_safety_sources: Vec<String>,
     /// A gap in the camera's pictures, which never counts as anybody arriving or leaving.
     gap: gap::PresenceGap,
+    /// Smooth multi-frame fade used when the camera returns after a long gap.
+    return_fade: ReturnFade,
+    /// Timestamp of the last return-fade step.
+    return_fade_last: Option<f64>,
+    /// Gap and reconnect settle tracker for zone-only set-ups (presence off).
+    zone_gap: ZoneGapGuard,
+    /// Last timestamp fed into `zone_gap`.
+    zone_gap_now: Option<f64>,
+    /// Pure tracker governing waking an absence-dimmed room from human control events (D12).
+    wake_control: WakeOnControl,
+    /// Last timestamp fed into `wake_control`.
+    wake_last_now: Option<f64>,
 }
 
 /// The most empty minutes caught up in one frame (a long stall does not flood the rules).
@@ -367,8 +387,23 @@ impl Editor {
         if self.presence.takeover.is_some() || self.presence_camera_gone() {
             PresenceOutput::default()
         } else {
-            self.ambient.presence_output()
+            let mut out = self.ambient.presence_output();
+            if self.presence.return_fade.is_fading() {
+                let fade_level = self.presence.return_fade.level();
+                out.level_scale = fade_level;
+                if fade_level > 1e-4 && self.presence.return_fade.target() < fade_level {
+                    out.clock_only = false;
+                }
+            }
+            out
         }
+    }
+
+    /// Plain presence line shown on the ambient card when control activity keeps the room lit
+    /// (`Some("Somebody at the controls")`), or `None` otherwise.
+    #[must_use]
+    pub fn at_controls_line(&self) -> Option<&'static str> {
+        self.presence.wake_control.presence_line()
     }
 
     /// The badge's word: Active, Greeting, Resting or Dark.
@@ -391,6 +426,7 @@ impl Editor {
         if self.hold_presence_through_gap(now, reading.is_some()) {
             return;
         }
+        self.step_return_fade(now);
         let (other_signs, window_sign, phone_sign) = self.other_presence_signs();
         self.presence.seeing = reading.is_some();
         if reading.is_some_and(|r| r.is_cannot_see()) {
@@ -449,13 +485,15 @@ impl Editor {
             None
         };
         let out = self.ambient.tick_presence(now, r.motion, r.at, &used);
-        if reading.is_none() || matches!(out.state, PresenceState::Resting | PresenceState::Dark) {
-            self.presence.at_controls = false;
-        } else if window_sign {
-            self.presence.at_controls = true;
-        } else if camera_sees {
-            self.presence.at_controls = false;
-        }
+        self.sync_wake_control(
+            now,
+            reading.is_some(),
+            out.state,
+            camera_sees,
+            window_sign,
+            phone_sign,
+            &cfg,
+        );
         if (self.presence_look().shown_level() - before).abs() > 0.0 {
             self.presence.moved = true;
         }
@@ -482,12 +520,105 @@ impl Editor {
         }
     }
 
-    /// Real pointer or key input arrived in lumap's own window (never OSC, MIDI, rules, or
-    /// synthetic repaints). Counts as somebody at the controls for both night sleep and
-    /// absence-dimmed ambient presence.
+    /// Keeps [`WakeOnControl`] and `presence.at_controls` in sync with the current presence step.
+    #[allow(clippy::too_many_arguments)]
+    fn sync_wake_control(
+        &mut self,
+        now: f64,
+        has_reading: bool,
+        state: PresenceState,
+        camera_sees: bool,
+        window_sign: bool,
+        phone_sign: bool,
+        cfg: &PresenceConfig,
+    ) {
+        let dt = self
+            .presence
+            .wake_last_now
+            .map_or(0.0, |prev| if now >= prev { now - prev } else { 0.0 });
+        self.presence.wake_last_now = Some(now);
+        let hour_level = self.project.ambient.level;
+        let absent_level = if state == PresenceState::Dark {
+            0.0
+        } else {
+            cfg.rest_level
+        };
+        if !has_reading {
+            self.presence.at_controls = false;
+            return;
+        }
+        if window_sign {
+            let _ = self
+                .presence
+                .wake_control
+                .on_control(ControlOrigin::EditorPointer, now, hour_level);
+        } else if phone_sign {
+            let _ = self
+                .presence
+                .wake_control
+                .on_control(ControlOrigin::JoinedPhone, now, hour_level);
+        }
+        if matches!(state, PresenceState::Resting | PresenceState::Dark)
+            && !window_sign
+            && !phone_sign
+        {
+            let reason = if state == PresenceState::Dark {
+                DimReason::DarkByAbsence
+            } else {
+                DimReason::DimmedByAbsence
+            };
+            self.presence.wake_control.set_dimmed(reason, absent_level);
+        } else {
+            let _ = self
+                .presence
+                .wake_control
+                .step(dt, now, camera_sees, hour_level, absent_level);
+        }
+        self.presence.at_controls = self.presence.wake_control.presence_line().is_some();
+    }
+
+    /// Real click, key press, wheel, or touch input arrived in lumap's own window (never OSC,
+    /// MIDI, rules, or synthetic repaints). Counts as somebody at the controls for both night
+    /// sleep and absence-dimmed ambient presence.
     pub fn window_touched(&mut self) {
         self.presence.window_touches = self.presence.window_touches.wrapping_add(1);
+        let now = self.sources.time();
+        let _ =
+            self.presence
+                .wake_control
+                .on_control(ControlOrigin::EditorKey, now, self.project.ambient.level);
         self.person_touched();
+    }
+
+    /// Real pointer move arrived in lumap's own window. Wakes an absence-dimmed room smoothly
+    /// to the hour's level without waking a sleeping room at night (a knocked mouse wakes nobody
+    /// from sleep).
+    pub fn window_pointer_moved(&mut self) {
+        self.presence.window_touches = self.presence.window_touches.wrapping_add(1);
+        let now = self.sources.time();
+        let _ = self.presence.wake_control.on_control(
+            ControlOrigin::EditorPointer,
+            now,
+            self.project.ambient.level,
+        );
+    }
+
+    /// Records a control event from `origin` (Decision D12: only human origins wake a dimmed
+    /// room; OSC, MIDI, rules, and programs are ignored). Returns `true` when accepted as a
+    /// person event.
+    pub fn record_control_event(&mut self, origin: ControlOrigin, now: f64) -> bool {
+        if !origin.is_person() {
+            return false;
+        }
+        let woke = self
+            .presence
+            .wake_control
+            .on_control(origin, now, self.project.ambient.level);
+        self.presence.window_touches = self.presence.window_touches.wrapping_add(1);
+        if !matches!(origin, ControlOrigin::EditorPointer) {
+            self.person_touched();
+        }
+        woke
     }
 
     /// Returns `(any_other_sign, window_sign, phone_sign)` when non-camera signs (hands, active
@@ -638,7 +769,7 @@ impl Editor {
                 self.keep_ambient_live();
             }
         }
-        self.save_takeover();
+        self.queue_takeover_save();
         self.send_override_feedback(false);
         self.invalidate_frame_scenes();
         true

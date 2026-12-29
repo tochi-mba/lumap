@@ -3,7 +3,9 @@
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use lumap_vision::graycode::{Axis, GrayCode, PatternFrame};
-use lumap_vision::scan_bench::{self, real, report, Film, Preset, Real, Report, Sizes, Table};
+use lumap_vision::scan_bench::{
+    self, guard, real, report, Film, Preset, Real, Report, Sizes, Table,
+};
 use lumap_vision::Rgba;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -22,6 +24,8 @@ cargo xtask scan-bench --cameras NAMES [ROOMS] [--first N] [--without FAULTS] [-
 - --first N: the number of the first room (1)
 - --each: print a table for every room as well
 - --threads N: how many rooms to scan at once (4, or as many as the processor has)
+- --write-baseline PATH: save the measured baseline TOML to PATH
+- --check-baseline PATH: compare against PATH and fail on regressions past allowance
 
 With one simple camera, small pictures:
 - --clean: use a camera with no blur or noise, to see what the camera's faults cost
@@ -41,6 +45,8 @@ struct Asked {
     cameras: Vec<Preset>,
     without: Vec<String>,
     photos: Option<PathBuf>,
+    write_baseline: Option<PathBuf>,
+    check_baseline: Option<PathBuf>,
 }
 
 impl Asked {
@@ -56,6 +62,8 @@ impl Asked {
             cameras: Vec::new(),
             without: Vec::new(),
             photos: None,
+            write_baseline: None,
+            check_baseline: None,
         };
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| arg.clone());
@@ -68,6 +76,8 @@ impl Asked {
                 "--photos" => out.photos = Some(value()?.into()),
                 "--cameras" => out.cameras = cameras(&value()?)?,
                 "--without" => out.without = faults(&value()?)?,
+                "--write-baseline" => out.write_baseline = Some(value()?.into()),
+                "--check-baseline" => out.check_baseline = Some(value()?.into()),
                 count => match number(count)? {
                     0 => return Err(arg),
                     n => out.rooms = Some(n),
@@ -177,20 +187,47 @@ fn main() -> ExitCode {
         }
     };
     if asked.cameras.is_empty() {
-        simple(&asked);
-        return ExitCode::SUCCESS;
+        return match simple(&asked) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(why) => {
+                eprintln!("The scan bench baseline failed: {why}");
+                ExitCode::FAILURE
+            }
+        };
     }
     match real_cameras(&asked) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
         Err(why) => {
-            eprintln!("The photos could not be written: {why}");
+            eprintln!("The scan bench failed: {why}");
             ExitCode::FAILURE
         }
     }
 }
 
+/// Applies `--write-baseline` and `--check-baseline`. Returns `Ok(false)` on regression.
+fn apply_baseline(asked: &Asked, current: &guard::Baseline) -> Result<bool, String> {
+    if let Some(path) = &asked.write_baseline {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(path, current.to_toml()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("wrote baseline to {}", path.display());
+    }
+    if let Some(path) = &asked.check_baseline {
+        let text =
+            std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let base = guard::Baseline::parse_toml(&text)?;
+        let cmp = guard::compare(&base, current, &guard::Allowance::default());
+        println!("{cmp}");
+        return Ok(cmp.is_ok());
+    }
+    Ok(true)
+}
+
 /// The table of one simple camera.
-fn simple(asked: &Asked) {
+fn simple(asked: &Asked) -> Result<bool, String> {
     let seeds = asked.seeds(40);
     let tables = all(&seeds, asked.threads, |&seed| {
         eprintln!("room {seed} (of {})", seeds.len());
@@ -204,10 +241,16 @@ fn simple(asked: &Asked) {
         table.join(one);
     }
     println!("{table}");
+    let rooms = format!(
+        "{} to {}",
+        asked.first,
+        seeds.last().unwrap_or(&asked.first)
+    );
+    apply_baseline(asked, &guard::Baseline::from_table(rooms, &table))
 }
 
 /// The table of the cameras people have.
-fn real_cameras(asked: &Asked) -> std::io::Result<()> {
+fn real_cameras(asked: &Asked) -> Result<bool, String> {
     let projector = Sizes::FULL.projector;
     let camera = |preset: Preset, seed: u64| {
         asked.without.iter().fold(preset.camera(seed), |c, fault| {
@@ -216,10 +259,11 @@ fn real_cameras(asked: &Asked) -> std::io::Result<()> {
     };
     let seeds = asked.seeds(10);
     if let Some(folder) = &asked.photos {
-        std::fs::create_dir_all(folder)?;
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         for &preset in &asked.cameras {
             let real = camera(preset, asked.first);
-            photograph(folder, preset.name(), asked.first, real, projector)?;
+            photograph(folder, preset.name(), asked.first, real, projector)
+                .map_err(|e| e.to_string())?;
         }
     }
     let began = Instant::now();
@@ -266,7 +310,7 @@ fn real_cameras(asked: &Asked) -> std::io::Result<()> {
         began.elapsed().as_secs_f64(),
         asked.threads
     );
-    Ok(())
+    apply_baseline(asked, &guard::Baseline::from_reports(rooms, &reports))
 }
 
 /// Writes the white and the black photo of a room, and one of stripes 32 pixels wide.

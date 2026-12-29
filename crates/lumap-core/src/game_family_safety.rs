@@ -256,11 +256,12 @@ mod tests {
             "Hold your hand on START"
         );
         let mut hold = HandStartHold::new();
-        assert!(!hold.update(true, 0.2));
-        assert!(!hold.update(true, 0.4));
-        assert!(hold.update(true, 0.3));
+        assert!(!hold.update(true, 0.25));
+        assert!(!hold.update(true, 0.25));
+        assert!(!hold.update(true, 0.25));
+        assert!(hold.update(true, 0.1));
         // Stays latched until the hand leaves START.
-        assert!(!hold.update(true, 0.5));
+        assert!(!hold.update(true, 0.25));
         assert!(!hold.update(false, 0.1));
         assert_eq!(hold.progress(), 0.0);
     }

@@ -31,7 +31,7 @@ pub(crate) fn wait_for_join(
         if list().is_ok_and(|all| {
             all.iter().any(|a| {
                 a.name == adapter_name
-                    && a.state.eq_ignore_ascii_case("connected")
+                    && super::is_connected_state(&a.state)
                     && a.ssid.as_deref() == Some(ssid)
                     && a.ipv4.is_some()
             })

@@ -68,11 +68,15 @@ lumap render [OPTIONS] <PROJECT>
 | `--size <SIZE>` | Render size as `WxH`; defaults to the output's own size | - |
 | `--software` | Use the CPU reference renderer instead of the GPU | - |
 | `--ambient` | Render the ambient scene (what the room shows between shows) instead of the show. Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move | - |
+| `--cue <CUE>` | Render the show at this cue (1-based number, cue id, or name). Films and moving looks are drawn as they start | - |
+| `--at <SECONDS>` | Render the show at this time in seconds. Films and moving looks are drawn as they start. Cannot be combined with `--cue` or `--ambient` | - |
 
-Example: Write one picture per projector into the folder frames.
+Example: Write one picture per projector into the folder frames, or render cue 3.
 
 ```text
 lumap render show.lumap.toml --out frames
+lumap render show.lumap.toml --cue 3 --out frames
+lumap render show.lumap.toml --at 12.5 --out frames
 ```
 
 ## lumap validate
@@ -80,17 +84,19 @@ lumap render show.lumap.toml --out frames
 Check a project file and report problems. What opening puts right is a warning. Exit code 1 when there are errors.
 
 ```text
-lumap validate <PROJECT>
+lumap validate [OPTIONS] <PROJECT>
 ```
 
 | Option | What it does | If you leave it out |
 |---|---|---|
 | `<PROJECT>` | Project file | you must give it |
+| `--json` | Print one JSON object per fault or warning, one per line (`file`, `line`, `column`, `error`, `message`) | plain text lines |
 
 Example: Say what is wrong with a show, before the audience does.
 
 ```text
 lumap validate show.lumap.toml
+lumap validate show.lumap.toml --json
 ```
 
 ## lumap migrate

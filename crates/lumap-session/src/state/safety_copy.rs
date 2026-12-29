@@ -237,7 +237,7 @@ impl Editor {
         let kept = self.path.as_deref().and_then(autosave::fallback_path);
         if let Some(kept) = kept.filter(|k| self.recovery.as_ref() != Some(k)) {
             if self.wrote_autosave(&kept) {
-                autosave::remove(&kept);
+                self.disk_writer.remove(kept);
             }
         }
         log::info!("the safety copy beside the show can be written again");

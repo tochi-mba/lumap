@@ -150,6 +150,9 @@ fn fingerprint(cfg: &PetConfig) -> u64 {
         // Everything a look can hold has its place in its written form.
         format!("{look:?}").hash(&mut h);
     }
+    if let Some(ch) = &cfg.character {
+        format!("{ch:?}").hash(&mut h);
+    }
     h.finish()
 }
 

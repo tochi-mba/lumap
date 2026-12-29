@@ -11,7 +11,8 @@
 //! exists and fetch nothing unasked, for recording off (shows
 //! are not recorded unless asked), for the camera the dot shown, for the assistant off, asking
 //! before every call, with the lowest limits the settings offer, and today's Claude spending
-//! stopped until midnight (lumap cannot say how much was spent). Closing during a show asks.
+//! stopped until midnight (lumap cannot say how much was spent). Cameras stay off if
+//! `camera_off` or the whole file cannot be read. Closing during a show asks.
 
 use super::{RecordPolicy, Settings};
 
@@ -23,7 +24,7 @@ pub const CAUTIOUS_DAY_LIMIT_USD: f64 = 0.05;
 
 /// The settings that have a cautious side, by dotted name, in the order they are applied (the
 /// daily limit comes before the spending of the day, which is set to it).
-pub const CAUTIONS: [&str; 19] = [
+pub const CAUTIONS: [&str; 20] = [
     "osc_lan",
     "osc_port",
     "osc_feedback",
@@ -34,6 +35,7 @@ pub const CAUTIONS: [&str; 19] = [
     "record_cameras",
     "record_flash",
     "camera_dot",
+    "camera_off",
     "prove_camera",
     "beam_dimming_acknowledged",
     "assistant.enabled",
@@ -61,6 +63,7 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
         "record_cameras" => settings.record_cameras.clear(),
         "record_flash" => settings.record_flash = false,
         "camera_dot" => settings.camera_dot = true,
+        "camera_off" => settings.camera_off = true,
         "prove_camera" => settings.prove_camera = true,
         "beam_dimming_acknowledged" => settings.beam_dimming_acknowledged = false,
         "assistant.enabled" => settings.assistant.enabled = false,
@@ -154,6 +157,7 @@ mod tests {
         assert_eq!(s.remote_port, 0);
         assert!(!s.allow_close_during_show);
         assert!(s.camera_dot);
+        assert!(s.camera_off);
         assert_eq!(s.record_policy, RecordPolicy::Off);
         assert_eq!(s.update.mode, crate::update::flow::Mode::Notify);
         assert!(!s.assistant.enabled);

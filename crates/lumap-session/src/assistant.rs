@@ -6,7 +6,7 @@ use super::assistant_bus::{AssistantEdit, BusTools};
 pub use super::assistant_day::{
     current_epoch_day, current_epoch_day_or, current_local_day, local_day, DayClock,
 };
-use super::assistant_loop::{ModelTurn, ToolCall, ToolExecutor, TurnMessage};
+use super::assistant_loop::{ToolCall, ToolExecutor, TurnMessage};
 pub use super::assistant_native::{NativeSidecar, ToolJob};
 use super::Editor;
 use crate::settings::AssistantSettings;
@@ -370,6 +370,18 @@ pub struct AssistantState {
     pub today_day: u64,
     /// Cumulative USD spent today across companion/assistant runs.
     pub today_cost_usd: f64,
+    /// Cumulative USD spent today by direct Co-Pilot runs.
+    pub copilot_today_cost_usd: f64,
+    /// Follow-up conversation turns carried forward until [`Self::new_chat`].
+    pub conversation: Vec<TurnMessage>,
+    /// Prompt currently running (paired with its summary on completion).
+    pub active_prompt: Option<String>,
+    /// Most recent prompt sent (used by **Try again**).
+    pub last_prompt: Option<String>,
+    /// Pending approval card for **Design from prompt**.
+    pub pending_design: Option<super::assistant_tools::DesignPreview>,
+    /// Applied design summary awaiting **Keep** or **Undo**.
+    pub design_card: Option<String>,
     pub(crate) run_cost_credited: f64,
     pub(crate) has_custom_sidecar: bool,
     /// True once [`Self::today_day`] came from a known time zone: before that the first day
@@ -406,6 +418,12 @@ impl Default for AssistantState {
             last_try_ok: true,
             today_day: current_epoch_day(),
             today_cost_usd: 0.0,
+            copilot_today_cost_usd: 0.0,
+            conversation: Vec::new(),
+            active_prompt: None,
+            last_prompt: None,
+            pending_design: None,
+            design_card: None,
             run_cost_credited: 0.0,
             has_custom_sidecar: false,
             day_known: current_local_day().is_some(),
@@ -436,6 +454,7 @@ impl AssistantState {
         if day != self.today_day {
             self.today_day = day;
             self.today_cost_usd = 0.0;
+            self.copilot_today_cost_usd = 0.0;
         }
     }
 
@@ -468,50 +487,12 @@ impl AssistantState {
         } else {
             0.0
         };
-    }
-
-    /// Records a completed companion exchange in short-term memory (capped at 6).
-    pub fn record_companion_exchange_at(&mut self, user: &str, assistant: &str, at: Instant) {
-        let u = user.trim();
-        let a = assistant.trim();
-        if u.is_empty() || a.is_empty() {
-            return;
-        }
-        if self
-            .companion_history
-            .back()
-            .is_some_and(|prev| at.saturating_duration_since(prev.at) >= COMPANION_HISTORY_MAX_AGE)
-        {
-            self.companion_history.clear();
-        }
-        if self.companion_history.len() >= COMPANION_HISTORY_MAX {
-            self.companion_history.pop_front();
-        }
-        self.companion_history.push_back(CompanionExchange {
-            user: u.to_string(),
-            assistant: a.to_string(),
-            at,
-        });
-    }
-
-    /// Up to 6 recent companion exchanges as `TurnMessage` pairs if the newest is under 10 minutes old.
-    #[must_use]
-    pub fn recent_companion_history_at(&self, now: Instant) -> Vec<TurnMessage> {
-        let Some(newest) = self.companion_history.back() else {
-            return Vec::new();
-        };
-        if now.saturating_duration_since(newest.at) >= COMPANION_HISTORY_MAX_AGE {
-            return Vec::new();
-        }
-        let mut out = Vec::with_capacity(self.companion_history.len() * 2);
-        for ex in &self.companion_history {
-            out.push(TurnMessage::user(&ex.user));
-            out.push(TurnMessage::assistant(&ModelTurn {
-                text: ex.assistant.clone(),
-                ..ModelTurn::default()
-            }));
-        }
-        out
+        self.copilot_today_cost_usd =
+            if settings.today_day == day && settings.copilot_today_cost_usd.is_finite() {
+                settings.copilot_today_cost_usd.max(0.0)
+            } else {
+                0.0
+            };
     }
 
     /// Opens the drawer and starts a Co-Pilot run with the show lock (or queues if one is active).
@@ -561,14 +542,17 @@ impl AssistantState {
             return;
         }
         if self.running || self.pending_approval.is_some() {
-            self.open = true;
-            self.queued_prompts.push_back(trimmed.clone());
-            self.record_phone_event("queued", "Queued", &trimmed);
-            self.steps.push(("Queued".into(), trimmed));
+            self.try_enqueue_prompt(&trimmed);
             return;
         }
+        let max_budget_usd = match self.copilot_run_budget(settings, cap_usd) {
+            Ok(budget) => budget,
+            Err(_) => {
+                self.open = true;
+                return;
+            }
+        };
         self.open = true;
-        self.steps.clear();
         self.streaming.clear();
         self.pending_approval = None;
         self.companion.told_waiting = false;
@@ -579,14 +563,14 @@ impl AssistantState {
         self.ledger.clear();
         self.waiting.clear();
         self.companion = super::assistant_companion::CompanionRun::default();
+        self.active_prompt = Some(trimmed.clone());
+        self.last_prompt = Some(trimmed.clone());
         self.record_phone_event("prompt", "Asked", &trimmed);
         self.read_only = !editor.wall_can_be_borrowed();
         let req = SidecarRequest::Start {
             prompt: trimmed,
             model: settings.model.clone(),
-            max_budget_usd: cap_usd.map_or(settings.max_budget_usd.max(0.05), |cap| {
-                settings.max_budget_usd.max(0.05).min(cap)
-            }),
+            max_budget_usd,
             allow_photos: settings.allow_photos,
             read_only: self.read_only,
             effort: None,
@@ -595,7 +579,7 @@ impl AssistantState {
                 .map(|p| p.to_string_lossy().into_owned()),
             companion: false,
             system_prompt: None,
-            history: Vec::new(),
+            history: self.conversation.clone(),
             max_turns: None,
             max_tokens: None,
             api_key: self.api_key.clone(),
@@ -612,7 +596,7 @@ impl AssistantState {
                     self.companion.offline_error = true;
                 }
             }
-            self.last_error = Some(why);
+            self.last_error = Some(super::assistant_errors::plain_error(&why));
         } else {
             self.running = true;
             self.tick();
@@ -925,6 +909,9 @@ impl AssistantState {
                     if usd.is_finite() && usd >= 0.0 {
                         let delta = (usd - self.run_cost_credited).max(0.0);
                         self.today_cost_usd += delta;
+                        if !self.companion.active {
+                            self.copilot_today_cost_usd += delta;
+                        }
                         self.run_cost_credited = usd;
                         self.cost_usd = usd;
                     }
@@ -941,6 +928,14 @@ impl AssistantState {
                     if self.companion.active && self.companion.hand_over_reason.is_none() {
                         let user = self.companion.user_text.clone();
                         self.record_companion_exchange_at(&user, &summary, Instant::now());
+                    } else if !self.companion.active {
+                        if let Some(prompt) = self.active_prompt.take() {
+                            super::assistant_errors::append_conversation_turn(
+                                &mut self.conversation,
+                                &prompt,
+                                &summary,
+                            );
+                        }
                     }
                     self.record_phone_event("done", "Done", &summary);
                     self.last_summary = Some(summary);
@@ -955,8 +950,9 @@ impl AssistantState {
                             self.companion.offline_error = true;
                         }
                     }
-                    self.record_phone_event("error", "Error", &why);
-                    self.last_error = Some(why);
+                    let shown = super::assistant_errors::plain_error(&why);
+                    self.record_phone_event("error", "Error", &shown);
+                    self.last_error = Some(shown);
                 }
             }
         }
@@ -965,6 +961,9 @@ impl AssistantState {
         let late = self.sidecar.take_late_spend();
         if late.is_finite() && late > 0.0 {
             self.today_cost_usd += late;
+            if !self.companion.active {
+                self.copilot_today_cost_usd += late;
+            }
             if !self.running {
                 self.cost_usd += late;
             }
@@ -974,6 +973,9 @@ impl AssistantState {
         }
     }
 }
+
+#[path = "assistant_state_ux.rs"]
+mod state_ux;
 
 #[cfg(test)]
 #[path = "assistant_phone_tests.rs"]

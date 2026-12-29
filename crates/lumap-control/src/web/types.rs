@@ -138,6 +138,10 @@ pub struct RemoteState {
     /// `"Dimming on people: camera lost"`). Never sent to scoped roles, and carries no control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beam_dimming: Option<String>,
+    /// Active Set up test card or tool on the wall (e.g. `"On the wall: Grid, on projector left."`).
+    /// Visible to `Full`, `Show`, and `Room` roles only; `None` in a live show or with no tool up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_on_wall: Option<String>,
     /// Optional live camera-aiming overlay for the phone remote (`renderAimOverlay`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aim: Option<RemoteAimGuide>,

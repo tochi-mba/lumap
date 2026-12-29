@@ -119,6 +119,9 @@ pub(crate) fn run(
                 .surface(surface)
                 .cloned()
                 .ok_or_else(|| format!("No surface {surface}."))?;
+            if e.is_locked(surface) {
+                return Err(format!("{surface} is locked. Unlock it first."));
+            }
             let cols = app.panels.mesh_cols.max(1);
             let rows = app.panels.mesh_rows.max(1);
             let next = if *curved {
@@ -134,7 +137,9 @@ pub(crate) fn run(
                     other @ WarpKind::Quad(_) => other.clone(),
                 }
             };
-            e.set_warp(surface, next);
+            if !e.set_warp(surface, next) {
+                return Err(format!("Could not curve {surface}."));
+            }
             e.commit();
             Ok(Some(json!({ "surface": surface, "curved": curved })))
         }

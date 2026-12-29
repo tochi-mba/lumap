@@ -8,7 +8,10 @@ pub mod pick;
 pub mod pieces;
 pub mod tree;
 
-pub use pick::{pick_candidates, PickedObject};
+pub use pick::{
+    fallback_needed, pick_at_click, pick_candidates, second_click_hint, PickedObject,
+    COLOUR_ONLY_NOTICE, SECOND_CLICK_HINT,
+};
 pub use pieces::{build_pieces, BorderStats, ObjectPiece, PieceMap};
 pub use tree::{
     build_tree_from_pieces, merge_probability, BoundaryClues, MergeNode, MergeWeights, ObjectTree,
@@ -141,5 +144,25 @@ mod tests {
         };
         assert!(merge_probability(&same_flat, &w) < 0.15);
         assert!(merge_probability(&real_edge, &w) > 0.85);
+    }
+
+    #[test]
+    fn first_click_picks_panel_and_second_click_steps_up_to_door() {
+        let (photo, depth, planes) = synthetic_room();
+        let tree = build_object_tree(&photo, Some(&depth), Some(&planes));
+        let picked = pick_candidates(&tree, 200);
+        // (45, 55) sits inside the door panel.
+        let first = pick_at_click(&tree, &picked, 45, 55, None).expect("panel");
+        assert!(first.parent_node_id.is_some());
+        assert_eq!(second_click_hint(first), Some(SECOND_CLICK_HINT));
+        let second = pick_at_click(&tree, &picked, 45, 55, Some(first.node_id)).expect("door");
+        assert_eq!(Some(second.node_id), first.parent_node_id);
+        assert!(second.pixel_count > first.pixel_count);
+        assert_eq!(second_click_hint(second), None);
+        // Clicking the empty wall corner returns None.
+        assert!(pick_at_click(&tree, &picked, 5, 5, None).is_none());
+        assert!(fallback_needed(2));
+        assert!(!fallback_needed(3));
+        assert_eq!(COLOUR_ONLY_NOTICE, "Found by colour only");
     }
 }

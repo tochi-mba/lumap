@@ -18,7 +18,7 @@ struct Occasion {
 const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["halloween", "spooky", "haunted", "scary", "creepy", "ghost", "horror"],
-        looks: &["Somebody's in there", "Nocturnal alley", "Escher stairwell", "Candlelight"],
+        looks: &["Somebody's in there", "Under the wallpaper", "Nocturnal alley", "Escher stairwell", "Candlelight"],
         effects: &["Shadow monsters", "Shadow portals"],
     },
     Occasion {
@@ -43,12 +43,12 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["party", "club", "rave", "dance", "dancing", "dj"],
-        looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Sing to the door", "Plasma"],
+        looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Sing to the door", "Flame organ", "Plasma"],
         effects: &["A second ago", "Tesla arcs", "Bouncing light"],
     },
     Occasion {
         words: &["concert", "gig", "band", "stage"],
-        looks: &["Laser lissajous", "Scanner", "Neon outline", "Disco floor", "Plasma"],
+        looks: &["Laser lissajous", "Flame organ", "Scanner", "Neon outline", "Disco floor", "Plasma"],
         effects: &["Tesla arcs"],
     },
     Occasion {
@@ -78,7 +78,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
-        looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet", "Sing to the door"],
+        looks: &["Tetris", "Under the wallpaper", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet", "Sing to the door"],
         effects: &["Marble run", "A second ago", "Bouncing light", "Letters"],
     },
     Occasion {

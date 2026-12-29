@@ -368,7 +368,10 @@ fn kit_stack_under_hostile_full_drive_is_photosafe_tinted_and_smooth() {
 /// Checks both raw un-faded frames and `FadeEnvelope`-wrapped frames for D7 flash safety,
 /// absence of pure `[255, 255, 255]`, smooth start/stop luminance transitions, and instant
 /// `cut_black()` clearing.
-fn verify_effect_full_drive(label: &str, mut render_frame: impl FnMut(usize, f32, &mut Rgba)) {
+pub(super) fn verify_effect_full_drive(
+    label: &str,
+    mut render_frame: impl FnMut(usize, f32, &mut Rgba),
+) {
     let dt = 1.0 / RATE as f32;
     let total = RATE * 6;
     let mut env = FadeEnvelope::new();
@@ -416,7 +419,7 @@ fn verify_effect_full_drive(label: &str, mut render_frame: impl FnMut(usize, f32
     );
 }
 
-fn hostile_lamps(i: usize, trigger: f32) -> super::super::Lamps {
+pub(super) fn hostile_lamps(i: usize, trigger: f32) -> super::super::Lamps {
     let shift = if (i / 3).is_multiple_of(2) {
         trigger
     } else {
@@ -444,7 +447,7 @@ fn hostile_lamps(i: usize, trigger: f32) -> super::super::Lamps {
     .collect()
 }
 
-fn hostile_light_drive(i: usize, dt: f32) -> super::super::light_kit::Drive<'static> {
+pub(super) fn hostile_light_drive(i: usize, dt: f32) -> super::super::light_kit::Drive<'static> {
     let on = (i / 3).is_multiple_of(2);
     let pulse = if on { 1.0 } else { 0.0 };
     super::super::light_kit::Drive {
@@ -462,7 +465,7 @@ fn hostile_light_drive(i: usize, dt: f32) -> super::super::light_kit::Drive<'sta
     }
 }
 
-fn shelves_fixture() -> (crate::image::Gray, RoomFields) {
+pub(super) fn shelves_fixture() -> (crate::image::Gray, RoomFields) {
     let (w, h) = (160u32, 90u32);
     let solids = crate::image::Gray::from_fn(w, h, |x, y| {
         if (y == 45 && (20..90).contains(&x)) || (y == 65 && (90..150).contains(&x)) {
@@ -565,7 +568,7 @@ fn fireflies_full_drive_is_photosafe_no_pure_white_and_fades_smoothly() {
     });
 }
 
-fn nature_room_fixture() -> (RoomFields, crate::image::Gray) {
+pub(super) fn nature_room_fixture() -> (RoomFields, crate::image::Gray) {
     let edges = crate::image::Gray::from_fn(160, 90, |x, y| {
         if x == 80 || (y == 50 && (20..140).contains(&x)) {
             255

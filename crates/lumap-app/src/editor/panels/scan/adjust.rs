@@ -171,23 +171,32 @@ fn draw_guidance(
         })
         .inner;
     if let Some(g) = guide {
-        let ann = if blocking {
-            BLIND_ADVICE.to_string()
-        } else if g.words.is_empty() {
-            g.detail.clone()
-        } else {
-            format!("{}. {}", g.words, g.detail)
-        };
-        heading_resp
-            .ctx
-            .accesskit_node_builder(heading_resp.id, |node| {
-                node.set_role(egui::accesskit::Role::Status);
-                node.set_live(egui::accesskit::Live::Polite);
-                node.set_label(ann);
-            });
+        if !blocking {
+            let ann = if g.words.is_empty() {
+                g.detail.clone()
+            } else {
+                format!("{}. {}", g.words, g.detail)
+            };
+            heading_resp
+                .ctx
+                .accesskit_node_builder(heading_resp.id, |node| {
+                    node.set_role(egui::accesskit::Role::Status);
+                    node.set_live(egui::accesskit::Live::Polite);
+                    node.set_label(ann);
+                });
+        }
     }
     if blocking {
-        ui.add(egui::Label::new(BLIND_ADVICE).wrap());
+        let blind_resp = ui.add(egui::Label::new(BLIND_ADVICE).wrap());
+        if guide.is_some() {
+            blind_resp
+                .ctx
+                .accesskit_node_builder(blind_resp.id, |node| {
+                    node.set_role(egui::accesskit::Role::Status);
+                    node.set_live(egui::accesskit::Live::Polite);
+                    node.set_label(BLIND_ADVICE);
+                });
+        }
     } else {
         for a in advice {
             let topic = super::super::dialogs::help_topics::error_topic(a);
@@ -214,7 +223,7 @@ fn draw_guidance(
     if let Some(far) = far.filter(|_| !advice.iter().any(|a| a.starts_with("Come closer:"))) {
         ui.add(egui::Label::new(far).wrap());
     }
-    let bars = session.aim_view().and_then(Framing::bars);
+    let bars = session.aim_view().or(session.framing()).and_then(Framing::bars);
     if let Some(bars) = bars.filter(|bars| !advice.contains(bars)) {
         ui.add(egui::Label::new(bars).wrap());
     }

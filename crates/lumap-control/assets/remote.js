@@ -43,6 +43,7 @@ const blankState = () => ({
   room_surfaces: [], wall_items: [], phone_pointers: [],
   sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
   allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false, beam_dimming: null,
+  tool_on_wall: null,
   aim: null,
   last_night: '',
 });
@@ -166,7 +167,12 @@ async function post(url, body, quiet, target) {
     return false;
   }
   let why = '';
-  try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
+  try {
+    const body = await res.json();
+    const err = String(body.error || '').trim();
+    const because = String(body.because || '').trim();
+    why = err && because && !err.includes(because) ? `${err} ${because}` : (err || because);
+  } catch (e) { /* not JSON */ }
   toast(`Not done: ${why || `error ${res.status}`}`, 'bad');
   return false;
 }
@@ -430,6 +436,7 @@ function applyState(s) {
   state.allow_remote_keyboard = !!s.allow_remote_keyboard;
   state.auto_locked = !!s.auto_locked;
   state.beam_dimming = s.beam_dimming || null;
+  state.tool_on_wall = s.tool_on_wall || null;
   state.last_night = s.last_night || '';
   applyRole(s.role);
   playFromState(state.game);

@@ -3,7 +3,7 @@
 //! wall. They come from the features a scan named and from its relief, in the pixels the
 //! effects draw in, so an effect never has to read a scan's outlines itself.
 
-use super::Field;
+use super::{Field, RoomFields};
 use crate::room_features::{FeatureKind, RoomFeature, Why};
 use lumap_core::geom::Vec2;
 
@@ -173,6 +173,195 @@ impl RoomAnchors {
     pub fn is_empty(&self) -> bool {
         self.points().next().is_none()
     }
+}
+
+/// A snapped, outward-oriented occluder boundary anchor shared by room effects.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OccluderAnchor {
+    /// Snapped position on the occluder boundary, in source pixels.
+    pub at: [f32; 2],
+    /// Unit outward normal pointing from the occluder into open projectable wall space.
+    pub out: [f32; 2],
+    /// Selection priority score (higher is better).
+    pub score: f32,
+    /// True when derived from a verified [`Rail`] anchor.
+    pub from_rail: bool,
+}
+
+impl RoomFields {
+    /// Universal snapped, outward-facing occluder anchors combining verified [`RoomAnchors::rails`],
+    /// [`RoomAnchors::peaks`], and continuous [`RoomFields::unreached_edges`], all gated by
+    /// [`RoomFields::snap_to_edge`], [`RoomFields::occluder_span_ok`], and
+    /// [`RoomFields::projectable_at`].
+    #[must_use]
+    pub fn occluder_anchors(&self, radius: f32, max_count: usize) -> Vec<OccluderAnchor> {
+        if max_count == 0 || self.width == 0 || self.height == 0 {
+            return Vec::new();
+        }
+        let r = if radius.is_finite() && radius > 0.0 {
+            radius.max(2.0)
+        } else {
+            (self.width.min(self.height) as f32 * 0.04).max(4.0)
+        };
+        let params = AnchorParams {
+            radius: r,
+            half_span: (r * 0.9).max(3.0),
+            depth: (r * 0.35).clamp(2.5, 8.0),
+            max_shift: (r * 0.45).clamp(2.0, 8.0),
+        };
+        let mut candidates = Vec::new();
+        self.collect_rail_anchors(params, &mut candidates);
+        self.collect_unreached_anchors(params, &mut candidates);
+        self.collect_peak_anchors(params, &mut candidates);
+        candidates.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| b.from_rail.cmp(&a.from_rail))
+                .then_with(|| a.at[1].total_cmp(&b.at[1]))
+                .then_with(|| a.at[0].total_cmp(&b.at[0]))
+        });
+        let min_spacing = (r * 1.1).max(6.0);
+        let mut chosen: Vec<OccluderAnchor> = Vec::with_capacity(max_count.min(candidates.len()));
+        for cand in candidates {
+            if chosen.len() >= max_count {
+                break;
+            }
+            let far_enough = chosen
+                .iter()
+                .all(|prev| (prev.at[0] - cand.at[0]).hypot(prev.at[1] - cand.at[1]) >= min_spacing);
+            if far_enough {
+                chosen.push(cand);
+            }
+        }
+        chosen
+    }
+
+    fn try_push_anchor(
+        &self,
+        raw_at: [f32; 2],
+        raw_out: [f32; 2],
+        score: f32,
+        from_rail: bool,
+        params: AnchorParams,
+        out_list: &mut Vec<OccluderAnchor>,
+    ) {
+        let len = raw_out[0].hypot(raw_out[1]);
+        if !len.is_finite() || len < 1e-6 {
+            return;
+        }
+        let unit_dir = [raw_out[0] / len, raw_out[1] / len];
+        let at = self.snap_to_edge(raw_at, unit_dir, params.max_shift);
+        if !self.occluder_span_ok(at, unit_dir, params.half_span, params.depth) {
+            return;
+        }
+        let front_x = at[0] + unit_dir[0] * params.depth;
+        let front_y = at[1] + unit_dir[1] * params.depth;
+        let proj = self.projectable_at(front_x, front_y, true);
+        if proj <= 0.5 {
+            return;
+        }
+        out_list.push(OccluderAnchor {
+            at,
+            out: unit_dir,
+            score: score + 0.1 * proj,
+            from_rail,
+        });
+    }
+
+    fn collect_rail_anchors(&self, params: AnchorParams, out_list: &mut Vec<OccluderAnchor>) {
+        for rail in self.anchors.rails() {
+            let len = rail.length();
+            if len < 2.0 {
+                continue;
+            }
+            let stops: &[f32] = if len >= params.radius * 1.5 {
+                &[0.25, 0.5, 0.75]
+            } else {
+                &[0.5]
+            };
+            let cand_normal = if rail.normal[0].hypot(rail.normal[1]) > 1e-4 {
+                rail.normal
+            } else {
+                let dx = rail.b[0] - rail.a[0];
+                let dy = rail.b[1] - rail.a[1];
+                [-dy / len, dx / len]
+            };
+            let base_score = 0.9 + 0.25 * rail.score.clamp(0.0, 1.0);
+            for &t in stops {
+                let raw_at = rail.at(t);
+                let (out, _) = self.orient_outward(raw_at, cand_normal, params.radius);
+                self.try_push_anchor(raw_at, out, base_score, true, params, out_list);
+            }
+        }
+    }
+
+    fn collect_unreached_anchors(&self, params: AnchorParams, out_list: &mut Vec<OccluderAnchor>) {
+        if self.unreached_edges.data.is_empty() {
+            return;
+        }
+        let stride = ((params.radius * 0.5).round() as u32).max(2);
+        let mut y = 0_u32;
+        while y < self.height {
+            let mut x = 0_u32;
+            while x < self.width {
+                if self.unreached_edges.get(x, y) > 0.5 {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    if let Some(out) = self.unreached_outward(px, py) {
+                        self.try_push_anchor([px, py], out, 0.7, false, params, out_list);
+                    }
+                }
+                x += stride;
+            }
+            y += stride;
+        }
+    }
+
+    fn collect_peak_anchors(&self, params: AnchorParams, out_list: &mut Vec<OccluderAnchor>) {
+        let max_walk = (params.radius * 2.5).max(8.0);
+        for peak in &self.anchors.peaks {
+            let grad = self.relief_grad.sample(peak.at[0], peak.at[1]);
+            let mut dirs = [[1.0_f32, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0], [0.0, 0.0]];
+            let gl = grad[0].hypot(grad[1]);
+            let dir_count = if gl.is_finite() && gl > 1e-4 {
+                dirs[4] = [-grad[0] / gl, -grad[1] / gl];
+                5
+            } else {
+                4
+            };
+            let base_score = 0.4 + 0.35 * peak.height.clamp(0.0, 1.0);
+            for &dir in &dirs[..dir_count] {
+                if let Some(rim_pt) = self.walk_to_relief_rim(peak.at, dir, max_walk) {
+                    self.try_push_anchor(rim_pt, dir, base_score, false, params, out_list);
+                }
+            }
+        }
+    }
+
+    fn walk_to_relief_rim(&self, start: [f32; 2], dir: [f32; 2], max_walk: f32) -> Option<[f32; 2]> {
+        let mut d = 1.0_f32;
+        let mut saw_high = self.relief.sample(start[0], start[1]) >= 0.12;
+        while d <= max_walk {
+            let (px, py) = (start[0] + dir[0] * d, start[1] + dir[1] * d);
+            if !self.in_bounds_f(px, py) {
+                return None;
+            }
+            let val = self.relief.sample(px, py);
+            if saw_high && val < 0.12 {
+                return Some([px, py]);
+            }
+            saw_high |= val >= 0.12;
+            d += 1.0;
+        }
+        None
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AnchorParams {
+    radius: f32,
+    half_span: f32,
+    depth: f32,
+    max_shift: f32,
 }
 
 /// What stands proudest of the wall in a smoothed `relief`: the place that is highest over

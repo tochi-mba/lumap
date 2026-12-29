@@ -11,17 +11,23 @@ lumap does about it depends on the cameras you have.
 
 ## What happens with your cameras
 
-- **No camera.** Nothing. The show plays on, and nothing can tell that anybody is there.
-- **One camera**, the one on the **Camera** card. The projector's light is not turned off. With
+- **No camera.** If the show defines *People walk here* areas (`walk_areas`), those output polygons
+  are capped at 40 % light with no camera at all (skipped only during scan/calibration test
+  patterns, and always beaten by **Blackout**). Otherwise the show plays on and nothing can tell
+  that anybody is there.
+- **One camera**, the one on the **Camera** card. Once scanned, it can watch and dim the beam too.
+  Its card reminds you that *to the side is better* (beside the projector a body hides its own
+  shadow) and that while the main camera is busy with a scan or check, the wall dims safely. With
   **Wake on camera motion** ticked, moving about keeps the ambient scene bright (or wakes it), which
   is more light, not less. A room effect that plays with shadows may draw in or round somebody's
   shadow on the wall; that is decoration, and the light on the person stays.
-- **A second camera** whose role is **Second view**. It can watch the beam, as below.
+- **Any scanned camera** whose role is **Main**, **Second view**, or **Audience view**. It can watch
+  the beam, as below. When two cameras watch the same projector, the darker answer always wins.
 
 ## Turn it on
 
-1. Add the second camera in Rig and give it the role **Second view** ([Several
-   cameras](several-cameras.md)).
+1. Add a camera in Rig (the **Main** camera, a **Second view**, or an **Audience view**; see
+   [Several cameras](several-cameras.md)).
 2. Scan the room. The projector must have been scanned together with that camera.
 3. On that camera's card, tick *Beam dimming with* that camera. The first time you tick it, lumap
    asks you to press **I understand** to confirm that this is a comfort and not a safety device. That

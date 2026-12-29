@@ -9,11 +9,14 @@ pub mod icons;
 mod invites;
 #[path = "phones/owner.rs"]
 mod owner;
+#[path = "phones/pin_limit.rs"]
+mod pin_limit;
 #[path = "phones/save.rs"]
 mod save;
 pub use http::handle_phones_http;
 pub use icons::*;
 pub use invites::INVITE_ENDED;
+pub use pin_limit::{PinNotice, PinRedeemError};
 
 use super::auth::{ct_eq, PartyCount};
 use super::roles::RemoteRole;
@@ -34,8 +37,6 @@ pub const PIN_TTL_SECS: u64 = 10 * 60;
 /// Default session cookie name shared with `auth.rs`.
 pub const SESSION_COOKIE_NAME: &str = "lumap_session";
 
-const MAX_PIN_FAILURES: usize = 5;
-const PIN_LOCKOUT_SECS: u64 = 30;
 const LAST_SEEN_TOUCH_SECS: u64 = 60;
 
 /// Most phones remembered at once. A household has a handful of phones and a party a few
@@ -239,7 +240,7 @@ struct StoreInner {
     pending: Vec<PendingEntry>,
     pins: Vec<RolePin>,
     pin_failures: usize,
-    pin_blocked_until: u64,
+    pin_limits: pin_limit::PinLimits,
     revoked_ids: HashSet<String>,
     /// [`Self::revoked_ids`] in the order they went, oldest first, to keep them at
     /// [`MAX_REVOKED_IDS`].
@@ -298,7 +299,7 @@ impl PhoneStore {
             pending: Vec::new(),
             pins: Vec::new(),
             pin_failures: 0,
-            pin_blocked_until: 0,
+            pin_limits: pin_limit::PinLimits::default(),
             revoked_ids: HashSet::new(),
             revoked_order: VecDeque::new(),
             next_id: next_id.max(max_id.saturating_add(1)),
@@ -537,6 +538,8 @@ impl PhoneStore {
         rec
     }
     /// Redeems a single-use 10-minute role-scoped PIN and issues a per-phone token.
+    ///
+    /// Legacy wrapper around [`Self::redeem_pin_from`] with no caller address.
     pub fn redeem_pin(
         &self,
         candidate: &str,
@@ -544,37 +547,8 @@ impl PhoneStore {
         now: u64,
         secure_cookie: bool,
     ) -> Result<(KnownPhoneSummary, String, String), &'static str> {
-        let trimmed = candidate.trim();
-        let mut s = self.lock();
-        if now < s.pin_blocked_until {
-            return Err("Too many PIN attempts. Wait before trying again.");
-        }
-        prune_all(&mut s, now);
-        let mut hit = None;
-        for (i, p) in s.pins.iter().enumerate() {
-            if ct_eq(trimmed.as_bytes(), p.pin.as_bytes()) && !p.used && now < p.expires_unix {
-                hit = Some(i);
-            }
-        }
-        let Some(idx) = hit else {
-            count_pin_failure(&mut s, now);
-            return Err("Invalid or expired PIN.");
-        };
-        let (role, name) = (
-            s.pins[idx].role,
-            resolve_phone_name(&s.phones, proposed_name),
-        );
-        // A right PIN is used up whether or not there is room, and a refusal for want of room
-        // counts toward the lockout like a wrong PIN: a guesser learns nothing it can use.
-        s.pins[idx].used = true;
-        let Ok((phone, token)) = insert_known_phone(&mut s, name, role, now, false) else {
-            count_pin_failure(&mut s, now);
-            return Err(PHONES_FULL);
-        };
-        (s.pin_failures, s.pin_blocked_until) = (0, 0);
-        self.save_after(s, Write::Now);
-        let cookie = session_cookie_header(&token, secure_cookie);
-        Ok((phone, token, cookie))
+        self.redeem_pin_from(None, candidate, proposed_name, now, secure_cookie)
+            .map_err(|e| e.as_static_str())
     }
     /// Verifies a phone's bearer/cookie token at `now`, touching `last_seen_unix` when stale.
     #[must_use]
@@ -826,12 +800,6 @@ fn next_seq(s: &mut StoreInner) -> u64 {
     s.next_id += 1;
     n
 }
-fn count_pin_failure(s: &mut StoreInner, now: u64) {
-    s.pin_failures += 1;
-    if s.pin_failures.is_multiple_of(MAX_PIN_FAILURES) {
-        s.pin_blocked_until = now.saturating_add(PIN_LOCKOUT_SECS);
-    }
-}
 /// How readily a remembered phone gives its place to one the owner allowed: guests and
 /// players first, then Room, then Show, and a Full phone only when every place is Full.
 fn give_way_rank(role: RemoteRole) -> u8 {
@@ -971,6 +939,10 @@ fn hex_lower(bytes: &[u8]) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 #[path = "phones/owner_tests.rs"]
 mod owner_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "phones/pin_limit_tests.rs"]
+mod pin_limit_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "phones/tests.rs"]

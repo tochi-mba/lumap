@@ -1,9 +1,11 @@
 //! What hides in the room: five kinds of creature, each with its own size and colour, drawn
-//! only as far as it has come out from behind its edge, with paws curled over it.
+//! with volumetric rim-lit fur/skin, ears/horns/stalks, soft upward wall-bounce glow, shelf-lip
+//! contact crevice, real-scan occlusion clipping, and curved paws gripping over the edge.
 
 use super::Place;
 use crate::image::Rgba;
 use crate::paint::light;
+use crate::room_fields::RoomFields;
 use crate::room_fx::light_kit::{tinted, unit};
 use crate::room_fx::wonder_kit::{hash01, mix, v2};
 use std::f32::consts::PI;
@@ -11,15 +13,15 @@ use std::f32::consts::PI;
 /// The kinds there are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// Round and shaggy, two eyes.
+    /// Round and shaggy, two eyes and fluffy cheek tufts.
     Shaggy,
-    /// One great eye, with lashes.
+    /// One great eye, with fanned lashes.
     Cyclops,
-    /// Pointed ears and slit pupils.
+    /// Pointed ears with warm inner glow, slit pupils, tiny nose.
     Cat,
-    /// Two stalks with a light at the end of each.
+    /// Two curved stalks with glowing eye bulbs at the ends.
     Snail,
-    /// Three eyes and horns.
+    /// Three eyes and curved glowing-tip horns.
     Imp,
 }
 
@@ -30,15 +32,19 @@ const KINDS: [Kind; 5] = [
     Kind::Snail,
     Kind::Imp,
 ];
-/// Their colours: lilac, amber, sea green, rose, sky blue and lime.
+/// Their coat colours: lilac, amber, sea green, rose, sky blue and lime.
 const COATS: [[f32; 3]; 6] = [
     [0.66, 0.36, 1.0],
-    [1.0, 0.56, 0.12],
-    [0.1, 0.95, 0.68],
-    [1.0, 0.3, 0.55],
-    [0.2, 0.62, 1.0],
-    [0.68, 1.0, 0.2],
+    [1.0, 0.56, 0.14],
+    [0.14, 0.92, 0.68],
+    [1.0, 0.34, 0.58],
+    [0.24, 0.64, 1.0],
+    [0.66, 0.94, 0.24],
 ];
+
+/// Soft highlight colour (kept slightly under pure white so pale walls never glare).
+const CATCHLIGHT: [f32; 3] = [0.92, 0.91, 0.88];
+const SCLERA: [f32; 3] = [0.90, 0.89, 0.85];
 
 /// One of them.
 #[derive(Debug, Clone, Copy)]
@@ -62,10 +68,35 @@ pub(super) struct Pose {
     pub(super) look: [f32; 2],
     /// How far a beat has it down, 0 to 1.
     pub(super) bob: f32,
+    /// Personal animation clock (seconds) for idle tilt and breathing.
+    pub(super) clock: f32,
 }
 
 /// An eye: where on the head (in heads) and how large.
 type Eye = ([f32; 2], f32);
+
+/// Returns how much light is allowed at pixel `(x, y)` under reach, unreached shadow,
+/// foreground relief, and clutter.
+#[inline]
+fn occlusion(
+    fields: &RoomFields,
+    x: f32,
+    y: f32,
+    wall_relief: f32,
+    respect_clutter: bool,
+) -> f32 {
+    let mut keep = fields.projectable_at(x, y, respect_clutter);
+    if keep <= 0.001 {
+        return 0.0;
+    }
+    if !fields.relief.data.is_empty() {
+        let r_here = fields.relief.sample(x, y);
+        if r_here > wall_relief + 0.10 {
+            keep *= 1.0 - unit((r_here - wall_relief - 0.10) / 0.08);
+        }
+    }
+    keep
+}
 
 impl Creature {
     /// The one that lives at hiding place `n`.
@@ -74,7 +105,7 @@ impl Creature {
         let first = (seed % 5) as usize;
         Self {
             kind: KINDS[(n as usize + first) % KINDS.len()],
-            size: 1.0 + 0.75 * hash01(n, 61, seed),
+            size: 1.0 + 0.65 * hash01(n, 61, seed),
             coat: COATS[(n as usize * 5 + first) % COATS.len()],
             seed: seed ^ n,
         }
@@ -82,22 +113,27 @@ impl Creature {
 
     fn eyes(&self) -> &'static [Eye] {
         match self.kind {
-            Kind::Shaggy => &[([-0.62, 0.2], 0.56), ([0.62, 0.2], 0.56)],
-            Kind::Cyclops => &[([0.0, 0.15], 0.86)],
-            Kind::Cat => &[([-0.66, 0.05], 0.5), ([0.66, 0.05], 0.5)],
-            Kind::Snail => &[([-0.5, 0.1], 0.44), ([0.5, 0.1], 0.44)],
+            Kind::Shaggy => &[([-0.58, 0.22], 0.50), ([0.58, 0.22], 0.50)],
+            Kind::Cyclops => &[([0.0, 0.16], 0.78)],
+            Kind::Cat => &[([-0.60, 0.10], 0.46), ([0.60, 0.10], 0.46)],
+            Kind::Snail => &[([-0.56, 1.62], 0.34), ([0.56, 1.62], 0.34)],
             Kind::Imp => &[
-                ([-0.78, -0.05], 0.38),
-                ([0.0, 0.38], 0.46),
-                ([0.78, -0.05], 0.38),
+                ([-0.74, 0.02], 0.35),
+                ([0.0, 0.40], 0.42),
+                ([0.74, 0.02], 0.35),
             ],
         }
     }
 
-    /// Draws it at `place`, `r` pixels to a head's half height, `a0` bright.
+    /// Draws the creature at `place`, clipped cleanly against the shelf edge and real room
+    /// occluders, with an upward wall-bounce glow and curved paws curled over the lip.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw(
         &self,
         out: &mut Rgba,
+        fields: &RoomFields,
+        wall_relief: f32,
+        respect_clutter: bool,
         place: &Place,
         r: f32,
         pose: Pose,
@@ -109,39 +145,122 @@ impl Creature {
         let r = r * self.size;
         let o = place.out;
         let side = [-o[1], o[0]];
-        // The middle of its head, along the way out: from right behind the edge to nearly all
-        // of it over.
-        let rise = -1.5 + pose.up * (2.15 - 0.45 * pose.bob);
-        let coat = tinted(self.coat, rgb, 0.6);
+        let breath = 0.035 * (pose.clock * 1.9).sin();
+        let (sx, sy) = (1.0 - breath, 1.0 + breath);
+        let tilt = 0.09 * (pose.clock * 0.85).sin();
+        let (ts, tc) = tilt.sin_cos();
+        let rise = -1.45 + pose.up * (2.05 - 0.42 * pose.bob);
+        let coat = tinted(self.coat, rgb, 0.55);
         let head = [place.at[0] + o[0] * rise * r, place.at[1] + o[1] * rise * r];
         let to = [pose.look[0] - head[0], pose.look[1] - head[1]];
         let len = to[0].hypot(to[1]).max(1e-3);
-        // Where it looks, across and along its head, further the further off it is.
         let far = unit(len / (r * 3.0));
         let gaze = [
             (to[0] * side[0] + to[1] * side[1]) / len * far,
             (to[0] * o[0] + to[1] * o[1]) / len * far,
         ];
+        // Soft upward wall-bounce glow tying the peeking creature to the real shelf lip.
+        self.wall_bounce(
+            out,
+            fields,
+            wall_relief,
+            respect_clutter,
+            place,
+            r,
+            pose.up,
+            (coat, a0),
+        );
         let pixel = 1.0 / r;
-        light::radial(out, v2(head), f64::from(r) * 3.0, |_, off| {
-            let off = [off.x as f32, off.y as f32];
-            let u = (off[0] * side[0] + off[1] * side[1]) / r;
-            let v = (off[0] * o[0] + off[1] * o[1]) / r;
-            // Only what is out from behind the edge shows.
-            let over = unit((v + rise) / pixel + 0.5);
+        light::radial(out, v2(head), f64::from(r) * 3.2, |_, off| {
+            let ox = off.x as f32;
+            let oy = off.y as f32;
+            let px = head[0] + ox;
+            let py = head[1] + oy;
+            let u_raw = (ox * side[0] + oy * side[1]) / r;
+            let v_raw = (ox * o[0] + oy * o[1]) / r;
+            // Strictly above the real shelf lip (`lip_dist = 0` sits right on the edge).
+            let lip_dist = v_raw + rise;
+            let over = unit(lip_dist / pixel.max(0.01) + 0.25);
             if over <= 0.0 {
                 return [0.0; 4];
             }
+            let occ = occlusion(fields, px, py, wall_relief, respect_clutter);
+            if occ <= 0.004 {
+                return [0.0; 4];
+            }
+            // Apply subtle breathing squash-and-stretch plus idle head tilt.
+            let u = (u_raw * tc + v_raw * ts) / sx;
+            let v = (-u_raw * ts + v_raw * tc) / sy;
             let [red, green, blue, a] = self.shade([u, v], gaze, pose.shut, pixel, coat);
-            let k = a0 * over;
+            if a <= 0.002 {
+                return [0.0; 4];
+            }
+            // Crisp contact crevice darkening right along `lip_dist = 0`.
+            let crevice = 0.42 + 0.58 * unit(lip_dist / 0.18);
+            let k = a0 * over * occ * crevice;
             [red * k, green * k, blue * k, a * k]
         });
         if pose.up > 0.35 {
-            self.paws(out, place, r, unit((pose.up - 0.35) * 3.0), (coat, a0));
+            let held = unit((pose.up - 0.35) * 3.0);
+            self.paws(
+                out,
+                fields,
+                wall_relief,
+                respect_clutter,
+                place,
+                r,
+                held,
+                (coat, a0),
+            );
         }
     }
 
-    /// The light at `(u, v)` of its head, in heads, `v` toward the way out.
+    /// Soft upward glow fanning from the shelf lip behind the creature.
+    #[allow(clippy::too_many_arguments)]
+    fn wall_bounce(
+        &self,
+        out: &mut Rgba,
+        fields: &RoomFields,
+        wall_relief: f32,
+        respect_clutter: bool,
+        place: &Place,
+        r: f32,
+        up: f32,
+        (coat, a0): ([f32; 3], f32),
+    ) {
+        let o = place.out;
+        let side = [-o[1], o[0]];
+        let strength = a0 * unit(up) * 0.32;
+        if strength <= 0.01 {
+            return;
+        }
+        let anchor = [place.at[0] + o[0] * r * 0.3, place.at[1] + o[1] * r * 0.3];
+        let pixel = 1.0 / r.max(1e-3);
+        light::radial_add(out, v2(anchor), f64::from(r) * 2.8, |_, off| {
+            let ox = off.x as f32;
+            let oy = off.y as f32;
+            let u = (ox * side[0] + oy * side[1]) / r;
+            let v = (ox * o[0] + oy * o[1]) / r + 0.3;
+            let edge = unit(v / pixel);
+            if edge <= 0.0 {
+                return [0.0; 4];
+            }
+            let fan = (-(u / (1.8 + 0.45 * v)).powi(2) - (v / 1.55).powi(2)).exp();
+            if fan <= 0.01 {
+                return [0.0; 4];
+            }
+            let occ = occlusion(
+                fields,
+                anchor[0] + ox,
+                anchor[1] + oy,
+                wall_relief,
+                respect_clutter,
+            );
+            light::tint(coat, strength * fan * occ * edge, 0.0)
+        });
+    }
+
+    /// The volumetric light at `(u, v)` of its head, in heads, `v` toward the way out.
     fn shade(
         &self,
         [u, v]: [f32; 2],
@@ -156,66 +275,95 @@ impl Creature {
             if d < 1.0 + pixel / er {
                 return self.eye([x, y], gaze, shut, pixel / er, coat);
             }
-            if self.kind == Kind::Cyclops && d < 1.42 && y > 0.35 {
-                // Its lashes, fanned out over the lid.
+            if self.kind == Kind::Cyclops && d < 1.44 && y > 0.32 {
                 let fan = (x.atan2(y) * 7.0).cos();
-                if fan > 0.72 {
-                    return light::tint(coat, 0.95, 0.35);
+                if fan > 0.70 {
+                    return light::tint(coat, 0.94, 0.22);
                 }
             }
         }
+        let crown = self.crown(u, v, pixel, coat);
         let angle = u.atan2(v);
         let mut edge = 1.0;
         if self.kind == Kind::Shaggy {
-            edge += 0.07 * (angle * 23.0).sin() + 0.04 * (angle * 41.0 + 1.0).sin();
+            edge += 0.09 * (angle * 15.0).sin() + 0.05 * (angle * 29.0 + 0.7).sin();
+        } else if self.kind == Kind::Cat {
+            edge += 0.04 * (angle * 6.0 - 0.5).cos().max(0.0);
         }
-        let d = (u / 1.5).hypot(v / 1.12) / edge;
-        let mut a = 0.0f32;
-        if d < 1.0 {
-            // A dim body, brighter to its rim.
-            a = 0.2 + 0.75 * (-((1.0 - d) / 0.13).powi(2)).exp();
+        // Main head plus slightly wider rounded shoulders tucked behind the lip.
+        let head_d = (u / 1.48).hypot(v / 1.12) / edge;
+        let shoulder_d = (u / 1.85).hypot((v + 0.85) / 0.85);
+        let d = head_d.min(shoulder_d);
+        let mut body = [0.0; 4];
+        if d < 1.0 + pixel {
+            let mask = unit((1.0 - d) / pixel.max(0.03) + 0.5);
+            let rim = (-((1.0 - d).max(0.0) / 0.22).powi(2)).exp();
+            // Warm directional top-outward rim highlight plus visible saturated coat body.
+            let top_light = 0.65 + 0.35 * unit((v + 0.6) / 1.5);
+            let muzzle = (u / 0.42).hypot((v + 0.30) / 0.24);
+            let nose_dip = 1.0 - 0.38 * (-muzzle * muzzle).exp();
+            let deep = coat.map(|c| c * 0.52);
+            let bright = mix(coat, CATCHLIGHT, 0.28);
+            let colour = mix(deep, bright, 0.38 + 0.62 * rim * top_light).map(|c| c * nose_dip);
+            let alpha = mask * (0.58 + 0.36 * rim) * top_light;
+            body = light::tint(colour, alpha, 0.14 * rim * top_light);
         }
-        a = a.max(self.crown(u, v, pixel));
-        light::tint(coat, a, 0.25 * unit(a - 0.6))
+        if crown[3] > body[3] {
+            crown
+        } else {
+            body
+        }
     }
 
-    /// Its ears, stalks or horns at `(u, v)`.
-    fn crown(&self, u: f32, v: f32, pixel: f32) -> f32 {
+    /// Its ears, stalks, or horns at `(u, v)` with warm inner/tip accents.
+    fn crown(&self, u: f32, v: f32, pixel: f32, coat: [f32; 3]) -> light::Light {
         let x = u.abs();
+        let warm_tip = [1.0, 0.82, 0.48];
         match self.kind {
             Kind::Cat => {
-                // A triangle each side, with a dark inside.
-                let k = (v - 0.55) / 1.05;
-                let half = 0.42 * (1.0 - k);
-                let off = (x - 0.85 - 0.12 * k).abs();
+                let k = (v - 0.52) / 1.08;
+                let half = 0.46 * (1.0 - k);
+                let off = (x - 0.82 - 0.10 * k).abs();
                 if !(0.0..1.0).contains(&k) || off > half {
-                    0.0
-                } else if off < half * 0.5 && k < 0.6 {
-                    0.35
-                } else {
-                    0.95
+                    return [0.0; 4];
                 }
+                let inner = unit((half * 0.52 - off) / pixel.max(0.04) + 0.5) * unit(1.0 - k * 1.4);
+                let col = mix(coat, [1.0, 0.58, 0.68], inner * 0.72);
+                light::tint(col, 0.86 + 0.10 * (1.0 - inner), 0.16 * (1.0 - inner))
             }
             Kind::Snail => {
-                let bend = 0.35 + 0.28 * (v - 0.8);
-                let stalk = if (0.8..1.75).contains(&v) {
-                    unit(1.0 - (x - bend).abs() / (0.05 + pixel))
+                let bend = 0.34 + 0.24 * (v - 0.75);
+                let stalk = if (0.72..1.62).contains(&v) {
+                    unit(1.0 - (x - bend).abs() / (0.11 + pixel))
                 } else {
                     0.0
                 };
-                let bulb = (x - 0.62).hypot(v - 1.8);
-                stalk.max(unit((0.2 - bulb) / pixel.max(0.05) + 0.5))
+                if stalk <= 0.01 {
+                    return [0.0; 4];
+                }
+                let col = mix(coat.map(|c| c * 0.65), coat, unit((v - 0.72) / 0.9));
+                light::tint(col, stalk * 0.88, 0.12 * stalk)
             }
             Kind::Imp => {
-                let k = (v - 0.75) / 0.8;
-                let middle = 0.75 + 0.35 * k * k;
-                if (0.0..1.0).contains(&k) {
-                    unit((0.19 * (1.0 - k) - (x - middle).abs()) / pixel.max(0.03) + 0.5)
-                } else {
-                    0.0
+                let k = (v - 0.72) / 0.92;
+                if !(0.0..1.0).contains(&k) {
+                    return [0.0; 4];
                 }
+                let middle = 0.72 + 0.42 * k * k;
+                let m = unit((0.23 * (1.0 - k * 0.88) - (x - middle).abs()) / pixel.max(0.03) + 0.5);
+                if m <= 0.01 {
+                    return [0.0; 4];
+                }
+                let col = mix(coat.map(|c| c * 0.7), warm_tip, k * k);
+                light::tint(col, m * 0.92, 0.20 * k * m)
             }
-            Kind::Shaggy | Kind::Cyclops => 0.0,
+            Kind::Shaggy => {
+                // Cute center tuft of fur right at the crown.
+                let tuft = (x / 0.36).hypot((v - 1.18) / 0.30);
+                let m = unit((1.0 - tuft) / pixel.max(0.04) + 0.5);
+                light::tint(mix(coat, CATCHLIGHT, 0.22), m * 0.84, 0.12 * m)
+            }
+            Kind::Cyclops => [0.0; 4],
         }
     }
 
@@ -229,62 +377,107 @@ impl Creature {
         coat: [f32; 3],
     ) -> light::Light {
         let d = x.hypot(y);
-        // The lids: the upper comes down most of the way, the lower up a little. A lid is
-        // drawn with a bright line along its edge.
-        let resting = if self.kind == Kind::Cat { 0.2 } else { 0.1 };
+        let resting = if self.kind == Kind::Cat { 0.18 } else { 0.08 };
         let shut = resting + (1.0 - resting) * shut;
         let (top, bottom) = (1.0 - 1.45 * shut, -1.0 + 0.55 * shut);
-        let curve = 0.25 * (1.0 - x * x);
-        let (upper, lower) = (y - (top + curve * shut), (bottom - curve * shut) - y);
-        let lid = upper.max(lower);
+        let curve = 0.24 * (1.0 - x * x);
+        let lid = (y - (top + curve * shut)).max((bottom - curve * shut) - y);
         if lid > 0.0 {
-            let line = unit(1.0 - lid / (0.12 + pixel));
-            return light::tint(coat, 0.35 + 0.6 * line, 0.3 * line);
+            let line = unit(1.0 - lid / (0.14 + pixel));
+            return light::tint(coat, 0.45 + 0.50 * line, 0.18 * line);
         }
-        let (px, py) = (x - gaze[0] * 0.42, y - gaze[1] * 0.42);
-        // A light in it.
-        if (px + 0.2).hypot(py - 0.22) < 0.15 {
-            return [1.0; 4];
+        let (px, py) = (x - gaze[0] * 0.38, y - gaze[1] * 0.38);
+        if (px + 0.22).hypot(py - 0.24) < 0.16 {
+            return light::tint(CATCHLIGHT, 0.96, 0.0);
         }
-        let narrow = if self.kind == Kind::Cat { 2.4 } else { 1.0 };
-        let pupil = (px * narrow).hypot(py * if narrow > 1.0 { 0.75 } else { 1.0 });
-        if pupil < 0.34 {
+        if (px - 0.18).hypot(py + 0.20) < 0.07 {
+            return light::tint(CATCHLIGHT, 0.65, 0.0);
+        }
+        let narrow = if self.kind == Kind::Cat { 2.3 } else { 1.0 };
+        let pupil = (px * narrow).hypot(py * if narrow > 1.0 { 0.78 } else { 1.0 });
+        if pupil < 0.33 {
             return [0.0; 4];
         }
         let iris = px.hypot(py);
-        if iris < 0.6 {
-            // Its coat's colour turned round, brighter at the rim.
-            let own = mix([coat[1], coat[2], coat[0]], [1.0, 0.95, 0.4], 0.25);
-            return light::tint(own, 0.7 + 0.3 * iris / 0.6, 0.1);
+        if iris < 0.62 {
+            let own = mix([coat[1], coat[2], coat[0]], [0.96, 0.88, 0.42], 0.28);
+            let ring = unit((iris - 0.33) / 0.29);
+            return light::tint(own, 0.72 + 0.24 * ring, 0.08);
         }
         let rim = unit((1.0 - d) / pixel.max(0.02) + 0.5);
-        light::tint([1.0, 1.0, 0.96], rim, 0.6)
+        light::tint(SCLERA, rim * 0.94, 0.08)
     }
 
-    /// Two paws over the edge, three fingers each, `held` of the way over it.
-    fn paws(&self, out: &mut Rgba, place: &Place, r: f32, held: f32, (coat, a0): ([f32; 3], f32)) {
+    /// Two rounded paws with curved fingers curled over the shelf lip.
+    #[allow(clippy::too_many_arguments)]
+    fn paws(
+        &self,
+        out: &mut Rgba,
+        fields: &RoomFields,
+        wall_relief: f32,
+        respect_clutter: bool,
+        place: &Place,
+        r: f32,
+        held: f32,
+        (coat, a0): ([f32; 3], f32),
+    ) {
         let o = place.out;
         let side = [-o[1], o[0]];
-        let point = |u: f32, v: f32| {
+        let pt = |u: f32, v: f32| {
             [
                 place.at[0] + (side[0] * u + o[0] * v) * r,
                 place.at[1] + (side[1] * u + o[1] * v) * r,
             ]
         };
-        let thick = f64::from(r * 0.15);
-        for paw in [-1.0f32, 1.0] {
-            for f in 0..3u8 {
+        let behind_unreached = !fields.unreached_mask.data.is_empty()
+            && fields
+                .unreached_mask
+                .sample(place.at[0] - o[0] * 3.0, place.at[1] - o[1] * 3.0)
+                >= 0.5;
+        let thick = f64::from(r * 0.16);
+        let px_v = 1.0 / r.max(1e-3);
+        for paw in [-1.0_f32, 1.0] {
+            for f in 0..3_u8 {
                 let across = f32::from(f) - 1.0;
-                let u = paw * 1.95 + across * 0.36;
-                // The middle finger is the longest, and each drums a little of its own.
+                let u0 = paw * 1.90 + across * 0.34;
                 let own = hash01(u32::from(f), 3, self.seed);
-                let long = (0.5 + 0.1 * (across * PI * 0.5).cos() + 0.06 * own) * held;
-                let (from, to) = (point(u, 0.2), point(u, 0.2 - long));
-                light::segment(out, v2(from), v2(to), thick + 1.5, true, |d, _| {
-                    let inside = light::disc(d, thick);
-                    let rim = light::glow(d - thick * 0.75, thick * 0.4) * inside;
-                    light::tint(coat, a0 * inside * (0.6 + 0.4 * rim), 0.35 * rim)
-                });
+                let arch = 0.11 + 0.04 * (across * PI * 0.5).cos();
+                let drop = (0.28 + 0.12 * (across * PI * 0.5).cos() + 0.05 * own) * held;
+                // Anchor knuckles directly onto `lip_dist = 0` so paws hug slanted and straight
+                // rims without floating. Behind an unreached cutout, rest on the geometric rim
+                // boundary (`0.55 px` outside the unreached pixel center) so occlusion keeps them.
+                let (back, knuckle, tip) = if behind_unreached {
+                    (
+                        pt(u0, (0.08 + 0.04 * (across * PI * 0.5).cos()).max(px_v * 1.15) + 0.04 * held),
+                        pt(u0 + paw * across * 0.05, px_v * 0.55 + 0.02 * held),
+                        pt(u0 + paw * across * 0.03, px_v * 0.15),
+                    )
+                } else {
+                    (
+                        pt(u0, arch),
+                        pt(u0 + paw * across * 0.05, 0.01 - drop * 0.20),
+                        pt(u0 + paw * across * 0.03, -drop * 0.65 - 0.05 * held),
+                    )
+                };
+                for (seg, (a, b)) in [(back, knuckle), (knuckle, tip)].into_iter().enumerate() {
+                    let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+                    let occ = occlusion(fields, mid[0], mid[1], wall_relief, respect_clutter);
+                    if occ <= 0.01 {
+                        continue;
+                    }
+                    let shade = if seg == 0 { 0.92 } else { 0.72 };
+                    light::segment(out, v2(a), v2(b), thick + 1.5, seg == 1, |d, u| {
+                        let inside = light::disc(d, thick);
+                        let rim = light::glow(d - thick * 0.65, thick * 0.38) * inside;
+                        let grip = if seg == 0 {
+                            0.74 + 0.26 * (1.0 - u as f32)
+                        } else {
+                            0.78 + 0.22 * (1.0 - u as f32)
+                        };
+                        let col = mix(coat.map(|c| c * shade * grip), CATCHLIGHT, 0.24 * rim);
+                        light::tint(col, a0 * occ * inside * (0.68 + 0.28 * rim), 0.12 * rim)
+                    });
+                }
             }
         }
     }

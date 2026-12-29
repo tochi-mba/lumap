@@ -296,6 +296,7 @@ impl MultiCamCapture {
                 guards: Vec::new(),
                 response: None,
                 steady: None,
+                proven: None,
             };
             out.insert(
                 entry.slot.id.clone(),

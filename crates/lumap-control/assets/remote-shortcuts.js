@@ -162,7 +162,10 @@
         return { ok: true, status: res.status };
       } catch (err) {
         if (err && (err.name === 'AbortError' || err.message === 'AbortError')) {
-          onToast('This page went out of sight before lumap answered. Look at the wall.', 'bad');
+          const msg = doc.hidden
+            ? 'This page went out of sight before lumap answered. Look at the wall.'
+            : 'The link dropped before lumap answered. Look at the wall.';
+          onToast(msg, 'bad');
         } else {
           onToast('Shortcut request failed.', 'bad');
         }

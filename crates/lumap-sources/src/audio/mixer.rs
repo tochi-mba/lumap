@@ -975,6 +975,9 @@ impl AudioOut for MixedAudioOut {
     fn available(&self) -> bool {
         MixedAudioOut::available(self)
     }
+    fn available_now(&self) -> bool {
+        MixedAudioOut::available_now(self)
+    }
     fn take_trouble(&self) -> Option<String> {
         self.take_decode_trouble()
     }

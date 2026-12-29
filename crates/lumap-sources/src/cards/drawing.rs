@@ -346,7 +346,7 @@ fn sharp(sheet: &mut Sheet, p: &Plan, said: &[Saying<'_>], if_not: &[Saying<'_>]
                 past + p.short * 0.02,
                 p.edge,
                 p.w - past - p.short * 0.02,
-                p.h * 0.31,
+                p.h * 0.325,
             );
             sheet.words(said, words, p.sizes, (0.5, 0.0));
             let (radius, cy) = ((p.h * 0.2).round(), (p.h * 0.535).round());

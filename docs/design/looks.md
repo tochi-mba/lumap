@@ -42,7 +42,7 @@ There are more ways in:
 
 A look becomes a generator source in the show, so its tint and speed change in the inspector like
 any source. *+ Add* > *Generator* adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 73 patterns in 9 groups.
+with the look's own colour and speed: 76 patterns in 9 groups.
 
 These settings are in the inspector's *Content* tab:
 
@@ -72,7 +72,7 @@ offers words that work; press one to search for it. The assistant understands th
 
 These looks move with the music from the start, and keep the song's beat where they have one:
 *Edge chase*, *Neon outline*, *Scanner*, *Tetris*, *Wire cube*, *Bauhaus grid*, *CRT phosphor*,
-*Kaleido*, *Disco floor*, *Laser lissajous*, *Plasma* and *Somebody's in there*. With no music
+*Kaleido*, *Disco floor*, *Laser lissajous*, *Flame organ*, *Plasma* and *Somebody's in there*. With no music
 playing they run at their own speed. Untick *Move with the music* and the look takes no notice of it. A
 show saved before this keeps what it had.
 
@@ -153,6 +153,9 @@ bottom of the picture.
 *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
 *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
 bringing dozens of ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+Each Odyssey scene crops inside its artwork bounds (no double black border), adds gentle
+depth-weighted parallax (up to 1.5%), animates a living subject, and stages one calm recurring
+event every 20 to 40 seconds.
 
 Some scenes are tall pictures, made for a door or a panel. lumap does not stretch them by itself. On
 a surface close to its own shape, a tall scene fills the surface and loses a little at two edges. On
@@ -171,6 +174,7 @@ pulls it to the surface's shape.
 | Somebody's in there | Light leaking out all round a closed door, feet going past under it, and a party with music; it adds a surface behind the door ([Light round a closed door](somebodys-in-there.md)) | A door, a cupboard |
 | Breathing bricks | A brick wall that moves in waves | A brick wall, with the courses lined up |
 | Night windows | Windows that light up and go dark | A building at night |
+| The sleeping door | A warm wood door with two closed eyes that breathes slowly and wakes up to music; *How lightly it sleeps* sets how easily bass opens its eyes | A door, a shelf back, a panel |
 | Tetris | Blocks that fall and stack up; *Start again* runs it from its first blocks | A wall |
 | Wire cube | A turning cube of lines | A flat, square surface |
 | Topo contours | The height lines of a map, slowly moving | A wall, a floor |
@@ -179,9 +183,10 @@ pulls it to the surface's shape.
 | Window light | Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour; street light and a passing car at night | A plain wall with no window |
 | CRT phosphor | An old green screen with lines | A box, a frame |
 | Kinetic moire | Two sets of fine rings that slide past each other | A flat surface in sharp focus |
-| Rain on glass | Faint blue rings that spread on the dark, like rain on still water | A wall, a floor |
-| Campfire | Flames that rise | A wall, a column |
-| Northern lights | Slow curtains of light | A ceiling, a dome |
+| Under the wallpaper | Dim sage-and-cream stripes with a shaded lump running beneath them | A door, a panel, a wardrobe side |
+| Rain on glass | Raindrops that slide down the glass with wet trails over faint spreading rings | A wall, a floor |
+| Campfire | Separate tongues of flame with rising sparks over glowing coals | A wall, a column |
+| Northern lights | Shimmering vertical rays in a curtain that never clips | A ceiling, a dome |
 | Starfield | Stars that twinkle and drift; *How many stars* fills or empties the sky | Any dark surface |
 | Hearth embers | Glowing coals and sparks | A fireplace, a low wall |
 | Solar nebula | A cloud of gas round a bright star | A ceiling, a round surface |
@@ -190,8 +195,8 @@ pulls it to the surface's shape.
 | Kaleido | A turning kaleidoscope | A round surface, centred on it |
 | Laser lissajous | Laser ribbons over a fan of rays | A party wall, with the music |
 | Anniversary | Soft hearts that drift up | A first dance |
-| Candlelight | One candle flame in a soft glow | A dinner table, an alcove |
-| Cherry blossoms | Petals that fall | A garden party |
+| Candlelight | One flickering candle flame with a dark wick and glowing wax below | A dinner table, an alcove |
+| Cherry blossoms | Larger petals falling from a blossoming branch | A garden party |
 | Sky lanterns | Lanterns that rise | An autumn evening |
 | Frost crystal | A crystal that grows and melts | A window, a round surface |
 | Winter window | A window onto a moonlit, snowy wood ([Looks for Christmas](#looks-for-christmas)) | A door, a window, a shelf |

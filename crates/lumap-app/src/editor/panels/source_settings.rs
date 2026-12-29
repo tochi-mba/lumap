@@ -147,7 +147,9 @@ pub(in crate::editor::panels) fn source_settings(
             look_dial(ui, editor, id, *pattern, *dial);
             super::steps::sing_ui::section(ui, editor, id, kind);
             start_again(ui, editor, id, *pattern);
-            super::steps::room::moment::button(ui, editor, id);
+            if !lumap_session::room_ear::listens(kind) {
+                super::steps::room::moment::button(ui, editor, id);
+            }
             reset_look(ui, editor, id, kind);
         }
         SourceKind::Sequence { fps, path, .. } => {
@@ -178,7 +180,7 @@ pub(in crate::editor::panels) fn source_settings(
             super::steps::room::controls(ui, editor, id, kind, camera, state, actions);
         }
         SourceKind::Clock { .. } => {
-            super::steps::ambient::clock_controls(ui, editor, id, kind);
+            super::steps::ambient::clock_controls(ui, editor, id, kind, state);
         }
         SourceKind::NoticeGlow { .. } => {
             super::steps::ambient::notice_glow_controls(ui, editor, id, kind);
@@ -274,6 +276,13 @@ fn generator_controls(
         colour_menu(&cr, editor, id);
     });
     music_toggle(ui, editor, id, reactive, studio);
+    if chosen == GeneratorKind::FlameOrgan && !reactive {
+        ui.label(
+            egui::RichText::new("This look needs the music to do anything.")
+                .small()
+                .color(crate::theme::WARNING),
+        );
+    }
 }
 
 /// The label of the switch that holds a look with a pulse on the song's beats.

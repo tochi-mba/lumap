@@ -172,9 +172,9 @@ impl Past {
             + (self.stack.capacity() + self.out.capacity() + self.inside.capacity()) * 4
     }
 
-    /// Whether anybody is in any picture still kept.
+    /// Whether anybody is in any picture still kept within [`KEEPS`] seconds.
     pub fn anybody(&self) -> bool {
-        (0..self.filled).any(|i| !self.blank[self.slot(i)])
+        (0..self.filled).any(|i| self.ages[i] <= KEEPS && !self.blank[self.slot(i)])
     }
 
     /// Whether anybody is in the newest one.

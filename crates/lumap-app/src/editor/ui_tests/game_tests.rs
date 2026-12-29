@@ -621,3 +621,196 @@ fn a_game_is_written_as_a_sentence_and_played() {
     click(&mut h, REMOVE_THIS);
     assert!(h.state().editor.project.game.own.is_empty());
 }
+
+#[test]
+fn restart_button_requires_hold_even_at_score_zero() {
+    use egui_kittest::kittest::NodeT;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+
+    click(&mut h, "Play Room Breaker");
+    start_now(&mut h);
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+    // Launch the ball so a restart is visibly detectable (`waiting_launch` returns to true).
+    h.state_mut().editor.launch_builtin_game();
+    settle(&mut h);
+    assert_eq!(h.state().editor.builtin_game_hud().unwrap().score, 0);
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+
+    let center = h.get_by_label("Restart game").rect().center();
+    // A single quick click does not restart at score 0.
+    click(&mut h, "Restart game");
+    settle(&mut h);
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+
+    // Hold for 0.8 s (< 1.5 s): still running, not restarted.
+    h.input_mut().events.push(egui::Event::PointerMoved(center));
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos: center,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    for _ in 0..8 {
+        h.input_mut().predicted_dt = 0.1;
+        h.step();
+    }
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+
+    // Release early: resets progress.
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos: center,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+
+    // Hold continuously past 1.5 s: restarts once.
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos: center,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    for _ in 0..20 {
+        h.input_mut().predicted_dt = 0.1;
+        h.step();
+    }
+    assert!(h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos: center,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+}
+
+#[test]
+fn r_records_with_a_game_running_and_never_restarts() {
+    use crate::editor::camera::fakes::listed;
+    use crate::editor::camera::CameraHub;
+    use crate::editor::record::{Phase, Recorder};
+    use crate::settings::RecordPolicy;
+    use lumap_sources::live_input::camera::FakeCamera;
+    use lumap_sources::record::FakeEncoders;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let mut app = app(Editor::new(demo_project(), None));
+    let cameras = Arc::new(FakeCamera::solid(
+        "Game R Record Cam",
+        64,
+        36,
+        [90, 90, 90, 255],
+    ));
+    app.camera = listed(CameraHub::new(cameras as Arc<_>));
+    app.record = Recorder::new(Arc::new(fake));
+    app.settings.record_policy = RecordPolicy::PlaylistOptIn;
+    app.settings.record_folder = dir.path().display().to_string();
+    app.panels.ffmpeg_ok = true;
+    app.live.camera_lag = Some(Duration::ZERO);
+    app.panels.home = false;
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    h.run_steps(2);
+
+    // Click Play and skip the "Who plays?" lobby, then launch the ball so a restart is visible.
+    h.state_mut()
+        .editor
+        .start_room_game(lumap_core::arcade::GameKind::RoomBreaker);
+    h.state_mut().editor.launch_builtin_game();
+    h.state_mut().editor.launch_builtin_game();
+    settle(&mut h);
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+
+    // Pressing R starts recording and does not restart the game.
+    h.key_press(Key::R);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.state().panels.record.phase == Phase::Off && Instant::now() < deadline {
+        h.step();
+    }
+    assert_ne!(h.state().panels.record.phase, Phase::Off);
+    assert!(h.state().editor.builtin_game_active());
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+
+    // The cheat sheet no longer lists R as a game restart key.
+    let game_keys = crate::editor::panels::SHORTCUTS
+        .iter()
+        .find(|(section, _)| *section == "Built-in game mode")
+        .unwrap()
+        .1;
+    assert!(!game_keys.iter().any(|(k, _)| *k == "R"));
+}
+
+#[test]
+fn escape_on_game_night_with_counted_rounds_asks_on_laptop_and_keeps_blackout_working() {
+    use crate::editor::panels::steps::arcade_banner::end_night_ask;
+    use lumap_core::arcade::{GameKind, NightMode};
+    use lumap_core::game_restart_hold::{END_NIGHT_LABEL, KEEP_PLAYING_LABEL};
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    h.state_mut().editor.game.night = NightMode::Party;
+    h.state_mut().editor.start_room_game(GameKind::LightChase);
+    start_now(&mut h);
+
+    // Advance one full round of Light Chase so round 1 is counted on the night.
+    {
+        let mut guard = h.state().editor.game.arcade.as_ref().unwrap().lock().unwrap();
+        for _ in 0..1400 {
+            guard.step(0.05, lumap_core::arcade::ArcadeInput::default());
+            if guard.hud().night.is_some_and(|n| n.next.is_some()) {
+                break;
+            }
+        }
+    }
+    settle(&mut h);
+    let hud = h.state().editor.builtin_game_hud().unwrap();
+    assert!(hud.night.is_some());
+    assert!(
+        crate::editor::panels::steps::arcade_banner::rounds_counted_in_night(&h.state().editor)
+            >= 1
+    );
+
+    // Escape asks on the laptop instead of ending the whole night immediately.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(end_night_ask(&h.ctx).is_some());
+    assert!(h.state().editor.builtin_game_active());
+    assert!(h.query_by_label(KEEP_PLAYING_LABEL).is_some());
+
+    // Space does not cancel or launch while the ask is open.
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert!(end_night_ask(&h.ctx).is_some());
+
+    // Blackout (B) keeps working while asking.
+    assert!(!h.state().editor.project.blackout);
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(h.state().editor.project.blackout);
+    assert!(end_night_ask(&h.ctx).is_some());
+
+    // Escape cancels without ending the night.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(end_night_ask(&h.ctx).is_none());
+    assert!(h.state().editor.builtin_game_active());
+
+    // Confirming End game night ends it cleanly.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    click(&mut h, END_NIGHT_LABEL);
+    assert!(end_night_ask(&h.ctx).is_none());
+    assert!(!h.state().editor.builtin_game_active());
+}

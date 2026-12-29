@@ -207,6 +207,7 @@ pub fn detect_dark_obstacles(
             }
         }
     }
+    clean_dark_mask(&mut dark, bw, bh, min_area_px);
     let grid = DarkGrid {
         x0,
         y0,
@@ -231,6 +232,95 @@ pub fn detect_dark_obstacles(
         }
     }
     out
+}
+
+/// Removes tiny isolated dark specks and fills small enclosed reflection holes inside dark
+/// obstacles (matching `room_fields::clean_unreached_mask`) so a TV with a screen glare or
+/// scattered decode noise yields one clean solid cutout mask.
+fn clean_dark_mask(dark: &mut [bool], bw: usize, bh: usize, min_area_px: usize) {
+    let total = bw * bh;
+    if total == 0 {
+        return;
+    }
+    let min_speck = if total <= 1600 {
+        ((total as f64 * 0.002) as usize).max(4)
+    } else {
+        (total as f64 * 0.002).max(16.0) as usize
+    }
+    .min(min_area_px);
+    let max_hole = ((total as f64 * 0.015) as usize).max(16);
+    let mut seen = vec![false; total];
+    let mut stack = Vec::new();
+    let mut comp = Vec::new();
+    // 1. Drop tiny isolated dark specks.
+    for start in 0..total {
+        if !dark[start] || seen[start] {
+            continue;
+        }
+        collect_bool_comp(dark, bw, bh, start, true, &mut seen, &mut stack, &mut comp);
+        if comp.len() < min_speck {
+            for &idx in &comp {
+                dark[idx] = false;
+            }
+        }
+    }
+    // 2. Fill small enclosed bright holes (e.g. glossy reflections inside a black TV screen).
+    seen.fill(false);
+    for start in 0..total {
+        if dark[start] || seen[start] {
+            continue;
+        }
+        let touches_border =
+            collect_bool_comp(dark, bw, bh, start, false, &mut seen, &mut stack, &mut comp);
+        if !touches_border && comp.len() < max_hole {
+            for &idx in &comp {
+                dark[idx] = true;
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_bool_comp(
+    mask: &[bool],
+    bw: usize,
+    bh: usize,
+    start: usize,
+    target: bool,
+    seen: &mut [bool],
+    stack: &mut Vec<usize>,
+    comp: &mut Vec<usize>,
+) -> bool {
+    stack.clear();
+    comp.clear();
+    seen[start] = true;
+    stack.push(start);
+    let mut touches_border = false;
+    while let Some(idx) = stack.pop() {
+        comp.push(idx);
+        let x = idx % bw;
+        let y = idx / bw;
+        if x == 0 || y == 0 || x + 1 == bw || y + 1 == bh {
+            touches_border = true;
+        }
+        if x > 0 && !seen[idx - 1] && mask[idx - 1] == target {
+            seen[idx - 1] = true;
+            stack.push(idx - 1);
+        }
+        if x + 1 < bw && !seen[idx + 1] && mask[idx + 1] == target {
+            seen[idx + 1] = true;
+            stack.push(idx + 1);
+        }
+        if y > 0 && !seen[idx - bw] && mask[idx - bw] == target {
+            seen[idx - bw] = true;
+            stack.push(idx - bw);
+        }
+        if y + 1 < bh && !seen[idx + bw] && mask[idx + bw] == target {
+            seen[idx + bw] = true;
+            stack.push(idx + bw);
+        }
+    }
+    touches_border
 }
 
 struct DarkGrid {
@@ -576,5 +666,37 @@ mod tests {
         assert_eq!(trims.len(), 1);
         assert_eq!(trims[0].parent_id, "b");
         assert_eq!(trims[0].child_id, "a");
+    }
+
+    #[test]
+    fn tv_with_internal_reflection_hole_and_specks_produces_one_solid_obstacle() {
+        let white = Gray::from_fn(120, 80, |x, y| {
+            // Enclosed glossy reflection hole inside the TV screen (36 px < 1.5% of crop).
+            if (60..66).contains(&x) && (35..41).contains(&y) {
+                return 220;
+            }
+            // Solid black TV body.
+            if (40..90).contains(&x) && (20..60).contains(&y) {
+                return 8;
+            }
+            // Isolated decode specks scattered across the lit wall.
+            if ((10..12).contains(&x) && (10..12).contains(&y))
+                || (x == 105 && (15..18).contains(&y))
+                || ((20..22).contains(&x) && y == 68)
+            {
+                return 5;
+            }
+            200
+        });
+        let wall = vec![
+            Vec2::new(0.0, 0.0),
+            Vec2::new(120.0, 0.0),
+            Vec2::new(120.0, 80.0),
+            Vec2::new(0.0, 80.0),
+        ];
+        let found = detect_dark_obstacles(&white, &wall, 400, 25);
+        assert_eq!(found.len(), 1, "expected one solid TV cutout: {found:?}");
+        assert_eq!(found[0].bounds_px, [40, 20, 90, 60]);
+        assert!(found[0].dark_fraction > 0.99, "{:?}", found[0]);
     }
 }

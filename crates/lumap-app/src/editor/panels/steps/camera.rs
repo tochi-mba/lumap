@@ -67,6 +67,19 @@ pub fn scan_card(
     ui.add_space(6.0);
 }
 
+/// Consumes a request to jump to Rig's Camera card and queues scrolling it into view.
+pub(in crate::editor) fn take_open_camera_card(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| {
+        let open_id = egui::Id::new("lumap-open-camera-card");
+        let want = d.get_temp::<bool>(open_id).unwrap_or(false);
+        if want {
+            d.remove::<bool>(open_id);
+            d.insert_temp(egui::Id::new("lumap-scroll-camera-card"), true);
+        }
+        want
+    })
+}
+
 /// The Camera card at the bottom of Setup's projector list, with its right-click menu (an
 /// extra camera's row has its own).
 pub fn card(
@@ -84,6 +97,17 @@ pub fn card(
             |ui| card_body(ui, editor, hub, state, actions),
         )
         .response;
+    let scroll = ui.ctx().data_mut(|d| {
+        let key = egui::Id::new("lumap-scroll-camera-card");
+        let want = d.get_temp::<bool>(key).unwrap_or(false);
+        if want {
+            d.remove::<bool>(key);
+        }
+        want
+    });
+    if scroll {
+        menu.scroll_to_me(Some(egui::Align::Center));
+    }
     super::rig_menus::camera_card(&menu, editor, hub, state, actions);
 }
 
@@ -121,6 +145,9 @@ fn card_body(
         return;
     }
     picker(ui, editor, hub, &names, &chosen);
+    if is_kinect_camera(&device) {
+        ui.add(egui::Label::new(RichText::new(KINECT_COLOUR_ONLY_NOTE).weak().small()).wrap());
+    }
     if hub.looking() {
         looking(ui);
     }
@@ -159,6 +186,7 @@ fn card_body(
     }
     camera_aim::controls(ui, editor, hub, state, &device, &health);
     super::turn::row(ui, editor, hub, &device, actions);
+    super::beam_ui::main_beam_row(ui, editor, state, hub);
     seldom(ui, editor, state, &device, actions);
     controller_scan_controls(ui, editor, state, actions);
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
@@ -168,6 +196,16 @@ fn card_body(
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
+}
+
+/// Exact notice shown under a Kinect camera in the camera list (decision D14).
+pub(crate) const KINECT_COLOUR_ONLY_NOTE: &str =
+    "lumap uses this Kinect's colour picture only. Its depth sensor is not used yet.";
+
+/// True when `device` names a Kinect camera.
+#[must_use]
+pub(crate) fn is_kinect_camera(device: &str) -> bool {
+    device.to_ascii_lowercase().contains("kinect")
 }
 
 /// The card while there is no camera at all: what one is for, and the ways to get one.
@@ -268,6 +306,10 @@ fn seldom(
         .show(ui, |ui| {
             hold_and_busy(ui, state, actions);
             super::camera_slots::lag_readout(ui, editor, device);
+            let verdict = lumap_core::camera_speed::camera_speed_verdict(
+                editor.scans.timing(device).map(|t| t.lag().as_secs_f64()),
+            );
+            ui.label(RichText::new(verdict.line).weak().small());
         });
 }
 
@@ -488,5 +530,21 @@ fn footprints(ui: &egui::Ui, editor: &Editor, rect: egui::Rect) {
                 Stroke::new(2.0, super::super::super::handles::output_color(index)),
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kinect_camera_notice_matches_d14_copy() {
+        assert!(is_kinect_camera("Kinect v2 Sensor"));
+        assert!(is_kinect_camera("xbox kinect"));
+        assert!(!is_kinect_camera("Logitech C920"));
+        assert_eq!(
+            KINECT_COLOUR_ONLY_NOTE,
+            "lumap uses this Kinect's colour picture only. Its depth sensor is not used yet."
+        );
     }
 }

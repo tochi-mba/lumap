@@ -110,16 +110,21 @@ fn one(
     ui.horizontal_wrapped(|ui| {
         gap(ui, "Everyone must", &mut new.goal, Goal::ALL, Goal::label);
         ui.label(new.goal.object());
-        gap(
-            ui,
-            "A new one lights",
-            &mut new.every,
-            Every::ALL,
-            Every::label,
-        );
+        if new.goal != Goal::InOrder {
+            gap(
+                ui,
+                "A new one lights",
+                &mut new.every,
+                Every::ALL,
+                Every::label,
+            );
+        }
         role(ui, editor, &mut new.role);
         gap(ui, "What hurts:", &mut new.hurts, Hurts::ALL, Hurts::label);
-        gap(ui, "It costs", &mut new.cost, Cost::ALL, Cost::label);
+        let can_hurt = new.hurts != Hurts::Nothing || new.goal == Goal::StayOff;
+        ui.add_enabled_ui(can_hurt, |ui| {
+            gap(ui, "It costs", &mut new.cost, Cost::ALL, Cost::label);
+        });
         gap(ui, "The winner is", &mut new.ends, Ends::ALL, Ends::label);
     });
     if new != *own {

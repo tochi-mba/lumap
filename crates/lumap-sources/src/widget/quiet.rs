@@ -130,7 +130,7 @@ pub fn advice(cfg: &WidgetConfig) -> Option<String> {
         WidgetKind::MessageBoard if no_text => "Type a note, or send one from the phone remote.",
         WidgetKind::QuoteOfDay if no_text => "Type a quote on each line. Each day shows one.",
         WidgetKind::StatusTiles if no_text => {
-            "Type a line for each badge, like Front door: Locked."
+            "Type a line for each badge, like Desk lamp: On."
         }
         WidgetKind::KineticType if no_text && no_path => {
             "Choose a lyrics file, or type the lyrics with the time before each line."

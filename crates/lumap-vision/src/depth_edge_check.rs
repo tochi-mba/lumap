@@ -172,7 +172,7 @@ pub fn check_face_normal_against_axes(
     } else {
         MAX_FACE_EDGE_ANGLE_DEG
     };
-    let mut best_err = f64::INFINITY;
+    let mut worst_err: Option<f64> = None;
     for &axis in room_axes {
         let Some(a) = unit3(axis) else {
             continue;
@@ -183,11 +183,12 @@ pub fn check_face_normal_against_axes(
         let angle = dot.acos().to_degrees();
         // Either parallel (0 deg) or perpendicular (90 deg) agrees with an orthogonal room frame.
         let err = angle.min((90.0 - angle).abs());
-        best_err = best_err.min(err);
+        worst_err = Some(worst_err.map_or(err, |prev| prev.max(err)));
     }
-    if !best_err.is_finite() {
-        FaceCheck::NotChecked
-    } else if best_err > limit {
+    let Some(best_err) = worst_err else {
+        return FaceCheck::NotChecked;
+    };
+    if best_err > limit {
         FaceCheck::Disagrees {
             angle_deg: best_err,
         }

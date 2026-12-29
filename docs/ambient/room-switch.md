@@ -81,8 +81,7 @@ To change it, open **Evening wind-down** under **Room behaviors**. *Quiet hours*
 - **For one night.** **Lift it for tonight** lets everything through until the hours end. **Quiet again**
   takes that back.
 - **Let one thing through.** *Let through* offers the doorbell and whatever else your rules listen for.
-- **Safety alerts are never held.** They are the sources you list yourself, and nothing is one until
-  you list it: see
+- **Safety alerts are never held.** They are the sources you tick or type yourself under *Safety alert sources* on the Focus card, and nothing is ticked by itself: see
   [Safety alerts](notifications.md#safety-alerts-and-private-notifications).
 - **A show has the room.** Nothing is held while a show runs, while a game is played, or after you press
   *On Now* during the hours. A scene left on since the evening does not count.
@@ -109,8 +108,8 @@ off, and opens when you turn it on. Most are off until you want them.
 | *Wake on camera motion* | Dims an empty room and greets whoever walks in: [Presence](presence.md) |
 | *Follower screens* | A screen that moves to the wall you are near |
 | *Grab & move in the room* | Pick a piece up with your hand or a controller and put it on another wall |
-| *Evening wind-down* | Warm and dim in the evening, asleep when nobody moves. Quiet hours are here too |
-| *Focus / Do Not Disturb* | Alerts become a small dot in the corner |
+| *Evening wind-down* | Warm and dim in the evening, asleep when nobody moves. A wind-down switched on by hand ends at the morning end hour, fading back over its ramp duration. Quiet hours are here too |
+| *Focus / Do Not Disturb* | Alerts become a small dot in the corner. Choose *For an hour*, *Until morning* (end of quiet hours), or *Until I turn it off*; timed Focus ends by itself and does not come back if it expired while lumap was closed. Safety alerts still break through |
 | *Notifications* | What each app may put on the wall: [Notifications](notifications.md) |
 | *Wall controls & menus* | Spatial menus on your pieces, and Wall Buttons you can press on the wall |
 
@@ -133,7 +132,10 @@ the status line when that room has a scene). An older show with no room id joins
 open without changing the show file.
 
 What you change on the card while live is written into the show file a couple of seconds later, so you do
-not have to stop the room to give it a clock.
+not have to stop the room to give it a clock. Shows, autosaves, the room ambient file, and manual
+override updates are all written on one ordered background writer thread so saving never holds the
+wall, and override updates wait until a fader settles before writing. Closing lumap waits for writes
+in flight (showing **Saving...** if it takes more than half a second).
 
 ## Addresses
 

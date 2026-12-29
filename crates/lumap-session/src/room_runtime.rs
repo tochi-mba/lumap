@@ -53,6 +53,8 @@ pub struct Runtime {
     canvas_maps: HashMap<String, CanvasMap>,
     /// Live Dome over Your Mug instances.
     domes: snow_dome::SnowDomes,
+    /// When true, hands `calm = true` to every live room effect source on sync.
+    calm: bool,
 }
 
 /// A camera-to-canvas map (see [`canvas_map`]) with the scan's address and the canvas size it
@@ -125,6 +127,11 @@ impl Runtime {
     /// Hands that draw come from this worker, when a desk has a camera of its own.
     pub fn set_desk(&mut self, desk: Option<Arc<VisionShared>>) {
         self.desk = desk;
+    }
+
+    /// Sets whether live room effects run in calm mode (`Inputs::calm`).
+    pub fn set_calm(&mut self, calm: bool) {
+        self.calm = calm;
     }
 
     /// Attaches a live source for every room and paint source of the show (again after the
@@ -206,6 +213,7 @@ impl Runtime {
                 pad_spots: editor.pad_paint_spots(&projector),
                 paint_back: 0,
                 moment: editor.moments.asked_at(&id),
+                calm: self.calm,
             };
             let same_kind = self
                 .attached

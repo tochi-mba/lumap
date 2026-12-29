@@ -3,6 +3,9 @@
 use crate::sighting::Sees;
 use crate::state::Editor;
 use lumap_core::project::LooksAt;
+pub use lumap_vision::second_cam_moved::{
+    CameraRole as GuardCameraRole, PoseState, PoseVerdict, SecondCamGuard,
+};
 use lumap_vision::Gray;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -74,6 +77,8 @@ pub struct CameraLiveStatus {
     pub takeover_camera: Option<String>,
     /// Human-readable time of the last sighting check (e.g. `"18:05"`).
     pub checked_at: Option<String>,
+    /// Fail-closed pose guard state from [`NudgeTracker`], when checked.
+    pub pose_state: Option<PoseState>,
 }
 
 impl Default for CameraLiveStatus {
@@ -88,6 +93,7 @@ impl Default for CameraLiveStatus {
             still_room_matches: None,
             takeover_camera: None,
             checked_at: None,
+            pose_state: None,
         }
     }
 }
@@ -198,6 +204,35 @@ pub fn trust(editor: &Editor, camera: &str, projector: &str, live: &CameraLiveSt
             s.stats.camera == camera || s.views.values().any(|v| v.stats.camera == camera);
         knows_device && !has_own_map
     });
+    if let Some(pose) = live.pose_state {
+        match pose {
+            PoseState::Still => {}
+            PoseState::TooDimToConfirm | PoseState::Unconfirmed => {
+                return Trust {
+                    kind: TrustKind::CannotTell,
+                    wall: WallTrust::None,
+                    where_mask: None,
+                    presence: true,
+                    desk_draw: false,
+                    cannot_say_empty: false,
+                    why: pose.plain_reason().into(),
+                    action: pose.action_label(),
+                };
+            }
+            PoseState::MovedFar | PoseState::LostMatch | PoseState::SizeMismatch => {
+                return Trust {
+                    kind: TrustKind::LostProof,
+                    wall: WallTrust::None,
+                    where_mask: None,
+                    presence: true,
+                    desk_draw: false,
+                    cannot_say_empty: false,
+                    why: pose.plain_reason().into(),
+                    action: pose.action_label(),
+                };
+            }
+        }
+    }
     if live.nudge_lost || turned_or_wrong_size {
         let why = match &live.takeover_camera {
             Some(other) => format!("{cam_label} was moved. {other} has taken over."),
@@ -216,6 +251,8 @@ pub fn trust(editor: &Editor, camera: &str, projector: &str, live: &CameraLiveSt
     }
 
     let sees = editor.sees(camera, projector);
+    let beam_ok = editor.allows_beam_mask(camera, projector);
+    let exact_ok = has_own_map && beam_ok;
     let other_seen: Vec<String> = editor
         .project
         .outputs
@@ -288,11 +325,19 @@ pub fn trust(editor: &Editor, camera: &str, projector: &str, live: &CameraLiveSt
             }
         }
         Sees::Part => {
-            let where_mask = eye.filter(|_| has_own_map).map(|e| coverage_mask(e.map));
-            let wall = if has_own_map {
+            let where_mask = eye.filter(|_| exact_ok).map(|e| coverage_mask(e.map));
+            let wall = if exact_ok {
                 WallTrust::Exact
             } else {
                 WallTrust::Rough
+            };
+            let (why, action) = if has_own_map && !beam_ok {
+                (
+                    "Sees part of it. Check this display again before using beam masks.".into(),
+                    Some("Check it"),
+                )
+            } else {
+                ("Sees part of it".into(), None)
             };
             Trust {
                 kind: TrustKind::SeesPart,
@@ -301,15 +346,23 @@ pub fn trust(editor: &Editor, camera: &str, projector: &str, live: &CameraLiveSt
                 presence: true,
                 desk_draw: false,
                 cannot_say_empty: false,
-                why: "Sees part of it".into(),
-                action: None,
+                why,
+                action,
             }
         }
         Sees::All => {
             if !other_seen.is_empty() {
+                let (why, action) = if has_own_map && !beam_ok {
+                    (
+                        "Sees both. Check this display again before using beam masks.".into(),
+                        Some("Check it"),
+                    )
+                } else {
+                    ("Sees both".into(), None)
+                };
                 Trust {
                     kind: TrustKind::SeesBoth,
-                    wall: if has_own_map {
+                    wall: if exact_ok {
                         WallTrust::Exact
                     } else {
                         WallTrust::Rough
@@ -318,10 +371,10 @@ pub fn trust(editor: &Editor, camera: &str, projector: &str, live: &CameraLiveSt
                     presence: true,
                     desk_draw: false,
                     cannot_say_empty: false,
-                    why: "Sees both".into(),
-                    action: None,
+                    why,
+                    action,
                 }
-            } else if has_own_map {
+            } else if exact_ok {
                 Trust {
                     kind: TrustKind::ProvedAndScanned,
                     wall: WallTrust::Exact,
@@ -331,6 +384,17 @@ pub fn trust(editor: &Editor, camera: &str, projector: &str, live: &CameraLiveSt
                     cannot_say_empty: false,
                     why: "Sees all of it. Knows the wall.".into(),
                     action: None,
+                }
+            } else if has_own_map {
+                Trust {
+                    kind: TrustKind::ProvedAndScanned,
+                    wall: WallTrust::Rough,
+                    where_mask: None,
+                    presence: true,
+                    desk_draw: false,
+                    cannot_say_empty: false,
+                    why: "Sees all of it. Check this display again before using beam masks.".into(),
+                    action: Some("Check it"),
                 }
             } else {
                 Trust {
@@ -585,10 +649,16 @@ fn match_patch(p: &AnchorPatch, frame: &Gray) -> Option<(i32, i32)> {
 
 const RETURN_AFTER: Duration = Duration::from_secs(2);
 
-/// Tracks per-camera 12-patch nudge and carry state: loss counts at once, return after 2 s.
+/// Tracks per-camera 12-patch nudge, carry, and fail-closed pose guard state.
+///
+/// Loss counts at once (including 40 px moves while off and low-match lit rooms that previously
+/// reported neither nudged nor still). Return requires [`RETURN_AFTER`], and hand placement /
+/// takeover requires positive [`PoseState::Still`] confirmation via [`SecondCamGuard`].
 #[derive(Default)]
 pub struct NudgeTracker {
     patches: HashMap<String, (usize, Vec<AnchorPatch>)>,
+    guards: HashMap<String, (usize, SecondCamGuard)>,
+    verdicts: HashMap<String, PoseVerdict>,
     prev_gray: HashMap<String, Gray>,
     lost: HashMap<String, bool>,
     still_since: HashMap<String, Option<Instant>>,
@@ -596,7 +666,7 @@ pub struct NudgeTracker {
 }
 
 impl NudgeTracker {
-    /// True when `camera` lost its proof via a nudge or carry check.
+    /// True when `camera` lost its proof via a nudge, far move, dim unconfirmable frame, or carry check.
     #[must_use]
     pub fn lost_proof(&self, camera: &str) -> bool {
         self.lost.get(camera).copied().unwrap_or(false)
@@ -614,11 +684,98 @@ impl NudgeTracker {
         self.carried.get(camera).copied().unwrap_or(false)
     }
 
+    /// Latest fail-closed pose verdict from [`SecondCamGuard`], if observed.
+    #[must_use]
+    pub fn pose_verdict(&self, camera: &str) -> Option<PoseVerdict> {
+        self.verdicts.get(camera).copied()
+    }
+
+    /// Current fail-closed pose state (`Unconfirmed` before any observation).
+    #[must_use]
+    pub fn pose_state(&self, camera: &str) -> PoseState {
+        self.verdicts
+            .get(camera)
+            .map_or(PoseState::Unconfirmed, |v| v.state)
+    }
+
+    /// Plain-English explanation for the camera's current pose state.
+    #[must_use]
+    pub fn pose_reason(&self, camera: &str) -> &'static str {
+        self.pose_state(camera).plain_reason()
+    }
+
+    /// True ONLY when `camera` has been positively confirmed standing still at its scan pose.
+    #[must_use]
+    pub fn confirmed_still(&self, camera: &str) -> bool {
+        self.verdicts
+            .get(camera)
+            .is_some_and(|v| v.may_place_hands)
+    }
+
+    /// True ONLY when `camera` is trusted and positively confirmed still for hand handover.
+    #[must_use]
+    pub fn may_take_over(&self, camera: &str) -> bool {
+        !self.untrusted(camera) && self.confirmed_still(camera)
+    }
+
+    /// Builds a [`CameraLiveStatus`] populated with `being_carried`, `nudge_lost`, and
+    /// fail-closed `pose_state` from this tracker for `camera`.
+    #[must_use]
+    pub fn live_status(&self, camera: &str) -> CameraLiveStatus {
+        let mut status = CameraLiveStatus::default();
+        self.apply_to_status(camera, &mut status);
+        status
+    }
+
+    /// Copies this tracker's `being_carried`, `nudge_lost`, and fail-closed `pose_state` onto
+    /// `status` without clearing an already-populated `pose_state`.
+    pub fn apply_to_status(&self, camera: &str, status: &mut CameraLiveStatus) {
+        status.being_carried |= self.being_carried(camera);
+        status.nudge_lost |= self.lost_proof(camera);
+        if status.pose_state.is_none() {
+            status.pose_state = self.verdicts.get(camera).map(|v| v.state);
+        }
+    }
+
+    /// Resets `camera`'s fail-closed pose guard on disconnect, restart, or new scan reference.
+    pub fn reset_camera(&mut self, camera: &str) {
+        if let Some((_, guard)) = self.guards.get_mut(camera) {
+            guard.reset();
+        }
+        self.verdicts.remove(camera);
+        self.still_since.insert(camera.to_string(), None);
+    }
+
     /// Updates `camera` against its scan view (`scan_ptr`, `white`, `black`, `corr`) using `gray`.
     #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
         camera: &str,
+        scan_ptr: usize,
+        white: &Gray,
+        black: &Gray,
+        corr: &lumap_vision::correspondence::Correspondence,
+        gray: Gray,
+        now: Instant,
+    ) {
+        self.update_with_role(
+            camera,
+            GuardCameraRole::Secondary,
+            scan_ptr,
+            white,
+            black,
+            corr,
+            gray,
+            now,
+        );
+    }
+
+    /// Same as [`Self::update`], specifying whether `camera` is the main or a secondary camera.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_with_role(
+        &mut self,
+        camera: &str,
+        role: GuardCameraRole,
         scan_ptr: usize,
         white: &Gray,
         black: &Gray,
@@ -633,13 +790,32 @@ impl NudgeTracker {
         if entry.0 != scan_ptr || entry.1.is_empty() {
             *entry = (scan_ptr, select_patches(white, black, corr));
         }
+        let guard_entry = self
+            .guards
+            .entry(camera.to_string())
+            .or_insert_with(|| (scan_ptr, SecondCamGuard::new(role)));
+        if guard_entry.0 != scan_ptr || guard_entry.1.role() != role {
+            *guard_entry = (scan_ptr, SecondCamGuard::new(role));
+        }
         let eval = evaluate_nudge(&entry.1, &gray);
+        let verdict = guard_entry.1.observe_frame(white, &gray);
+        self.verdicts.insert(camera.to_string(), verdict);
         let sliding = self.prev_gray.get(camera).is_some_and(|prev| {
             lumap_vision::shift::estimate(prev, &gray, 32)
                 .is_some_and(|s| s.sure() && s.distance() >= 4.0)
         });
         self.prev_gray.insert(camera.to_string(), gray);
-        if !eval.matched_enough && sliding {
+        if matches!(
+            verdict.state,
+            PoseState::MovedFar
+                | PoseState::LostMatch
+                | PoseState::SizeMismatch
+                | PoseState::TooDimToConfirm
+        ) {
+            self.lost.insert(camera.to_string(), true);
+            self.carried.insert(camera.to_string(), false);
+            self.still_since.insert(camera.to_string(), None);
+        } else if !eval.matched_enough && sliding {
             self.carried.insert(camera.to_string(), true);
             self.lost.insert(camera.to_string(), true);
             self.still_since.insert(camera.to_string(), None);
@@ -663,316 +839,5 @@ impl NudgeTracker {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::camera::fakes::eventually;
-    use crate::camera::CameraHub;
-    use crate::sighting::Check;
-    use lumap_core::project::{demo_project, CameraKind, CameraRole, CameraSlot};
-    use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FakeRig};
-    use lumap_sources::Frame;
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
-
-    const W: u32 = 128;
-    const H: u32 = 72;
-
-    fn run_check_with(
-        editor: &mut Editor,
-        cameras: &[(&str, bool)],
-        projector: &str,
-        bright_mode: bool,
-    ) {
-        run_check_part(editor, cameras, projector, bright_mode, false);
-    }
-
-    fn run_check_part(
-        editor: &mut Editor,
-        cameras: &[(&str, bool)],
-        projector: &str,
-        bright_mode: bool,
-        half_only: bool,
-    ) {
-        let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::default();
-        let fake_cams: Vec<FakeCamera> = cameras
-            .iter()
-            .map(|&(name, sees_proj)| {
-                let shown = Arc::clone(&shown);
-                FakeCamera::stepped(
-                    vec![CameraInfo::new(name, name)],
-                    Arc::new(move |n| {
-                        let on = {
-                            let s = shown.lock().unwrap();
-                            (n as usize)
-                                .checked_sub(4)
-                                .and_then(|i| s.get(i).cloned().flatten())
-                        };
-                        let mut rgba = Vec::with_capacity((W * H * 4) as usize);
-                        for y in 0..H {
-                            for x in 0..W {
-                                let base = 60.0
-                                    + 30.0
-                                        * (f64::from(x) / 9.0).sin()
-                                        * (f64::from(y) / 7.0).cos();
-                                let grain = f64::from((x * 31 + y * 17 + n as u32 * 13) % 5) - 2.0;
-                                let mut v = if bright_mode { 250.0 } else { base + grain };
-                                let in_wall = (32..96).contains(&x)
-                                    && (18..54).contains(&y)
-                                    && (!half_only || x < 64);
-                                if sees_proj && in_wall && !bright_mode {
-                                    if let Some(f) = &on {
-                                        let px = (x - 32) * f.width / 64;
-                                        let py = (y - 18) * f.height / 36;
-                                        v += f64::from(f.rgba[((py * f.width + px) * 4) as usize])
-                                            * 0.5;
-                                    }
-                                }
-                                let u = v.clamp(0.0, 255.0) as u8;
-                                rgba.extend_from_slice(&[u, u, u, 255]);
-                            }
-                        }
-                        Frame {
-                            width: W,
-                            height: H,
-                            rgba,
-                        }
-                    }),
-                )
-            })
-            .collect();
-        let rig = Arc::new(FakeRig::new(fake_cams));
-        let mut hub = CameraHub::new(Arc::clone(&rig) as Arc<_>);
-        let start = Instant::now();
-        for &(name, _) in cameras {
-            assert!(eventually(|| hub.ensure(name, start).is_some()));
-        }
-        let mut check = Check::start(
-            editor,
-            cameras.iter().map(|&(n, _)| n.to_string()).collect(),
-            &[projector.to_string()],
-        );
-        let mut now = start;
-        let mut over = false;
-        for _ in 0..600 {
-            let on = editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f));
-            shown.lock().unwrap().push(on);
-            for i in 0..cameras.len() {
-                rig.camera(i).advance();
-            }
-            over = check.tick(editor, &mut hub, now);
-            if over {
-                break;
-            }
-            let asked = Instant::now();
-            while !over && check.is_thinking() {
-                assert!(asked.elapsed() < Duration::from_mins(1), "an answer");
-                std::thread::sleep(Duration::from_millis(2));
-                over = check.tick(editor, &mut hub, now);
-            }
-            if over {
-                break;
-            }
-            now += Duration::from_millis(66);
-        }
-        assert!(over, "check must finish");
-    }
-
-    #[test]
-    #[allow(clippy::too_many_lines)]
-    fn every_row_of_the_trust_table_gives_the_right_answer() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut p = demo_project();
-        p.outputs.push(lumap_core::project::Output {
-            id: "right".into(),
-            ..p.outputs[0].clone()
-        });
-        p.camera.device = "main-cam".into();
-        p.camera.views.push(CameraSlot {
-            id: "side".into(),
-            name: "Side camera".into(),
-            kind: CameraKind::Device {
-                device: "side-cam".into(),
-            },
-            role: CameraRole::SecondView,
-            view: lumap_core::camview::CameraView::default(),
-            beam_dimming: false,
-            looks_at: None,
-            night_vision: lumap_core::project::NightVisionMode::default(),
-        });
-        let mut e = Editor::new(p, None);
-        e.sightings.sync(dir.path());
-        let mut scan = crate::scan::leaning_scan("left");
-        scan.stats.camera = "main-cam".into();
-        e.scans.put(scan);
-
-        // 1. Never proved.
-        let t = trust(&e, "main-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t.kind, TrustKind::NeverProved);
-        assert_eq!(t.wall, WallTrust::None);
-        assert!(t.presence);
-        assert_eq!(t.action, Some("Check it"));
-
-        // Run sighting check on left: main sees left, side does not see left.
-        run_check_with(
-            &mut e,
-            &[("main-cam", true), ("side-cam", false)],
-            "left",
-            false,
-        );
-
-        // 2. Proved and scan is its own.
-        let t = trust(&e, "main-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t.kind, TrustKind::ProvedAndScanned);
-        assert_eq!(t.wall, WallTrust::Exact);
-        assert!(t.presence);
-
-        // 3. Proved, not scanned (check main on right, which has no scan).
-        run_check_with(
-            &mut e,
-            &[("main-cam", true), ("side-cam", true)],
-            "right",
-            false,
-        );
-        let t = trust(&e, "main-cam", "right", &CameraLiveStatus::default());
-        assert_eq!(t.kind, TrustKind::SeesBoth);
-        assert_eq!(t.wall, WallTrust::Rough);
-        // On a single-projector setup, proved-not-scanned yields ProvedNotScanned.
-        let t_side_right = trust(&e, "side-cam", "right", &CameraLiveStatus::default());
-        assert_eq!(t_side_right.kind, TrustKind::ProvedNotScanned);
-        assert_eq!(t_side_right.wall, WallTrust::Rough);
-
-        // 4. Sees another projector (side sees right, not left).
-        let t_side_left = trust(&e, "side-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t_side_left.kind, TrustKind::SeesOtherProjector);
-        assert_eq!(t_side_left.wall, WallTrust::None);
-        assert!(t_side_left.why.contains("Sees right, not left"));
-
-        // 5. Two projectors in view (main sees both left & right).
-        let t_both = trust(&e, "main-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t_both.kind, TrustKind::SeesBoth);
-        assert_eq!(t_both.wall, WallTrust::Exact);
-
-        // 6. Does not see any projector.
-        let mut away_proj = demo_project();
-        away_proj.outputs.truncate(1);
-        away_proj.camera.device = "away-cam".into();
-        let mut e_away = Editor::new(away_proj, None);
-        e_away.sightings.sync(dir.path());
-        run_check_with(&mut e_away, &[("away-cam", false)], "left", false);
-        let t_no = trust(&e_away, "away-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t_no.kind, TrustKind::DoesNotSee);
-        assert_eq!(t_no.wall, WallTrust::None);
-        assert_eq!(t_no.action, Some("Aim it"));
-
-        // 7. Cannot tell (daylight): uses rough last places while still room matches.
-        let mut e_bright = Editor::new(demo_project(), None);
-        e_bright.sightings.sync(dir.path());
-        let mut scan_b = crate::scan::leaning_scan("left");
-        scan_b.stats.camera = "bright-cam".into();
-        e_bright.scans.put(scan_b);
-        run_check_with(&mut e_bright, &[("bright-cam", true)], "left", true);
-        let t_bright = trust(
-            &e_bright,
-            "bright-cam",
-            "left",
-            &CameraLiveStatus {
-                still_room_matches: Some(true),
-                checked_at: Some("18:05".into()),
-                ..CameraLiveStatus::default()
-            },
-        );
-        assert_eq!(t_bright.kind, TrustKind::CannotTell);
-        assert_eq!(t_bright.wall, WallTrust::Rough);
-        assert!(t_bright.why.contains("18:05"));
-
-        // 8. Lost the proof (nudged).
-        let t_lost = trust(
-            &e,
-            "side-cam",
-            "right",
-            &CameraLiveStatus {
-                nudge_lost: true,
-                takeover_camera: Some("The phone".into()),
-                ..CameraLiveStatus::default()
-            },
-        );
-        assert_eq!(t_lost.kind, TrustKind::LostProof);
-        assert_eq!(t_lost.wall, WallTrust::None);
-        assert!(t_lost.presence);
-        assert!(t_lost.why.contains("The phone has taken over"));
-        assert_eq!(t_lost.action, Some("Check it"));
-
-        // 9. Being carried.
-        let t_carry = trust(
-            &e,
-            "main-cam",
-            "left",
-            &CameraLiveStatus {
-                being_carried: true,
-                ..CameraLiveStatus::default()
-            },
-        );
-        assert_eq!(t_carry.kind, TrustKind::BeingCarried);
-        assert_eq!(t_carry.wall, WallTrust::None);
-        assert!(!t_carry.presence);
-        assert!(t_carry.cannot_say_empty);
-
-        // 10. Seeing itself in a mirror.
-        let t_ref = trust(
-            &e,
-            "main-cam",
-            "left",
-            &CameraLiveStatus {
-                reflection: true,
-                ..CameraLiveStatus::default()
-            },
-        );
-        assert_eq!(t_ref.kind, TrustKind::SeeingReflection);
-        assert_eq!(t_ref.wall, WallTrust::None);
-        assert!(!t_ref.presence);
-
-        // 11. Black, stuck, gone.
-        let t_dead = trust(
-            &e,
-            "main-cam",
-            "left",
-            &CameraLiveStatus {
-                healthy: false,
-                ..CameraLiveStatus::default()
-            },
-        );
-        assert_eq!(t_dead.kind, TrustKind::Unusable);
-        assert_eq!(t_dead.wall, WallTrust::None);
-        assert!(!t_dead.presence);
-        assert!(t_dead.cannot_say_empty);
-
-        // 12. Sees part of it (only half the squares seen).
-        let mut part_proj = demo_project();
-        part_proj.outputs.truncate(1);
-        part_proj.camera.device = "part-cam".into();
-        let mut e_part = Editor::new(part_proj, None);
-        e_part.sightings.sync(dir.path());
-        let mut scan_p = crate::scan::leaning_scan("left");
-        scan_p.stats.camera = "part-cam".into();
-        e_part.scans.put(scan_p);
-        run_check_part(&mut e_part, &[("part-cam", true)], "left", false, true);
-        let t_part = trust(&e_part, "part-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t_part.kind, TrustKind::SeesPart);
-        assert_eq!(t_part.wall, WallTrust::Exact);
-        assert!(t_part.where_mask.is_some());
-
-        // 13. Meant for people & Meant for a desk.
-        e.edit(|p| p.camera.set_looks_at("side-cam", LooksAt::People));
-        let t_ppl = trust(&e, "side-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t_ppl.kind, TrustKind::MeantForPeople);
-        assert_eq!(t_ppl.wall, WallTrust::None);
-        assert!(t_ppl.presence);
-
-        e.edit(|p| p.camera.set_looks_at("side-cam", LooksAt::Desk));
-        let t_desk = trust(&e, "side-cam", "left", &CameraLiveStatus::default());
-        assert_eq!(t_desk.kind, TrustKind::MeantForDesk);
-        assert_eq!(t_desk.wall, WallTrust::None);
-        assert!(!t_desk.presence);
-        assert!(t_desk.desk_draw);
-    }
-}
+#[path = "trust_tests.rs"]
+mod tests;

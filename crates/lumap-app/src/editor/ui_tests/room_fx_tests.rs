@@ -359,7 +359,7 @@ fn big_moment_now_is_a_button_on_effects_that_have_one() {
     set_test_preview(&mut h, &arcs);
     // On no wall it says so, and the press goes nowhere.
     assert!(h
-        .query_by_label_contains("Nothing on the wall shows this now")
+        .query_by_label_contains("Nothing on the wall shows this effect now")
         .is_some());
     click(&mut h, NOW);
     assert_eq!(h.state().editor.moments.asked_at(&arcs), None);

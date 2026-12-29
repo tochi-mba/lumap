@@ -216,3 +216,109 @@ fn dead_zone_note(ui: &mut egui::Ui, editor: &Editor, id: &str) {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::super::super::canvas::CanvasState;
+    use super::super::{Actions, PanelState};
+    use super::content::{apply_tile_to_surfaces, library_contents, Filter, Tile};
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+    use lumap_core::pet::PetPose;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn clicking_pet_tile_for_two_surfaces_makes_two_independent_pets() {
+        let mut editor = Editor::new(demo_project(), None);
+        let s1 = editor.project.surfaces[0].id.clone();
+        let s2 = editor.project.surfaces[1].id.clone();
+        editor.selection = Selection::Surface {
+            id: s1.clone(),
+            mask: None,
+        };
+        let mut panels = PanelState::default();
+        panels.library.filter = Filter::Creatures3d;
+        let canvas = CanvasState::default();
+        let actions = Actions::default();
+        let mut applied = false;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::Vec2::new(420.0, 640.0))
+            .build_ui_state(
+                move |ui,
+                      (ed, ps, cv, act): &mut (Editor, PanelState, CanvasState, Actions)| {
+                    if !applied {
+                        crate::theme::apply(ui.ctx());
+                        applied = true;
+                    }
+                    library_contents(ui, ed, ps, cv, act);
+                },
+                (editor, panels, canvas, actions),
+            );
+        h.input_mut().time = Some(1.0);
+        h.run_steps(2);
+        h.get_by_label("Mote Pet").click();
+        h.run_steps(2);
+        let pet1 = h.state().0.project.surface(&s1).unwrap().source.clone();
+
+        h.state_mut().0.selection = Selection::Surface {
+            id: s2.clone(),
+            mask: None,
+        };
+        h.input_mut().time = Some(2.0);
+        h.run_steps(2);
+        h.get_by_label("Mote Pet").click();
+        h.run_steps(2);
+        let pet2 = h.state().0.project.surface(&s2).unwrap().source.clone();
+        assert_ne!(pet1, pet2);
+
+        h.state_mut().0.edit_source(&pet1, |k| {
+            if let SourceKind::Pet(cfg) = k {
+                cfg.pose = PetPose::Sleep;
+                cfg.set_kind(PetKind::Cat);
+                if let Some(look) = cfg.look.as_mut() {
+                    look.name = "Mittens".into();
+                }
+            }
+        });
+        let SourceKind::Pet(first) = &h.state().0.project.source(&pet1).unwrap().kind else {
+            panic!("expected first pet");
+        };
+        let SourceKind::Pet(second) = &h.state().0.project.source(&pet2).unwrap().kind else {
+            panic!("expected second pet");
+        };
+        assert_eq!(first.pose, PetPose::Sleep);
+        assert_eq!(first.called(), "Mittens");
+        assert_eq!(second.pose, PetPose::Idle);
+        assert!(second.look.is_none());
+    }
+
+    #[test]
+    fn creature_tiles_share_across_multi_selection_and_looks_stay_shared() {
+        let mut editor = Editor::new(demo_project(), None);
+        let s1 = editor.project.surfaces[0].id.clone();
+        let s2 = editor.project.surfaces[1].id.clone();
+        let s3 = editor.project.surfaces[2].id.clone();
+
+        apply_tile_to_surfaces(&mut editor, &Tile::Pet, &[s1.clone(), s2.clone()]);
+        let shared_pet = editor.project.surface(&s1).unwrap().source.clone();
+        assert_eq!(editor.project.surface(&s2).unwrap().source, shared_pet);
+        apply_tile_to_surfaces(&mut editor, &Tile::Pet, std::slice::from_ref(&s3));
+        assert_ne!(editor.project.surface(&s3).unwrap().source, shared_pet);
+
+        let globe = Tile::Illusion(IllusionShape::Globe);
+        apply_tile_to_surfaces(&mut editor, &globe, &[s1.clone(), s2.clone()]);
+        let shared_il = editor.project.surface(&s1).unwrap().source.clone();
+        assert_eq!(editor.project.surface(&s2).unwrap().source, shared_il);
+        apply_tile_to_surfaces(&mut editor, &globe, std::slice::from_ref(&s3));
+        assert_ne!(editor.project.surface(&s3).unwrap().source, shared_il);
+
+        let look = Tile::Look(0);
+        apply_tile_to_surfaces(&mut editor, &look, std::slice::from_ref(&s1));
+        apply_tile_to_surfaces(&mut editor, &look, std::slice::from_ref(&s2));
+        assert_eq!(
+            editor.project.surface(&s1).unwrap().source,
+            editor.project.surface(&s2).unwrap().source
+        );
+    }
+}

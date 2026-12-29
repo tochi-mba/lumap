@@ -537,3 +537,207 @@ fn drift_realign_triggers_two_photo_put_back_not_scan() {
         "Re-align must not start a full scan"
     );
 }
+
+#[test]
+fn verdict_and_closing_check_render_word_sentence_and_details() {
+    use lumap_session::scan::data::LensInfo;
+    use lumap_session::scan::session::story::RepeatReason;
+
+    let cases = [
+        (0.92, None, "OK Good", "92 %"),
+        (0.45, None, "! Usable", "45 %"),
+        (0.06, None, "X Scan again", "6 %"),
+        (
+            0.96,
+            Some(RepeatReason::CameraMoved),
+            "X Scan again",
+            "camera moved during the scan",
+        ),
+    ];
+    for (coverage, closing, badge, snippet) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let editor = Editor::new(demo_project(), None);
+        let mut session = ScanSession::start(
+            Kind::Full,
+            &editor,
+            &[],
+            "",
+            dir.path().to_path_buf(),
+            Instant::now(),
+        );
+        session.set_closing_check_for_test(closing);
+        let mut scan = lumap_session::scan::leaning_scan("left");
+        scan.stats.coverage = coverage;
+        scan.stats.mean_contrast = 40.0;
+        scan.stats.troubles.clear();
+        scan.stats.lens = Some(LensInfo {
+            k1: 0.0,
+            k2: 0.0,
+            cx: 16.0,
+            cy: 12.0,
+            scale: 20.0,
+            rms_before: 1.2,
+            rms_after: 0.45,
+        });
+        let mut pointing = spots::Pointing::default();
+        let mut hovered = None;
+        let mut menu = |_ui: &mut egui::Ui| {};
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(520.0, 520.0))
+            .build_ui(|ui| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                }
+                let about = Facts {
+                    session: &session,
+                    scan: &scan,
+                    places: &[],
+                    cut: None,
+                    focus_stats: None,
+                    took: None,
+                    planes: None,
+                };
+                let mut scan_again = false;
+                let _ = facts(
+                    ui,
+                    &about,
+                    &mut pointing,
+                    &mut hovered,
+                    &mut scan_again,
+                    &mut menu,
+                );
+            });
+        h.run_steps(2);
+        assert!(h.query_by_label(badge).is_some(), "missing badge {badge}");
+        assert!(
+            h.query_by_label_contains(snippet).is_some(),
+            "missing sentence containing {snippet}"
+        );
+        if closing.is_some() {
+            h.get_by_label("Scan details").click();
+            h.run_steps(2);
+            assert!(h.query_by_label_contains("Decoded:").is_some());
+            assert!(h.query_by_label_contains("Contrast: 40.0 levels").is_some());
+            assert!(h.query_by_label_contains("Lens residual: 0.45 px").is_some());
+            assert!(h.query_by_label_contains("Closing check failed").is_some());
+        }
+    }
+}
+
+#[test]
+fn found_faces_fill_and_dash_doubtful_outlines() {
+    use lumap_core::geom::Vec2;
+    use lumap_session::scan::map_room::{Doubt, Standing};
+
+    let quad = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        vec![
+            Vec2::new(x0, y0),
+            Vec2::new(x1, y0),
+            Vec2::new(x1, y1),
+            Vec2::new(x0, y1),
+        ]
+    };
+    let places = vec![
+        Place {
+            index: 0,
+            name: "Door".into(),
+            outline: quad(0.05, 0.1, 0.35, 0.9),
+            standing: Standing::On,
+            doubt: None,
+        },
+        Place {
+            index: 1,
+            name: "Slant".into(),
+            outline: quad(0.55, 0.1, 0.85, 0.9),
+            standing: Standing::Off,
+            doubt: Some(Doubt::Shallow),
+        },
+    ];
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let pic = Rect::from_min_size(Pos2::ZERO, egui::vec2(320.0, 180.0));
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(pic),
+            ..Default::default()
+        },
+        |ui| {
+            let painter = ui.painter_at(pic);
+            let still = found(&painter, pic, &places, 10.0);
+            assert!(!still, "all faces finished drawing at age 10 s");
+        },
+    );
+    output.textures_delta.clear();
+    let mut filled_paths = 0usize;
+    let mut line_shapes = 0usize;
+    for clipped in output.shapes {
+        match clipped.shape {
+            egui::Shape::Path(p) if p.fill != Color32::TRANSPARENT => filled_paths += 1,
+            egui::Shape::Path(_) | egui::Shape::LineSegment { .. } => line_shapes += 1,
+            _ => {}
+        }
+    }
+    assert!(
+        filled_paths >= 2,
+        "expected filled polygons for both chosen and left-out faces, got {filled_paths}"
+    );
+    assert!(
+        line_shapes >= 4,
+        "expected solid outline plus dashed segments for doubtful face, got {line_shapes}"
+    );
+}
+
+#[test]
+fn fallback_gamma_response_notice_shows_on_done_facts() {
+    let dir = tempfile::tempdir().unwrap();
+    let editor = Editor::new(demo_project(), None);
+    let session = ScanSession::start(
+        Kind::Full,
+        &editor,
+        &[],
+        "",
+        dir.path().to_path_buf(),
+        Instant::now(),
+    );
+    let mut scan = lumap_session::scan::leaning_scan("left");
+    scan.stats.response = Some(lumap_session::scan::data::ResponseInfo {
+        knots: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0],
+        edge_pull_px: 0.0,
+        usable_edges: 0,
+        used_fallback: true,
+    });
+    let mut pointing = spots::Pointing::default();
+    let mut hovered = None;
+    let mut menu = |_ui: &mut egui::Ui| {};
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(520.0, 420.0))
+        .build_ui(|ui| {
+            if ui.ctx().cumulative_frame_nr() == 0 {
+                crate::theme::apply(ui.ctx());
+            }
+            let about = Facts {
+                session: &session,
+                scan: &scan,
+                places: &[],
+                cut: None,
+                focus_stats: None,
+                took: None,
+                planes: None,
+            };
+            let mut scan_again = false;
+            let _ = facts(
+                ui,
+                &about,
+                &mut pointing,
+                &mut hovered,
+                &mut scan_again,
+                &mut menu,
+            );
+        });
+    h.run_steps(2);
+    let expected = lumap_vision::exposure::response::FALLBACK_NOTICE;
+    assert!(
+        h.query_by_label(expected).is_some(),
+        "missing fallback gamma notice: {expected}"
+    );
+}

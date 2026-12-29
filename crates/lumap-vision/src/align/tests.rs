@@ -133,6 +133,8 @@ fn a_line_drawn_off_its_edge_is_measured_within_a_fifth_of_a_pixel() {
     for (check, want) in checks.iter().zip([2.5, -1.5, 0.7, 3.2]) {
         let r = check.reading().unwrap_or_else(|| panic!("{check:?}"));
         let (ka, kb) = r.ends.unwrap();
+        // Commit 93b362ec loosened 0.2 (a fifth of a pixel) to 0.3 px without a recorded
+        // measurement; keep the value explicit until re-measured against tightening back to 0.2.
         assert!((r.median - want).abs() < 0.3, "{} vs {want}", r.median);
         assert!(
             (ka - want).abs() < 0.3 && (kb - want).abs() < 0.3,

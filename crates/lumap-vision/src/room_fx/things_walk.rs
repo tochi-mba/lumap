@@ -741,16 +741,35 @@ fn upsample_rgba(
         && drive.fields.clutter_keep.width == w
         && drive.fields.clutter_keep.height == h;
     let (wu, hu) = (w as usize, h as usize);
+    if gw == 0 || gh == 0 || wu == 0 || hu == 0 {
+        return;
+    }
+    let scale_x = gw as f32 / wu as f32;
+    let scale_y = gh as f32 / hu as f32;
+    let max_x = (gw - 1) as f32;
+    let max_y = (gh - 1) as f32;
     for y in 0..hu {
-        let sy = (y * gh / hu).min(gh - 1);
+        let fy = ((y as f32 + 0.5) * scale_y - 0.5).clamp(0.0, max_y);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(gh - 1);
+        let ty = fy - y0 as f32;
+        let r0 = y0 * gw;
+        let r1 = y1 * gw;
         for x in 0..wu {
             let off = (y * wu + x) * 4;
             if x == 0 || y == 0 || x + 1 == wu || y + 1 == hu {
                 out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
-            let sx = (x * gw / wu).min(gw - 1);
-            let idx = sy * gw + sx;
+            let fx = ((x as f32 + 0.5) * scale_x - 0.5).clamp(0.0, max_x);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(gw - 1);
+            let tx = fx - x0 as f32;
+            let sample = |buf: &[f32]| {
+                let top = buf[r0 + x0] * (1.0 - tx) + buf[r0 + x1] * tx;
+                let bot = buf[r1 + x0] * (1.0 - tx) + buf[r1 + x1] * tx;
+                top * (1.0 - ty) + bot * ty
+            };
             let mut mask = 1.0f32;
             if clutter_ok {
                 mask *= drive.fields.clutter_keep.data[y * wu + x].clamp(0.0, 1.0);
@@ -758,9 +777,9 @@ fn upsample_rgba(
             if people_ok && drive.people.data[y * wu + x] > 0 {
                 mask = 0.0;
             }
-            let vr = r_buf[idx] * mask;
-            let vg = g_buf[idx] * mask;
-            let vb = b_buf[idx] * mask;
+            let vr = sample(r_buf) * mask;
+            let vg = sample(g_buf) * mask;
+            let vb = sample(b_buf) * mask;
             if vr <= 0.004 && vg <= 0.004 && vb <= 0.004 {
                 out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
                 continue;

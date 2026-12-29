@@ -156,6 +156,13 @@ fn lock_bar(
                     }
                     recorder(ui, editor, state);
                     put_back(ui, editor, actions);
+                    let hands_slow = state
+                        .try_hand
+                        .news
+                        .as_ref()
+                        .is_some_and(|n| n.sight == lumap_session::hand_sight::HandSight::Slow);
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(hands_pill::slow_key(), hands_slow));
                     hands_pill::pill(ui, editor, editor.sources.time());
                     let lab_action = crate::editor::lab::pill::pill_and_popover(
                         ui,

@@ -152,6 +152,9 @@ impl ApplicationHandler<UserEvent> for Loop<'_> {
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(told) = self.told.borrow().as_ref() {
+            told.heartbeat.expect_frame(false);
+        }
         self.inner.suspended(event_loop);
         self.rests();
     }

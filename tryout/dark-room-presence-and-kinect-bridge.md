@@ -83,7 +83,5 @@ Takes about 20 minutes. You stand in the projector's light: do not look into its
   and `kinect-empty-mask-must-not-mean-nobody`.
 - `/lumap/stage/touch/<id>` is sent, but for somebody staying in a camera zone, not for a
   finger on the wall: this sheet used to say otherwise.
-- The three to-dos this sheet used to name (`vision-osc-multi-hand-touch-and-viewer`,
-  `kinect-dark-room-bridge`, `external-depth-and-body-input`) never were in `todo/`.
 - Open to-dos for the dark: `vision-ir-dark-room-presence-and-hands`,
   `hands-no-false-signs-in-a-full-room`.

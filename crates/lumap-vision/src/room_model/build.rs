@@ -87,7 +87,9 @@ pub fn build_model(
         cand.outline = clean_polygon(&cand.outline);
         let area = polygon_area(&cand.outline);
         // A folded camera contour must not invalidate the other faces in this scan.
-        if cand.outline.len() >= 3 && area > 1.0 && !super::validate::self_intersects(&cand.outline)
+        if cand.outline.len() >= 3
+            && is_supported_candidate(&cand.outline, area, &cand.edge_hints)
+            && !super::validate::self_intersects(&cand.outline)
         {
             normalized.push((cand, area));
         }
@@ -164,6 +166,27 @@ const MIN_CHILD_SEEN: f64 = 0.30;
 /// Minimum shorter bounding-box side (projector px) for a facet face from `bridge_missed_facets`.
 const MIN_FACET_SIDE_PX: f64 = 60.0;
 const MIN_FACET_SOLIDITY: f64 = 0.80;
+/// Minimum polygon area (projector px^2) for any candidate kept by [`build_model`].
+const MIN_CANDIDATE_AREA: f64 = 64.0;
+/// Minimum shorter bounding-box side (projector px) below which weak-support slivers are dropped.
+const MIN_SLIVER_SIDE_PX: f64 = 12.0;
+/// Minimum mean edge visibility required to keep a thin sliver narrower than [`MIN_SLIVER_SIDE_PX`].
+const MIN_SLIVER_SEEN: f64 = 0.35;
+/// Minimum edge visibility required before a matched edge can refine a shared [`RoomLine`].
+const SNAP_SEEN_MIN: f64 = 0.25;
+/// Support margin required before a stronger measured edge replaces a shared line's geometry.
+const SNAP_SEEN_MARGIN: f64 = 0.15;
+
+/// Rejects isolated specks and thin slivers lacking continuous boundary support.
+pub(super) fn is_supported_candidate(outline: &[Vec2], area: f64, hints: &[EdgeHint]) -> bool {
+    if !area.is_finite() || area < MIN_CANDIDATE_AREA {
+        return false;
+    }
+    if min_bbox_side(outline) < MIN_SLIVER_SIDE_PX && mean_seen(hints) < MIN_SLIVER_SEEN {
+        return false;
+    }
+    true
+}
 
 /// Rejects narrow glare slivers and jagged squiggles using bounding-box side and convex solidity.
 pub(super) fn is_solid_shape(outline: &[Vec2], area: f64) -> bool {
@@ -302,19 +325,28 @@ fn min_bbox_side(pts: &[Vec2]) -> f64 {
     (x1 - x0).max(0.0).min((y1 - y0).max(0.0))
 }
 
+fn clamp_unit(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 fn plane_quality_ok(plane: Option<&PlaneFit>, min_flat: f64, min_share: f64) -> bool {
-    plane.is_none_or(|p| p.flat >= min_flat && p.share_fitting >= min_share)
+    plane.is_none_or(|p| {
+        p.flat.is_finite()
+            && p.share_fitting.is_finite()
+            && p.flat >= min_flat
+            && p.share_fitting >= min_share
+    })
 }
 
 pub(super) fn honest_facet_sure(flatness: f64, plane: Option<&PlaneFit>) -> f64 {
-    let base = if flatness.is_finite() {
-        flatness.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let base = clamp_unit(flatness);
     match plane {
         Some(p) => {
-            (base * 0.5 + p.flat.clamp(0.0, 1.0) * 0.25 + p.share_fitting.clamp(0.0, 1.0) * 0.25)
+            (base * 0.5 + clamp_unit(p.flat) * 0.25 + clamp_unit(p.share_fitting) * 0.25)
                 .clamp(0.0, 0.95)
         }
         None => base.clamp(0.0, 0.95),
@@ -420,6 +452,30 @@ fn planes_compatible(a: &[f64; 9], b: &[f64; 9], poly: &[Vec2], tol_px: f64) -> 
     checked >= 3
 }
 
+fn line_error(len: f64, seen: f64) -> [[f64; 2]; 2] {
+    let weight = (seen.clamp(0.05, 1.0) * len.max(1.0)).max(1.0);
+    let sigma_o = 1.0 / weight.sqrt();
+    let sigma_a = (2.0 / len.max(1.0)) * sigma_o;
+    [[sigma_a * sigma_a, 0.0], [0.0, sigma_o * sigma_o]]
+}
+
+fn update_matched_line(line: &mut RoomLine, angle: f64, offset: f64, len: f64, hint: &EdgeHint) {
+    let seen = hint.seen.clamp(0.0, 1.0);
+    if seen >= SNAP_SEEN_MIN && seen > line.seen + SNAP_SEEN_MARGIN {
+        line.angle = angle;
+        line.offset = offset;
+        line.error = line_error(len, seen);
+    }
+    if seen > line.seen {
+        line.seen = seen;
+    }
+    for src in &hint.from {
+        if !line.from.contains(src) {
+            line.from.push(src.clone());
+        }
+    }
+}
+
 fn add_face_lines(
     model: &mut RoomModel,
     spans: &mut Vec<LineSpan>,
@@ -433,35 +489,26 @@ fn add_face_lines(
         let a = outline[i];
         let b = outline[(i + 1) % n];
         let (angle, offset) = RoomLine::from_points(a, b)?;
+        let len = a.distance(b).max(1.0);
         let hint = hints.get(i).cloned().unwrap_or_default();
         let reused = find_matching_line(model, spans, plane_id, angle, offset, a, b, &loop_ids);
         let line_id = if let Some(existing_id) = reused {
             if let Some(line) = model.line.iter_mut().find(|l| l.id == existing_id) {
-                if hint.seen > line.seen {
-                    line.seen = hint.seen.clamp(0.0, 1.0);
-                }
-                for src in &hint.from {
-                    if !line.from.contains(src) {
-                        line.from.push(src.clone());
-                    }
-                }
+                update_matched_line(line, angle, offset, len, &hint);
             }
             existing_id
         } else {
             let id = format!("l{}", model.line.len());
-            let len = a.distance(b).max(1.0);
-            let weight = (hint.seen.clamp(0.05, 1.0) * len).max(1.0);
-            let sigma_o = 1.0 / weight.sqrt();
-            let sigma_a = (2.0 / len) * sigma_o;
+            let seen = hint.seen.clamp(0.0, 1.0);
             model.line.push(RoomLine {
                 id: id.clone(),
                 angle,
                 offset,
-                error: [[sigma_a * sigma_a, 0.0], [0.0, sigma_o * sigma_o]],
+                error: line_error(len, seen),
                 kind: hint.kind,
                 plane: plane_id.to_string(),
                 behind: hint.behind,
-                seen: hint.seen.clamp(0.0, 1.0),
+                seen,
                 from: hint.from,
             });
             spans.push(LineSpan {

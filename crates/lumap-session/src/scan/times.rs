@@ -52,6 +52,12 @@ impl Timing {
         Duration::from_millis(self.lag_ms)
     }
 
+    /// The delay in whole milliseconds.
+    #[must_use]
+    pub const fn as_ms(&self) -> u64 {
+        self.lag_ms
+    }
+
     /// The readout under a camera.
     #[must_use]
     pub fn words(&self, now: SystemTime) -> String {
@@ -107,6 +113,12 @@ impl CameraTimes {
     #[must_use]
     pub fn get(&self, camera: &str) -> Option<&Timing> {
         self.by.get(camera)
+    }
+
+    /// `camera`'s measured delay in milliseconds, or `0` when not yet measured.
+    #[must_use]
+    pub fn lag_ms(&self, camera: &str) -> u64 {
+        self.by.get(camera).map_or(0, Timing::as_ms)
     }
 
     /// Keeps `camera`'s delay.

@@ -354,36 +354,7 @@ impl LumapApp {
             }
             v
         }) {
-            self.editor.sources.acknowledge_late(&id);
-            let mut label = id.clone();
-            let mut lowered_fps = None;
-            if let Some(src) = self.editor.project.sources.iter_mut().find(|s| s.id == id) {
-                match &mut src.kind {
-                    lumap_core::project::SourceKind::Generator { pattern, .. } => {
-                        label = pattern.label().to_string();
-                    }
-                    lumap_core::project::SourceKind::Screen(share) => {
-                        if !share.called.is_empty() {
-                            label.clone_from(&share.called);
-                        }
-                        if share.fps > 15 {
-                            share.fps = (share.fps / 2).max(15);
-                            lowered_fps = Some(share.fps);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            self.editor.status = if let Some(fps) = lowered_fps {
-                self.editor.dirty = true;
-                self.editor.sources.sync(&self.editor.project);
-                format!("{label}: lowered capture rate to {fps} fps.")
-            } else if self.editor.show_mode {
-                format!("{label} is slow here; live show kept running safely.")
-            } else {
-                self.editor.power.cap_30fps = true;
-                format!("{label} is slow here; capped preview rate to 30 fps to lighten load.")
-            };
+            self.handle_lighter_source(&id);
         }
         self.panels.info_hint = None;
         self.canvas.focus.pause_simulation =
@@ -797,6 +768,19 @@ impl LumapApp {
 
         self.tick_tool(&ctx, now);
         self.editor.stage.says = super::state::wall_says::wall_says(&self.editor, &self.monitors);
+        if self.close_confirmed {
+            if self.live.closing_writer.is_none() {
+                self.live.closing_writer = Some(now);
+                self.editor.prepare_close_flush();
+            }
+            if let Some(started) = self.live.closing_writer {
+                if self.editor.disk_writer_busy()
+                    && now.duration_since(started) >= lumap_session::disk_writer::CLOSE_SAVING_AFTER
+                {
+                    self.editor.status = lumap_session::disk_writer::SAVING_STATUS.into();
+                }
+            }
+        }
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         self.editor.begin_edge_glow();
@@ -850,9 +834,16 @@ impl LumapApp {
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
-            self.finish_spend();
-            self.record_last_night(true);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.editor.poll_disk_writer(now);
+            if self.editor.disk_writer_busy() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.request_repaint_after(Duration::from_millis(25));
+            } else {
+                self.live.closing_writer = None;
+                self.finish_spend();
+                self.record_last_night(true);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
 
         self.ask_for_the_next_frame(&ctx, now);
@@ -868,6 +859,7 @@ impl LumapApp {
     /// is asked for through a projector's window, which brings the editor's frame with it.
     fn ask_for_a_frame(&mut self, ctx: &egui::Context, started: Instant, full_rate: bool) {
         self.show_clock.expect_a_frame();
+        self.heartbeat.expect_frame(true);
         let eco = self.editor.power.cap_30fps && !self.editor.show_mode && !full_rate;
         let frame = pace::frame_for_hz(self.flight.max_refresh_hz(), eco);
         let wait = pace::next_frame_in(started, Instant::now(), frame);
@@ -903,7 +895,10 @@ impl LumapApp {
         {
             self.ask_for_a_frame(ctx, now, optical);
         } else if self.live.gamepad.is_some() {
+            self.heartbeat.expect_frame(true);
             ctx.request_repaint_after(Duration::from_millis(500));
+        } else {
+            self.heartbeat.expect_frame(false);
         }
         if !self.panels.home && !self.editor.content_trouble().is_empty() {
             ctx.request_repaint_after(super::trouble_marks::LOOK_AGAIN);

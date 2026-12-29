@@ -165,6 +165,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     for m in mappings {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} → {}", m.key.label(), address(&m.address))).small());
+            if lumap_core::recording_consent::is_recording_address(&m.address) {
+                ui.label(
+                    RichText::new(lumap_core::recording_consent::MOVEMENT_RECORD_NOTICE)
+                        .color(crate::theme::WARNING)
+                        .small(),
+                );
+            }
             let what = super::camera_learn::name(&m.key);
             ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
                 let forget_btn = ui

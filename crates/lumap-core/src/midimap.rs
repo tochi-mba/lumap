@@ -246,6 +246,7 @@ pub fn learn_presets(project: &Project) -> Vec<LearnPreset> {
         LearnPreset::new("Ambient brightness", "/ambient/level", Fader),
         LearnPreset::new("Ambient sound level", "/ambient/sound_level", Fader),
         LearnPreset::new("Ambient on or away", "/ambient/toggle", Button),
+        // Stopping during a live show needs a second press within 2 seconds (see `recording_consent`).
         LearnPreset::new("Record on or off", "/record/toggle", Button),
         LearnPreset::new("Big moment now", "/show/moment", Button),
     ];

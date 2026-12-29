@@ -1,3 +1,10 @@
+# Shared CI profile: fail hung tests cleanly with their name, report leaky tests without
+# turning them into hard failures, and never retry so real races stay visible.
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 5, grace-period = "10s" }
+leak-timeout = { period = "500ms", result = "pass" }
+retries = 0
+
 # Run the longest tests first, so that short ones fill the places left at the end of the run.
 # Measured on Windows, Linux and default features in Actions run 50972284599.
 [[profile.ci.overrides]]
@@ -13,3 +20,14 @@ priority = 50
 [[profile.ci.overrides]]
 filter = 'test(slow_source_leaves_other_sources_on_time) | test(content_thread_slow_300ms_source) | test(stalled_companion_view_and_oversized_small_post)'
 threads-required = "num-cpus"
+
+# Sharded CI runs inherit all overrides from `ci` and write a JUnit report under
+# `target/nextest/ci-shard/junit.xml` without needing a generated temp config file.
+[profile.ci-shard]
+inherits = "ci"
+fail-fast = false
+
+[profile.ci-shard.junit]
+path = "junit.xml"
+store-success-output = false
+store-failure-output = true

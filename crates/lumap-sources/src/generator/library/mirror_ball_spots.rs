@@ -18,6 +18,8 @@ use crate::{AudioPulse, Frame};
 use std::f64::consts::{FRAC_PI_4, TAU};
 use std::sync::Arc;
 
+/// Default total spots on a square wall (`dial = None`).
+const DEFAULT_SPOTS: f64 = 110.0;
 /// How many seconds one turn of the ball lasts at speed 1. At speed 10 the fullest row
 /// ([`AROUND`]) then crosses a place 2.5 times a second, and four crossings, each mirror as far
 /// out of true as [`SLACK`] lets it be, still take more than a second.
@@ -47,6 +49,35 @@ const SWELL: f64 = 0.05;
 /// the picture's brightness is its 2.2nd root.
 const DIMMING: f64 = 3.0 / 2.2;
 
+/// Effective row count, mirror density, and turn period scaled from the spots dial.
+/// `turn` slows proportionally when `around` grows so speed 10 stays under 3 crossings/s.
+#[derive(Debug, Clone, Copy)]
+struct Layout {
+    rows: usize,
+    around: f64,
+    turn: f64,
+}
+
+impl Layout {
+    fn from_dial(dial: Option<f32>) -> Self {
+        let Some(value) = dial else {
+            return Self {
+                rows: ROWS,
+                around: AROUND,
+                turn: TURN,
+            };
+        };
+        let spots = lumap_core::project::GeneratorKind::MirrorBallSpots
+            .dial()
+            .map_or(DEFAULT_SPOTS, |d| d.value(Some(value)));
+        let scale = (spots / DEFAULT_SPOTS).sqrt();
+        let rows = (ROWS as f64 * scale).round().clamp(5.0, 13.0) as usize;
+        let around = (AROUND * scale).clamp(10.0, 25.0);
+        let turn = TURN * (around / AROUND).max(1.0);
+        Self { rows, around, turn }
+    }
+}
+
 /// Where a ball in front of a wall of some shape throws its beams.
 #[derive(Debug, Clone, Copy)]
 struct Throw {
@@ -56,6 +87,7 @@ struct Throw {
     step: f64,
     /// Half the angle a beam spreads over, in radians.
     radius: f64,
+    layout: Layout,
 }
 
 /// One beam's spot on the wall, in the square measure from the wall's middle.
@@ -74,19 +106,20 @@ struct Spot {
 impl Throw {
     /// The ball in front of canvas `c`: as far off as makes the corners lean the same whatever
     /// the wall's shape, with rows from its bottom to its top.
-    fn new(c: &Canvas) -> Self {
+    fn new(c: &Canvas, layout: Layout) -> Self {
         let away = 0.5 * c.ax.hypot(c.ay) / SPAN;
-        let step = 2.0 * (0.5 * c.ay / away).atan() / ROWS as f64;
+        let step = 2.0 * (0.5 * c.ay / away).atan() / layout.rows as f64;
         Self {
             away,
             step,
             radius: BEAM * step,
+            layout,
         }
     }
 
     /// How far above the ball's own height the beams of a row go, in radians.
     fn elevation(&self, row: usize) -> f64 {
-        (row as f64 - 0.5 * (ROWS as f64 - 1.0)) * self.step
+        (row as f64 - 0.5 * (self.layout.rows as f64 - 1.0)) * self.step
     }
 
     /// The spot of a beam that goes out `azimuth` to the right of the wall's middle and
@@ -138,32 +171,39 @@ impl Throw {
 /// How many mirrors a row has: fewer the nearer the ball's foot they sit, as on a ball. Lit
 /// from straight below, the row that throws `elevation` up is `(90 - elevation) / 2` degrees
 /// under the ball's middle, so the high rows are the full ones.
-fn mirrors(elevation: f64) -> usize {
-    (AROUND * (FRAC_PI_4 - 0.5 * elevation).cos())
+fn mirrors(around: f64, elevation: f64) -> usize {
+    (around * (FRAC_PI_4 - 0.5 * elevation).cos())
         .round()
         .max(1.0) as usize
 }
 
 /// Which way mirror `k` of `count` in a row sends its beam at `t`, in radians to the right of
 /// the wall's middle, in `-PI..PI`. It comes round again behind the ball, out of sight.
-fn azimuth(row: usize, k: usize, count: usize, t: f64) -> f64 {
+fn azimuth(row: usize, k: usize, count: usize, t: f64, turn: f64) -> f64 {
     let start = hash(row as i64 + 1, 149, 1);
     let set = SLACK * (2.0 * hash((row * 64 + k) as i64 + 1, 151, 2) - 1.0);
-    let share = (k as f64 + start + set) / count as f64 + t / TURN;
+    let share = (k as f64 + start + set) / count as f64 + t / turn;
     (share.rem_euclid(1.0) - 0.5) * TAU
 }
 
 /// The spots of a turning mirror ball sweeping across the wall, a little brighter while the
 /// music is loud.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
+pub(super) fn draw(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+) -> Frame {
     let gain = BRIGHT + SWELL * f64::from(pulse.bass);
-    let throw = Throw::new(&c);
+    let layout = Layout::from_dial(dial);
+    let throw = Throw::new(&c, layout);
     let mut layer = c.layer();
-    for row in 0..ROWS {
+    for row in 0..layout.rows {
         let elevation = throw.elevation(row);
-        let count = mirrors(elevation);
+        let count = mirrors(layout.around, elevation);
         for k in 0..count {
-            if let Some(spot) = throw.land(azimuth(row, k, count, t), elevation) {
+            if let Some(spot) = throw.land(azimuth(row, k, count, t, layout.turn), elevation) {
                 throw.lay(&c, &mut layer, &spot, gain);
             }
         }
@@ -267,16 +307,17 @@ mod tests {
     #[test]
     fn a_spot_leaves_one_side_and_comes_back_at_the_other_after_one_turn() {
         let c = Canvas::new(192, 192);
-        let throw = Throw::new(&c);
+        let layout = Layout::from_dial(None);
+        let throw = Throw::new(&c, layout);
         let (row, steps) = (ROWS / 2, 7200);
         let elevation = throw.elevation(row);
-        let count = mirrors(elevation);
+        let count = mirrors(layout.around, elevation);
         // Where one mirror's spot is across the wall, while any of it is on the wall.
         let seen: Vec<Option<f64>> = (0..steps)
             .map(|i| {
                 let t = TURN * f64::from(i) / f64::from(steps);
                 throw
-                    .land(azimuth(row, 0, count, t), elevation)
+                    .land(azimuth(row, 0, count, t, layout.turn), elevation)
                     .filter(|s| s.at.0.abs() - s.reach.0 < 0.5 * c.ax)
                     .map(|s| s.at.0)
             })
@@ -302,7 +343,7 @@ mod tests {
     #[test]
     fn a_spot_races_and_stretches_to_the_ends_and_gives_the_same_light() {
         let c = Canvas::new(1024, 256);
-        let throw = Throw::new(&c);
+        let throw = Throw::new(&c, Layout::from_dial(None));
         let straight = throw.land(0.0, 0.0).unwrap();
         let leaning = throw.land(FRAC_PI_4, 0.0).unwrap();
         let across = leaning.reach.0 / straight.reach.0;
@@ -326,15 +367,44 @@ mod tests {
     #[test]
     fn the_rows_never_meet_and_no_row_is_over_full() {
         for (w, h) in SHAPES {
-            let throw = Throw::new(&Canvas::new(w, h));
+            let layout = Layout::from_dial(None);
+            let throw = Throw::new(&Canvas::new(w, h), layout);
             assert!(2.0 * throw.radius < throw.step, "{w}x{h}");
-            for row in 0..ROWS {
-                let count = mirrors(throw.elevation(row));
+            for row in 0..layout.rows {
+                let count = mirrors(layout.around, throw.elevation(row));
                 assert!((3..=18).contains(&count), "{count} in row {row}, {w}x{h}");
                 // Three gaps in a row, the mirrors at their ends as close as they may sit: how
                 // long four crossings of one place take at speed 10.
-                let four = (3.0 - 2.0 * SLACK) / count as f64 * TURN / 10.0;
+                let four = (3.0 - 2.0 * SLACK) / count as f64 * layout.turn / 10.0;
                 assert!(four > 1.0, "{four} s for row {row}, {w}x{h}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_spots_dial_scales_density_and_keeps_crossings_under_three_per_second() {
+        let default = draw(5.0, Canvas::new(192, 192), WHITE, AudioPulse::QUIET, None);
+        let at_110 = draw(
+            5.0,
+            Canvas::new(192, 192),
+            WHITE,
+            AudioPulse::QUIET,
+            Some(70.0 / 160.0),
+        );
+        assert_eq!(default, at_110);
+
+        let low = Layout::from_dial(Some(0.0));
+        let high = Layout::from_dial(Some(1.0));
+        assert!(low.rows < ROWS && high.rows > ROWS);
+        assert!(high.turn > TURN);
+        let c = Canvas::new(192, 192);
+        for layout in [low, high] {
+            let throw = Throw::new(&c, layout);
+            assert!(2.0 * throw.radius < throw.step);
+            for row in 0..layout.rows {
+                let count = mirrors(layout.around, throw.elevation(row));
+                let four = (3.0 - 2.0 * SLACK) / count as f64 * layout.turn / 10.0;
+                assert!(four > 1.0, "{four} s for row {row} at {:?}", layout);
             }
         }
     }

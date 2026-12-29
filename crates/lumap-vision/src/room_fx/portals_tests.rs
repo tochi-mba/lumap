@@ -69,9 +69,13 @@ fn the_glow_is_on_the_rim_of_the_cast_shadow_and_leaks_into_it() {
     assert!(bright > 100, "the rim is drawn ({bright} px)");
     // Far out on the wall is true black.
     assert_eq!(out.get(10, 10), [0, 0, 0, 0]);
-    let inside: u32 = (35..55).map(|y| u32::from(out.get(62, y)[3])).sum();
-    let outside: u32 = (35..55).map(|y| u32::from(out.get(57, y)[3])).sum();
-    assert!(inside > outside, "{inside} <= {outside}");
+    let outside: u32 = (35..55).map(|y| u32::from(out.get(59, y)[3])).sum();
+    let inside: u32 = (30..60)
+        .flat_map(|y| (60..100).map(move |x| (x, y)))
+        .map(|(x, y)| u32::from(out.get(x, y)[3]))
+        .sum();
+    assert!(outside > 1000, "outer rim glows brightly: {outside}");
+    assert_eq!(inside, 0, "zero bleed inside solid unreached rectangle");
 }
 
 #[test]
@@ -208,4 +212,23 @@ fn every_lamp_holds_a_gate_of_its_colour_open_and_feels_it_blow() {
     };
     assert!(sum(10, 0) > 2 * sum(10, 2), "red round the first");
     assert!(sum(120, 2) > 2 * sum(120, 0), "blue round the second");
+}
+
+#[test]
+fn portals_never_bleed_inside_solid_unreached_tv_with_gates_and_embers() {
+    let fields = shadowed();
+    let mut portals = ShadowPortals::new(&fields, 4);
+    let mut out = Rgba::default();
+    for i in 0..120 {
+        portals.render(&mut out, &fields, &drive(i));
+        for y in 30..60 {
+            for x in 60..100 {
+                assert_eq!(
+                    out.get(x, y),
+                    [0, 0, 0, 0],
+                    "bleed inside unreached TV at ({x}, {y}) on frame {i}"
+                );
+            }
+        }
+    }
 }

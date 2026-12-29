@@ -71,7 +71,7 @@ fn words(kind: WidgetKind) -> &'static str {
              18:30-20:00 Show\n21:00-22:00 Wind down"
         }
         WidgetKind::StatusTiles => {
-            "Front door: Locked\nLiving room: 21 C\nWasher: Done\nGarage: Open\n\
+            "Living room: 21 C\nDesk lamp: On\nWasher: Done\nStudio: Quiet\n\
              Plants: Water today\nNAS: Online"
         }
         WidgetKind::BreathPacer => "Breathe with the light",

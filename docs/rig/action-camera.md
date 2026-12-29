@@ -138,13 +138,14 @@ A camera that worked before and has stopped: see
   another computer is called without it. An address written in a way two programs could read as two different computers
   (a `#` or a second `@` before the path, a backslash or a space in the address, or an IP address written as one long
   number) is refused. lumap's own picture readers do not follow a camera that sends them on to another address.
-- An `http://` stream decoded by `ffmpeg` with a password goes through a small loopback proxy on `127.0.0.1` with a
-  random per-stream token, so the password stays off `ffmpeg`'s command line and redirects are not followed. An
-  `https://` or RTSP stream is decoded by `ffmpeg`, which is given the password in the address because `ffmpeg` lacks a
-  header option for RTSP credentials and lumap does not terminate TLS for `https://`. Before that, lumap asks an
-  `rtsp://` camera without the password whether it sends callers on to another address, and does not open one that
-  does. A camera that only does so after it has the password, and an `https://` or `rtsps://` one, is not caught by
-  this.
+- Both `http://` and `https://` streams decoded by `ffmpeg` with a password go through a small loopback proxy on
+  `127.0.0.1` with a random per-stream token, so the password stays off `ffmpeg`'s command line and redirects are not
+  followed. For `https://`, the proxy also checks the camera's certificate against the remembered fingerprint for that
+  session scope. An RTSP
+  stream (`rtsp://` or `rtsps://`) is decoded by `ffmpeg`, which is given the password in the address because `ffmpeg`
+  lacks a header option for RTSP credentials. Before that, lumap asks an `rtsp://` camera without the password whether
+  it sends callers on to another address, and does not open one that does. A camera that only does so after it has the
+  password, and an `rtsps://` one, is not caught by this.
 
 </details>
 
@@ -186,19 +187,20 @@ only yours. Without it, lumap has the password until it closes.
   of them. lumap remembers the SHA-256 fingerprint of the certificate first seen for each camera
   address (`scheme://host:port`) and warns when it changes (*"This camera now shows a different
   identity than before. If you did not change it, do not go on."*, with **Use it anyway** and
-  **Stop**). Note: live TLS certificate capture from `https://` and `rtsps://` streams decoded by
-  `ffmpeg` is not yet wired to real camera hardware.
+  **Stop**). `https://` streams with credentials decoded by `ffmpeg` check certificates through
+  the loopback TLS proxy; `rtsps://` streams decoded directly by `ffmpeg` do not yet capture
+  certificates, and neither loopback proxy has been verified on real camera hardware yet.
 - **To take it back:** press **Forget password** on the camera's row. Taking a camera off the list
   keeps its password, so that undo brings back a camera that works; the addresses still
   remembered are under the list of cameras, each with **Forget password**. Undo never brings back
   a forgotten password. During a show, forgetting waits until the show is over. A picture that
   runs goes on until the camera is opened again.
 - **What it does not do:** an address is only an address. On another network, another device may
-  answer at it, and an `http://` camera is told the password unencrypted. While an `rtsp://`,
-  `rtsps://`, or `https://` picture runs (or an `rtsp://` one is tested), other programs you run can
-  read it while the camera is on, because `ffmpeg` takes the password on its command line. Plain
-  `http://` streams decoded by `ffmpeg` use a local loopback proxy so the password stays off
-  `ffmpeg`'s command line (verified with a fake spawner and loopback camera; not yet tested on real
+  answer at it, and an `http://` camera is told the password unencrypted. While an `rtsp://` or
+  `rtsps://` picture runs (or an `rtsp://` one is tested), other programs you run can read it while
+  the camera is on, because `ffmpeg` takes the password on its command line. Plain `http://` and
+  `https://` streams decoded by `ffmpeg` use a local loopback proxy so the password stays off
+  `ffmpeg`'s command line (verified with a fake spawner and loopback proxy; not yet tested on real
   camera hardware).
 
 ## Action cameras over Wi-Fi

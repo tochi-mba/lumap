@@ -13,6 +13,7 @@
 use crate::widget::motion::drift;
 use crate::widget::stage::Stage;
 use crate::{Frame, FrameSource, ShownPlace};
+use lumap_core::clock_hour_moment::{HourMomentSettings, HourMomentState};
 use lumap_core::project::{ClockFace, Project, SourceKind};
 use lumap_core::sun::{SunLocation, SunTimes};
 use std::sync::Arc;
@@ -28,6 +29,7 @@ const DAY: f64 = 86_400.0;
 
 mod art;
 mod flap;
+pub mod hour_moment;
 mod modern;
 mod placed;
 mod poster;
@@ -564,6 +566,17 @@ pub struct ClockSource {
     clock: Box<dyn WallClock>,
     light: Option<crate::room_light::LightAdaptation>,
     drawn: Option<(u64, Arc<Frame>)>,
+    /// Cached hour-moment frame derived from the resting `drawn` frame.
+    moment_drawn: Option<(u64, Arc<Frame>)>,
+    /// Hour-moment settings and state tracker.
+    hour_moment_settings: HourMomentSettings,
+    hour_moment: HourMomentState,
+    /// Whether the room is currently in night hours (suppresses hour moment unless allowed).
+    in_night_hours: bool,
+    /// Whether a show cue is currently holding this clock (suppresses hour moment).
+    cue_holding: bool,
+    /// Set on the first frame of an hour moment when `hour_moment_settings.sound_enabled` is on.
+    pending_hour_sound: bool,
     /// The show's place (the Ambient scene's location); `None` guesses from the time zone.
     place: Option<SunLocation>,
     /// Today's sunrise and sunset, and the local day, offset and place they were worked out for.
@@ -583,12 +596,66 @@ impl ClockSource {
             clock,
             light: None,
             drawn: None,
+            moment_drawn: None,
+            hour_moment_settings: HourMomentSettings::default(),
+            hour_moment: HourMomentState::new(),
+            in_night_hours: false,
+            cue_holding: false,
+            pending_hour_sound: false,
             place: None,
             sun: Some(DEFAULT_SUN),
             sun_for: None,
             shown: None,
             stage: Stage::default(),
         }
+    }
+
+    /// Updates this clock's hour-moment settings.
+    pub fn set_hour_moment_settings(&mut self, settings: HourMomentSettings) {
+        if settings != self.hour_moment_settings {
+            self.hour_moment_settings = settings;
+            self.moment_drawn = None;
+        }
+    }
+
+    /// Returns this clock's current hour-moment settings.
+    #[must_use]
+    pub const fn hour_moment_settings(&self) -> HourMomentSettings {
+        self.hour_moment_settings
+    }
+
+    /// Marks whether the room is currently in night hours.
+    pub fn set_night_hours(&mut self, in_night_hours: bool) {
+        if in_night_hours != self.in_night_hours {
+            self.in_night_hours = in_night_hours;
+            self.moment_drawn = None;
+        }
+    }
+
+    /// Marks whether a show cue is currently holding this clock.
+    pub fn set_cue_holding(&mut self, cue_holding: bool) {
+        if cue_holding != self.cue_holding {
+            self.cue_holding = cue_holding;
+            self.moment_drawn = None;
+        }
+    }
+
+    /// Returns `true` while an hour moment is actively animating.
+    #[must_use]
+    pub const fn is_hour_moment_active(&self) -> bool {
+        self.hour_moment.is_active()
+    }
+
+    /// Returns and clears whether the latest frame crossed the hour with clock sound enabled.
+    pub fn take_hour_sound_trigger(&mut self) -> bool {
+        let fire = self.pending_hour_sound;
+        self.pending_hour_sound = false;
+        fire
+    }
+
+    fn clear_cache(&mut self) {
+        self.drawn = None;
+        self.moment_drawn = None;
     }
 
     /// The clock at `s` seconds since midnight: at the size and shape of its surface, or as the
@@ -636,7 +703,7 @@ impl ClockSource {
         self.sun_for = Some((day, offset, self.place));
         if sun != self.sun {
             self.sun = sun;
-            self.drawn = None;
+            self.clear_cache();
         }
     }
 }
@@ -650,20 +717,54 @@ impl FrameSource for ClockSource {
         if self.look.face == ClockFace::SolarHorizon {
             self.refresh_sun();
         }
+        let moment = self.hour_moment.step(
+            self.look.face,
+            s,
+            &self.hour_moment_settings,
+            self.in_night_hours,
+            self.cue_holding,
+        );
+        if moment.trigger_sound {
+            self.pending_hour_sound = true;
+        }
         let (key, at) = art::frame_key(self.look, s);
-        if let Some((_, frame)) = self.drawn.as_ref().filter(|(drawn, _)| *drawn == key) {
+        let base = if let Some((_, frame)) = self.drawn.as_ref().filter(|(drawn, _)| *drawn == key) {
+            Arc::clone(frame)
+        } else {
+            let frame = self.draw(at, t);
+            self.drawn = Some((key, Arc::clone(&frame)));
+            self.moment_drawn = None;
+            frame
+        };
+        if !moment.active {
+            self.moment_drawn = None;
+            return Some(base);
+        }
+        let mkey = hour_moment::moment_cache_key(key, moment.progress);
+        if let Some((_, frame)) = self
+            .moment_drawn
+            .as_ref()
+            .filter(|(drawn, _)| *drawn == mkey)
+        {
             return Some(Arc::clone(frame));
         }
-        let frame = self.draw(at, t);
-        self.drawn = Some((key, Arc::clone(&frame)));
-        Some(frame)
+        let mut working = (*base).clone();
+        hour_moment::apply_hour_moment(
+            &mut working,
+            moment,
+            self.hour_moment_settings.style,
+            self.look.color,
+        );
+        let out = Arc::new(working);
+        self.moment_drawn = Some((mkey, Arc::clone(&out)));
+        Some(out)
     }
     fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
         let size = |p: Option<ShownPlace>| p.map(ShownPlace::picture);
         let changed = size(place) != size(self.shown);
         self.shown = place;
         if changed {
-            self.drawn = None;
+            self.clear_cache();
         }
         changed
     }
@@ -677,14 +778,14 @@ impl FrameSource for ClockSource {
         if let Some(look) = Look::of(kind) {
             if look != self.look {
                 self.look = look;
-                self.drawn = None;
+                self.clear_cache();
             }
         }
     }
     fn set_room_light(&mut self, adapt: Option<crate::room_light::LightAdaptation>) {
         if adapt != self.light {
             self.light = adapt;
-            self.drawn = None;
+            self.clear_cache();
         }
     }
     fn configure_project(&mut self, project: &Project) {
@@ -695,5 +796,7 @@ impl FrameSource for ClockSource {
 
 #[cfg(test)]
 mod art_tests;
+#[cfg(test)]
+mod hour_moment_tests;
 #[cfg(test)]
 mod tests;

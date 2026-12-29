@@ -281,10 +281,19 @@ impl Pace {
         (ms >= HEAVY_MS).then_some(Heavy::Part(part))
     }
 
-    /// [`said`] for this show at `now`.
+    /// [`said`] for this show at `now`. Never reports `"Smooth"` while any source is late.
     #[must_use]
     pub fn said(&self, now: Instant, sources: &lumap_sources::SourceSet) -> String {
-        said(self.missed.last_minute(now), self.heavy(sources))
+        let missed = self.missed.last_minute(now);
+        let late = sources.late_sources();
+        if missed == 0 && !late.is_empty() {
+            return if late.len() == 1 {
+                format!("{} is slow here", late[0])
+            } else {
+                format!("{} and {} more are slow here", late[0], late.len() - 1)
+            };
+        }
+        said(missed, self.heavy(sources))
     }
 
     /// A frame starts at `now`; `on_air` says whether a show is running, the only time a slow
@@ -721,5 +730,37 @@ mod tests {
             "{line}"
         );
         assert!(line.ends_with(" heavy"), "{line}");
+    }
+
+    #[test]
+    fn pace_said_never_reports_smooth_while_a_source_is_late() {
+        struct SlowOnce(bool);
+        impl lumap_sources::FrameSource for SlowOnce {
+            fn frame(&mut self, _t: f64) -> Option<std::sync::Arc<lumap_sources::Frame>> {
+                if self.0 {
+                    std::thread::sleep(Duration::from_millis(20));
+                    self.0 = false;
+                }
+                Some(std::sync::Arc::new(lumap_sources::Frame::solid(
+                    2,
+                    2,
+                    [0, 0, 0, 255],
+                )))
+            }
+            fn is_live(&self) -> bool {
+                true
+            }
+        }
+        let (mut sources, _) = lumap_sources::SourceSet::open(
+            &lumap_core::project::Project::default(),
+            std::path::Path::new("."),
+        );
+        let pace = Pace::default();
+        let now = Instant::now();
+        sources.insert("winter".into(), Box::new(SlowOnce(true)));
+        sources.poll();
+        assert_eq!(pace.said(now, &sources), "winter is slow here");
+        sources.poll();
+        assert_eq!(pace.said(now, &sources), "Smooth");
     }
 }

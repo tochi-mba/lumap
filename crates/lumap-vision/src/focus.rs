@@ -764,4 +764,30 @@ mod tests {
             3
         );
     }
+
+    #[test]
+    fn blur_sigmas_preserve_anchors_and_cover_intermediate_levels() {
+        assert_eq!(BLUR_LEVELS, 57);
+        for (k, &anchor) in BLUR_ANCHORS.iter().enumerate() {
+            assert!(
+                (BLUR_SIGMAS[k * BLUR_STEPS] - anchor).abs() < 1e-6,
+                "anchor {anchor} missing at index {}",
+                k * BLUR_STEPS
+            );
+        }
+        assert!(BLUR_SIGMAS.windows(2).all(|w| w[0] < w[1]));
+        // Every blur up to 4.5 px lies within 0.1 px of a level (max gap <= 0.1875 px).
+        for w in BLUR_SIGMAS.windows(2).take(5 * BLUR_STEPS) {
+            assert!(w[1] - w[0] <= 0.2, "gap too wide: {} -> {}", w[0], w[1]);
+        }
+        let nearest = |target: f32| {
+            BLUR_SIGMAS
+                .iter()
+                .copied()
+                .min_by(|a, b| (a - target).abs().total_cmp(&(b - target).abs()))
+                .unwrap()
+        };
+        assert!((nearest(1.6) - 1.6).abs() <= 0.1);
+        assert!((nearest(2.5) - 2.5).abs() <= 0.1);
+    }
 }

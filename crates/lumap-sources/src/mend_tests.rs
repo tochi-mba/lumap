@@ -179,6 +179,7 @@ fn a_half_copied_jpeg_that_never_finishes_is_shown_after_a_minute() {
         .unwrap()
         .contains(crate::sequence::HALF_COPIED));
     // Advance the clock past SAME_FILE (60 s) without touching the file: half a photo shows.
+    let started = set.time();
     let mut shown = false;
     for _ in 0..200 {
         let t = set.time() + 1.0;
@@ -190,6 +191,11 @@ fn a_half_copied_jpeg_that_never_finishes_is_shown_after_a_minute() {
         }
     }
     assert!(shown, "still hidden: {:?}", set.trouble("pic"));
+    assert!(
+        set.time() - started >= SAME_FILE,
+        "shown too early: {:.1}s",
+        set.time() - started
+    );
     assert!(run_until(&mut set, |s| s.trouble("pic").is_none()));
 }
 

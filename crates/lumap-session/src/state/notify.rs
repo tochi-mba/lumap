@@ -28,6 +28,8 @@
 //! de-duplication and the flood limit, never the rest.
 
 pub mod manners;
+#[path = "focus_duration_ops.rs"]
+mod focus_duration_ops;
 
 use super::Editor;
 use lumap_core::command::Actor;
@@ -297,6 +299,7 @@ impl Editor {
         picture: Option<Picture>,
         now_s: f64,
     ) -> Option<usize> {
+        let _ = self.reconcile_focus();
         // What it may show comes from where it came from and what was picked for that, never
         // from its words, which can only take a login code out.
         let manners = self.manners_of(origin, &notice, now_s);
@@ -729,6 +732,7 @@ impl Editor {
         if self.project.blackout {
             return WallToastOutcome::Suppressed;
         }
+        let _ = self.reconcile_focus();
         let is_safety = self.focus_config().is_safety_source(topic);
         if self.focus_state().should_downgrade_toast(is_safety) {
             self.record_focus_soft_toast(text, accent);
@@ -765,17 +769,22 @@ impl Editor {
     /// Current companion manners state snapshot (hush timer, policy, hidden, turn queue).
     #[must_use]
     pub fn companion_manners(&self) -> CompanionManners {
+        self.ensure_manners_loaded();
         let hidden = self.project.companion.hidden_until_called;
         with_manners(self.session_id, |m| {
             let mut snap = m.clone();
-            snap.hidden_until_called = hidden;
+            snap.hidden_until_called |= hidden;
             snap
         })
     }
 
     /// Sets the companion talk policy (`OnlyWhenAsked`, `NowAndThen`, `NeverSpeaks`).
     pub fn set_companion_talk_policy(&mut self, policy: TalkPolicy) {
-        with_manners_mut(self.session_id, |m| m.talk_policy = policy);
+        let (now_secs, local_secs) = (self.companion.turn_clock, self.local_secs_since_midnight());
+        manners::with_manners_saved(self.session_id, now_secs, local_secs, |m, saved| {
+            m.talk_policy = policy;
+            saved.set_talk_policy(policy);
+        });
         if policy == TalkPolicy::NeverSpeaks {
             self.companion.voice.stop();
         }
@@ -785,6 +794,7 @@ impl Editor {
     /// Returns `"Quiet until HH:MM"` while the companion is hushed, or `None`.
     #[must_use]
     pub fn companion_quiet_status(&self) -> Option<String> {
+        self.ensure_manners_loaded();
         let now_secs = self.companion.turn_clock;
         with_manners(self.session_id, |m| m.quiet_until_label(now_secs))
     }
@@ -796,11 +806,15 @@ impl Editor {
         reason: UnpromptedReason,
         now_secs: f64,
     ) -> SpeakDecision {
+        self.ensure_manners_loaded();
         let hidden = self.project.companion.hidden_until_called;
         let ctx = self.companion_speech_context(now_secs);
         with_manners_mut(self.session_id, |m| {
-            m.hidden_until_called = hidden;
-            m.can_speak_first(reason, ctx)
+            let prev = m.hidden_until_called;
+            m.hidden_until_called |= hidden;
+            let decision = m.can_speak_first(reason, ctx);
+            m.hidden_until_called = prev;
+            decision
         })
     }
 
@@ -853,11 +867,13 @@ impl Editor {
         local_secs_since_midnight: Option<u32>,
         source: HushSource,
     ) -> bool {
-        with_manners_mut(self.session_id, |m| {
-            m.hush_with_source(duration_secs, now_secs, local_secs_since_midnight, source);
-        });
-        self.silence_companion_now(now_secs);
-        true
+        self.hush_companion_at_unix(
+            duration_secs,
+            now_secs,
+            local_secs_since_midnight,
+            source,
+            manners::now_unix_secs(),
+        )
     }
 
     /// Handles typed/spoken hush (`"shh"`, `"quiet"`, `"not now"`), `"go away"`, or call-back phrases.
@@ -888,7 +904,11 @@ impl Editor {
             self.project.companion.hidden_until_called = true;
             self.dirty = true;
         }
-        with_manners_mut(self.session_id, CompanionManners::go_away);
+        let (now_secs, local_secs) = (self.companion.turn_clock, self.local_secs_since_midnight());
+        manners::with_manners_saved(self.session_id, now_secs, local_secs, |m, saved| {
+            m.go_away();
+            saved.go_away();
+        });
         self.companion.card = None;
         self.silence_companion_now(self.companion.turn_clock);
     }
@@ -898,7 +918,12 @@ impl Editor {
             self.project.companion.hidden_until_called = false;
             self.dirty = true;
         }
-        with_manners_mut(self.session_id, CompanionManners::call_back);
+        let (now_secs, local_secs) = (self.companion.turn_clock, self.local_secs_since_midnight());
+        manners::with_manners_saved(self.session_id, now_secs, local_secs, |m, saved| {
+            m.call_back();
+            saved.call_back();
+            m.talk_policy = saved.talk_policy;
+        });
         self.push_companion_render_state(self.companion.turn_clock);
         self.remote_dirty = true;
     }
@@ -911,11 +936,15 @@ impl Editor {
         text: &str,
         now_secs: f64,
     ) -> bool {
+        self.ensure_manners_loaded();
         let hidden = self.project.companion.hidden_until_called;
         let ctx = self.companion_speech_context(now_secs);
         let decision = with_manners_mut(self.session_id, |m| {
-            m.hidden_until_called = hidden;
-            m.try_speak_first(reason, ctx)
+            let prev = m.hidden_until_called;
+            m.hidden_until_called |= hidden;
+            let decision = m.try_speak_first(reason, ctx);
+            m.hidden_until_called = prev;
+            decision
         });
         if decision != SpeakDecision::Speak {
             return false;
@@ -951,32 +980,7 @@ impl Editor {
     }
 }
 
-fn manners_store() -> &'static Mutex<HashMap<u64, CompanionManners>> {
-    static STORE: OnceLock<Mutex<HashMap<u64, CompanionManners>>> = OnceLock::new();
-    STORE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-pub(super) fn with_manners<R>(session_id: u64, f: impl FnOnce(&CompanionManners) -> R) -> R {
-    let Ok(guard) = manners_store().lock() else {
-        return f(&CompanionManners::default());
-    };
-    match guard.get(&session_id) {
-        Some(m) => f(m),
-        None => f(&CompanionManners::default()),
-    }
-}
-
-pub(super) fn with_manners_mut<R>(
-    session_id: u64,
-    f: impl FnOnce(&mut CompanionManners) -> R,
-) -> R {
-    let Ok(mut guard) = manners_store().lock() else {
-        let mut fallback = CompanionManners::default();
-        return f(&mut fallback);
-    };
-    let m = guard.entry(session_id).or_default();
-    f(m)
-}
+pub(super) use manners::{with_manners, with_manners_mut};
 
 /// How many the Automations card's recent list keeps.
 const RECENT: usize = 12;

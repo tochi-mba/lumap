@@ -210,8 +210,9 @@ pub fn build_system_prompt(skill_md: &str, mode: PromptMode) -> String {
          command on the same command bus the editor, the lab and the phone use. Every change is \
          previewed to the person, who approves or denies it; a denied step is final. Where the \
          checklist below names `lq.py` steps, use the matching tool or ask the person to do it.\n\
-         {notes}\n{mode_guidance}\n\n{checklist}\n",
-        notes = super::assistant_notes::SYSTEM_SENTENCE
+         {notes}\n{tool_data}\n{mode_guidance}\n\n{checklist}\n",
+        notes = super::assistant_notes::SYSTEM_SENTENCE,
+        tool_data = super::assistant_errors::TOOL_DATA_SYSTEM_SENTENCE
     )
 }
 
@@ -683,6 +684,11 @@ impl AgentLoop {
                 t.emit(AssistantEvent::Error(msg.clone()));
                 return self.outcome(msg, turn_idx + 1, false, t);
             }
+            if turn.stop_reason == StopReason::MaxTokens {
+                let msg = super::assistant_errors::MAX_TOKENS_CUTOFF_MESSAGE.to_string();
+                t.emit(AssistantEvent::Error(msg.clone()));
+                return self.outcome(msg, turn_idx + 1, false, t);
+            }
             if turn.tool_calls.is_empty() || turn.stop_reason != StopReason::ToolUse {
                 t.emit(AssistantEvent::Done {
                     summary: final_text.clone(),
@@ -830,7 +836,11 @@ impl AgentLoop {
         }
         let res = executor.execute(call);
         let mut attachments = Vec::new();
-        let mut content = res.content;
+        let mut content = if call.name == super::assistant_bus::QUERY_TOOL && !res.is_error {
+            super::assistant_errors::fence_tool_data(&res.content)
+        } else {
+            res.content
+        };
         if let Some(att) = res.attachment {
             if self.config.allow_photos {
                 attachments.push(att);

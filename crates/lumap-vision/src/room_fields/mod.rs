@@ -17,6 +17,7 @@
 //! colour every spot gives back.
 
 mod anchors;
+mod clean_mask;
 mod distance;
 mod field;
 mod gives_back;
@@ -25,7 +26,7 @@ pub mod light_fade;
 mod tests;
 pub mod wall_return;
 
-pub use anchors::{peaks, Anchor, Peak, Rail, RoomAnchors};
+pub use anchors::{peaks, Anchor, OccluderAnchor, Peak, Rail, RoomAnchors};
 pub use distance::{distance, Distance};
 pub use field::{Field, VecField};
 pub use gives_back::{ColourPhotos, GivesBack};
@@ -278,7 +279,7 @@ impl RoomFields {
         let smooth = ((short * RELIEF_SMOOTH).round() as u32).max(1);
         let relief = off.blurred(smooth).blurred(smooth);
         let relief_grad = relief.gradient();
-        let unreached_mask = sized(layers.unreached, layers.size);
+        let unreached_mask = clean_mask::clean_unreached_mask(&sized(layers.unreached, layers.size));
         // A patch's rim that runs along the border of the reach is where the light ends, not a
         // shadow's edge; one that runs across it (a shadow down to the floor) is kept.
         let unreached_rim = reach.keep_room_edges(&rim(&unreached_mask));
@@ -312,7 +313,7 @@ impl RoomFields {
             .into_iter()
             .filter(|p| clutter_keep.sample(p.at[0], p.at[1]) >= 0.5)
             .collect();
-        Self {
+        let mut out = Self {
             width: w,
             height: h,
             edge_dt: edges.dt,
@@ -333,7 +334,402 @@ impl RoomFields {
             blur_px,
             anchors,
             reach,
+        };
+        out.orient_rails((short * 0.06).max(6.0));
+        out
+    }
+
+    /// Re-orients every ledge and lip normal that points into an occluder using majority vote
+    /// across `0.25`, `0.5`, and `0.75` along the rail.
+    fn orient_rails(&mut self, span: f32) {
+        let flips = |rails: &[Rail]| -> Vec<bool> {
+            rails
+                .iter()
+                .map(|rail| {
+                    if rail.normal == [0.0, 0.0] {
+                        return false;
+                    }
+                    let votes = [0.25_f32, 0.5, 0.75]
+                        .into_iter()
+                        .filter(|&t| self.orient_outward(rail.at(t), rail.normal, span).1)
+                        .count();
+                    votes >= 2
+                })
+                .collect()
+        };
+        let ledge_flips = flips(&self.anchors.ledges);
+        let lip_flips = flips(&self.anchors.lips);
+        for (rail, flip) in self.anchors.ledges.iter_mut().zip(ledge_flips) {
+            if flip {
+                rail.normal = [-rail.normal[0], -rail.normal[1]];
+            }
         }
+        for (rail, flip) in self.anchors.lips.iter_mut().zip(lip_flips) {
+            if flip {
+                rail.normal = [-rail.normal[0], -rail.normal[1]];
+            }
+        }
+    }
+
+    fn in_bounds_f(&self, x: f32, y: f32) -> bool {
+        x.is_finite()
+            && y.is_finite()
+            && x >= 0.0
+            && y >= 0.0
+            && x < self.width as f32
+            && y < self.height as f32
+    }
+
+    fn reach_at(&self, x: f32, y: f32) -> f32 {
+        if self.reach.fade.data.is_empty() {
+            1.0
+        } else {
+            self.reach.fade.sample(x, y).clamp(0.0, 1.0)
+        }
+    }
+
+    fn has_albedo_contrast(&self) -> bool {
+        if self.albedo_luma.data.is_empty() {
+            return false;
+        }
+        let (lo, hi) = self
+            .albedo_luma
+            .data
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+        hi - lo > 0.08
+    }
+
+    /// Outward unit normal at an unreached rim pixel `(x, y)` pointing from the unreached
+    /// patch into open reached wall space, estimated with a 16-direction multi-radius gradient.
+    /// Returns `None` when degenerate or inconsistent.
+    #[must_use]
+    pub fn unreached_outward(&self, x: f32, y: f32) -> Option<[f32; 2]> {
+        if self.unreached_mask.data.is_empty() || !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let mut sum = [0.0_f32; 2];
+        for k in 0..16_u8 {
+            let angle = f32::from(k) * std::f32::consts::FRAC_PI_8;
+            let (s, c) = angle.sin_cos();
+            let dir = [c, s];
+            for radius in [2.0_f32, 5.0, 9.0, 14.0] {
+                let (sx, sy) = (x + dir[0] * radius, y + dir[1] * radius);
+                if !self.in_bounds_f(sx, sy) {
+                    continue;
+                }
+                let unreached = self.unreached_mask.sample(sx, sy);
+                let reach = self.reach_at(sx, sy);
+                if unreached < 0.5 && reach <= 0.25 {
+                    continue;
+                }
+                let weight = 1.0 - 2.0 * unreached;
+                sum[0] += dir[0] * weight;
+                sum[1] += dir[1] * weight;
+            }
+        }
+        let len = sum[0].hypot(sum[1]);
+        if !len.is_finite() || len < 1e-4 {
+            return None;
+        }
+        let out = [sum[0] / len, sum[1] / len];
+        let (fx, fy) = (x + out[0] * 3.0, y + out[1] * 3.0);
+        let (bx, by) = (x - out[0] * 3.0, y - out[1] * 3.0);
+        if !self.in_bounds_f(fx, fy) || !self.in_bounds_f(bx, by) {
+            return None;
+        }
+        let front_ok = self.unreached_mask.sample(fx, fy) < 0.5 && self.reach_at(fx, fy) > 0.25;
+        let back_ok = self.unreached_mask.sample(bx, by) >= 0.5;
+        (front_ok && back_ok).then_some(out)
+    }
+
+    /// True when a real occluder spans behind `at` (along `-out`) and open projectable wall
+    /// spans in front (along `+out`), verified at 4 of 5 tangent offsets across `half_span`.
+    #[must_use]
+    pub fn occluder_span_ok(&self, at: [f32; 2], out: [f32; 2], half_span: f32, depth: f32) -> bool {
+        if !at[0].is_finite()
+            || !at[1].is_finite()
+            || !out[0].is_finite()
+            || !out[1].is_finite()
+            || !half_span.is_finite()
+            || !depth.is_finite()
+            || half_span < 0.0
+            || depth <= 0.0
+        {
+            return false;
+        }
+        let len = out[0].hypot(out[1]);
+        if !len.is_finite() || len < 1e-6 {
+            return false;
+        }
+        let n = [out[0] / len, out[1] / len];
+        let side = [-n[1], n[0]];
+        let mut back_ok = 0_u8;
+        let mut front_ok = 0_u8;
+        for k in [-0.85_f32, -0.45, 0.0, 0.45, 0.85] {
+            let ox = side[0] * (k * half_span);
+            let oy = side[1] * (k * half_span);
+            let (bx, by) = (at[0] - n[0] * depth + ox, at[1] - n[1] * depth + oy);
+            if self.in_bounds_f(bx, by) {
+                let unreached = !self.unreached_mask.data.is_empty()
+                    && self.unreached_mask.sample(bx, by) >= 0.5;
+                let relief = !self.relief.data.is_empty() && self.relief.sample(bx, by) >= 0.12;
+                let clutter =
+                    !self.clutter_keep.data.is_empty() && self.clutter_keep.sample(bx, by) <= 0.5;
+                if unreached || relief || clutter {
+                    back_ok += 1;
+                }
+            }
+            let (fx, fy) = (at[0] + n[0] * depth + ox, at[1] + n[1] * depth + oy);
+            if self.in_bounds_f(fx, fy) {
+                let open = self.unreached_mask.data.is_empty()
+                    || self.unreached_mask.sample(fx, fy) < 0.5;
+                let reached = self.reach_at(fx, fy) > 0.25;
+                let allowed = self.light_allowed([fx, fy], true) > 0.5;
+                if open && reached && allowed {
+                    front_ok += 1;
+                }
+            }
+        }
+        back_ok >= 4 && front_ok >= 4
+    }
+
+    /// Walks `-max_shift..=max_shift` in `0.5` px steps along `out` to snap `at` onto the
+    /// sharpest boundary (`unreached_edges > 0.5` or steepest `albedo_luma`/`relief` step),
+    /// falling back to `at` when no clearer edge exists.
+    #[must_use]
+    pub fn snap_to_edge(&self, at: [f32; 2], out: [f32; 2], max_shift: f32) -> [f32; 2] {
+        if !at[0].is_finite()
+            || !at[1].is_finite()
+            || !out[0].is_finite()
+            || !out[1].is_finite()
+            || !max_shift.is_finite()
+            || max_shift <= 0.0
+        {
+            return at;
+        }
+        let len = out[0].hypot(out[1]);
+        if !len.is_finite() || len < 1e-6 {
+            return at;
+        }
+        let n = [out[0] / len, out[1] / len];
+        let limit = max_shift.min((self.width + self.height) as f32);
+        let half_steps = (limit * 2.0).floor().max(0.0);
+        let mut t = -half_steps * 0.5;
+        let end = half_steps * 0.5 + 1e-4;
+        let mut best_score = 0.05_f32;
+        let mut best_abs = f32::INFINITY;
+        let mut best_pt = at;
+        while t <= end {
+            let (px, py) = (at[0] + n[0] * t, at[1] + n[1] * t);
+            if self.in_bounds_f(px, py) {
+                let rim = if self.unreached_edges.data.is_empty() {
+                    0.0
+                } else {
+                    let v = self.unreached_edges.sample(px, py);
+                    if v > 0.5 { 10.0 + v } else { 0.0 }
+                };
+                let (ax, ay) = (px + n[0], py + n[1]);
+                let (bx, by) = (px - n[0], py - n[1]);
+                let both_in = self.in_bounds_f(ax, ay) && self.in_bounds_f(bx, by);
+                let luma_diff = if both_in && !self.albedo_luma.data.is_empty() {
+                    (self.albedo_luma.sample(ax, ay) - self.albedo_luma.sample(bx, by)).abs()
+                } else {
+                    0.0
+                };
+                let relief_diff = if both_in && !self.relief.data.is_empty() {
+                    (self.relief.sample(ax, ay) - self.relief.sample(bx, by)).abs()
+                } else {
+                    0.0
+                };
+                let score = rim + luma_diff + 2.0 * relief_diff;
+                let dist = t.abs();
+                if score > best_score + 1e-5
+                    || ((score - best_score).abs() <= 1e-5 && score > 0.05 && dist < best_abs)
+                {
+                    best_score = score;
+                    best_abs = dist;
+                    best_pt = [px, py];
+                }
+            }
+            t += 0.5;
+        }
+        best_pt
+    }
+
+    /// Projectability factor in `0.0..=1.0` at `(x, y)`:
+    /// `light_allowed * reach_fade * (1.0 - unreached_mask)`.
+    #[must_use]
+    pub fn projectable_at(&self, x: f32, y: f32, respect_clutter: bool) -> f32 {
+        if !self.in_bounds_f(x, y) {
+            return 0.0;
+        }
+        let allowed = self.light_allowed([x, y], respect_clutter);
+        let reach = self.reach_at(x, y);
+        let reached = if self.unreached_mask.data.is_empty() {
+            1.0
+        } else {
+            (1.0 - self.unreached_mask.sample(x, y)).clamp(0.0, 1.0)
+        };
+        (allowed * reach * reached).clamp(0.0, 1.0)
+    }
+
+    /// How open and projectable the wall is along `dir` from `at` over `span` pixels (`0..=1`).
+    #[must_use]
+    pub fn side_openness(&self, at: [f32; 2], dir: [f32; 2], span: f32) -> f32 {
+        let len = dir[0].hypot(dir[1]);
+        if !len.is_finite() || len < 1e-6 || !at[0].is_finite() || !at[1].is_finite() {
+            return 0.0;
+        }
+        let n = [dir[0] / len, dir[1] / len];
+        let span = span.max(4.0);
+        let mut total = 0.0_f32;
+        for mult in [0.35_f32, 0.75, 1.25, 1.75] {
+            let (sx, sy) = (at[0] + n[0] * span * mult, at[1] + n[1] * span * mult);
+            if !self.in_bounds_f(sx, sy) {
+                continue;
+            }
+            let reach = self.reach_at(sx, sy);
+            let reached = if self.unreached_mask.data.is_empty() {
+                1.0
+            } else {
+                (1.0 - self.unreached_mask.sample(sx, sy)).clamp(0.0, 1.0)
+            };
+            let clutter = if self.clutter_keep.data.is_empty() {
+                1.0
+            } else {
+                self.clutter_keep.sample(sx, sy).clamp(0.0, 1.0)
+            };
+            let flat = if self.relief.data.is_empty() {
+                1.0
+            } else {
+                (1.0 - self.relief.sample(sx, sy)).clamp(0.0, 1.0)
+            };
+            let luma = if self.albedo_luma.data.is_empty() {
+                0.5
+            } else {
+                self.albedo_luma.sample(sx, sy).clamp(0.0, 1.0)
+            };
+            total += 0.25 * reach + 0.30 * reached + 0.20 * clutter + 0.15 * flat + 0.10 * luma;
+        }
+        total * 0.25
+    }
+
+    /// Physical occluder evidence along `dir` from `at` over `span` pixels (relief elevation,
+    /// unreached cutouts, clutter, and dark-object contrast on non-uniform photos).
+    #[must_use]
+    pub fn side_occluder(&self, at: [f32; 2], dir: [f32; 2], span: f32) -> f32 {
+        let len = dir[0].hypot(dir[1]);
+        if !len.is_finite() || len < 1e-6 || !at[0].is_finite() || !at[1].is_finite() {
+            return 0.0;
+        }
+        let n = [dir[0] / len, dir[1] / len];
+        let span = span.max(4.0);
+        let albedo_varies = self.has_albedo_contrast();
+        let mut total = 0.0_f32;
+        for mult in [0.35_f32, 0.75, 1.25, 1.75] {
+            let (sx, sy) = (at[0] + n[0] * span * mult, at[1] + n[1] * span * mult);
+            if !self.in_bounds_f(sx, sy) {
+                continue;
+            }
+            let relief = if self.relief.data.is_empty() {
+                0.0
+            } else {
+                self.relief.sample(sx, sy).clamp(0.0, 1.0)
+            };
+            let unreached = if self.unreached_mask.data.is_empty() {
+                0.0
+            } else {
+                self.unreached_mask.sample(sx, sy).clamp(0.0, 1.0)
+            };
+            let clutter = if self.clutter_keep.data.is_empty() {
+                0.0
+            } else {
+                (1.0 - self.clutter_keep.sample(sx, sy)).clamp(0.0, 1.0)
+            };
+            let dark = if albedo_varies {
+                (0.55 - self.albedo_luma.sample(sx, sy)).max(0.0)
+            } else {
+                0.0
+            };
+            total += relief + unreached + clutter + dark;
+        }
+        total * 0.25
+    }
+
+    /// Chooses whether `candidate` or its opposite points outward into open wall space away
+    /// from an occluder. Returns `(unit_dir, flipped)`.
+    #[must_use]
+    pub fn orient_outward(&self, at: [f32; 2], candidate: [f32; 2], span: f32) -> ([f32; 2], bool) {
+        let len = candidate[0].hypot(candidate[1]);
+        if !len.is_finite() || len < 1e-6 {
+            return ([0.0, 0.0], false);
+        }
+        let n = [candidate[0] / len, candidate[1] / len];
+        let neg = [-n[0], -n[1]];
+        let score_pos = self.side_openness(at, n, span) + 0.85 * self.side_occluder(at, neg, span);
+        let score_neg = self.side_openness(at, neg, span) + 0.85 * self.side_occluder(at, n, span);
+        if score_neg > score_pos + 0.12 {
+            (neg, true)
+        } else {
+            (n, false)
+        }
+    }
+
+    /// True when physical occluder evidence lies behind `at` (along `-out`) compared to `+out`.
+    #[must_use]
+    pub fn has_occluder_behind(&self, at: [f32; 2], out: [f32; 2], span: f32) -> bool {
+        let len = out[0].hypot(out[1]);
+        if !len.is_finite() || len < 1e-6 || !at[0].is_finite() || !at[1].is_finite() {
+            return false;
+        }
+        let n = [out[0] / len, out[1] / len];
+        let span = span.max(4.0);
+        let mean = |f: &Field, dir: [f32; 2]| -> f32 {
+            if f.data.is_empty() {
+                return 0.0;
+            }
+            let sum: f32 = [0.35_f32, 0.75, 1.25]
+                .into_iter()
+                .map(|m| f.sample(at[0] + dir[0] * span * m, at[1] + dir[1] * span * m))
+                .sum();
+            sum / 3.0
+        };
+        let neg = [-n[0], -n[1]];
+        if !self.relief.data.is_empty() {
+            let r_back = mean(&self.relief, neg);
+            let r_front = mean(&self.relief, n);
+            if r_back - r_front >= 0.05 || r_back >= 0.14 {
+                return true;
+            }
+        }
+        if !self.unreached_mask.data.is_empty() {
+            let u_back = mean(&self.unreached_mask, neg);
+            let near_u = self
+                .unreached_mask
+                .sample(at[0] + neg[0] * 2.0, at[1] + neg[1] * 2.0);
+            let deep_u = self
+                .unreached_mask
+                .sample(at[0] + neg[0] * 0.6 * span, at[1] + neg[1] * 0.6 * span);
+            if u_back >= 0.45 && near_u >= 0.5 && deep_u >= 0.5 {
+                return true;
+            }
+        }
+        if !self.clutter_keep.data.is_empty() && mean(&self.clutter_keep, neg) <= 0.55 {
+            return true;
+        }
+        if self.has_albedo_contrast() {
+            let a_front = mean(&self.albedo_luma, n);
+            let a_back = mean(&self.albedo_luma, neg);
+            let has_step =
+                !self.steps_proj.data.is_empty() && self.steps_proj.sample(at[0], at[1]) > 0.25;
+            let has_edge =
+                !self.edge_dt.data.is_empty() && self.edge_dt.sample(at[0], at[1]) < 1.5;
+            if a_front - a_back >= 0.15 && (has_step || has_edge) {
+                return true;
+            }
+        }
+        false
     }
 
     /// The nearest point on an edge the scan found to `p` and how far it is, read from the

@@ -179,13 +179,8 @@ fn switch_offer_brings_in_one_undo_or_leaves_show_untouched() {
     let input = h.get_by_label("Room name");
     input.focus();
     input.type_text("den");
-    h.input_mut().events.push(egui::Event::Key {
-        key: egui::Key::Enter,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    });
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert!(read_room_id(&h.state().editor.project)
         .as_deref()

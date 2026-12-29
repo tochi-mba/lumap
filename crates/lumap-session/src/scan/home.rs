@@ -18,6 +18,166 @@ use std::time::{Duration, SystemTime};
 
 /// Days the scans of a show that was never saved are kept.
 pub const KEPT_DAYS: u64 = 30;
+/// Days ahead of removal that the start page warns the user.
+pub const WARN_DAYS_BEFORE: u64 = 7;
+/// Marker file placed inside a waiting folder once its removal warning has been shown.
+const WARNED_MARKER: &str = ".removal-warned";
+
+/// Warning shown on the start page before an unsaved show's scan is removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsavedWarning {
+    /// Waiting scan folder.
+    pub folder: PathBuf,
+    /// Folder name.
+    pub name: String,
+    /// Human-readable date the scan was last modified (e.g. `"12 December"`).
+    pub created_label: String,
+    /// Human-readable date the scan will be removed (e.g. `"11 January"`).
+    pub removes_label: String,
+    /// Plain-English notice for the start page.
+    pub message: String,
+}
+
+/// Formats a `SystemTime` as `"<day> <Month>"` (UTC, no external date crate).
+#[must_use]
+pub fn format_day_month(time: SystemTime) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let secs = time
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let days = i64::try_from(secs / 86_400).unwrap_or(0);
+    // Howard Hinnant's civil_from_days algorithm.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let month_name = MONTHS[(month.saturating_sub(1) as usize).min(11)];
+    format!("{day} {month_name}")
+}
+
+/// Sidecar marker path beside `folder` so writing it never resets `folder`'s modified time.
+fn warned_marker_for(folder: &Path) -> Option<PathBuf> {
+    let parent = folder.parent()?;
+    let name = folder.file_name()?.to_str()?;
+    Some(parent.join(format!(".{name}{WARNED_MARKER}")))
+}
+
+/// Records that the removal warning for `folder` has been shown once on the start page.
+pub fn mark_unsaved_warned(folder: &Path) {
+    if folder.is_dir() {
+        if let Some(marker) = warned_marker_for(folder) {
+            let _ = std::fs::write(marker, b"warned");
+        }
+    }
+}
+
+/// Waiting scan folders older than `KEPT_DAYS - WARN_DAYS_BEFORE` (23 days) that no known show
+/// names, formatted for the start page warning banner.
+#[must_use]
+pub fn unsaved_warnings(dir: &Path, shows: &[PathBuf], now: SystemTime) -> Vec<UnsavedWarning> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let warn_after = Duration::from_secs((KEPT_DAYS.saturating_sub(WARN_DAYS_BEFORE)) * 86_400);
+    let keep_for = Duration::from_secs(KEPT_DAYS * 86_400);
+    let texts: Vec<String> = shows
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect();
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let folder = entry.path();
+        if !folder.is_dir() {
+            continue;
+        }
+        let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else {
+            continue;
+        };
+        let Ok(age) = now.duration_since(modified) else {
+            continue;
+        };
+        if age < warn_after {
+            continue;
+        }
+        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if texts.iter().any(|t| t.contains(name.as_str())) {
+            continue;
+        }
+        let created_label = format_day_month(modified);
+        let removes_label = format_day_month(modified + keep_for);
+        let message = format!(
+            "The scan of an unsaved show from {created_label} will be removed on {removes_label}. Save the show to keep it."
+        );
+        out.push(UnsavedWarning {
+            folder,
+            name,
+            created_label,
+            removes_label,
+            message,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// Removes waiting folders older than [`KEPT_DAYS`] ONLY when their warning banner was shown
+/// at least once ([`mark_unsaved_warned`]).
+pub fn clean_unsaved_after_warning(dir: &Path, shows: &[PathBuf], now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let limit = Duration::from_secs(KEPT_DAYS * 86_400);
+    let texts: Vec<String> = shows
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect();
+    for entry in entries.flatten() {
+        let folder = entry.path();
+        if !folder.is_dir() {
+            continue;
+        }
+        let Some(marker) = warned_marker_for(&folder) else {
+            continue;
+        };
+        if !marker.is_file() {
+            continue;
+        }
+        let aged = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age > limit));
+        if !aged {
+            continue;
+        }
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
+        if texts.iter().any(|t| t.contains(name.as_ref())) {
+            continue;
+        }
+        if let Err(e) = std::fs::remove_dir_all(&folder) {
+            log::warn!("an old unsaved scan stays: {e}");
+        } else {
+            let _ = std::fs::remove_file(marker);
+        }
+    }
+}
 
 /// The temporary folder earlier versions kept the scans of unsaved shows in.
 fn old_unsaved_dir() -> PathBuf {
@@ -553,5 +713,32 @@ mod tests {
         clean_unsaved(&unsaved, &shows, later);
         assert!(!unsaved.join("aa-1").exists());
         assert!(unsaved.join("bb-2").exists());
+    }
+
+    #[test]
+    fn unsaved_scan_warns_seven_days_ahead_and_is_not_removed_before_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        let unsaved = dir.path().join("unsaved");
+        let old = unsaved.join("cc-3");
+        scan_at(&old.join("left"), "x");
+        let now = SystemTime::now();
+        // At day 20: no warning yet.
+        assert!(unsaved_warnings(&unsaved, &[], now + Duration::from_secs(20 * 86_400)).is_empty());
+        // At day 24 (6 days left): warns with exact wording.
+        let warns = unsaved_warnings(&unsaved, &[], now + Duration::from_secs(24 * 86_400));
+        assert_eq!(warns.len(), 1);
+        assert!(warns[0].message.contains("The scan of an unsaved show from"));
+        assert!(warns[0].message.contains("will be removed on"));
+        assert!(warns[0].message.contains("Save the show to keep it."));
+
+        // Even past day 30, clean_unsaved_after_warning refuses until warned once.
+        let past = now + Duration::from_secs((KEPT_DAYS + 2) * 86_400);
+        clean_unsaved_after_warning(&unsaved, &[], past);
+        assert!(old.exists(), "must not delete before warning is shown");
+
+        // Once warned, deletion proceeds past day 30.
+        mark_unsaved_warned(&old);
+        clean_unsaved_after_warning(&unsaved, &[], past);
+        assert!(!old.exists(), "removes after warning was shown");
     }
 }

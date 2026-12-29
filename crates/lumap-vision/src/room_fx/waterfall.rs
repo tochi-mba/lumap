@@ -161,19 +161,71 @@ pub struct Waterfall {
     bloom: Bloom,
 }
 
-/// The ledges water stands on: `(left, right, height)` of the scan's level rails, or a few
-/// steps across the wall when there are none.
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
+/// True when `(x, y)` sits deep inside a solid unreached patch rather than on a real ledge.
+fn deep_unreached(fields: &RoomFields, x: f32, y: f32, pad: f32) -> bool {
+    if fields.unreached_mask.data.is_empty() {
+        return false;
+    }
+    let h = fields.height.max(1) as f32 - 1.0;
+    fields.unreached_mask.sample(x, y) > 0.5
+        && fields.unreached_mask.sample(x, (y - pad).max(0.0)) > 0.5
+        && fields.unreached_mask.sample(x, (y + pad).min(h)) > 0.5
+}
+
+/// The ledges water stands on: `(left, right, height)` of the scan's level rails (merged and
+/// ranked so broken segments form clean pools, skipping unreached interiors), or a few steps
+/// across the wall when there are none.
 fn steps_of(fields: &RoomFields) -> Vec<(f32, f32, f32)> {
     let (w, h) = (fields.width as f32, fields.height as f32);
-    let level = fields.anchors.rails().filter(|r| r.is_level());
-    let mut out: Vec<_> = level
-        .map(|r| {
+    let unit = (h / 360.0).max(0.2);
+    let min_span = (12.0 * unit).max(3.0 * CELL_PX);
+    let mut ranked: Vec<_> = fields
+        .anchors
+        .rails()
+        .filter(|r| r.is_level())
+        .filter_map(|r| {
             let (x0, x1) = (r.a[0].min(r.b[0]), r.a[0].max(r.b[0]));
-            (x0, x1, f32::midpoint(r.a[1], r.b[1]))
+            let y = f32::midpoint(r.a[1], r.b[1]);
+            let span = x1 - x0;
+            (span >= min_span && !deep_unreached(fields, f32::midpoint(x0, x1), y, 3.0 * unit))
+                .then_some((x0, x1, y, r.score.max(0.1) * span))
         })
-        .filter(|(x0, x1, _)| x1 - x0 >= 3.0 * CELL_PX)
-        .take(MAX_POOLS - 1)
         .collect();
+    ranked.sort_by(|a, b| b.3.total_cmp(&a.3));
+    let mut out: Vec<(f32, f32, f32)> = Vec::new();
+    for (x0, x1, y, _) in ranked {
+        if let Some(m) = out
+            .iter_mut()
+            .find(|m| (m.2 - y).abs() <= 4.0 * unit && x0 <= m.1 + 8.0 * unit && x1 >= m.0 - 8.0 * unit)
+        {
+            let (lw, rw) = ((m.1 - m.0).max(1.0), (x1 - x0).max(1.0));
+            (m.0, m.1, m.2) = (m.0.min(x0), m.1.max(x1), (m.2 * lw + y * rw) / (lw + rw));
+        } else if out.len() < MAX_POOLS - 1 {
+            out.push((x0, x1, y));
+        }
+    }
     if out.is_empty() {
         out = [
             (0.16, 0.60, 0.24),
@@ -572,6 +624,7 @@ impl Waterfall {
         self.draw_drops(out, rgb, alpha);
         self.draw_lamps(out, alpha, drive);
         self.bloom.finish(out, 0.9);
+        mask_unreached(out, drive.fields);
         cap_out_rgb(out);
     }
 

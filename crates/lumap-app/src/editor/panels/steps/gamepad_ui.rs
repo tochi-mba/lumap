@@ -106,9 +106,12 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 telemetry_row(ui, &pad, &editor.player_raw_pad(), dz);
             } else if !conn && !several {
                 ui.label(
-                    RichText::new("Connect via DS4Windows (XInput or UDP port 26760 for touchpad)")
-                        .weak()
-                        .small(),
+                    RichText::new(
+                        "No controller connected. Use your phone or use your hands on the camera \
+                         to play.",
+                    )
+                    .weak()
+                    .small(),
                 );
             }
             ui.add_space(4.0);

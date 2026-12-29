@@ -7,8 +7,9 @@ use lumap_core::project::{CameraRole, CameraSlot};
 use lumap_render::scene::BeamRaster;
 use lumap_session::beam::ramp::{limit_show_jump, RasterRamp};
 use lumap_session::beam::{
-    both, climb_rise_secs, dark, delay_note, is_weak_projector, scene_luma, watched_share,
-    window_width_secs, BeamVerdict, BeamWatch, PersonHold, Watched, CLEAR, DARK,
+    both, climb_rise_secs, dark, delay_note, is_weak_projector_view, scene_luma,
+    watched_share_view, window_width_secs, BeamScanView, BeamVerdict, BeamWatch, PersonHold,
+    WatchSource, Watched, BESIDE_PROJECTOR_NOTE, CLEAR, DARK, MAIN_CAMERA_HELD_NOTE,
     RECENT_PERSON_SECS, RISE_SECS,
 };
 use lumap_session::scan::ScanData;
@@ -79,11 +80,34 @@ const WEAK_PROJECTOR: &str =
     "is too dim for this camera to clear automatically (white is less than 120 levels over black).";
 
 impl LumapApp {
-    /// The cameras that dim beams.
+    /// Any scanned camera role (`Main`, `SecondView`, `AudienceView`) with beam dimming enabled.
     fn beam_cameras(&self) -> Vec<CameraSlot> {
-        let views = &self.editor.project.camera.views;
-        let dims = |v: &&CameraSlot| v.role == CameraRole::SecondView && v.beam_dimming;
-        views.iter().filter(dims).cloned().collect()
+        self.editor
+            .project
+            .camera
+            .all_slots()
+            .into_iter()
+            .filter(|v| {
+                matches!(
+                    v.role,
+                    CameraRole::Main | CameraRole::SecondView | CameraRole::AudienceView
+                ) && v.beam_dimming
+            })
+            .collect()
+    }
+
+    /// Measured lag in milliseconds for `slot` on `scan` (`AuxScanView::lag_ms`, falling back to
+    /// the per-camera lag table in `scan/times.rs`, which also stores the main camera's lag).
+    fn slot_lag_ms(&self, slot: &CameraSlot, scan: Option<&ScanData>) -> u64 {
+        if let Some(aux) = scan.and_then(|s| s.views.get(&slot.id)) {
+            if aux.lag_ms > 0 {
+                return aux.lag_ms;
+            }
+        }
+        self.editor
+            .scans
+            .timing(&slot.hub_key())
+            .map_or(0, lumap_session::scan::times::Timing::as_ms)
     }
 
     /// Works out what every projector may light now, from what its side cameras last saw.
@@ -154,6 +178,8 @@ impl LumapApp {
                 self.camera.ensure(&key, now)
             };
             let hold = Arc::clone(&self.live.beams.worker_hold);
+            let is_main = slot.role == CameraRole::Main;
+            let main_lag = self.slot_lag_ms(slot, None);
             let watches = &mut self.live.beams.watches;
             match stream {
                 None => {
@@ -162,12 +188,25 @@ impl LumapApp {
                 Some(stream)
                     if watches
                         .get(&slot.id)
-                        .is_some_and(|w| w.watches(&stream) && w.view() == slot.view) => {}
+                        .is_some_and(|w| w.watches(&stream) && w.view() == slot.view) =>
+                {
+                    if let Some(w) = watches.get(&slot.id) {
+                        w.set_main_lag_ms(main_lag);
+                    }
+                }
                 Some(stream) => {
-                    watches.insert(
-                        slot.id.clone(),
-                        BeamWatch::start_with_hold(&slot.id, slot.view, stream, hold),
+                    let watch = BeamWatch::start_with_source(
+                        WatchSource {
+                            camera_id: slot.id.clone(),
+                            is_main,
+                            camera_key: key.clone(),
+                            view: slot.view,
+                        },
+                        stream,
+                        hold,
                     );
+                    watch.set_main_lag_ms(main_lag);
+                    watches.insert(slot.id.clone(), watch);
                 }
             }
             let mut sees = Vec::new();
@@ -178,7 +217,7 @@ impl LumapApp {
                     slot_lost = true;
                 }
                 if let Some(scan) = outcome.scan {
-                    let lag_ms = scan.views.get(&slot.id).map_or(0, |v| v.lag_ms);
+                    let lag_ms = self.slot_lag_ms(slot, Some(&scan));
                     let pace = climb_rise_secs(window_width_secs(lag_ms));
                     climb_by_proj
                         .entry(projector.clone())
@@ -353,7 +392,11 @@ impl LumapApp {
             let missing_watch = !self.live.beams.watches.contains_key(&slot.id);
             for projector in &projectors {
                 let scan = self.editor.scans.get(projector);
-                let aux = scan.as_ref().and_then(|s| s.views.get(&slot.id));
+                let lag_ms = self.slot_lag_ms(slot, scan.as_deref());
+                let is_main = slot.role == CameraRole::Main;
+                let view = scan
+                    .as_deref()
+                    .and_then(|s| BeamScanView::for_slot(s, &slot.id, is_main, &key, lag_ms));
                 if self.editor.scans.loading(projector) {
                     let already_dark = self
                         .editor
@@ -374,8 +417,8 @@ impl LumapApp {
                     }
                     continue;
                 }
-                let must_block = aux.is_some_and(|v| v.stats.view != slot.view)
-                    || (aux.is_some() && (held || missing_watch || view_changed));
+                let must_block = view.is_some_and(|v| v.view != slot.view)
+                    || (view.is_some() && (held || missing_watch || view_changed));
                 if !must_block {
                     continue;
                 }
@@ -430,11 +473,17 @@ impl LumapApp {
     #[allow(clippy::too_many_lines)]
     fn judge_beam(&mut self, slot: &CameraSlot, projector: &str, now: Instant) -> BeamOutcome {
         let scan = self.editor.scans.get(projector);
-        let view = scan.as_ref().and_then(|s| s.views.get(&slot.id));
+        let key = slot.hub_key();
+        let is_main = slot.role == CameraRole::Main;
+        let lag_ms = self.slot_lag_ms(slot, scan.as_deref());
+        let view = scan
+            .as_deref()
+            .and_then(|s| BeamScanView::for_slot(s, &slot.id, is_main, &key, lag_ms));
+        let view_match = view.map(|v| (v.view, v.lag_ms));
         let mem_key = (slot.id.clone(), projector.to_string());
         let mut outcome = BeamOutcome::default();
         let mut notes = Vec::new();
-        match (&scan, view) {
+        match (&scan, view_match) {
             _ if self.editor.scans.loading(projector) => {
                 self.live.beams.lost_memory.remove(&mem_key);
                 outcome.raster = Some(Arc::new(dark()));
@@ -442,9 +491,9 @@ impl LumapApp {
                 outcome.had_raster = true;
                 notes.push(format!("{projector} is dark until its scan is loaded."));
             }
-            (Some(scan), Some(view)) if view.stats.view == slot.view => {
-                let share = self.beam_share(&slot.id, projector, scan);
-                let weak = self.beam_weak(&slot.id, projector, scan);
+            (Some(scan), Some((scan_view, view_lag_ms))) if scan_view == slot.view => {
+                let share = self.beam_share(slot, projector, scan, view_lag_ms);
+                let weak = self.beam_weak(slot, projector, scan, view_lag_ms);
                 let verdict = self
                     .live
                     .beams
@@ -484,7 +533,11 @@ impl LumapApp {
                             format!("{projector} is dimmed: {share} of its picture is watched.")
                         };
                         notes.push(note);
-                        notes.push(delay_note(view.lag_ms));
+                        notes.push(delay_note(view_lag_ms));
+                        if is_main {
+                            notes.push(BESIDE_PROJECTOR_NOTE.to_string());
+                            notes.push(MAIN_CAMERA_HELD_NOTE.to_string());
+                        }
                         if weak {
                             notes.push(format!("{projector} {WEAK_PROJECTOR}"));
                         }
@@ -565,14 +618,23 @@ impl LumapApp {
         outcome
     }
 
-    /// How much of `projector`'s frame the camera in slot `id` can watch, in words.
-    fn beam_share(&mut self, id: &str, projector: &str, scan: &Arc<ScanData>) -> String {
-        let key = (id.to_string(), projector.to_string());
+    /// How much of `projector`'s frame `slot`'s camera can watch, in words.
+    fn beam_share(
+        &mut self,
+        slot: &CameraSlot,
+        projector: &str,
+        scan: &Arc<ScanData>,
+        lag_ms: u64,
+    ) -> String {
+        let key = (slot.id.clone(), projector.to_string());
+        let cam_key = slot.hub_key();
+        let is_main = slot.role == CameraRole::Main;
         let shares = &mut self.live.beams.shares;
         let share = match shares.get(&key) {
             Some((of, share)) if Arc::ptr_eq(of, scan) => *share,
             _ => {
-                let share = scan.views.get(id).map_or(0.0, watched_share);
+                let share = BeamScanView::for_slot(scan, &slot.id, is_main, &cam_key, lag_ms)
+                    .map_or(0.0, |v| watched_share_view(&v));
                 shares.insert(key, (Arc::clone(scan), share));
                 share
             }
@@ -581,13 +643,22 @@ impl LumapApp {
     }
 
     /// Whether `projector` is too weak (`white - black < 120`) for 30 % light to clear by itself.
-    fn beam_weak(&mut self, id: &str, projector: &str, scan: &Arc<ScanData>) -> bool {
-        let key = (id.to_string(), projector.to_string());
+    fn beam_weak(
+        &mut self,
+        slot: &CameraSlot,
+        projector: &str,
+        scan: &Arc<ScanData>,
+        lag_ms: u64,
+    ) -> bool {
+        let key = (slot.id.clone(), projector.to_string());
+        let cam_key = slot.hub_key();
+        let is_main = slot.role == CameraRole::Main;
         let weak = &mut self.live.beams.weak;
         match weak.get(&key) {
             Some((of, flag)) if Arc::ptr_eq(of, scan) => *flag,
             _ => {
-                let flag = scan.views.get(id).is_some_and(is_weak_projector);
+                let flag = BeamScanView::for_slot(scan, &slot.id, is_main, &cam_key, lag_ms)
+                    .is_some_and(|v| is_weak_projector_view(&v));
                 weak.insert(key, (Arc::clone(scan), flag));
                 flag
             }

@@ -502,15 +502,24 @@ impl GuestQuestionLimiter {
     }
 }
 
-/// Whether `asker` may say yes to something the companion asked first. Only people in charge of
-/// the room may: the owner in lumap, an owner or room phone, or a voice in the room. A guest's
-/// phone, an outside AI and the Co-Pilot may not approve anything.
+/// Plain-English reply when a spoken yes arrives for an ask raised by a guest's phone, an outside
+/// AI, a phone, or the Co-Pilot: a tap is required instead.
+pub const SPOKEN_YES_NEEDS_TAP: &str =
+    "I heard yes. This one needs a tap: open lumap or your phone and press Allow.";
+
+/// Whether `answerer` may say yes to an ask raised by `raiser`.
+///
+/// The owner in lumap and an owner or room phone may answer any waiting ask. A spoken yes
+/// (`CompanionAsker::Voice`) may answer only an ask raised by voice or in lumap (`Owner` or
+/// `Voice`), never one raised by a guest's phone, an outside AI, another phone, or the Co-Pilot.
+/// A guest's phone, an outside AI, and the Co-Pilot may not approve anything.
 #[must_use]
-pub const fn may_say_yes(asker: CompanionAsker) -> bool {
-    matches!(
-        asker,
-        CompanionAsker::Owner | CompanionAsker::Phone | CompanionAsker::Voice
-    )
+pub const fn may_say_yes(answerer: CompanionAsker, raiser: CompanionAsker) -> bool {
+    match answerer {
+        CompanionAsker::Owner | CompanionAsker::Phone => true,
+        CompanionAsker::Voice => matches!(raiser, CompanionAsker::Owner | CompanionAsker::Voice),
+        CompanionAsker::GuestPhone | CompanionAsker::OutsideAi | CompanionAsker::CoPilot => false,
+    }
 }
 
 /// Checks whether a natural-language phone message from a guest asks for restricted controls
@@ -906,12 +915,32 @@ mod tests {
 
     #[test]
     fn only_people_in_charge_of_the_room_may_say_yes() {
-        assert!(may_say_yes(CompanionAsker::Owner));
-        assert!(may_say_yes(CompanionAsker::Phone));
-        assert!(may_say_yes(CompanionAsker::Voice));
-        assert!(!may_say_yes(CompanionAsker::GuestPhone));
-        assert!(!may_say_yes(CompanionAsker::OutsideAi));
-        assert!(!may_say_yes(CompanionAsker::CoPilot));
+        for raiser in [
+            CompanionAsker::Owner,
+            CompanionAsker::Phone,
+            CompanionAsker::Voice,
+            CompanionAsker::GuestPhone,
+            CompanionAsker::OutsideAi,
+            CompanionAsker::CoPilot,
+        ] {
+            assert!(may_say_yes(CompanionAsker::Owner, raiser));
+            assert!(may_say_yes(CompanionAsker::Phone, raiser));
+            assert!(!may_say_yes(CompanionAsker::GuestPhone, raiser));
+            assert!(!may_say_yes(CompanionAsker::OutsideAi, raiser));
+            assert!(!may_say_yes(CompanionAsker::CoPilot, raiser));
+        }
+        assert!(may_say_yes(CompanionAsker::Voice, CompanionAsker::Owner));
+        assert!(may_say_yes(CompanionAsker::Voice, CompanionAsker::Voice));
+        assert!(!may_say_yes(CompanionAsker::Voice, CompanionAsker::Phone));
+        assert!(!may_say_yes(
+            CompanionAsker::Voice,
+            CompanionAsker::GuestPhone
+        ));
+        assert!(!may_say_yes(
+            CompanionAsker::Voice,
+            CompanionAsker::OutsideAi
+        ));
+        assert!(!may_say_yes(CompanionAsker::Voice, CompanionAsker::CoPilot));
     }
 
     #[test]

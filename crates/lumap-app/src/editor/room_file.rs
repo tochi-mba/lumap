@@ -236,6 +236,9 @@ fn show_room_name(ui: &mut egui::Ui, editor: &mut Editor) {
             let resp = ui
                 .add(egui::TextEdit::singleline(&mut draft).desired_width(140.0))
                 .labelled_by(lbl.id);
+            if !resp.has_focus() && ui.memory(|m| m.focused().is_none()) {
+                resp.request_focus();
+            }
             let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
             let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
             if esc {
@@ -321,10 +324,7 @@ fn show_switch_offer(ui: &mut egui::Ui, editor: &mut Editor) {
             .small(),
         );
         if ui.small_button("Bring it").clicked() {
-            let ambient = offer.ambient.clone();
-            editor.edit_named("Bring room scene", move |p| {
-                let _ = ambient.apply_to(p);
-            });
+            editor.apply_room_merge(&offer.ambient);
             clear_offer(editor.session_id);
         }
         let leave = ui.small_button("Leave this show as it is");

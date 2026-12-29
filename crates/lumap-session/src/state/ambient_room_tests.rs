@@ -77,6 +77,7 @@ fn every_ambient_edit_keeps_the_room_file_and_a_restart_takes_it_back() {
     let target = e.project.surfaces[0].id.clone();
     e.ambient_put(put_clock(&target, "lamp-clock")).unwrap();
     e.ambient_settings(|a| a.enabled = true);
+    e.flush_disk_writer();
     let kept = RoomAmbient::load_from_path(&file).unwrap();
     assert!(kept.ambient.enabled);
     assert_eq!(kept.ambient.pieces[0].id, "lamp-clock");

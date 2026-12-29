@@ -239,3 +239,91 @@ fn a_shadow_is_read_in_the_camera_pixel_a_map_point_lies_in() {
     let shaded: Vec<u32> = (0..w).filter(|x| heat.get(*x, 45)[3] > 0).collect();
     assert_eq!(shaded, [40, 41, 42]);
 }
+
+#[test]
+fn response_curve_and_fallback_notice_persist_across_save_and_load() {
+    use lumap_vision::exposure::response::{CameraResponse, ResponseSource, FALLBACK_NOTICE};
+
+    let b = crate::scan::leaning_scan("wall");
+    let (cw, ch) = (b.corr.cam_w, b.corr.cam_h);
+    let color = Rgba::from_fn(cw, ch, |_, _| [110; 4]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut scan = ScanData::build(
+        "wall",
+        dir.path().to_path_buf(),
+        "cam",
+        b.corr,
+        b.white,
+        b.black,
+        &color,
+        &ScanStats::default(),
+    );
+
+    let fallback = ResponseInfo::from(&CameraResponse::fallback(42, 0.35));
+    assert_eq!(fallback.notice(), Some(FALLBACK_NOTICE));
+    assert!(fallback.used_fallback);
+    scan.stats.response = Some(fallback.clone());
+    scan.save(&color).unwrap();
+
+    let loaded = ScanData::load("wall", dir.path()).unwrap();
+    let got = loaded.stats.response.as_ref().unwrap();
+    assert_eq!(got, &fallback);
+    assert_eq!(got.notice(), Some(FALLBACK_NOTICE));
+    assert!(loaded.light.clean.is_none());
+
+    let measured = ResponseInfo::from(&CameraResponse::from_gamma(
+        2.0,
+        ResponseSource::Measured,
+        350,
+        0.08,
+    ));
+    assert_eq!(measured.notice(), None);
+    assert!(!measured.used_fallback);
+}
+
+#[test]
+fn legacy_scan_toml_without_proven_loads_and_proven_round_trips() {
+    let legacy_toml = r#"
+camera = "cam"
+projector_size = [160, 90]
+camera_size = [160, 90]
+valid_fraction = 0.9
+coverage = 0.85
+mean_contrast = 120.0
+taken = 1700000000
+"#;
+    let parsed: ScanInfo = toml::from_str(legacy_toml).unwrap();
+    assert!(parsed.proven.is_none());
+
+    let b = crate::scan::leaning_scan("wall");
+    let color = Rgba::from_fn(b.corr.cam_w, b.corr.cam_h, |_, _| [100, 100, 100, 255]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut scan = ScanData::build(
+        "wall",
+        dir.path().to_path_buf(),
+        "cam",
+        b.corr,
+        b.white,
+        b.black,
+        &color,
+        &ScanStats::default(),
+    );
+    let rec = lumap_vision::proven_score::ProvenRecord {
+        score: 0.96,
+        goal_px: 2.0,
+        sigma_scale: 1.15,
+        scale_mm_per_px: Some(1.5),
+        stale_after_bump: false,
+        proven_count: 3,
+        close_count: 0,
+        unsure_count: 1,
+        hidden_count: 0,
+        headline: "96 % proven within 3 mm.".into(),
+        top_unsure: Some("Unsure: right side of tall panel".into()),
+    };
+    scan.stats.proven = Some(rec.clone());
+    scan.save(&color).unwrap();
+
+    let loaded = ScanData::load("wall", dir.path()).unwrap();
+    assert_eq!(loaded.stats.proven.as_ref(), Some(&rec));
+}

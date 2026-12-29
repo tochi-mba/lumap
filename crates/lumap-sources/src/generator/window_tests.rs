@@ -70,7 +70,8 @@ fn at_every_hour_the_light_fades_to_black_inside_the_picture() {
 /// from that of its upper half (its slant), how many rows it spans, and its green and blue as
 /// shares of its red where it is bright.
 fn patch(hour: f64) -> (f64, f64, u32, f64, f64) {
-    let (w, h) = (256u32, 256u32);
+    // A 16:9 wall leaves room for the enlarged low-sun patch to sit off-centre away from the sun.
+    let (w, h) = (455u32, 256u32);
     // Four moments with no car going past (one can, faintly, just after sunset).
     let frames: Vec<Frame> = [0.0, 7.0, 19.0, 31.0, 43.0, 55.0, 67.0, 79.0]
         .into_iter()
@@ -293,4 +294,46 @@ fn now_and_then_a_car_passes_in_the_night() {
     // By day no car is seen: the sun's patch alone, wherever the clock is.
     let day = sky(at(13.0));
     assert_eq!(day.day, 1.0);
+}
+
+#[test]
+fn the_window_light_is_1_8_times_its_old_size() {
+    assert!((SCALE - 1.8).abs() < 1e-12);
+    let c = Canvas::new(512, 256);
+    let noon = sun_patch(sky(at(12.0)), &c);
+    assert!((noon.w - 0.28 * 1.8).abs() < 1e-9);
+    assert!((noon.l - 0.24 * 1.8).abs() < 1e-9);
+    let lamp = lamp_patch(&c);
+    assert!((lamp.w - 0.26 * 1.8).abs() < 1e-9);
+    assert!((lamp.l - 0.30 * 1.8).abs() < 1e-9);
+    let (cars, _) = car_patches(0.5, 1.0, &c);
+    assert!((cars[0].w - 0.20 * 1.8).abs() < 1e-9);
+    assert!((cars[0].l - 0.26 * 1.8).abs() < 1e-9);
+
+    // Check the rendered noon patch on a wide canvas matches 1.8x the old ~72x61 px span.
+    let frames: Vec<Frame> = [0.0, 7.0, 19.0, 31.0]
+        .into_iter()
+        .map(|t| draw(t, 512, 256, 12.0))
+        .collect();
+    let peak = frames.iter().map(brightest).max().unwrap();
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (u32::MAX, 0, u32::MAX, 0);
+    for y in 0..256 {
+        for x in 0..512 {
+            let best = frames
+                .iter()
+                .map(|f| f.pixel(i64::from(x), i64::from(y))[0])
+                .max()
+                .unwrap_or(0);
+            if u32::from(best) * 2 >= u32::from(peak) {
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    let width = max_x - min_x + 1;
+    let height = max_y - min_y + 1;
+    assert!((115..=145).contains(&width), "width {width}");
+    assert!((96..=126).contains(&height), "height {height}");
 }

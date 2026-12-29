@@ -701,7 +701,11 @@ fn rig_route_reports_holder_and_lab_scan_closes_sheet_on_finish() {
 
     // A lab-started scan closes its sheet automatically when it finishes while keeping scan_outcome.
     let mut p = demo_project();
-    p.outputs[0].placement = None;
+    p.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     let mut scan_app = crate::editor::ui_tests::app(Editor::new(p, None));
     scan_app
         .start_scan(crate::editor::scan::Kind::Full, Some("left"), now)
@@ -718,7 +722,13 @@ fn rig_route_reports_holder_and_lab_scan_closes_sheet_on_finish() {
     assert_eq!(state["scan_outcome"], "cancelled");
 
     // A manual UI scan leaves its sheet open on completion/cancel.
-    let mut ui_scan = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    let mut p_ui = demo_project();
+    p_ui.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
+    let mut ui_scan = crate::editor::ui_tests::app(Editor::new(p_ui, None));
     ui_scan
         .start_scan(crate::editor::scan::Kind::Full, Some("left"), now)
         .unwrap();
@@ -779,6 +789,17 @@ fn editor_ops_mutate_project_and_viewpoints() {
 
     let curve: Action =
         serde_json::from_value(json!({"do": "curve", "surface": copy_id, "curved": true})).unwrap();
+    assert_eq!(
+        run(&mut app, &curve)["ok"],
+        json!(false),
+        "locked surface must refuse curving"
+    );
+
+    let unlock: Action =
+        serde_json::from_value(json!({"do": "lock", "surface": copy_id, "locked": false})).unwrap();
+    assert_eq!(run(&mut app, &unlock)["ok"], json!(true));
+    assert!(!app.editor.is_locked(&copy_id));
+
     assert_eq!(run(&mut app, &curve)["ok"], json!(true));
     assert!(matches!(
         app.editor.project.surface(&copy_id).unwrap().warp,

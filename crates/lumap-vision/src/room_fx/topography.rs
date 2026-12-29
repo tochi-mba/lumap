@@ -495,6 +495,7 @@ impl Topography {
         self.bloom.finish(out, 1.3);
         cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 
     /// The light of a line at pixel `i`, which it covers by `cover`.

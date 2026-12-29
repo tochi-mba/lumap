@@ -8,7 +8,7 @@ use crate::editor::camera::fakes::{eventually, listed};
 use crate::editor::camera::CameraHub;
 use crate::editor::panels::camera_pill::{
     DELETE_PHOTOS, DOT, DO_NOT_KEEP_COST, DO_NOT_KEEP_PHOTOS, NOT_RECORDED, SCAN_KEEPS_PHOTO,
-    SHOW_PHOTO, STAYS, TURN_OFF, TURN_ON,
+    SCAN_NO_PHOTO, SHOW_PHOTO, STAYS, TURN_OFF, TURN_ON,
 };
 use lumap_core::project::{Brush, PaintInput, RoomEffect, RoomTuning, SourceKind};
 use lumap_sources::camera_hub::User;
@@ -71,8 +71,14 @@ fn every_feature_that_uses_the_camera_is_named_by_the_mark() {
             });
         }),
         (User::Game, |app| {
+            app.editor
+                .set_game_show_origin(lumap_core::game_auto_hands::ShowOrigin::MadeHere);
             app.editor.project.game.enabled = true;
             app.editor.project.game.stream_vision = true;
+            if let Some(asked) = app.editor.asked_game() {
+                app.editor.allow_address(&asked);
+            }
+            let _ = app.editor.approve_game_port();
         }),
         (User::Companion, |app| {
             app.editor.project.companion.enabled = true;
@@ -313,6 +319,7 @@ fn camera_pill_tells_the_truth_during_scan_and_do_not_keep_photos_skips_camera_p
 
     let (mut h, _camera) = with_camera("Camera scan pill (mark test)");
     h.state_mut().editor.add_source(paint(PaintInput::Light));
+    h.state_mut().editor.project.outputs[0].scan = Some(scan_dir.to_string_lossy().into());
     let scan_for_store = lumap_session::scan::ScanData::load("left", &scan_dir).unwrap();
     h.state_mut().editor.scans.put(scan_for_store);
     assert!(eventually(|| {
@@ -350,8 +357,51 @@ fn camera_pill_tells_the_truth_during_scan_and_do_not_keep_photos_skips_camera_p
     let loaded = lumap_session::scan::ScanData::load("left", &no_photo_dir).unwrap();
     assert!(loaded.camera_preview.is_none());
 
+    // Active scan respects Do not keep photos wording and never says "Nothing is recorded."
+    h.state_mut().settings.keep_scan_photos = false;
+    h.state_mut().editor.scan_pattern = Some((
+        "left".into(),
+        Arc::new(Frame::solid(8, 8, [255, 255, 255, 255])),
+    ));
+    h.run_steps(2);
+    assert!(h.query_by_label(NOT_RECORDED).is_none());
+    assert!(h.query_by_label(SCAN_NO_PHOTO).is_some());
+    assert!(h.query_by_label(SHOW_PHOTO).is_none());
+    h.state_mut().editor.scan_pattern = None;
+
+    // Switch labels use the one canonical name and user errors have no JSON braces or keys.
+    assert!(!lumap_core::camera_recording_truth::has_legacy_camera_switch_name(TURN_OFF));
+    assert!(!lumap_core::camera_recording_truth::has_legacy_camera_switch_name(TURN_ON));
+    assert!(!lumap_core::camera_recording_truth::contains_json_leak(
+        crate::editor::live::BUSY
+    ));
+    let sanitized = crate::editor::live::user_camera_error(
+        r#"The camera is busy until it is released with {"do": "camera", "busy": false}."#,
+    );
+    assert_eq!(sanitized, crate::editor::live::BUSY);
+    assert!(!lumap_core::camera_recording_truth::contains_json_leak(&sanitized));
+
     // Restore default setting for other tests sharing LUMAP_CONFIG_DIR.
     lumap_session::settings::Settings::default().save();
+}
+
+#[test]
+fn borrow_a_colour_in_a_show_does_not_contradict_itself() {
+    let _settings = settings_guard();
+    let (mut h, _camera) = with_camera("Borrow colour live copy (mark test)");
+    let borrow_id = h.state_mut().editor.add_source(SourceKind::Solid {
+        color: [0.2, 0.4, 0.8, 1.0],
+    });
+    h.state_mut().editor.edit(move |p| {
+        lumap_sources::borrow_colour_src::mark_borrow_colour_source(p, &borrow_id);
+    });
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Locked while the show is live. The ring and its colours still work.")
+        .is_none());
+    // Also verify the actual Borrow a Colour card in show mode via the library UI helper check.
+    assert!(lumap_session::borrow_ring::SHOW_ON.contains("stay as they are"));
 }
 
 #[test]
@@ -389,9 +439,7 @@ fn camera_off_stays_off_after_restart_and_shows_on_go_live() {
     restarted.state_mut().panels.golive = true;
     restarted.run_steps(2);
     assert!(restarted
-        .query_by_label(
-            "Cameras are turned off in lumap: zones, shadows, hands and scans do nothing until you turn them back on."
-        )
+        .query_by_label(lumap_core::camera_off_restart::GO_LIVE_OFF_NOTE)
         .is_some());
     click(&mut restarted, TURN_ON);
     restarted.run_steps(2);

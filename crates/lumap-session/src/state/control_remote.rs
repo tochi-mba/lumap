@@ -172,6 +172,7 @@ impl Editor {
             phone_pointers: self.remote_phone_pointers(),
             cast_rules: self.cast_rules(),
             beam_dimming: self.remote_beam_dimming(),
+            tool_on_wall: super::wall_says::tool_on_wall(self).map(|t| t.line),
             // The server says where its https door is.
             secure_port: None,
             ..RemoteState::default()

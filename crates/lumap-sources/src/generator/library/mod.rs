@@ -3,10 +3,18 @@
 //! and its arm in [`render`] here, and nothing else in this folder's parent.
 
 mod colours_you_made_up;
+mod flame_organ;
+mod hand_in_the_door;
 mod loudspeaker_door;
+pub(super) use flame_organ::{draw as draw_flame_organ, OrganState};
 mod mirror_ball_spots;
 mod the_lift;
+mod the_sleeping_door;
+mod theatre_curtain;
+mod tree_that_knows_the_date;
 mod two_birds;
+mod under_the_wallpaper;
+mod unzipped;
 mod wheels_that_turn;
 mod written_in_the_steam;
 
@@ -25,12 +33,21 @@ pub(super) fn render(
 ) -> Option<Frame> {
     Some(match kind {
         GeneratorKind::WheelsThatTurn => wheels_that_turn::draw(t, c, color, pulse),
-        GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse),
+        GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse, None),
         GeneratorKind::TheLift => the_lift::draw(t, c, color, pulse),
+        GeneratorKind::TheSleepingDoor => the_sleeping_door::draw(t, c, color, pulse, None),
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, None),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, None),
         GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, None),
         GeneratorKind::ColoursYouMadeUp => colours_you_made_up::draw(t, c, color, pulse, None),
+        GeneratorKind::Unzipped => unzipped::draw(t, c, color, pulse, None),
+        GeneratorKind::TheatreCurtain => theatre_curtain::draw(t, c, color, pulse, None),
+        GeneratorKind::FlameOrgan => flame_organ::draw(t, c, color, pulse, None, None),
+        GeneratorKind::HandInTheDoor => hand_in_the_door::draw(t, c, color, pulse, None),
+        GeneratorKind::UnderTheWallpaper => under_the_wallpaper::draw(t, c, color, pulse, None),
+        GeneratorKind::TreeThatKnowsTheDate => {
+            tree_that_knows_the_date::draw(t, c, color, pulse, Tuning::default())
+        }
         _ => return None,
     })
 }
@@ -48,9 +65,19 @@ pub(super) fn render_dialled(
 ) -> Option<Frame> {
     Some(match kind {
         GeneratorKind::LoudspeakerDoor => loudspeaker_door::draw(t, c, color, pulse, dial),
+        GeneratorKind::TheSleepingDoor => the_sleeping_door::draw(t, c, color, pulse, dial),
+        GeneratorKind::MirrorBallSpots => mirror_ball_spots::draw(t, c, color, pulse, dial),
         GeneratorKind::WrittenInTheSteam => written_in_the_steam::draw(t, c, color, pulse, dial),
         GeneratorKind::TwoBirds => two_birds::draw(t, c, color, pulse, dial),
         GeneratorKind::ColoursYouMadeUp => colours_you_made_up::draw(t, c, color, pulse, dial),
+        GeneratorKind::Unzipped => unzipped::draw(t, c, color, pulse, dial),
+        GeneratorKind::TheatreCurtain => theatre_curtain::draw(t, c, color, pulse, dial),
+        GeneratorKind::FlameOrgan => flame_organ::draw(t, c, color, pulse, None, dial),
+        GeneratorKind::HandInTheDoor => hand_in_the_door::draw(t, c, color, pulse, dial),
+        GeneratorKind::UnderTheWallpaper => under_the_wallpaper::draw(t, c, color, pulse, dial),
+        GeneratorKind::TreeThatKnowsTheDate => {
+            tree_that_knows_the_date::draw(t, c, color, pulse, Tuning { dial, hour: None })
+        }
         _ => return None,
     })
 }
@@ -67,9 +94,12 @@ pub(super) fn render_told(
     pulse: AudioPulse,
     tuning: Tuning,
 ) -> Option<Frame> {
-    // No look here reads the hour yet: the first puts a `match kind` round this, with this
-    // line as its `_` arm.
-    tuning
-        .dial
-        .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial))
+    match kind {
+        GeneratorKind::TreeThatKnowsTheDate => {
+            Some(tree_that_knows_the_date::draw(t, c, color, pulse, tuning))
+        }
+        _ => tuning
+            .dial
+            .and_then(|_| render_dialled(kind, t, c, color, pulse, tuning.dial)),
+    }
 }

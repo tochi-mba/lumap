@@ -8,7 +8,7 @@
 //! request at a time and a stream never finishes.
 
 use super::roles::RemoteRole;
-use super::wire::{ask_batch, diff_wire, wire_state_for_seat};
+use super::wire::{ask_batch, diff_wire, wire_state_for_caller};
 use super::RemoteState;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -438,7 +438,8 @@ pub(super) fn run_stream_guarded<W: Write>(
         let mut said = false;
         if version != seen {
             seen = version;
-            let wire = wire_state_for_seat(&state, role, caller_seat);
+            let is_paired = guard.is_some_and(|g| g.phone.is_some());
+            let wire = wire_state_for_caller(&state, role, caller_seat, is_paired);
             let event = match &last {
                 None => {
                     let party = guard.and_then(|g| g.party_for(role));

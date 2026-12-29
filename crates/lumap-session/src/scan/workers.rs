@@ -54,6 +54,7 @@ impl ScanSession {
         let id = id.to_string();
         let old = editor.scans.to_be_seen_as(&id, upright.0);
         let multicam = self.multicam.take();
+        let colour_photos = self.colour_probe.take_photos();
         std::thread::spawn(move || {
             // Compared by camera pixel: in the picture this scan was taken in.
             let old = old.and_then(|old| seen_as(&old, upright.0));
@@ -75,6 +76,7 @@ impl ScanSession {
                         // A re-align is for a projector that moved: its old readings are wrong
                         // now.
                         earlier: old.filter(|_| careful && kind == Kind::Full),
+                        colour_photos,
                     });
                     match (scan, taken) {
                         (Ok(mut data), taken) => {
@@ -163,7 +165,7 @@ impl ScanSession {
             }
         }
         self.workers = pending;
-        if self.workers.is_empty() {
+        if self.workers.is_empty() && !self.hold_decoding_for_test {
             self.note_lags(editor);
             self.note_lost_photos();
             // One projector the camera cannot see does not cost the others their scans.
@@ -214,6 +216,8 @@ pub(super) struct Reading<'a> {
     pub careful: bool,
     /// The scan a careful one is laid over.
     pub earlier: Option<Arc<ScanData>>,
+    /// Six plain colour photos captured at the end of a full room scan.
+    pub colour_photos: Option<[Rgba; super::wall_return_io::COLOUR_SHOTS]>,
 }
 
 /// From this spread on, white minus black says little of how bright a place is.
@@ -320,6 +324,10 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         .as_ref()
         .map(crate::scan::data::SteadyInfo::from);
     data.set_sharp(scan.sharp);
+    if let Some(photos) = job.colour_photos {
+        data.gives_back =
+            super::wall_return_io::measure(&photos, &data.white, &data.black, &data.map);
+    }
     for t in &data.stats.troubles {
         log::warn!("{id}'s scan: {}", t.text);
     }

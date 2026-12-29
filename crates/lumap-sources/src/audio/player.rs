@@ -83,6 +83,10 @@ pub trait AudioOut: Send + Sync {
     /// True when songs can be played at all (the player is there). Asked before a show, so the
     /// check before going live can say so while there is still time to put it right.
     fn available(&self) -> bool;
+    /// Like [`AudioOut::available`], without waiting on the frame thread.
+    fn available_now(&self) -> bool {
+        self.available()
+    }
     /// Why a sound started earlier cannot be heard after all, once: what `start` could not
     /// know yet because the sound is made ready after it returns (a clip decoded on a thread
     /// of its own). `None` when there is nothing new to say.
@@ -181,6 +185,12 @@ impl AudioOut for Ffplay {
         super::player_check::answer(&Tools::from_env())
     }
 
+    fn available_now(&self) -> bool {
+        let tools = Tools::from_env();
+        super::player_check::ask_early(&tools);
+        super::player_check::answered(&super::ffplay(&tools)) == Some(true)
+    }
+
     fn output_devices(&self) -> Vec<String> {
         crate::live_input::os::audio_outputs()
     }
@@ -251,6 +261,10 @@ impl AudioOut for FfplayOn {
 
     fn available(&self) -> bool {
         Ffplay.available()
+    }
+
+    fn available_now(&self) -> bool {
+        Ffplay.available_now()
     }
 
     fn output_devices(&self) -> Vec<String> {

@@ -64,6 +64,7 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     // "two" is on top and "one" under it, told apart though both are of this minute.
     let names = buttons(&h);
     assert_ne!(names[0], names[1]);
+    let close_rect = h.get_by_label(CLOSE).rect();
 
     // Hold back the next background read so the new rows arrive between pressing and releasing Undo.
     let hold = std::sync::Arc::clone(&h.state().panels.versions.as_ref().unwrap().hold_news);
@@ -71,6 +72,7 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     click(&mut h, &names[1]);
     assert_eq!(h.state().editor.project.name, "one");
     assert!(h.query_all_by_label_contains("Save to keep it").count() > 0);
+    assert_eq!(h.get_by_label(CLOSE).rect(), close_rect);
 
     // Old rows stay visible with their Put back buttons greyed out (no spinner collapse).
     assert_eq!(buttons(&h).len(), 2);
@@ -83,14 +85,20 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
 
     // Press Undo without waiting, let the updated rows arrive mid-click, then release.
     let undo_rect = h.get_by_label(UNDO).rect();
-    let close_rect = h.get_by_label(CLOSE).rect();
     let undo_pos = undo_rect.center();
     h.hover_at(undo_pos);
     settle(&mut h);
     h.drag_at(undo_pos);
     settle(&mut h);
     hold.store(false, Ordering::SeqCst);
-    settle(&mut h);
+    until(&mut h, |h| {
+        !h.state().panels.versions.as_ref().unwrap().reading()
+    });
+    assert_eq!(
+        buttons(&h).len(),
+        3,
+        "the new list arrived while Undo was pressed"
+    );
     assert_eq!(h.get_by_label(UNDO).rect(), undo_rect);
     assert_eq!(h.get_by_label(CLOSE).rect(), close_rect);
     h.drop_at(undo_pos);
@@ -99,6 +107,10 @@ fn the_first_save_comes_back_in_two_clicks_and_undo_returns_the_third() {
     assert_eq!(h.state().editor.project.name, "three");
     assert!(h.query_all_by_label(UNDONE).count() > 0);
     assert!(h.query_by_label(UNDO).is_none(), "nothing left to undo");
+    assert!(h
+        .query_by_label("Looking for earlier versions\u{2026}")
+        .is_none());
+    assert_eq!(h.get_by_label(CLOSE).rect(), close_rect);
     click(&mut h, CLOSE);
     assert!(h.query_by_label(TITLE).is_none());
 }

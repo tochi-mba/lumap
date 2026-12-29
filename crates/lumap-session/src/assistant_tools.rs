@@ -197,6 +197,19 @@ pub struct DesignSummary {
     pub cues: usize,
 }
 
+/// Approval preview shown before [`design_from_prompt_with_ledger`] rewrites surfaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesignPreview {
+    /// Prompt text that will be applied if approved.
+    pub prompt: String,
+    /// Theme slug chosen from the prompt.
+    pub theme: &'static str,
+    /// Number of surfaces that will be assigned new looks.
+    pub surfaces: usize,
+    /// Number of cues that will be appended.
+    pub cues: usize,
+}
+
 fn look_source(name: &str, speed: f32) -> SourceKind {
     looks::find(name).map_or_else(
         || SourceKind::Generator {
@@ -441,9 +454,49 @@ fn pick_theme(prompt: &str, projector: &str) -> (&'static str, Vec<SourceKind>) 
     (theme, picked)
 }
 
+/// Previews what [`design_from_prompt`] would change without touching the show.
+pub fn preview_design(editor: &Editor, prompt: &str) -> Result<DesignPreview, String> {
+    if !editor.wall_can_be_borrowed() && editor.show_mode {
+        return Err("Show is live: cannot redesign surfaces right now.".into());
+    }
+    if editor.project.surfaces.is_empty() {
+        return Err("Map at least one surface before designing from a prompt.".into());
+    }
+    let default_projector = editor
+        .project
+        .outputs
+        .first()
+        .map_or_else(|| "projector-1".to_string(), |o| o.id.clone());
+    let (theme, _palette) = pick_theme(prompt, &default_projector);
+    Ok(DesignPreview {
+        prompt: prompt.trim().to_string(),
+        theme,
+        surfaces: editor.project.surfaces.len(),
+        cues: 3,
+    })
+}
+
 /// Designs a cohesive look assignment + 3-cue sequence (`Intro`, `Peak`, `Calm`) from `prompt`,
 /// appended after any cues the show already has.
 pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSummary, String> {
+    design_from_prompt_inner(editor, prompt, None)
+}
+
+/// Same as [`design_from_prompt`], also recording the before/after snapshot in `ledger` so
+/// **Undo Co-Pilot changes** takes the design back cleanly.
+pub fn design_from_prompt_with_ledger(
+    editor: &mut Editor,
+    prompt: &str,
+    ledger: &mut Vec<super::assistant_bus::AssistantEdit>,
+) -> Result<DesignSummary, String> {
+    design_from_prompt_inner(editor, prompt, Some(ledger))
+}
+
+fn design_from_prompt_inner(
+    editor: &mut Editor,
+    prompt: &str,
+    ledger: Option<&mut Vec<super::assistant_bus::AssistantEdit>>,
+) -> Result<DesignSummary, String> {
     if !editor.wall_can_be_borrowed() && editor.show_mode {
         return Err("Show is live: cannot redesign surfaces right now.".into());
     }
@@ -456,11 +509,12 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
         .first()
         .map_or_else(|| "projector-1".to_string(), |o| o.id.clone());
     let (theme, palette) = pick_theme(prompt, &default_projector);
+    let before = std::sync::Arc::new(editor.project.clone());
     let mut created_sources = 0usize;
     let mut surf_count = 0usize;
     let cue_count = 3usize;
 
-    editor.edit_named(format!("Assistant design: {theme}"), |p| {
+    let applied = editor.edit_named(format!("Assistant design: {theme}"), |p| {
         let mut src_ids = Vec::new();
         for kind in palette {
             let sid = p.fresh_id(kind.label());
@@ -504,6 +558,16 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
         }
         p.master = master_before;
     });
+    if applied {
+        if let Some(ledger) = ledger {
+            let after = std::sync::Arc::new(editor.project.clone());
+            ledger.push(super::assistant_bus::AssistantEdit {
+                label: format!("Design from prompt: {theme}"),
+                before,
+                after,
+            });
+        }
+    }
     if created_sources > 0 {
         editor.open_new_sources();
         editor.poll_sources(true);

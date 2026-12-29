@@ -330,6 +330,40 @@ pub(super) fn respond(
     }
 }
 
+/// Releases an `Arc<AtomicUsize>` concurrency slot on drop, even if a worker panics.
+struct WaitingSlot(Arc<AtomicUsize>);
+
+impl Drop for WaitingSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Releases a `'static` `AtomicUsize` concurrency slot on drop, even if a worker panics.
+struct WriterSlot(&'static AtomicUsize);
+
+impl Drop for WriterSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn try_take_waiting(waiting: &Arc<AtomicUsize>) -> Option<WaitingSlot> {
+    if waiting.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING_PREVIEWS {
+        waiting.fetch_sub(1, Ordering::SeqCst);
+        return None;
+    }
+    Some(WaitingSlot(Arc::clone(waiting)))
+}
+
+fn try_take_writer(writers: &'static AtomicUsize) -> Option<WriterSlot> {
+    if writers.fetch_add(1, Ordering::SeqCst) >= MAX_LARGE_WRITERS {
+        writers.fetch_sub(1, Ordering::SeqCst);
+        return None;
+    }
+    Some(WriterSlot(writers))
+}
+
 /// Answers a waiting MCP call from a worker thread, so the server goes straight back to other
 /// requests. Past [`MAX_WAITING_PREVIEWS`] (or if no thread can be made) it is answered at once:
 /// with the editor's answer if it is already there, else the error.
@@ -338,26 +372,24 @@ pub(super) fn answer_later(request: tiny_http::Request, wait: McpWait, waiting: 
         McpWait::Preview(p) => p.finish(Duration::ZERO),
         McpWait::Bus(b) => b.finish(Duration::ZERO),
     };
-    if waiting.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING_PREVIEWS {
-        waiting.fetch_sub(1, Ordering::SeqCst);
+    let Some(slot) = try_take_waiting(waiting) else {
         let body = finish_now(&wait);
         send_reply(request, json_reply(200, Some(&body)));
         return;
-    }
-    let count = Arc::clone(waiting);
+    };
     let worker = std::thread::Builder::new()
         .name("lumap-mcp-wait".into())
         .spawn(move || {
+            let _slot = slot;
             let answer = match wait {
                 McpWait::Preview(p) => p.finish(PREVIEW_TIMEOUT),
                 McpWait::Bus(b) => b.finish(BUS_TIMEOUT),
             };
-            let _ = request.respond(json_reply(200, Some(&answer)));
-            count.fetch_sub(1, Ordering::SeqCst);
+            send_reply(request, json_reply(200, Some(&answer)));
         });
     if let Err(e) = worker {
-        // The request went down with the closure; tiny_http answers a dropped one with a 500.
-        waiting.fetch_sub(1, Ordering::SeqCst);
+        // The request and slot went down with the closure; tiny_http answers a dropped one with a
+        // 500 and `WaitingSlot::drop` releases the slot.
         log::warn!("phone remote: no thread for an MCP call: {e}");
     }
 }
@@ -423,8 +455,7 @@ fn send_reply_with(request: tiny_http::Request, response: Reply, writers: &'stat
         let _ = request.respond(response);
         return;
     }
-    if writers.fetch_add(1, Ordering::SeqCst) >= MAX_LARGE_WRITERS {
-        writers.fetch_sub(1, Ordering::SeqCst);
+    let Some(slot) = try_take_writer(writers) else {
         let busy = serde_json::json!({
             "jsonrpc": "2.0",
             "id": Value::Null,
@@ -435,15 +466,15 @@ fn send_reply_with(request: tiny_http::Request, response: Reply, writers: &'stat
         });
         let _ = request.respond(json_reply(503, Some(&busy)));
         return;
-    }
+    };
     let worker = std::thread::Builder::new()
         .name("lumap-mcp-write".into())
         .spawn(move || {
+            let _slot = slot;
             let _ = request.respond(response);
-            writers.fetch_sub(1, Ordering::SeqCst);
         });
     if let Err(e) = worker {
-        writers.fetch_sub(1, Ordering::SeqCst);
+        // The request and slot went down with the closure; `WriterSlot::drop` releases the slot.
         log::warn!("phone remote: no thread to write a large MCP reply: {e}");
     }
 }
@@ -472,8 +503,31 @@ mod tests {
     use std::net::TcpStream;
     use std::time::Instant;
 
+    fn spawn_slow_reader(
+        mut slow: TcpStream,
+        stop: Arc<AtomicBool>,
+        chunks: Arc<AtomicUsize>,
+        bytes: Arc<AtomicUsize>,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let _ = slow.set_read_timeout(Some(Duration::from_millis(500)));
+            let mut buf = [0_u8; 4096];
+            while !stop.load(Ordering::Acquire) {
+                match slow.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        chunks.fetch_add(1, Ordering::Release);
+                        bytes.fetch_add(n, Ordering::Release);
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
+            }
+        })
+    }
+
     #[test]
     fn slow_11mb_mcp_reply_does_not_delay_phone_blackout() {
+        const SLOW_BODY_BYTES: usize = 11 * 1024 * 1024;
         static TEST_WRITERS: AtomicUsize = AtomicUsize::new(0);
         let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
         let addr = server.server_addr().to_ip().unwrap();
@@ -483,7 +537,7 @@ mod tests {
             for req in srv.incoming_requests() {
                 match req.url() {
                     "/slow" => {
-                        let big = "a".repeat(11 * 1024 * 1024);
+                        let big = "a".repeat(SLOW_BODY_BYTES);
                         send_reply_with(req, reply(200, "application/json", big), &TEST_WRITERS);
                         let _ = started_tx.send(());
                     }
@@ -510,9 +564,22 @@ mod tests {
             .unwrap();
         started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
 
-        // Simulate a stalled reader reading only a tiny chunk and sleeping.
-        let mut tiny = [0_u8; 1024];
-        let _ = slow.read(&mut tiny).unwrap();
+        // Drain slowly in 4 KiB chunks, sleeping between reads while Blackout runs.
+        let stop_slow = Arc::new(AtomicBool::new(false));
+        let chunks = Arc::new(AtomicUsize::new(0));
+        let bytes = Arc::new(AtomicUsize::new(0));
+        let reader = spawn_slow_reader(
+            slow,
+            Arc::clone(&stop_slow),
+            Arc::clone(&chunks),
+            Arc::clone(&bytes),
+        );
+        let ready_deadline = Instant::now() + Duration::from_secs(2);
+        while chunks.load(Ordering::Acquire) < 3 && Instant::now() < ready_deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(chunks.load(Ordering::Acquire) >= 3);
+        assert_eq!(TEST_WRITERS.load(Ordering::SeqCst), 1);
 
         let t0 = Instant::now();
         let mut phone = TcpStream::connect(addr).unwrap();
@@ -533,9 +600,12 @@ mod tests {
             elapsed < Duration::from_millis(100),
             "phone blackout delayed by slow 11 MB MCP reply: {elapsed:?}"
         );
+        assert_eq!(TEST_WRITERS.load(Ordering::SeqCst), 1);
 
-        // Close the stalled reader and wait for the writer thread to release its slot.
-        drop(slow);
+        // Stop the slow reader so the writer thread unwinds and releases its slot.
+        stop_slow.store(true, Ordering::Release);
+        reader.join().unwrap();
+        assert!(bytes.load(Ordering::Acquire) < SLOW_BODY_BYTES);
         let mut stop = TcpStream::connect(addr).unwrap();
         stop.write_all(b"GET /stop HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             .unwrap();
@@ -545,6 +615,28 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(TEST_WRITERS.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn slot_guards_release_on_panic() {
+        static PANIC_WRITERS: AtomicUsize = AtomicUsize::new(0);
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let w = Arc::clone(&waiting);
+        let res = std::panic::catch_unwind(move || {
+            let _guard = try_take_waiting(&w).unwrap();
+            assert_eq!(w.load(Ordering::SeqCst), 1);
+            panic!("boom");
+        });
+        assert!(res.is_err());
+        assert_eq!(waiting.load(Ordering::SeqCst), 0);
+
+        let res = std::panic::catch_unwind(|| {
+            let _guard = try_take_writer(&PANIC_WRITERS).unwrap();
+            assert_eq!(PANIC_WRITERS.load(Ordering::SeqCst), 1);
+            panic!("boom");
+        });
+        assert!(res.is_err());
+        assert_eq!(PANIC_WRITERS.load(Ordering::SeqCst), 0);
     }
 
     #[test]

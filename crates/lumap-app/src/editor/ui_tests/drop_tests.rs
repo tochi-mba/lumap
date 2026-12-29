@@ -279,3 +279,91 @@ fn add_media_goes_on_the_selected_surface() {
     menu(&mut h, "Menu", "Add media…");
     assert_eq!(shown_on(&h, "logo"), "beach");
 }
+
+#[test]
+fn dropped_films_report_audio_4k_and_unreadable_codec_before_reaching_the_wall() {
+    use lumap_sources::video::drop_check::{
+        DropProbe, ADD_AS_SONG_LABEL, AUDIO_DROPPED_LINE, CANCEL_LABEL, CONVERT_LABEL,
+        DOWNSCALED_1080P_LINE, UNSUPPORTED_CODEC_LINE,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let stub = |name: &str| {
+        let p = dir.path().join(name);
+        std::fs::write(&p, b"not-empty-video-stub").unwrap();
+        p
+    };
+    let sound_film = stub("band.mp4");
+    let four_k_film = stub("city4k.mp4");
+    let broken_film = stub("broken.mkv");
+
+    // 1. Film with sound: probed once across hover + drop, words appear before placement.
+    let probe_calls = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::clone(&probe_calls);
+    let (mut h, map) = on_the_right();
+    h.state_mut().files.drop_prober = Arc::new(move |path| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        let name = path.file_name()?.to_string_lossy();
+        match name.as_ref() {
+            "band.mp4" => Some(DropProbe {
+                width: 1920,
+                height: 1080,
+                has_audio: true,
+                video_codec: Some("h264".into()),
+                decoder_supported: true,
+                duration_secs: Some(30.0),
+            }),
+            "city4k.mp4" => Some(DropProbe {
+                width: 3840,
+                height: 2160,
+                has_audio: false,
+                video_codec: Some("hevc".into()),
+                decoder_supported: true,
+                duration_secs: Some(20.0),
+            }),
+            "broken.mkv" => Some(DropProbe {
+                width: 0,
+                height: 0,
+                has_audio: false,
+                video_codec: Some("exotic_v9".into()),
+                decoder_supported: false,
+                duration_secs: None,
+            }),
+            _ => None,
+        }
+    });
+
+    h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
+    drag_over(&mut h, std::slice::from_ref(&sound_film));
+    assert!(h.state().files.says.contains(AUDIO_DROPPED_LINE));
+    let_go(&mut h, std::slice::from_ref(&sound_film));
+    assert_eq!(probe_calls.load(Ordering::Relaxed), 1, "probed once");
+    assert_eq!(shown_on(&h, "logo"), "bars", "not on wall before confirmation");
+    assert!(h.query_by_label(AUDIO_DROPPED_LINE).is_some());
+    assert!(h.query_by_label(ADD_AS_SONG_LABEL).is_some());
+    click(&mut h, ADD_AS_SONG_LABEL);
+    assert_eq!(h.state().editor.status, "Added the film's sound as a song.");
+    click(&mut h, "Put on the wall");
+    assert_eq!(shown_on(&h, "logo"), "band");
+
+    // 2. 4K film: reports downscaling to 1080p before hitting the wall.
+    h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
+    let_go(&mut h, std::slice::from_ref(&four_k_film));
+    assert_eq!(shown_on(&h, "logo"), "band");
+    assert!(h.query_by_label(DOWNSCALED_1080P_LINE).is_some());
+    click(&mut h, CANCEL_LABEL);
+    assert_eq!(shown_on(&h, "logo"), "band");
+
+    // 3. Unreadable codec: blocked with Convert it / Cancel, never placed on the wall.
+    h.hover_at(map.to_screen(surface_warp(&h, "logo").centre()));
+    let_go(&mut h, std::slice::from_ref(&broken_film));
+    assert_eq!(shown_on(&h, "logo"), "band");
+    assert!(h.query_by_label(UNSUPPORTED_CODEC_LINE).is_some());
+    assert!(h.query_by_label(CONVERT_LABEL).is_some());
+    assert!(h.query_by_label(CANCEL_LABEL).is_some());
+    click(&mut h, CANCEL_LABEL);
+    assert!(h.state().files.drop_notices.is_empty());
+    assert_eq!(shown_on(&h, "logo"), "band");
+}

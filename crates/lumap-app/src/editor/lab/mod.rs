@@ -544,7 +544,7 @@ impl LabCore {
             LabRequest::UiInput(event) => {
                 self.ensure_plugin(ctx);
                 plugin::was_refused(ctx);
-                match self.queue_input(&event) {
+                match self.queue_input(&app.editor, &event) {
                     Ok(()) => self.waits.push(Wait::Input { pending }),
                     Err(e) => pending.reply(Reply::Error(404, e)),
                 }
@@ -760,12 +760,18 @@ impl LabCore {
         f(&mut self.plugin.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Turns a UI event into frames of raw input for the plugin.
-    fn queue_input(&self, event: &lumap_control::lab::UiEvent) -> Result<(), String> {
+    /// Turns a UI event into frames of raw input for the plugin, searching the same title-masked
+    /// widget tree that `/lab/ui/tree` serves.
+    fn queue_input(
+        &self,
+        editor: &crate::editor::Editor,
+        event: &lumap_control::lab::UiEvent,
+    ) -> Result<(), String> {
         use lumap_control::lab::UiEvent;
         let frames = self.plugin_state(|s| -> Result<Vec<Vec<egui::Event>>, String> {
+            let tree = drawn::without_titles(editor, s.tree.clone());
             let find_w = |label: &str, nth: Option<usize>| {
-                plugin::find(&s.tree, label, nth.unwrap_or(0))
+                plugin::find(&tree, label, nth.unwrap_or(0))
                     .ok_or_else(|| format!("No widget labelled {label:?} on screen."))
             };
             Ok(match event {
@@ -780,7 +786,7 @@ impl LabCore {
                 UiEvent::Type { label, text } => {
                     let mut frames = match label {
                         Some(l) => plugin::click(
-                            plugin::field(&s.tree, l)
+                            plugin::field(&tree, l)
                                 .ok_or_else(|| {
                                     format!("No editable text field labelled {l:?} on screen.")
                                 })?

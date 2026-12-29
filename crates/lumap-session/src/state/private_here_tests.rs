@@ -695,9 +695,11 @@ fn the_room_files_safety_sources_outlive_the_room_file_being_rewritten() {
     let mut e = place.open();
     e.use_room_file(room.clone());
     e.keep_room_ambient();
+    e.flush_disk_writer();
     assert_eq!(std::fs::read_to_string(&room).unwrap(), old);
     drop(held);
     e.keep_room_ambient();
+    e.flush_disk_writer();
     assert!(!std::fs::read_to_string(&room).unwrap().contains("Smoke"));
     drop(e);
     // Another start, with nothing left in the room file.

@@ -242,7 +242,7 @@ fn the_wall_line_names_the_tool_and_takes_it_off() {
     let says = wall_says(&e, &[]);
     assert_eq!(
         says.line,
-        "On the wall: \"Is it straight?\", on projector left."
+        "On the wall: Is it straight?, on projector left."
     );
     assert_eq!(says.fix, Some(WallFix::TakeOffTool));
     let issues = e.camera_free_issues(&[], None, false);
@@ -266,7 +266,7 @@ fn a_blackout_is_said_and_can_be_ended_with_the_tool_still_up() {
     let says = wall_says(&e, &[]);
     assert_eq!(
         says.whole(),
-        "The wall is black. Blackout is on. \"Is it straight?\" is on projector left."
+        "The wall is black. Blackout is on. Is it straight? is on projector left."
     );
     assert_eq!(says.fix, Some(WallFix::EndBlackout));
     assert_eq!(says.also, Some(WallFix::TakeOffTool));

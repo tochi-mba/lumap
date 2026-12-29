@@ -157,6 +157,35 @@ impl Editor {
         found
     }
 
+    /// Names a person can tick as safety alert sources on this computer: apps that have sent
+    /// notifications (`notice_apps`) and names from [`Self::quiet_exceptions`], deduplicated
+    /// case-insensitively and sorted. Nothing is ticked by itself.
+    #[must_use]
+    pub fn known_safety_source_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        let mut add = |raw: &str| {
+            let name = raw.trim();
+            if name.is_empty() || name == "*" {
+                return;
+            }
+            if !names.iter().any(|have| have.eq_ignore_ascii_case(name)) {
+                names.push(name.to_string());
+            }
+        };
+        for app in self.notice_apps() {
+            add(&app.name);
+        }
+        for (id, label) in self.quiet_exceptions() {
+            if label.trim().is_empty() {
+                add(&id);
+            } else {
+                add(&label);
+            }
+        }
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+        names
+    }
+
     /// A show, a game or a scene turned on now has the room, so nothing is held.
     fn a_show_lifts_the_quiet(&self) -> bool {
         self.show_has_the_room()

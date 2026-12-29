@@ -125,9 +125,11 @@ fn non_camera_scan_failure_shows_reason_and_scan_again_without_camera_buttons() 
     h.state_mut().panels.scan_sheet = true;
     h.run_steps(3);
     assert!(h.query_by_label("The scan could not finish").is_some());
+    // The failure message also updates the status bar, so allow both nodes.
     assert!(h
-        .query_by_label("Could not save the scan folder on disk.")
-        .is_some());
+        .query_all_by_label("Could not save the scan folder on disk.")
+        .count()
+        >= 1);
     assert!(h.query_by_label("Scan again").is_some());
     assert!(h.query_by_label(RETRY_CAMERA).is_none());
     assert!(h
@@ -187,14 +189,14 @@ fn leaving_rig_stops_wall_aiming_with_message() {
         y: 0,
     });
     ed.open_outputs.push("left".into());
-    ed.start_wall_aim(
+    let mut h = with_two_cams(ed);
+    h.state_mut().panels.workspace = crate::editor::panels::shell::Workspace::Rig;
+    h.state_mut().editor.start_wall_aim(
         vec!["Cam A (scan btn test)".into()],
         &["left".into()],
         vec!["left".into()],
         Instant::now(),
     );
-    let mut h = with_two_cams(ed);
-    h.state_mut().panels.workspace = crate::editor::panels::shell::Workspace::Rig;
     h.run_steps(2);
     assert!(h.state().editor.sightings.is_aiming());
     h.state_mut().panels.workspace = crate::editor::panels::shell::Workspace::Design;

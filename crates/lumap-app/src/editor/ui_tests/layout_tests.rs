@@ -141,6 +141,11 @@ fn scan_adjust_modal_shows_full_camera_pane_and_controls_without_crushing() {
     let _settings = settings_guard();
     for (w, h_px) in [(1280.0, 720.0), (900.0, 600.0)] {
         let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
         let actions = crate::editor::panels::Actions {
             scan: Some((crate::editor::scan::Kind::Full, Some("left".into()))),
             ..Default::default()
@@ -217,6 +222,11 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
         .pace
         .slow_for_scan(&h.state().editor.sources)
         .is_some());
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     assert!(h
         .state_mut()
         .start_scan(crate::editor::scan::Kind::Full, Some("left"), at)

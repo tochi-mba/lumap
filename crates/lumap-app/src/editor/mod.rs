@@ -11,6 +11,7 @@ mod chooser;
 mod comeback;
 mod copilot;
 mod display_ask;
+mod room_ask;
 mod displays;
 pub mod docs_reference;
 #[cfg(test)]
@@ -196,7 +197,7 @@ fn clean_unsaved_scans(settings: &Settings) {
     let shows = crate::autosave::with_autosaves(settings.existing_recent());
     std::thread::spawn(move || {
         let dir = scan::home::unsaved_dir();
-        scan::home::clean_unsaved(&dir, &shows, std::time::SystemTime::now());
+        scan::home::clean_unsaved_after_warning(&dir, &shows, std::time::SystemTime::now());
     });
 }
 
@@ -810,7 +811,8 @@ impl LumapApp {
     pub fn perform_without_saving(&mut self, action: Pending) {
         let given_up = self.editor.give_up_autosaves();
         if self.perform(action) {
-            given_up.remove_unless_on_offer(self.editor.recovery.as_ref());
+            given_up
+                .remove_unless_on_offer_with(self.editor.recovery.as_ref(), &self.editor.disk_writer);
         } else {
             self.editor.autosaved = given_up.autosaved;
         }

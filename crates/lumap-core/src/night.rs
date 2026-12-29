@@ -11,7 +11,8 @@ pub const MIN_LUMINANCE_CAP: f32 = 0.05;
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NightModeConfig {
-    /// Manual override enabling Evening Wind-Down immediately.
+    /// Manual override enabling Evening Wind-Down immediately. Ends at `end_hour` when the
+    /// real clock crosses it in the morning.
     #[serde(default)]
     pub enabled: bool,
     /// Enable automatic schedule between `start_hour` and `end_hour`.
@@ -131,6 +132,109 @@ fn smoothstep(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Maximum forward jump of the real clock hour treated as normal progression when ending a
+/// hand-set wind-down; larger steps (computer sleep, clock changes, DST) are ignored.
+pub const MAX_MANUAL_HOUR_STEP: f64 = 1.0;
+
+/// True when the real local clock stepped forward across `end_hour` by at most
+/// [`MAX_MANUAL_HOUR_STEP`].
+#[must_use]
+pub fn crossed_end_hour(prev: f64, curr: f64, end_hour: u8) -> bool {
+    if !(prev.is_finite() && curr.is_finite()) {
+        return false;
+    }
+    let p = prev.rem_euclid(24.0);
+    let c = curr.rem_euclid(24.0);
+    let step = (c - p).rem_euclid(24.0);
+    if step <= 1e-9 || step > MAX_MANUAL_HOUR_STEP {
+        return false;
+    }
+    let end = f64::from(end_hour.min(23));
+    let to_end = (end - p).rem_euclid(24.0);
+    to_end > 1e-9 && to_end <= step + 1e-9
+}
+
+/// Smoothstep fade-out value (`1.0 -> 0.0`) as `progress` advances from `0.0` to `1.0`,
+/// matching the slope and shape of [`NightModeConfig::schedule_mix`]'s ramp.
+#[must_use]
+pub fn smoothstep_fade_out(progress: f64) -> f32 {
+    smoothstep(1.0 - progress) as f32
+}
+
+/// Tracks a hand-set wind-down so it turns off when the real local clock crosses `end_hour`
+/// and fades its luminance ceiling smoothly over `ramp_minutes` instead of jumping.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ManualNightEnd {
+    last_known_hour: Option<f64>,
+    release_t: Option<f64>,
+}
+
+impl ManualNightEnd {
+    /// Clears any remembered hour and pending fade-out (when switched off by hand).
+    pub fn reset(&mut self) {
+        self.last_known_hour = None;
+        self.release_t = None;
+    }
+
+    /// True while a hand-set wind-down that ended at `end_hour` is still fading back up.
+    #[must_use]
+    pub const fn is_fading(&self) -> bool {
+        self.release_t.is_some()
+    }
+
+    /// Advances the tracker for one tick using `real_hour` (never a held preview hour).
+    /// Returns `(effective_appearance, ended_now)`.
+    #[must_use]
+    pub fn step(
+        &mut self,
+        cfg: &NightModeConfig,
+        scheduled: NightAppearance,
+        real_hour: Option<f64>,
+        hour: Option<f64>,
+        dt: f64,
+    ) -> (NightAppearance, bool) {
+        let mut ended = false;
+        if cfg.enabled {
+            self.release_t = None;
+            if let Some(curr) = real_hour {
+                if self
+                    .last_known_hour
+                    .is_some_and(|prev| crossed_end_hour(prev, curr, cfg.end_hour))
+                {
+                    ended = true;
+                    self.last_known_hour = None;
+                    self.release_t = (cfg.ramp_minutes > 0).then_some(0.0);
+                } else {
+                    self.last_known_hour = Some(curr);
+                }
+            }
+        } else {
+            self.last_known_hour = None;
+        }
+        let appearance = if ended && cfg.ramp_minutes > 0 {
+            cfg.appearance_for_mix(1.0)
+        } else if ended {
+            NightModeConfig {
+                enabled: false,
+                ..cfg.clone()
+            }
+            .appearance(hour)
+        } else if let Some(progress) = self.release_t {
+            let ramp_secs = f64::from(cfg.ramp_minutes) * 60.0;
+            let p = if ramp_secs > 1e-9 {
+                (progress + dt / ramp_secs).min(1.0)
+            } else {
+                1.0
+            };
+            self.release_t = (p < 1.0).then_some(p);
+            cfg.appearance_for_mix(scheduled.mix.max(smoothstep_fade_out(p)))
+        } else {
+            scheduled
+        };
+        (appearance, ended)
+    }
+}
+
 impl NightModeConfig {
     /// True when at default inactive settings so project TOML stays concise.
     #[must_use]
@@ -236,10 +340,14 @@ impl NightModeConfig {
         }
     }
 
-    /// Effective rendering appearance at local `hour` (`None` if wall clock is unavailable).
+    /// Effective rendering appearance for a precomputed wind-down `mix` (`0.0..=1.0`).
     #[must_use]
-    pub fn appearance(&self, hour: Option<f64>) -> NightAppearance {
-        let mix = self.schedule_mix(hour).clamp(0.0, 1.0);
+    pub fn appearance_for_mix(&self, mix: f32) -> NightAppearance {
+        let mix = if mix.is_finite() {
+            mix.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if mix <= 1e-6 {
             return NightAppearance::INACTIVE;
         }
@@ -250,6 +358,12 @@ impl NightModeConfig {
             max_luminance: 1.0 - (1.0 - s.max_luminance) * mix,
             transition_slowdown: 1.0 + 1.5 * mix,
         }
+    }
+
+    /// Effective rendering appearance at local `hour` (`None` if wall clock is unavailable).
+    #[must_use]
+    pub fn appearance(&self, hour: Option<f64>) -> NightAppearance {
+        self.appearance_for_mix(self.schedule_mix(hour))
     }
 }
 
@@ -349,5 +463,48 @@ mod tests {
         assert!(cfg.hour_in_sleep_window(21.0));
         assert!(!cfg.hour_in_sleep_window(7.0));
         assert!(!cfg.hour_in_sleep_window(12.0));
+    }
+
+    #[test]
+    fn appearance_for_mix_matches_endpoints_and_clamps_non_finite() {
+        let cfg = NightModeConfig {
+            warmth: 0.8,
+            max_luminance: 0.4,
+            ..Default::default()
+        };
+        assert_eq!(cfg.appearance_for_mix(0.0), NightAppearance::INACTIVE);
+        assert_eq!(cfg.appearance_for_mix(f32::NAN), NightAppearance::INACTIVE);
+        assert_eq!(cfg.appearance_for_mix(-1.0), NightAppearance::INACTIVE);
+        let mid = cfg.appearance_for_mix(0.5);
+        assert!((mid.warmth - 0.4).abs() < 1e-5);
+        assert!((mid.max_luminance - 0.7).abs() < 1e-5);
+        let full = cfg.appearance_for_mix(2.0);
+        assert!((full.mix - 1.0).abs() < 1e-6);
+        assert!((full.warmth - 0.8).abs() < 1e-5);
+        assert!((full.max_luminance - 0.4).abs() < 1e-5);
+    }
+
+    #[test]
+    fn crossed_end_hour_detects_morning_and_ignores_jumps_or_backwards() {
+        assert!(crossed_end_hour(6.9, 7.0, 7));
+        assert!(crossed_end_hour(6.5, 7.5, 7));
+        assert!(crossed_end_hour(23.9, 0.0, 0));
+        assert!(crossed_end_hour(23.9, 0.1, 0));
+        // Still before or already past end hour.
+        assert!(!crossed_end_hour(22.0, 23.0, 7));
+        assert!(!crossed_end_hour(23.5, 0.5, 7));
+        assert!(!crossed_end_hour(2.0, 3.0, 7));
+        assert!(!crossed_end_hour(7.0, 7.1, 7));
+        assert!(!crossed_end_hour(0.0, 0.1, 0));
+        assert!(!crossed_end_hour(7.0, 7.0, 7));
+        // Large forward jump (computer sleep) or backward jump (DST / clock change).
+        assert!(!crossed_end_hour(22.0, 10.0, 7));
+        assert!(!crossed_end_hour(5.5, 7.5, 7));
+        assert!(!crossed_end_hour(7.1, 6.9, 7));
+        assert!(!crossed_end_hour(f64::NAN, 7.0, 7));
+        assert!(!crossed_end_hour(6.9, f64::INFINITY, 7));
+        assert!((smoothstep_fade_out(0.0) - 1.0).abs() < 1e-6);
+        assert!((smoothstep_fade_out(0.5) - 0.5).abs() < 1e-6);
+        assert!(smoothstep_fade_out(1.0).abs() < 1e-6);
     }
 }

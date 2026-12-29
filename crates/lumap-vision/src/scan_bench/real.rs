@@ -71,12 +71,21 @@ pub struct Real {
     pub bounce: f64,
     /// Whether it writes the date into the corner.
     pub stamp: bool,
+    /// Strength of 3x3 unsharp-mask sharpening applied after the tone curve (0 disables).
+    pub sharpen: f64,
+    /// Video-stream 8x8 skip-block threshold in mean absolute level difference (0 disables).
+    /// Blocks that changed by at most this keep the previous frame's pixels (compression ghost).
+    pub ghost: u8,
+    /// Probability (`0..=1`) that a frame freezes and repeats the previous frame verbatim.
+    pub freeze: f64,
+    /// Amplitude in camera pixels of smooth subpixel frame-to-frame picture slide (0 disables).
+    pub slide: f64,
     /// The room's own light, as a share of the projector's white, when it is not the room's.
     pub daylight: Option<f64>,
 }
 
 /// Every fault by the name [`Real::without`] takes, and what it is.
-pub const FAULTS: [(&str, &str); 12] = [
+pub const FAULTS: [(&str, &str); 14] = [
     ("exposure", "an exposure that follows the picture"),
     ("burnt", "light beyond what the sensor holds"),
     ("tone", "the tone curve"),
@@ -89,6 +98,8 @@ pub const FAULTS: [(&str, &str); 12] = [
     ("bounce", "light bounced between things"),
     ("grain", "uneven paint on the walls and things"),
     ("stamp", "the date in the corner"),
+    ("sharpen", "edge sharpening halos"),
+    ("ghost", "8x8 block ghosts from the previous frame"),
 ];
 
 /// Where the bright end of the white photo lands when it is not burnt.
@@ -110,12 +121,16 @@ impl Real {
             grain: 0.0,
             bounce: 0.0,
             stamp: false,
+            sharpen: 0.0,
+            ghost: 0,
+            freeze: 0.0,
+            slide: 0.0,
             daylight: None,
         }
     }
 
-    /// The same camera without the fault called `name` (one of [`FAULTS`]); `None` when there is
-    /// none of that name.
+    /// The same camera without the fault called `name` (one of [`FAULTS`], plus `freeze` and
+    /// `slide`); `None` when there is none of that name.
     #[must_use]
     pub fn without(mut self, name: &str) -> Option<Self> {
         match name {
@@ -134,6 +149,10 @@ impl Real {
             "bounce" => self.bounce = 0.0,
             "grain" => self.grain = 0.0,
             "stamp" => self.stamp = false,
+            "sharpen" => self.sharpen = 0.0,
+            "ghost" => self.ghost = 0,
+            "freeze" => self.freeze = 0.0,
+            "slide" => self.slide = 0.0,
             _ => return None,
         }
         Some(self)
@@ -272,6 +291,8 @@ impl Preset {
             }),
             jpeg: Some(pick(55.0, 85.0) as u32),
             glow: pick(0.01, 0.03),
+            sharpen: pick(0.15, 0.35),
+            ghost: pick(2.0, 4.0) as u8,
             ..good
         };
         match self {
@@ -291,6 +312,8 @@ impl Preset {
                 },
                 jpeg: Some(pick(35.0, 55.0) as u32),
                 glow: pick(0.02, 0.05),
+                sharpen: pick(0.25, 0.5),
+                ghost: pick(3.0, 6.0) as u8,
                 stamp: true,
                 ..phone
             },

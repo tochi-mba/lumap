@@ -13,6 +13,8 @@ use lumap_control::mcp_config::{client_config, McpClient};
 
 /// The server switch.
 pub const SERVER_TOGGLE: &str = "Run the companion API and MCP server";
+/// The switch allowing the companion to make looks, effects, and masks as a try.
+pub const MAKE_THINGS_TOGGLE: &str = "May make looks and effects for me";
 /// The copy-the-endpoint button.
 pub const COPY_ENDPOINT: &str = "Copy MCP endpoint";
 
@@ -79,6 +81,20 @@ pub(super) fn developer_kit_body(
         .changed()
     {
         actions.remote_port = Some(if on { state.remote_port } else { 0 });
+    }
+    let mut may_make = editor.project.companion.allow_make_things;
+    if ui
+        .checkbox(&mut may_make, MAKE_THINGS_TOGGLE)
+        .on_hover_text(
+            "Off by default. Lets the companion show a look, effect, or mask as a try and ask \
+             'Keep it?' before anything is saved. During a live show it only suggests. Uses the \
+             built-in AI's normal run cost when you ask lumap's own companion.",
+        )
+        .changed()
+    {
+        editor.edit_named("Toggle companion make things", |p| {
+            p.companion.allow_make_things = may_make;
+        });
     }
     let Some(base) = editor.remote_plain_base_url().filter(|_| running) else {
         ui.label(

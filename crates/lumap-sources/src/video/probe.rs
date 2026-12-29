@@ -741,6 +741,137 @@ pub fn probe_with_timeout(
     VideoInfo::parse_probe(&text).map_err(|e| SourceError::Video(path.to_path_buf(), e))
 }
 
+/// Parses `ffprobe -of json` output gathered once across all streams into a
+/// [`super::drop_check::DropProbe`].
+#[must_use]
+pub fn parse_drop_probe_json(json: &str) -> super::drop_check::DropProbe {
+    let unreadable = |codec: Option<String>, has_audio: bool| super::drop_check::DropProbe {
+        width: 0,
+        height: 0,
+        has_audio,
+        video_codec: codec,
+        decoder_supported: false,
+        duration_secs: None,
+    };
+    let Ok(root) = serde_json::from_str::<serde_json::Value>(json) else {
+        return unreadable(None, false);
+    };
+    let Some(streams) = root.get("streams").and_then(serde_json::Value::as_array) else {
+        return unreadable(None, false);
+    };
+    let has_audio = streams
+        .iter()
+        .any(|s| s.get("codec_type").and_then(serde_json::Value::as_str) == Some("audio"));
+    let Some(video) = streams
+        .iter()
+        .find(|s| s.get("codec_type").and_then(serde_json::Value::as_str) == Some("video"))
+    else {
+        return unreadable(None, has_audio);
+    };
+    let video_codec = video
+        .get("codec_name")
+        .and_then(serde_json::Value::as_str)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let raw_w = video
+        .get("width")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
+        .unwrap_or(0);
+    let raw_h = video
+        .get("height")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
+        .unwrap_or(0);
+    let rotation = extract_rotation(video);
+    let (width, height) = if rotation == 90 || rotation == 270 {
+        (raw_h, raw_w)
+    } else {
+        (raw_w, raw_h)
+    };
+    let fps = video
+        .get("avg_frame_rate")
+        .and_then(serde_json::Value::as_str)
+        .and_then(parse_rate_fraction)
+        .or_else(|| {
+            video
+                .get("r_frame_rate")
+                .and_then(serde_json::Value::as_str)
+                .and_then(parse_rate_fraction)
+        })
+        .map_or(0.0, |(_, _, v)| v);
+    let duration_secs = extract_duration(&root, video, fps);
+    let codec_ok = video_codec.as_deref().is_some_and(|c| {
+        !matches!(
+            c.to_ascii_lowercase().as_str(),
+            "" | "unknown" | "none" | "bin_data"
+        )
+    });
+    let decoder_supported = width > 0 && height > 0 && codec_ok;
+    super::drop_check::DropProbe {
+        width,
+        height,
+        has_audio,
+        video_codec,
+        decoder_supported,
+        duration_secs,
+    }
+}
+
+/// Probes a dropped film once across audio and video streams with [`PROBE_TIMEOUT`].
+/// Returns `None` only when `ffprobe` itself cannot be run (not installed); returns a
+/// [`super::drop_check::DropProbe`] marked unreadable when `ffprobe` rejects the file.
+#[must_use]
+pub fn probe_drop(tools: &Tools, path: &Path) -> Option<super::drop_check::DropProbe> {
+    probe_drop_with_timeout(tools, path, PROBE_TIMEOUT)
+}
+
+/// Probes a dropped film once across audio and video streams with an explicit timeout.
+#[must_use]
+pub fn probe_drop_with_timeout(
+    tools: &Tools,
+    path: &Path,
+    timeout: std::time::Duration,
+) -> Option<super::drop_check::DropProbe> {
+    if crate::local_path::check_file(path).is_err() {
+        return Some(super::drop_check::DropProbe {
+            width: 0,
+            height: 0,
+            has_audio: false,
+            video_codec: None,
+            decoder_supported: false,
+            duration_secs: None,
+        });
+    }
+    let mut cmd = crate::live_input::background(&tools.ffprobe);
+    cmd.args(crate::local_path::ONLY_FILES)
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration,nb_frames:stream_side_data=rotation:stream_tags=rotate:format=duration",
+            "-of",
+            "json",
+        ])
+        .arg(crate::local_path::as_argument(path))
+        .stdin(Stdio::null());
+    let Ok(out) = run_with_timeout(&mut cmd, timeout, path, &tools.ffprobe) else {
+        return None;
+    };
+    if !out.status.success() {
+        return Some(super::drop_check::DropProbe {
+            width: 0,
+            height: 0,
+            has_audio: false,
+            video_codec: None,
+            decoder_supported: false,
+            duration_secs: None,
+        });
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    Some(parse_drop_probe_json(&text))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod timeout_tests {
@@ -817,5 +948,48 @@ mod pixel_shape_tests {
         }
         let unsaid = r#"{"streams":[{"width":640,"height":360,"avg_frame_rate":"25/1"}]}"#;
         assert_eq!(VideoInfo::parse_probe(unsaid).unwrap().pixel_shape, (1, 1));
+    }
+
+    #[test]
+    fn parse_drop_probe_detects_audio_4k_rotation_and_unreadable_codecs() {
+        use super::super::drop_check::{
+            evaluate_drop, DropLoss, DropVerdict, AUDIO_DROPPED_LINE, DOWNSCALED_1080P_LINE,
+            UNSUPPORTED_CODEC_LINE,
+        };
+        let audio_json = r#"{"streams":[
+            {"codec_type":"video","codec_name":"h264","width":1920,"height":1080,"avg_frame_rate":"30/1","duration":"12.5"},
+            {"codec_type":"audio","codec_name":"aac"}
+        ]}"#;
+        let audio = parse_drop_probe_json(audio_json);
+        assert!(audio.has_audio);
+        assert!(!audio.is_downscaled());
+        assert!(!audio.is_unreadable());
+        let v_audio = evaluate_drop(Path::new("band.mp4"), &audio);
+        assert_eq!(v_audio.warning_line(), Some(AUDIO_DROPPED_LINE));
+
+        let four_k_json = r#"{"streams":[
+            {"codec_type":"video","codec_name":"hevc","width":2160,"height":3840,"avg_frame_rate":"24/1","side_data_list":[{"rotation":90}]}
+        ],"format":{"duration":"40.0"}}"#;
+        let four_k = parse_drop_probe_json(four_k_json);
+        assert_eq!((four_k.width, four_k.height), (3840, 2160));
+        assert!(four_k.is_downscaled());
+        let v_4k = evaluate_drop(Path::new("city4k.mp4"), &four_k);
+        assert_eq!(v_4k.warning_line(), Some(DOWNSCALED_1080P_LINE));
+
+        let bad_json = r#"{"streams":[
+            {"codec_type":"video","codec_name":"unknown","width":0,"height":0}
+        ]}"#;
+        let bad = parse_drop_probe_json(bad_json);
+        assert!(bad.is_unreadable());
+        let v_bad = evaluate_drop(Path::new("broken.mkv"), &bad);
+        assert!(v_bad.blocks_wall());
+        assert_eq!(v_bad.warning_line(), Some(UNSUPPORTED_CODEC_LINE));
+        assert!(v_bad.has_loss(DropLoss::UnsupportedCodec));
+
+        let broken = parse_drop_probe_json("not json");
+        assert!(matches!(
+            evaluate_drop(Path::new("corrupt.mp4"), &broken),
+            DropVerdict::Blocked { .. }
+        ));
     }
 }

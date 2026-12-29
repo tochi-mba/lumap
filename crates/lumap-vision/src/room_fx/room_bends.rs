@@ -356,6 +356,7 @@ impl RoomBends {
 
     /// Immediately blacks out all state and limiter history (for blackout/panic stop).
     pub fn cut_black(&mut self) {
+        self.config.active = false;
         self.fade = 0.0;
         self.beat_env = 0.0;
         self.shade_grid.fill(0.0);

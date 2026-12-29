@@ -22,6 +22,7 @@ pub const MAX_TCP_FRAME_BYTES: usize = 8 * 1024 * 1024 + 64;
 pub const MAX_QUEUED_PACKETS: usize = 256;
 
 const IO_POLL: Duration = Duration::from_millis(15);
+const TCP_READ_TIMEOUT: Duration = Duration::from_millis(50);
 
 /// Drained bridge payloads returned by [`DepthBridgeReceiver::poll`].
 #[derive(Debug, Clone, Default)]
@@ -153,14 +154,22 @@ fn run_tcp(listener: &TcpListener, inbox: &Mutex<Inbox>, stop: &AtomicBool) {
     }
 }
 
+/// Puts an accepted TCP client stream back into blocking mode with a short read timeout.
+/// Windows and macOS inherit non-blocking mode from the listener.
+fn configure_accepted_stream(stream: &TcpStream) -> std::io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(TCP_READ_TIMEOUT))
+}
+
 fn read_tcp_client(mut stream: TcpStream, inbox: &Mutex<Inbox>, stop: &AtomicBool) {
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
+    if let Err(e) = configure_accepted_stream(&stream) {
+        log::debug!("depth TCP client setup failed: {e}");
+        return;
+    }
     let mut len_buf = [0u8; 4];
     while !stop.load(Ordering::Relaxed) {
-        match stream.read_exact(&mut len_buf) {
-            Ok(()) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
-            Err(_) => return,
+        if !read_exact_until_stop(&mut stream, &mut len_buf, stop) {
+            return;
         }
         let len = u32::from_le_bytes(len_buf) as usize;
         if len == 0 || len > MAX_TCP_FRAME_BYTES {
@@ -186,7 +195,8 @@ fn read_exact_until_stop(stream: &mut TcpStream, mut dst: &mut [u8], stop: &Atom
         match stream.read(dst) {
             Ok(0) => return false,
             Ok(n) => dst = &mut dst[n..],
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::TimedOut) => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(IO_POLL),
             Err(_) => return false,
         }
     }
@@ -270,5 +280,70 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         let poll = rx.poll();
         assert!(poll.latest_frame.is_none());
+    }
+
+    #[test]
+    fn accepted_tcp_stream_is_blocking_with_read_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _client = TcpStream::connect(addr).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut server = loop {
+            match listener.accept() {
+                Ok((s, _)) => break s,
+                Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => panic!("accept failed: {e}"),
+            }
+        };
+        configure_accepted_stream(&server).unwrap();
+        assert!(server.read_timeout().unwrap().is_some());
+        let started = Instant::now();
+        let mut byte = [0u8; 1];
+        let err = server.read(&mut byte).unwrap_err();
+        let elapsed = started.elapsed();
+        assert!(
+            matches!(err.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock),
+            "unexpected error kind: {err:?}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(30),
+            "accepted stream did not block for read timeout (returned in {elapsed:?})"
+        );
+    }
+
+    #[test]
+    fn partial_tcp_header_and_frame_across_pause_stay_aligned() {
+        let rx = DepthBridgeReceiver::start(0, 0).unwrap();
+        let mut stream = TcpStream::connect(rx.tcp_addr()).unwrap();
+        let mut frame = b"LMDP".to_vec();
+        frame.extend((0u8..=200).cycle().take(1024));
+        let len_bytes = (frame.len() as u32).to_le_bytes();
+        let mid = frame.len() / 2;
+
+        // Split header across a 50 ms pause, then split payload across another 50 ms pause.
+        stream.write_all(&len_bytes[..2]).unwrap();
+        stream.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        stream.write_all(&len_bytes[2..]).unwrap();
+        stream.write_all(&frame[..mid]).unwrap();
+        stream.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        stream.write_all(&frame[mid..]).unwrap();
+        stream.flush().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut frames = Vec::new();
+        while Instant::now() < deadline && frames.is_empty() {
+            if let Some(got) = rx.poll().latest_frame {
+                frames.push(got);
+            } else {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0], frame);
     }
 }

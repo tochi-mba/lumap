@@ -225,3 +225,76 @@ fn command_bus_enforces_auth_scope_live_policy_and_busy_guard() {
     assert!(busy_err.contains("scan is already running"), "{busy_err}");
     e.scan_pattern = None;
 }
+
+#[test]
+fn shell_deferred_commands_refuse_honestly_without_sentinel() {
+    use lumap_core::shell_deferral::FORBIDDEN_SENTINEL;
+    let mut e = Editor::new(demo_project(), None);
+    let commands = [
+        Command::ToggleProjectors,
+        Command::Save,
+        Command::RescanDisplays,
+        Command::ScanAll,
+        Command::AlignCheck,
+        Command::ApplyRoomEffect {
+            effect: lumap_core::project::RoomEffect::Trace,
+        },
+    ];
+    for cmd in commands {
+        let err = e
+            .dispatch(CommandEnvelope::new(Actor::Palette, cmd.clone()), 3.0)
+            .unwrap_err();
+        assert!(!err.is_empty(), "{cmd:?} returned empty error");
+        assert!(
+            !err.contains(FORBIDDEN_SENTINEL),
+            "{cmd:?} leaked sentinel: {err}"
+        );
+        let entry = e.bus.recent_audit().back().unwrap();
+        assert!(!entry.accepted, "{cmd:?} recorded as accepted");
+        assert!(
+            entry
+                .reason
+                .as_deref()
+                .is_some_and(|r| !r.contains(FORBIDDEN_SENTINEL)),
+            "{cmd:?} audit reason: {:?}",
+            entry.reason
+        );
+    }
+    // Verify plain next-step wording on Save and ToggleProjectors.
+    let save_err = e
+        .dispatch(CommandEnvelope::new(Actor::Palette, Command::Save), 4.0)
+        .unwrap_err();
+    assert_eq!(save_err, "I cannot save from here. Press Ctrl+S.");
+    let proj_err = e
+        .dispatch(
+            CommandEnvelope::new(Actor::Palette, Command::ToggleProjectors),
+            4.1,
+        )
+        .unwrap_err();
+    assert_eq!(
+        proj_err,
+        "I cannot open the projector windows from here. Press F10 or use the output pill."
+    );
+}
+
+#[test]
+fn shell_deferred_window_and_scan_commands_refuse_during_show_mode() {
+    let mut e = Editor::new(demo_project(), None);
+    e.enter_show_mode();
+    for cmd in [
+        Command::ToggleProjectors,
+        Command::RescanDisplays,
+        Command::ScanAll,
+        Command::AlignCheck,
+    ] {
+        let err = e
+            .dispatch(CommandEnvelope::new(Actor::Palette, cmd.clone()), 5.0)
+            .unwrap_err();
+        assert!(!err.is_empty(), "{cmd:?} returned empty error in show mode");
+        assert!(
+            !err.contains(lumap_core::shell_deferral::FORBIDDEN_SENTINEL),
+            "{cmd:?} leaked sentinel: {err}"
+        );
+    }
+    e.exit_show_mode();
+}

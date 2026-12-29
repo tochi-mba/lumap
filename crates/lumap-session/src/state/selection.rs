@@ -241,17 +241,27 @@ impl Editor {
         let ids = self.selected_surfaces();
         let mut before = Vec::new();
         let mut after = Vec::new();
+        let mut first_locked: Option<String> = None;
         for id in ids {
             let Some(surface) = self.project.surface(&id) else {
                 continue;
             };
             if surface.locked {
+                if first_locked.is_none() {
+                    first_locked = Some(id);
+                }
                 continue;
             }
             before.push((id.clone(), surface.warp.clone()));
             after.push((id, surface.warp.map_points(|p| p + delta)));
         }
         if before.is_empty() {
+            if let Some(locked_id) = first_locked {
+                self.refuse_edit_if_locked(
+                    &locked_id,
+                    lumap_core::lock_guard::SurfaceEdit::ArrowNudge,
+                );
+            }
             return false;
         }
         let key_ids: Vec<&str> = before.iter().map(|(id, _)| id.as_str()).collect();
@@ -310,11 +320,15 @@ impl Editor {
         }
         let ids = self.selected_surfaces();
         let mut updates = Vec::new();
+        let mut first_locked: Option<String> = None;
         for id in &ids {
             let Some(surface) = self.project.surface(id) else {
                 continue;
             };
             if surface.locked {
+                if first_locked.is_none() {
+                    first_locked = Some(id.clone());
+                }
                 continue;
             }
             if let Some(warp) = self.aligned_warp(surface, op) {
@@ -322,6 +336,9 @@ impl Editor {
             }
         }
         if updates.is_empty() {
+            if let Some(locked_id) = first_locked {
+                self.refuse_edit_if_locked(&locked_id, lumap_core::lock_guard::SurfaceEdit::Align);
+            }
             return false;
         }
         self.edit_named(

@@ -108,3 +108,84 @@ fn a_hand_that_is_only_tried_has_its_ring_and_moves_nothing() {
     e.hands.trying = false;
     assert_eq!(e.hand_ring("left"), None);
 }
+
+#[test]
+fn external_show_game_port_asks_first_for_localhost_loopback_and_lan() {
+    use lumap_core::game_port_consent::default_send_hands_ticked;
+
+    assert!(!default_send_hands_ticked(ShowOrigin::External));
+    assert!(default_send_hands_ticked(ShowOrigin::MadeHere));
+
+    for host in [
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "[::1]",
+        "0.0.0.0",
+        "192.168.1.44",
+    ] {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.game.enabled = true;
+        e.project.game.stream_vision = true;
+        e.project.game.osc_host = host.into();
+        e.project.game.osc_port = 9000;
+
+        // Unknown origin fails closed as External; neither gate allows sending before a yes.
+        assert!(!e.hands_may_follow_for_game(), "{host}");
+        assert!(!e.game_messages_may_go(), "{host}");
+        assert!(
+            matches!(e.game_port_decision(), SendDecision::AskFirst { .. }),
+            "expected AskFirst for {host}"
+        );
+
+        // Approving allows only this exact host and port.
+        assert!(e.approve_game_port(), "{host}");
+        assert!(e.hands_may_follow_for_game(), "{host}");
+        e.project.game.osc_port = 9001;
+        assert!(
+            !e.hands_may_follow_for_game(),
+            "different port must ask again for {host}"
+        );
+
+        // Revoking withdraws permission immediately.
+        e.project.game.osc_port = 9000;
+        e.revoke_game_port();
+        assert!(!e.hands_may_follow_for_game(), "revoked {host}");
+    }
+}
+
+#[test]
+fn made_here_show_allows_loopback_but_still_asks_for_lan_ports() {
+    let mut e = Editor::new(demo_project(), None);
+    e.set_game_show_origin(ShowOrigin::MadeHere);
+    e.project.game.enabled = true;
+    e.project.game.stream_vision = true;
+    e.project.game.osc_host = "127.0.0.1".into();
+    e.project.game.osc_port = 9000;
+    assert_eq!(e.game_port_decision(), SendDecision::Allow);
+    assert!(e.hands_may_follow_for_game());
+
+    e.project.game.osc_host = "192.0.2.7".into();
+    let SendDecision::AskFirst { prompt } = e.game_port_decision() else {
+        panic!("expected AskFirst for LAN host even when made here");
+    };
+    assert!(!prompt.is_local);
+    assert!(!e.hands_may_follow_for_game());
+
+    // Invalid port is refused cleanly.
+    e.project.game.osc_port = 0;
+    assert!(matches!(e.game_port_decision(), SendDecision::Refuse { .. }));
+    assert!(!e.approve_game_port());
+}
+
+#[test]
+fn set_hands_enabled_off_mentions_dark_wall_only_when_blackout_is_on() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.set_hands_enabled(false, 1.0));
+    assert_eq!(e.status, HANDS_OFF_STATUS);
+
+    assert!(e.set_hands_enabled(true, 2.0));
+    e.project.blackout = true;
+    assert!(e.set_hands_enabled(false, 3.0));
+    assert_eq!(e.status, format!("{HANDS_OFF_STATUS}{BLACKOUT_KEPT_NOTE}"));
+}

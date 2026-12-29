@@ -196,6 +196,11 @@ pub fn top_bar(
                         state.workspace = ws;
                     }
                 }
+                let open_cam_id = egui::Id::new("lumap-open-camera-card");
+                if ui.ctx().data(|d| d.get_temp::<bool>(open_cam_id)) == Some(true) {
+                    ui.ctx().data_mut(|d| d.remove::<bool>(open_cam_id));
+                    state.workspace = Workspace::Rig;
+                }
                 super::dialogs::help_topics::workspace_help_button(
                     ui,
                     state.workspace,

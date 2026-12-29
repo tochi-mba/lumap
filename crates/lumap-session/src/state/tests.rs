@@ -253,6 +253,7 @@ fn save_load_autosave_round_trip() {
     assert!(e.title().starts_with('*'));
     assert!(!e.maybe_autosave(now), "not due");
     assert!(e.maybe_autosave(now + Duration::from_hours(2)));
+    e.flush_disk_writer();
     let auto = autosave::autosave_path(&path);
     assert!(auto.exists());
     assert_eq!(Project::load(&auto).unwrap().master, 0.25);
@@ -274,8 +275,9 @@ fn save_load_autosave_round_trip() {
     bad.path = Some(dir.path().join("missing-dir").join("x").join("y.toml"));
     std::fs::write(dir.path().join("missing-dir"), b"file").unwrap();
     bad.dirty = true;
-    assert!(!bad.maybe_autosave(now + Duration::from_mins(10)));
-    assert!(bad.status.contains("autosave failed"));
+    assert!(bad.maybe_autosave(now + Duration::from_mins(10)));
+    bad.flush_disk_writer();
+    assert!(bad.status.contains("Could not save a safety copy:"));
 }
 
 #[test]

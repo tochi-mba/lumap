@@ -9,6 +9,7 @@ pub mod feed;
 pub mod listen;
 pub mod live_ear;
 pub mod mixer;
+pub mod odd_speakers;
 mod parts;
 pub mod player;
 pub mod player_check;

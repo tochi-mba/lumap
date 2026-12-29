@@ -118,7 +118,9 @@ Something plays on the wall at once. Press a picture to see another one there. A
 also press the name of a thing the camera found, such as a door, to play on that and nothing else.
 **The whole wall** goes back.
 
-Press **Keep this one**, then **Open my show**. The editor opens on it, with the wall as it is.
+Press **Keep this one**. The last page says the wall plays while lumap is open and how to see it
+again tomorrow under *Recent shows*. Press **Play it on the wall now** to open the show with the
+wall as it is, **Change things** to edit it in lumap, or **Pick another one** to go back.
 
 ## Where the show is
 
@@ -136,3 +138,6 @@ saved by then is kept.
 **Light up my wall** is in the **Menu**, in the command palette (`Ctrl+K`) and on the welcome screen
 under *Set up my room*. It makes a new show, and asks first when the open one has changes that are
 not saved.
+
+To walk through every tab by hand from opening lumap to **GO**, see
+[Your first show](first-show.md).

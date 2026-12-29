@@ -41,8 +41,14 @@ a moment. With a scan, the film shows only the part of the picture where the pro
 
 A recording you start by hand goes on after the show ends, until you stop it. Opening another show ends it.
 
-A controller can start and stop it too, at one press, also during a show. See
-[OSC addresses](../reference/osc.md).
+Only a person at this computer (the **Recording** card, `R`, the command palette, or a plugged-in
+MIDI or game controller), the owner's **Full** phone link, or OSC sent from this same computer may
+start or stop a recording. During a live show, stopping from `R` or a controller needs a second
+press within 2 seconds so one stray press never ends the film. Network OSC, camera movement, hand
+signs, automation rules, the Assistant, MCP, the AI Companion, the Lab, and scoped phone links
+(Show, Room, Guest, Game) are refused. A legacy show that still ties camera movement to recording
+still opens; the tie does nothing and shows a one-time notice: *"Movement no longer starts a
+recording. Use R or the Recording card."* See [OSC addresses](../reference/osc.md).
 
 ## Record every show by itself
 

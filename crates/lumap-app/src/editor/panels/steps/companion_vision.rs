@@ -253,7 +253,7 @@ pub(super) fn set_camera_off(ctx: &egui::Context, off: bool) {
     ctx.data_mut(|d| d.insert_temp(camera_off_key(), off));
 }
 
-/// Takes a pending "Turn the camera on again" click from the companion preview.
+/// Takes a pending "Turn the camera on" click from the companion preview.
 pub(super) fn take_turn_camera_on(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| {
         let asked = d.get_temp::<bool>(turn_on_key()).unwrap_or(false);
@@ -262,6 +262,18 @@ pub(super) fn take_turn_camera_on(ctx: &egui::Context) -> bool {
         }
         asked
     })
+}
+
+fn show_camera_off(ui: &mut egui::Ui) {
+    forget_preview(ui.ctx());
+    ui.label(RichText::new(CAMERA_OFF).weak().small());
+    if ui
+        .button(crate::editor::panels::camera_pill::TURN_ON)
+        .clicked()
+    {
+        ui.ctx().data_mut(|d| d.insert_temp(turn_on_key(), true));
+        ui.ctx().request_repaint();
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -278,24 +290,16 @@ fn vision_preview(
             ui.label(RichText::new("AI vision feed is disabled.").weak().small());
             return;
         }
-        if editor.power.pause_previews && !editor.show_mode {
-            ui.label(RichText::new("Preview paused in Eco mode.").weak().small());
-            return;
-        }
         let camera_off = ui
             .ctx()
             .data(|d| d.get_temp::<bool>(camera_off_key()))
             .unwrap_or(false);
         if cfg.mode == CompanionViewMode::LiveCamera && camera_off {
-            forget_preview(ui.ctx());
-            ui.label(RichText::new(CAMERA_OFF).weak().small());
-            if ui
-                .button(crate::editor::panels::camera_pill::TURN_ON)
-                .clicked()
-            {
-                ui.ctx().data_mut(|d| d.insert_temp(turn_on_key(), true));
-                ui.ctx().request_repaint();
-            }
+            show_camera_off(ui);
+            return;
+        }
+        if editor.power.pause_previews && !editor.show_mode {
+            ui.label(RichText::new("Preview paused in Eco mode.").weak().small());
             return;
         }
         let tex_key = tex_key();
@@ -333,6 +337,7 @@ fn vision_preview(
                             d.remove::<String>(err_key);
                         }
                         Err(err) => {
+                            d.remove::<egui::TextureHandle>(tex_key);
                             d.insert_temp(err_key, err);
                         }
                     }
@@ -407,4 +412,81 @@ fn vision_preview(
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seed_all_preview_keys(ctx: &egui::Context) {
+        let img = egui::ColorImage::from_rgba_unmultiplied([2, 2], &[255; 16]);
+        let tex = ctx.load_texture("lumap-ai-view-preview", img, egui::TextureOptions::LINEAR);
+        let stamp = PreviewStamp {
+            cfg: CompanionVisionConfig::default(),
+            pos: [0.0, 0.0],
+            allowed: Vec::new(),
+            blocked: Vec::new(),
+            dead_zones: 0,
+        };
+        let (_tx, rx) = mpsc::channel();
+        let inflight = AsyncPreviewRx::<PreviewStamp> {
+            rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
+        };
+        ctx.data_mut(|d| {
+            d.insert_temp(tex_key(), tex);
+            d.insert_temp(err_key(), String::from("old err"));
+            d.insert_temp(time_key(), std::time::Instant::now());
+            d.insert_temp(stamp_key(), stamp);
+            d.insert_temp(rx_key(), inflight);
+        });
+    }
+
+    fn assert_all_preview_keys_cleared(ctx: &egui::Context) {
+        ctx.data(|d| {
+            assert!(d.get_temp::<egui::TextureHandle>(tex_key()).is_none());
+            assert!(d.get_temp::<String>(err_key()).is_none());
+            assert!(d.get_temp::<std::time::Instant>(time_key()).is_none());
+            assert!(d.get_temp::<PreviewStamp>(stamp_key()).is_none());
+            assert!(d.get_temp::<AsyncPreviewRx<PreviewStamp>>(rx_key()).is_none());
+        });
+    }
+
+    #[test]
+    fn forget_preview_clears_every_cached_entry() {
+        let ctx = egui::Context::default();
+        seed_all_preview_keys(&ctx);
+        forget_preview(&ctx);
+        assert_all_preview_keys_cleared(&ctx);
+    }
+
+    #[test]
+    fn camera_off_state_clears_preview_and_turn_on_button_works() {
+        use egui_kittest::kittest::Queryable;
+        use egui_kittest::Harness;
+
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(400.0, 200.0))
+            .build_ui(|ui| {
+                show_camera_off(ui);
+            });
+        let ctx = h.ctx.clone();
+        set_camera_off(&ctx, true);
+        assert_eq!(ctx.data(|d| d.get_temp::<bool>(camera_off_key())), Some(true));
+        seed_all_preview_keys(&ctx);
+
+        h.run();
+        assert_all_preview_keys_cleared(&ctx);
+        assert!(h.query_by_label(CAMERA_OFF).is_some());
+        h.get_by_label(crate::editor::panels::camera_pill::TURN_ON)
+            .click();
+        h.run();
+
+        assert!(take_turn_camera_on(&ctx));
+        assert!(!take_turn_camera_on(&ctx));
+        set_camera_off(&ctx, false);
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<bool>(camera_off_key())),
+            Some(false)
+        );
+    }
 }

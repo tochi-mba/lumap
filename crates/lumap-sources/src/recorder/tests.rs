@@ -743,3 +743,100 @@ fn recording_waits_with_no_file_for_dead_frames_then_starts_on_first_real_room_f
         || rec.phase() == Phase::Recording && fake.frames() >= 1
     ));
 }
+
+#[test]
+fn a_long_film_past_hang_without_a_live_killer_is_not_called_a_dead_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    let cam = Cam::new("camera for a long finishing film (record test)");
+    rec.feed(Some(Arc::clone(&cam.stream)));
+    cam.show(room(90));
+    assert!(eventually(|| fake.frames() >= 2));
+
+    // Simulate a writer that has already closed its encoder (clearing `killer`) while tidying
+    // a long film past `HANG`, deterministically holding `report.outcome` until released.
+    let now = Instant::now();
+    assert!(rec.stop(Duration::ZERO, now));
+    let done_signal = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let job = rec.job.as_mut().unwrap();
+        if let Some(t) = job.thread.take() {
+            let _ = t.join();
+        }
+        *lock(&job.shared.killer) = None;
+        let saved = lock(&job.shared.report).outcome.take();
+        let sig = Arc::clone(&done_signal);
+        let shared = Arc::clone(&job.shared);
+        job.thread = Some(std::thread::spawn(move || {
+            while !sig.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            lock(&shared.report).outcome = saved;
+        }));
+    }
+    assert!(rec.poll(now + HANG).is_none());
+    assert!(
+        !rec.job.as_ref().unwrap().killed,
+        "must not mark killed when no encoder was killed"
+    );
+    done_signal.store(true, Ordering::Release);
+    let mut outcome = None;
+    assert!(eventually(|| {
+        outcome = rec.poll(now + HANG);
+        outcome.is_some()
+    }));
+    let outcome = outcome.unwrap();
+    assert_eq!(fake.kills(), 0);
+    assert_eq!(outcome.problem, None);
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
+}
+
+#[test]
+fn a_moved_recording_does_not_crop_the_held_frame_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("show"), dir.path().join("videos"));
+    let cam = Cam::new("camera for a cropped move (record test)");
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let mut cropped = plan(&[&first, &second], &free);
+    cropped.crop = Some([0.2, 0.2, 0.6, 0.6]);
+    let fake = FakeEncoders::default();
+    let shared = Arc::new(Shared::default());
+    let t0 = Instant::now();
+    let clock_now = Arc::new(Mutex::new(t0));
+    let clock_ref = Arc::clone(&clock_now);
+    let writer = Writer::with_clock(
+        Arc::new(fake.clone()),
+        cropped,
+        Arc::clone(&shared),
+        Arc::new(move || *lock(&clock_ref)),
+    );
+    let mut rig = Rig {
+        fake,
+        shared,
+        writer,
+        t0,
+        clock_now,
+        now: 0,
+        free,
+    };
+    rig.fake.doom(1, 5);
+    rig.feed(Some(&cam.stream));
+    cam.show(room(90));
+    assert!(rig.run(0));
+    assert!(rig.run(1000));
+    assert_eq!(rig.fake.starts().len(), 2);
+    let sizes: Vec<(u32, u32)> = {
+        let mut out = Vec::new();
+        for w in rig.fake.written() {
+            if !out.contains(&w.size) {
+                out.push(w.size);
+            }
+        }
+        out
+    };
+    assert_eq!(sizes.len(), 1, "moved recording changed cropped size: {sizes:?}");
+    assert!(sizes[0].0 < W && sizes[0].1 < H, "{sizes:?}");
+}

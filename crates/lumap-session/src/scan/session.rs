@@ -285,6 +285,8 @@ pub struct ScanSession {
     /// The photos, when they are kept.
     taping: taping::Taping,
     workers: Vec<Receiver<WorkerResult>>,
+    /// Keeps `Phase::Decoding` active during headless UI tests with no worker thread spawned.
+    hold_decoding_for_test: bool,
     purpose: Purpose,
     scans: Vec<ScanData>,
     kept_on_stop: Vec<String>,
@@ -317,6 +319,8 @@ pub struct ScanSession {
     steady_beat: Option<Duration>,
     /// True when the camera's video was too uneven for steady-beat mode.
     stream_fallback: bool,
+    /// Six plain colour photos captured at the end of a full room scan (`what-the-wall-gives-back`).
+    colour_probe: super::wall_return_io::ColourProbe,
 }
 
 /// Resolves target projector tuples `(id, width, height)` and the initial session phase.
@@ -422,6 +426,7 @@ impl ScanSession {
             camera_set: camera_set::CameraSet::default(),
             taping: taping::Taping::default(),
             workers: Vec::new(),
+            hold_decoding_for_test: false,
             purpose: Purpose::Room,
             scans: Vec::new(),
             kept_on_stop: Vec::new(),
@@ -442,6 +447,7 @@ impl ScanSession {
             tag_tracker: super::tag::TagTracker::new(camera),
             steady_beat: None,
             stream_fallback: false,
+            colour_probe: super::wall_return_io::ColourProbe::default(),
         }
     }
 
@@ -455,6 +461,12 @@ impl ScanSession {
     #[must_use]
     pub const fn tag_is_fallback(&self) -> bool {
         self.tag_tracker.is_fallback()
+    }
+
+    /// True while taking the six plain colour photos at the end of a full scan.
+    #[must_use]
+    pub fn measuring_colour(&self) -> bool {
+        self.colour_probe.is_active()
     }
 
     /// Measured steady-beat interval for this projector, if the camera is steady enough.
@@ -595,6 +607,7 @@ impl ScanSession {
     #[doc(hidden)]
     pub fn set_decoding_for_test(&mut self) {
         self.phase = Phase::Decoding;
+        self.hold_decoding_for_test = true;
     }
 
     /// Forces the scan into `Phase::Failed(why)` for headless UI tests of failure recovery.
@@ -750,6 +763,7 @@ impl ScanSession {
     /// Stops it, putting the projectors back the way they were. A full room scan with finished
     /// projectors keeps those finished scans instead of deleting them.
     pub fn cancel(&mut self, editor: &mut Editor) {
+        self.hold_decoding_for_test = false;
         if self.comparing() {
             self.reject();
             return;

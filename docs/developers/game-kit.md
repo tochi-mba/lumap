@@ -121,6 +121,14 @@ each player does with it. The addresses are in
 [OSC addresses](../reference/osc.md#what-lumap-sends-to-a-game); the kit's scripts for Unity and Godot
 read them. Without a room scan, the place on the stage is only roughly right.
 
+When Game Mode is on and **Send what the camera sees to the game (OSC)** is ticked, lumap follows
+hands by itself without needing *Try your hands*, a hand rule, or a built-in game switched on. One
+status line beside the box says whether hands are being followed (*Following hands*) or why not
+(*The camera is off* with **Turn the camera on again**, *No camera*, or *Hands cannot be followed
+with this camera*). Turning Game Mode or the box off stops following hands unless something else
+still wants them. Game Mode hands are sent out over OSC only; they never trigger Blackout or start
+a recording.
+
 *Check my game* says which part works, and what to do about the rest: the sender's name, the picture,
 its size, whether the game hears lumap, and the controllers. For the fourth, press *Start listening*
 under *Control from other apps (OSC)*, so the game can answer.

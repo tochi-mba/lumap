@@ -120,15 +120,20 @@ fn routing_is_pure() {
     );
     assert_eq!(
         cmds,
-        vec![RemoteCommand::Notify {
-            topic: "alert".into(),
-            title: "Front Door".into(),
-            body: String::new(),
-            color: None,
-            written: false,
+        vec![RemoteCommand::Asked {
+            asker: lumap_core::companion::rights::CompanionAsker::OutsideAi,
+            who: None,
+            command: Box::new(RemoteCommand::Notify {
+                topic: "alert".into(),
+                title: "Front Door".into(),
+                body: String::new(),
+                color: None,
+                written: false,
+            }),
         }]
     );
-    // The page's own form says that somebody typed it for the wall.
+    // The page's own form says that somebody typed it for the wall; without a paired phone
+    // it is tagged as OutsideAi so the session refuses to bypass Friends are here (D12).
     let sent = commands(
         "POST",
         "/api/notify",
@@ -136,7 +141,11 @@ fn routing_is_pure() {
     );
     assert!(matches!(
         sent.as_slice(),
-        [RemoteCommand::Notify { written: true, .. }]
+        [RemoteCommand::Asked {
+            asker: lumap_core::companion::rights::CompanionAsker::OutsideAi,
+            who: None,
+            command,
+        }] if matches!(command.as_ref(), RemoteCommand::Notify { written: true, .. })
     ));
 }
 

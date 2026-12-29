@@ -445,6 +445,147 @@ pub fn tint_for_colour(hue_shift: f64) -> [u8; 3] {
     ]
 }
 
+/// Subfolder under a show or library directory where kept remixes are saved.
+pub const REMIXES_DIR: &str = "remixes";
+
+/// Converts a plain display name into a valid lowercase remix identifier.
+#[must_use]
+pub fn slug_id(name: &str) -> String {
+    let mut out = String::new();
+    let mut last_sep = true;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            last_sep = false;
+        } else if !last_sep {
+            out.push('_');
+            last_sep = true;
+        }
+        if out.len() >= 48 {
+            break;
+        }
+    }
+    let trimmed = out.trim_matches('_').to_string();
+    if trimmed.is_empty() {
+        "remix".to_string()
+    } else {
+        trimmed
+    }
+}
+
+/// In-memory and folder-backed shelf of kept [`TileRemix`] entries ("Mine").
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RemixShelf {
+    items: Vec<TileRemix>,
+}
+
+impl RemixShelf {
+    /// Creates an empty shelf.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { items: Vec::new() }
+    }
+
+    /// Reads every valid remix JSON file from `<dir>/remixes/`, ignoring corrupt or newer files.
+    #[must_use]
+    pub fn load_from_dir(dir: &std::path::Path) -> Self {
+        let folder = dir.join(REMIXES_DIR);
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return Self::new();
+        };
+        let mut paths: Vec<std::path::PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        paths.sort();
+        let mut items = Vec::new();
+        for path in paths {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if let Ok(remix) = TileRemix::from_json(&text) {
+                    if !items.iter().any(|r: &TileRemix| r.id == remix.id) {
+                        items.push(remix);
+                    }
+                }
+            }
+        }
+        Self { items }
+    }
+
+    /// Returns all kept remixes in stable order.
+    #[must_use]
+    pub fn items(&self) -> &[TileRemix] {
+        &self.items
+    }
+
+    /// Finds one kept remix by id.
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<&TileRemix> {
+        self.items.iter().find(|r| r.id == id)
+    }
+
+    /// Generates a unique valid id from a user-facing remix name.
+    #[must_use]
+    pub fn unique_id(&self, name: &str) -> String {
+        let base = slug_id(name);
+        if self.get(&base).is_none() {
+            return base;
+        }
+        let mut n = 2usize;
+        loop {
+            let candidate = format!("{base}_{n}");
+            if self.get(&candidate).is_none() {
+                return candidate;
+            }
+            n += 1;
+        }
+    }
+
+    /// Inserts or replaces a remix on the shelf, returning its id.
+    pub fn keep(&mut self, remix: TileRemix) -> Result<String, RemixError> {
+        let id = remix.id.clone();
+        if !is_valid_id(&id) {
+            return Err(RemixError::InvalidId);
+        }
+        if let Some(existing) = self.items.iter_mut().find(|r| r.id == id) {
+            *existing = remix;
+        } else {
+            self.items.push(remix);
+        }
+        Ok(id)
+    }
+
+    /// Saves a single remix atomically into `<dir>/remixes/<id>.json`.
+    pub fn save_one_to_dir(dir: &std::path::Path, remix: &TileRemix) -> Result<(), RemixError> {
+        if !is_valid_id(&remix.id) {
+            return Err(RemixError::InvalidId);
+        }
+        let folder = dir.join(REMIXES_DIR);
+        std::fs::create_dir_all(&folder).map_err(|e| RemixError::Json(e.to_string()))?;
+        let text = remix.to_json()?;
+        let final_path = folder.join(format!("{}.json", remix.id));
+        let tmp_path = folder.join(format!("{}.json.tmp", remix.id));
+        std::fs::write(&tmp_path, text).map_err(|e| RemixError::Json(e.to_string()))?;
+        std::fs::rename(&tmp_path, &final_path).map_err(|e| RemixError::Json(e.to_string()))
+    }
+
+    /// Removes a remix by id from memory. Returns `true` when it existed.
+    pub fn remove(&mut self, id: &str) -> bool {
+        let before = self.items.len();
+        self.items.retain(|r| r.id != id);
+        self.items.len() != before
+    }
+
+    /// Removes `<dir>/remixes/<id>.json` if present.
+    pub fn remove_from_dir(dir: &std::path::Path, id: &str) {
+        if !is_valid_id(id) {
+            return;
+        }
+        let path = dir.join(REMIXES_DIR).join(format!("{id}.json"));
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
@@ -628,5 +769,46 @@ mod tests {
         assert_eq!(a, c);
         assert!(a[0] > a[1] && a[0] > a[2]);
         assert!(b[1] > b[0] && b[1] > b[2]);
+    }
+
+    #[test]
+    fn shelf_persists_across_restart_and_skips_corrupt_files() {
+        let tmp = std::env::temp_dir().join(format!("lumap_remix_shelf_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mut shelf = RemixShelf::new();
+        let mut first = TileRemix::new(
+            shelf.unique_id("Warm Lagoon!"),
+            "Warm Lagoon!",
+            MadeKind::RoomEffect,
+            "roomfx:glass_lagoon",
+            1,
+            RemixValues::default(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let _ = first.set_slider(RemixSlider::Colour, 0.35);
+        let first_id = shelf.keep(first.clone()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(first_id, "warm_lagoon");
+        assert_eq!(shelf.unique_id("Warm Lagoon!"), "warm_lagoon_2");
+        RemixShelf::save_one_to_dir(&tmp, &first).unwrap_or_else(|e| panic!("{e}"));
+
+        // Drop a corrupt JSON file and a too-new version beside the valid remix.
+        let dir = tmp.join(REMIXES_DIR);
+        std::fs::write(dir.join("broken.json"), "{ not json").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(
+            dir.join("future.json"),
+            r#"{"version":99,"id":"future","name":"Future","kind":"look","base_id":"look:x"}"#,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+
+        let reloaded = RemixShelf::load_from_dir(&tmp);
+        assert_eq!(reloaded.items().len(), 1);
+        assert_eq!(reloaded.get(&first_id), Some(&first));
+        assert!(reloaded
+            .get(&first_id)
+            .is_some_and(|r| r.upgraded_from_older_base(2)));
+
+        RemixShelf::remove_from_dir(&tmp, &first_id);
+        assert!(RemixShelf::load_from_dir(&tmp).items().is_empty());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

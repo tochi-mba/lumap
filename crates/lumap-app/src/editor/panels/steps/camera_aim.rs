@@ -172,6 +172,22 @@ pub(super) fn controls(
     ui.data_mut(|d| d.insert_temp(aim_ui_id(), ui_state));
 }
 
+/// Opens the aiming view from the quick-pair second-camera prompt using the same window checks
+/// as pressing **Aim it** on the Camera card.
+pub(super) fn begin_from_quick_pair(
+    ui: &egui::Ui,
+    editor: &mut Editor,
+    hub: &CameraHub,
+    state: &mut PanelState,
+    device: &str,
+) {
+    let mut ui_state = ui
+        .data(|d| d.get_temp::<AimUiState>(aim_ui_id()))
+        .unwrap_or_default();
+    start_aim_from_card(editor, hub, state, device, &mut ui_state);
+    ui.data_mut(|d| d.insert_temp(aim_ui_id(), ui_state));
+}
+
 fn start_aim_from_card(
     editor: &mut Editor,
     hub: &CameraHub,
@@ -363,7 +379,7 @@ fn play_aim_tick(got_it: bool) {
         return;
     }
     let mixer = MIXER.get_or_init(MixedAudioOut::open_system);
-    if !mixer.available() {
+    if !mixer.available_now() {
         return;
     }
     let dur_ms = if got_it { 90 } else { 32 };

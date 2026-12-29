@@ -895,3 +895,48 @@ fn sparse_carrier_under_thirty_readings_leaves_plain_quad_untouched() {
     let after = editor.project.surface(&id).unwrap();
     assert_eq!(after.warp.outer_corners(), raw_corners);
 }
+
+#[test]
+fn steep_roll_and_tall_narrow_door_preserve_physical_room_up() {
+    use super::drawn_room::{scan_with_projector, ProjectorPose};
+    let wall = Face::new([0.0, 0.0, 3.0], 0.0, 0.0, [4.0, 3.0], 200).marked(&[
+        [-1.5, -0.82, 1.5, -0.75],
+        [-1.5, 0.72, 1.5, 0.80],
+        [-1.2, -0.70, -1.1, 0.70],
+        [1.1, -0.70, 1.25, 0.70],
+    ]);
+    let text_frame = lumap_test_frame();
+    // Cases: +/-35 deg steep roll on a wide patch, and +/-18 deg roll on a tall narrow door.
+    let wide = [[-0.55, -0.35], [0.55, -0.22], [0.48, 0.36], [-0.50, 0.30]];
+    let door = [[-0.22, -0.68], [0.22, -0.64], [0.20, 0.68], [-0.24, 0.64]];
+    let cases = [
+        (35.0_f64, &wide, "roll+35"),
+        (-35.0_f64, &wide, "roll-35"),
+        (18.0_f64, &door, "tall-door+18"),
+        (-18.0_f64, &door, "tall-door-18"),
+    ];
+    for (roll_deg, patch, label) in cases {
+        let pose = ProjectorPose::aimed_at([0.0, 0.0, 0.1], [0.0, 0.0, 3.0], roll_deg, 0.90);
+        let mut s_data = scan_with_projector("main", std::slice::from_ref(&wall), |f, x, y| {
+            pose.lit_at(f, x, y)
+        });
+        let mut editor = Editor::new(demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        editor.project.surfaces.retain(|s| s.output != output);
+        s_data.projector.clone_from(&output);
+        editor.scans.put(s_data);
+        let raw_quad = Quad {
+            corners: pose
+                .outline(&wall, patch)
+                .try_into()
+                .unwrap_or_else(|_| panic!("expected four corners")),
+        };
+        let id = editor
+            .add_surface_shaped(&output, label, WarpKind::Quad(raw_quad), Vec::new())
+            .unwrap();
+        remake_surface_true(&mut editor, &id).unwrap();
+        let s = editor.project.surface(&id).unwrap().clone();
+        assert_eq!(s.shape_guess(), None, "{label}");
+        assert_lumap_upright_on_wall(&output, &s, &text_frame, &pose, &wall, label);
+    }
+}

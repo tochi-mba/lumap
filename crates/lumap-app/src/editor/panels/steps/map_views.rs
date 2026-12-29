@@ -6,6 +6,9 @@ use super::super::super::handles::{lens, sides};
 use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
 use super::super::missing;
+
+#[path = "map_views/edit.rs"]
+mod edit;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::illusion::IllusionViewpoint;
@@ -340,6 +343,22 @@ fn drag_on_sheet(
     else {
         return false;
     };
+    apply_proj_handle(editor, surface_id, handle_idx, proj_norm)
+}
+
+/// Writes projector-space handle `handle_idx` onto visible unlocked `surface_id`.
+fn apply_proj_handle(
+    editor: &mut Editor,
+    surface_id: &str,
+    handle_idx: usize,
+    proj_norm: Vec2,
+) -> bool {
+    let Some(surface) = editor.project.surface(surface_id).cloned() else {
+        return false;
+    };
+    if !surface.visible || surface.locked {
+        return false;
+    }
     match &surface.warp {
         WarpKind::Quad(q) => {
             if handle_idx >= 4 {
@@ -554,7 +573,7 @@ pub fn draw_seen_from_overlay(
             );
         }
     }
-    let mut interacted = false;
+    let mut interacted = edit::nudge_active_in_view(ui, editor);
     let mut unplaced: Vec<String> = Vec::new();
     for (out_id, scan) in scans {
         let unlocked_surfaces: Vec<(String, WarpKind)> = editor
@@ -565,8 +584,9 @@ pub fn draw_seen_from_overlay(
             .map(|s| (s.id.clone(), s.warp.clone()))
             .collect();
         for (sid, warp) in unlocked_surfaces {
-            let (used, all_placed) =
-                draw_surface_view_handles(ui, &painter, rect, editor, canvas, scan, &sid, &warp);
+            let (used, all_placed) = draw_surface_view_handles(
+                ui, &painter, rect, editor, canvas, scan, out_id, &sid, &warp,
+            );
             interacted |= used;
             if !all_placed {
                 unplaced.push(sid);
@@ -676,6 +696,7 @@ fn draw_surface_view_handles(
     editor: &mut Editor,
     canvas: &CanvasState,
     scan: &ScanData,
+    out_id: &str,
     sid: &str,
     warp: &WarpKind,
 ) -> (bool, bool) {
@@ -696,7 +717,16 @@ fn draw_surface_view_handles(
     let sheet = (gaps || ui.input(|i| i.pointer.any_down()))
         .then(|| flat_sheet(scan, &canvas.seen_from, &editor.project.viewpoints, warp))
         .flatten();
-    let (mut interacted, mut all_placed) = (false, true);
+    let (mut interacted, mut all_placed) = (
+        edit::draw_surface_view_sides(
+            ui, painter, rect, editor, canvas, scan, sid, out_id, warp, sheet,
+        ),
+        true,
+    );
+    let snap_on = canvas.handles.snap && !ui.input(|i| i.modifiers.alt);
+    let others = snap_on
+        .then(|| edit::sibling_points(editor, out_id, sid))
+        .unwrap_or_default();
     for (idx, (p, read)) in seen.into_iter().enumerate() {
         let guessed = read.is_none();
         let from_sheet = || sheet.as_ref().and_then(|s| through_sheet(s, p, false));
@@ -714,7 +744,7 @@ fn draw_surface_view_handles(
         let mut resp = ui.interact(
             hrect,
             ui.make_persistent_id(("seen-from-handle", sid, idx)),
-            Sense::drag(),
+            Sense::click_and_drag(),
         );
         resp.widget_info(|| {
             let less = if guessed { ", less exact" } else { "" };
@@ -725,6 +755,15 @@ fn draw_surface_view_handles(
             resp = resp.on_hover_text(LESS_EXACT);
         }
         paint_camera_handle(painter, pos, idx, bez_w, guessed);
+        if resp.clicked() {
+            editor.selection = Selection::Surface {
+                id: sid.to_string(),
+                mask: None,
+            };
+            editor.extra_selected.clear();
+            edit::set_active_handle(ui.ctx(), sid, crate::editor::handles::Handle::Warp(idx));
+            interacted = true;
+        }
         if resp.drag_started() {
             let from = ui
                 .input(|i| i.pointer.press_origin())
@@ -732,6 +771,7 @@ fn draw_surface_view_handles(
                 .unwrap_or(pos);
             let grab = ViewGrab { from, at, sheet };
             ui.data_mut(|d| d.insert_temp(resp.id, grab));
+            edit::set_active_handle(ui.ctx(), sid, crate::editor::handles::Handle::Warp(idx));
         }
         if resp.dragged() {
             editor.selection = Selection::Surface {
@@ -751,19 +791,22 @@ fn draw_surface_view_handles(
                     (sid, idx),
                     p,
                     &grab,
+                    &others,
+                    snap_on,
                 );
             }
             interacted = true;
         }
         if resp.drag_stopped() {
             editor.commit();
+            edit::clear_guides(ui.ctx());
             interacted = true;
         }
     }
     (interacted, all_placed)
 }
 
-/// Moves the held handle as far as the pointer has gone, and shows the place in the magnifier.
+/// Moves the held handle as far as the pointer has gone, snaps it, and shows the magnifier.
 #[allow(clippy::too_many_arguments)]
 fn drag_held(
     ui: &egui::Ui,
@@ -775,6 +818,8 @@ fn drag_held(
     (sid, idx): (&str, usize),
     pointer: Pos2,
     grab: &ViewGrab,
+    others: &[Vec2],
+    snap_on: bool,
 ) {
     let to = grab.at + (pointer - grab.from);
     if pointer != grab.from {
@@ -783,7 +828,29 @@ fn drag_held(
             f64::from((to.y - rect.min.y) / rect.height().max(1.0)),
         );
         let sheet = grab.sheet.as_ref();
-        drag_on_sheet(editor, sid, idx, &canvas.seen_from, next, sheet);
+        if let Some(raw_proj) = edit::view_to_proj(
+            scan,
+            &canvas.seen_from,
+            &editor.project.viewpoints,
+            next,
+            sheet,
+        ) {
+            let (snapped, guides) =
+                edit::snap_corner_in_view(rect, raw_proj, canvas.handles.grid, others, snap_on);
+            apply_proj_handle(editor, sid, idx, snapped);
+            edit::set_guides(ui.ctx(), guides.clone());
+            edit::draw_view_snap_guides(
+                painter,
+                rect,
+                scan,
+                &canvas.seen_from,
+                &editor.project.viewpoints,
+                &guides,
+                sheet,
+            );
+        } else {
+            drag_on_sheet(editor, sid, idx, &canvas.seen_from, next, sheet);
+        }
     }
     let Some(picture) = canvas.room_canvas.picture() else {
         return;
@@ -857,139 +924,5 @@ fn paint_camera_handle(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-    use lumap_vision::{graycode::ScanStats, Gray, Rgba};
-
-    #[test]
-    fn drag_surface_corner_in_view_coalesces_until_commit() {
-        let mut editor = Editor::new(demo_project(), None);
-        let out_id = editor.project.outputs[0].id.clone();
-        let surf_id = editor.project.surfaces[0].id.clone();
-        let (w, h) = (32u32, 24u32);
-        let proj = (0..h)
-            .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
-            .collect();
-        let corr = Correspondence {
-            cam_w: w,
-            cam_h: h,
-            proj_w: w,
-            proj_h: h,
-            proj,
-            confidence: vec![220; (w * h) as usize],
-            band: Vec::new(),
-        };
-        let scan_dir = std::env::temp_dir().join("lumap-map-views-coalesce-test");
-        let scan = ScanData::build(
-            &out_id,
-            scan_dir.clone(),
-            "Main Cam",
-            corr,
-            Gray::from_fn(w, h, |_, _| 200),
-            Gray::from_fn(w, h, |_, _| 20),
-            &Rgba::new(w, h),
-            &ScanStats::default(),
-        );
-        editor.project.outputs[0].scan = Some(scan_dir.display().to_string());
-        editor.scans.put(scan);
-
-        let before = match &editor.project.surface(&surf_id).unwrap().warp {
-            WarpKind::Quad(q) => q.corners[0],
-            WarpKind::Bezier(_) => panic!("expected quad"),
-        };
-
-        assert!(drag_surface_corner_in_view(
-            &mut editor,
-            &surf_id,
-            0,
-            &SeenFrom::MainCamera,
-            Vec2::new(0.25, 0.25),
-        ));
-        assert!(drag_surface_corner_in_view(
-            &mut editor,
-            &surf_id,
-            0,
-            &SeenFrom::MainCamera,
-            Vec2::new(0.45, 0.35),
-        ));
-        assert!(drag_surface_corner_in_view(
-            &mut editor,
-            &surf_id,
-            0,
-            &SeenFrom::MainCamera,
-            Vec2::new(0.60, 0.50),
-        ));
-        editor.commit();
-
-        let after = match &editor.project.surface(&surf_id).unwrap().warp {
-            WarpKind::Quad(q) => q.corners[0],
-            WarpKind::Bezier(_) => panic!("expected quad"),
-        };
-        assert_ne!(after, before);
-        assert!(editor.undo(), "expected one coalesced undo step");
-        let reverted = match &editor.project.surface(&surf_id).unwrap().warp {
-            WarpKind::Quad(q) => q.corners[0],
-            WarpKind::Bezier(_) => panic!("expected quad"),
-        };
-        assert_eq!(reverted, before);
-        assert!(
-            !editor.undo(),
-            "repeated view drags before commit should collapse to a single undo step"
-        );
-    }
-
-    #[test]
-    fn the_view_switcher_offers_the_room_only_once_a_scan_exists() {
-        let cameras = vec!["side".to_string()];
-        let seats = vec![("seat-1".to_string(), "Front row".to_string())];
-        // No scan: the projector's picture is all there is to show, so it is all that is listed.
-        assert_eq!(
-            view_choices(false, &cameras, &seats),
-            vec![(SeenFrom::Projector, "Projector".to_string())]
-        );
-        let all = view_choices(true, &cameras, &seats);
-        let labels: Vec<&str> = all.iter().map(|(_, l)| l.as_str()).collect();
-        assert_eq!(
-            labels,
-            [
-                "Projector",
-                "Whole room",
-                "Camera: side",
-                "Audience: Front row"
-            ]
-        );
-        assert_eq!(all[1].0, SeenFrom::MainCamera);
-        assert_eq!(all[3].0, SeenFrom::Audience("seat-1".into()));
-        assert!(NEEDS_SCAN.is_ascii());
-    }
-
-    #[test]
-    fn the_switcher_names_the_view_the_canvas_is_on_and_a_pick_sets_view_and_viewpoint() {
-        let choices = view_choices(true, &["side".to_string()], &[]);
-        // The whole room with no camera chosen yet is the main camera's view.
-        let room = current_choice(CanvasView::WholeRoom, &SeenFrom::Projector);
-        assert_eq!(room, Some(SeenFrom::MainCamera));
-        assert_eq!(view_label(room.as_ref(), &choices), "Whole room");
-        // The projector's picture, whatever viewpoint was last used in the room.
-        let projector = current_choice(CanvasView::Projector, &SeenFrom::MainCamera);
-        assert_eq!(view_label(projector.as_ref(), &choices), "Projector");
-        let side = current_choice(CanvasView::WholeRoom, &SeenFrom::AuxCamera("side".into()));
-        assert_eq!(view_label(side.as_ref(), &choices), "Camera: side");
-        let stage = current_choice(CanvasView::Stage, &SeenFrom::Projector);
-        assert_eq!(stage, None);
-        assert_eq!(view_label(stage.as_ref(), &choices), "Stage view");
-        // A camera that is no longer listed still names itself.
-        let gone = SeenFrom::AuxCamera("gone".into());
-        assert_eq!(view_label(Some(&gone), &choices), "Camera: gone");
-
-        let mut canvas = CanvasState::default();
-        apply_choice(&mut canvas, SeenFrom::AuxCamera("side".into()));
-        assert_eq!(canvas.view, CanvasView::WholeRoom);
-        assert_eq!(canvas.seen_from, SeenFrom::AuxCamera("side".into()));
-        apply_choice(&mut canvas, SeenFrom::Projector);
-        assert_eq!(canvas.view, CanvasView::Projector);
-        assert_eq!(canvas.seen_from, SeenFrom::Projector);
-    }
-}
+#[path = "map_views/tests.rs"]
+mod tests;

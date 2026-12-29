@@ -1,6 +1,7 @@
 //! Source lifecycle, OSC polling, live parameter/warp/crop/mask edits, and color-gain measurement.
 
 use super::{Editor, Geometry, GeometryKind, Selection, SetGeometry, SetSourceKind};
+use lumap_core::lock_guard::{classify_surface_param, SurfaceEdit};
 use lumap_core::mask::Mask;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, SourceKind};
@@ -338,8 +339,14 @@ impl Editor {
                     address: addr_str,
                     value: p.value.clone(),
                 };
-                self.dispatch(
+                let ctx = if item.from.is_some_and(|addr| addr.ip().is_loopback()) {
+                    lumap_core::recording_consent::ActorContext::local_osc()
+                } else {
+                    lumap_core::recording_consent::ActorContext::default()
+                };
+                self.dispatch_with_context(
                     lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Osc, cmd),
+                    ctx,
                     now,
                 )
                 .map(|o| o.changed)
@@ -371,9 +378,9 @@ impl Editor {
             return false;
         };
         let segs = addr.segments();
-        if segs.len() >= 3 && segs[0] == "surface" && segs[2] == "corner" {
-            let sid = segs[1].clone();
-            if self.refuse_if_locked(&sid) {
+        if segs.len() >= 3 && segs[0] == "surface" && segs[2] != "locked" {
+            let edit = classify_surface_param(&segs[2..].join("/"));
+            if edit != SurfaceEdit::Reorder && self.refuse_edit_if_locked(&segs[1].clone(), edit) {
                 return false;
             }
         }
@@ -456,7 +463,7 @@ impl Editor {
 
     /// Replaces a surface's crop through the history (coalesces while dragging).
     pub fn set_crop(&mut self, surface: &str, crop: Crop) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_if_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.crop) else {

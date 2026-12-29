@@ -7,13 +7,16 @@ use super::panels::steps::camera_light::unasked;
 use super::panels::steps::try_hand::HandNews;
 use super::{Editor, LumapApp};
 use lumap_core::cammap::{CamEvent, CamKey, Gesture, Held, PRESS_AT, SIGN_HOLD};
+use lumap_core::game_auto_hands::{
+    AutoHandsDecision, AutoHandsTracker, CameraHandsState, HandsConsumers, HandsTransition,
+};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{CameraRole, LooksAt, PaintInput, SourceKind};
 use lumap_core::warp::WarpKind;
 use lumap_session::camera::keep::{self, Keeper};
 use lumap_session::hand_point::{meant, picture_time, reading, Followed, HandPointer, Pen};
 use lumap_session::hand_shutter::{leave_alone, HandShutter, Watched};
-use lumap_session::hand_sight::{late, HandSight, OnTheWall};
+use lumap_session::hand_sight::{late, HandSight, OnTheWall, SightHold};
 use lumap_session::hand_watch::{SignNow, SteadyLine};
 use lumap_session::vision::{Seen, Vision};
 use lumap_vision::pointer::main_hand;
@@ -49,8 +52,14 @@ pub(super) struct HandsAtWork {
     pub(super) wall_matters: bool,
     /// The line that is told of the hand.
     line: SteadyLine,
+    /// Waits before showing or clearing slow-hand and covered-lens states.
+    hold: SightHold,
     /// Sets the camera for a quick hand, and gives it back.
     pub(super) shutter: HandShutter,
+    /// Tracks start/stop transitions for Game Mode automatic hand following.
+    pub(super) auto_tracker: AutoHandsTracker,
+    /// Latest automatic hand-following decision shown beside the Game Mode OSC tick box.
+    pub(super) auto_decision: Option<AutoHandsDecision>,
 }
 
 impl HandsAtWork {
@@ -319,6 +328,34 @@ impl LumapApp {
         grab.is_some_and(|g| Some(g.camera.as_str()) == desk)
     }
 
+    /// Evaluates whether Game Mode (or another consumer) should follow hands right now using
+    /// [`lumap_core::game_auto_hands`], updates `self.live.hands.auto_decision`, and returns the
+    /// decision along with any transition edge.
+    pub(super) fn evaluate_game_auto_hands(
+        &mut self,
+        consumers: HandsConsumers,
+    ) -> (AutoHandsDecision, HandsTransition) {
+        let camera = self.auto_hands_camera_state();
+        let (decision, transition) = self.live.hands.auto_tracker.update(consumers, camera);
+        self.live.hands.auto_decision = Some(decision);
+        (decision, transition)
+    }
+
+    /// Maps the current camera setup onto [`CameraHandsState`] for Game Mode's status line.
+    fn auto_hands_camera_state(&mut self) -> CameraHandsState {
+        if self.live.camera_busy {
+            return CameraHandsState::Off;
+        }
+        let camera = self.camera_device();
+        if camera.is_none_or(|d| unasked(&self.camera, &d)) {
+            return CameraHandsState::Missing;
+        }
+        if super::panels::steps::room::hands_missing().is_some() {
+            return CameraHandsState::Unsupported;
+        }
+        CameraHandsState::Ready
+    }
+
     /// Lets go of what the hands of cameras that are not watched any more held.
     pub(super) fn end_unwatched_hands(&mut self) {
         let hands = &mut self.live.hands;
@@ -330,6 +367,9 @@ impl LumapApp {
             .is_some_and(|g| !read.contains(&g.camera))
         {
             self.release_grab();
+        }
+        if !self.live.hands.wanted {
+            self.live.hands.pointers.clear();
         }
     }
 
@@ -401,7 +441,12 @@ impl LumapApp {
         let holds = sign.filter(|s| !s.counts() && s.gesture != Gesture::Pinch);
         self.editor.hands.signing = holds.map(|s| s.hold);
         let too_dark = self.live.hands.shutter.too_dark();
-        let sight = sight.and(wall, lag).in_light(too_dark);
+        let fps = seen.as_ref().map_or(0.0, |s| s.fps);
+        let sight = self
+            .live
+            .hands
+            .hold
+            .settle(sight.and(wall, lag).in_light(too_dark), fps, now);
         self.number_the_hands();
         if !self.panels.try_hand.open {
             self.panels.try_hand.signs.start_again();

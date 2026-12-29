@@ -199,17 +199,16 @@ pub struct Editor {
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
-    /// The autosave file that holds this editor's unsaved edits: the one it wrote, or was
-    /// recovered from. Only this one may be deleted when the edits are saved or given up.
+    /// Autosave file holding this editor's unsaved edits (only this one may be deleted).
     pub autosaved: Option<PathBuf>,
-    /// The id this editor marks its autosaves with (see `autosave::writer_id`).
+    /// Id marking this editor's autosaves (`autosave::writer_id`).
     pub autosave_id: String,
-    /// The autosave this editor brought back, with the mark it had then: its own to delete
-    /// once saved, unless another editor has written over it since.
+    /// Adopted autosave and its original mark (ours to delete unless overwritten).
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
-    /// True while this editor's autosave waits because another window's is in its place and
-    /// could not be set aside (said once on the status line).
+    /// True while another window's autosave holds our place (said once on the status line).
     pub autosave_held: bool,
+    /// Ordered background writer for autosaves, kept live settings, room and override files.
+    pub disk_writer: crate::disk_writer::DiskWriter,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -242,8 +241,14 @@ pub struct Editor {
     pub last_midi: Option<MidiEvent>,
     /// OSC feedback destination.
     pub feedback: Option<OscFeedback>,
-    /// A controller, a key or a button asked to start or stop the recording; the app takes it.
+    /// Recording ask queued for the app's recorder tick.
     pub record_ask: Option<crate::record::Ask>,
+    /// Caller identity for `record_ask`.
+    pub record_asker: Option<lumap_core::recording_consent::RecordingAsker>,
+    /// Two-second live-show stop guard for shortcuts and controllers.
+    pub record_stop_guard: lumap_core::recording_consent::LiveStopGuard,
+    /// One-time notice tracker for legacy movement-to-record ties.
+    pub legacy_movement_record_notice: lumap_core::recording_consent::LegacyMovementNotice,
     /// A recording is under way (the app says so each frame), for the phone remote.
     pub recording: bool,
     /// What this computer agreed to for this show: camera view, microphone, internet.
@@ -316,8 +321,7 @@ pub struct Editor {
     pub ambient_selected: Option<String>,
     /// Room presence from the camera, and the manual override.
     pub presence: ambient_presence::PresenceRoom,
-    /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
-    /// `None` keeps it nowhere (tests, the CLI).
+    /// Room ambient file path (`ambient-room.toml`); `None` disables persistence.
     pub room_file: Option<PathBuf>,
     /// Where the show lived before it was where it is now.
     homes: super::scan::home::Homes,
@@ -335,6 +339,8 @@ pub struct Editor {
     pub notices: notify::NoticeGate,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
     pub companion: companion::CompanionRuntime,
+    /// Step-aside runtime for readable ambient pieces.
+    pub step_aside: step_aside::StepAsideRuntime,
     /// Latest power & battery status snapshot evaluated against user settings.
     pub power: crate::settings::PowerStatus,
     /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
@@ -347,12 +353,9 @@ pub struct Editor {
     remote_published_port: Option<u16>,
     /// Marks local edits / control changes so `poll_remote` publishes immediately.
     pub remote_dirty: bool,
-    /// The address the phone remote's links and QR codes point at, when the person picked a
-    /// network. `None` lets lumap pick: the default route's, unless that is a VPN's or a
-    /// virtual switch's.
+    /// Preferred host IP for phone remote links and QR codes (`None` auto-picks default route).
     pub remote_host: Option<std::net::IpAddr>,
-    /// Where each projector's light is off now, by projector: somebody stands in its beam, or
-    /// nobody can say (see [`crate::beam`]). The app works it out each frame.
+    /// Per-projector beam-shadow raster mask computed each frame (`crate::beam`).
     pub beams: std::collections::HashMap<String, Arc<lumap_render::scene::BeamRaster>>,
     /// What the Map inspector says of the wall ([`Editor::wall_advice()`]).
     pub wall_advice: wall_check::WallAdvice,
@@ -579,6 +582,7 @@ impl Editor {
             autosave_id: autosave::writer_id(),
             autosave_adopted: None,
             autosave_held: false,
+            disk_writer: Default::default(),
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
@@ -596,6 +600,9 @@ impl Editor {
             last_midi: None,
             feedback: None,
             record_ask: None,
+            record_asker: None,
+            record_stop_guard: Default::default(),
+            legacy_movement_record_notice: Default::default(),
             recording: false,
             consents,
             here,
@@ -639,6 +646,7 @@ impl Editor {
             rules: rules::RuleRuntime::default(),
             notices: notify::NoticeGate::default(),
             companion: companion::CompanionRuntime::default(),
+            step_aside: step_aside::StepAsideRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
             reader: lumap_render::gpu_read::SceneReader::default(),
@@ -800,6 +808,7 @@ mod ambient_presets;
 mod ambient_recipes;
 mod arcade_play;
 mod companion_runtime;
+pub mod step_aside;
 mod consent_keep;
 mod editor_ops;
 mod objects_layout;
@@ -835,6 +844,7 @@ mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;
 mod cue_edits;
+mod disk_sync;
 pub mod dropped;
 pub mod edge_glow;
 pub mod game;
@@ -917,6 +927,9 @@ pub use readiness::{CameraFreeFix, CameraFreeIssue, Check, Fix, PlacedReport, Re
 pub use selection::SelectionSet;
 pub use session::{no_scan_words, GivenUp, NOT_LIVE, PUT_BACK_STEP};
 #[cfg(test)]
+#[path = "disk_writer_tests.rs"]
+mod disk_writer_tests;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;
 #[cfg(test)]
@@ -969,24 +982,17 @@ pub struct ScanShown {
     /// Frames the window has drawn it for, filling its display.
     pub frames: u32,
 }
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod folder_tests {
     use super::folder_of;
-    use std::path::Path;
-
     #[test]
     fn a_show_opened_by_its_bare_name_looks_for_its_content_in_an_absolute_folder() {
-        for path in [Some(Path::new("show.lumap.toml")), None] {
+        for path in [Some(std::path::Path::new("show.lumap.toml")), None] {
             let base = folder_of(path);
-            assert!(base.is_absolute(), "{base:?}");
-            assert_eq!(base, std::path::absolute(".").unwrap());
+            assert!(base.is_absolute() && base == std::path::absolute(".").unwrap());
         }
-        let nested = folder_of(Some(Path::new("shows/a.lumap.toml")));
-        assert!(
-            nested.is_absolute() && nested.ends_with("shows"),
-            "{nested:?}"
-        );
+        let nested = folder_of(Some(std::path::Path::new("shows/a.lumap.toml")));
+        assert!(nested.is_absolute() && nested.ends_with("shows"));
     }
 }

@@ -186,9 +186,11 @@ pub fn ask_yes(input: &mut dyn BufRead, out: &mut dyn Write) -> bool {
 }
 
 fn chat(run: &RunOptions, mode: PromptMode, prompt: &str) -> anyhow::Result<ExitCode> {
-    let transport = CurlTransport::from_env().map_err(|e| {
+    let stored = lumap_control::platform::load_claude_key();
+    let transport = CurlTransport::from_key_or_env(stored.as_deref()).map_err(|e| {
         anyhow::anyhow!(
-            "{e}. Run `lumap assistant eval` or `lumap assistant prompts --check` offline."
+            "{} Run `lumap assistant eval` or `lumap assistant prompts --check` offline.",
+            lumap_session::assistant_errors::plain_error(&e)
         )
     })?;
     let mut client = AnthropicClient::new(transport);

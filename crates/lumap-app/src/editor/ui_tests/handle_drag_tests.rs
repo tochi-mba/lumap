@@ -320,9 +320,11 @@ fn a_surface_resting_on_a_snap_line_moves_a_little_without_alt() {
     h.hover_at(from);
     settle(&mut h);
     h.drag_at(from);
-    settle(&mut h);
+    // Hold long enough for egui to start a drag even for a 3 px move inside SNAP_RADIUS.
+    h.run_steps(70);
     h.hover_at(from + by);
     h.run_steps(1);
+    assert!(h.state().canvas.handles.dragging);
     assert!(
         h.state().canvas.handles.snap_guides.is_empty(),
         "the line it started on must not pull or draw while letting go"

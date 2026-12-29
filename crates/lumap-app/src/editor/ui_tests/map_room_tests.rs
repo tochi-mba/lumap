@@ -80,6 +80,20 @@ fn one_press_maps_the_room_with_names_and_one_undo_takes_it_all_away() {
 }
 
 #[test]
+fn choose_myself_sits_beside_use_these_and_opens_design_review() {
+    use crate::editor::panels::scan::mapped::CHOOSE_MYSELF;
+    let _settings = settings_guard();
+    let mut h = finished(&THINGS);
+    assert!(h.query_by_label("Use these 3").is_some());
+    assert!(h.query_by_label(CHOOSE_MYSELF).is_some());
+
+    click(&mut h, CHOOSE_MYSELF);
+    assert!(!h.state().panels.scan_sheet);
+    assert!(h.state().canvas.show_found);
+    assert!(surfaces(&h).is_empty(), "choosing myself adds nothing");
+}
+
+#[test]
 fn a_place_is_switched_off_by_its_name_and_on_again_in_the_picture() {
     let _settings = settings_guard();
     let mut h = finished(&THINGS);
@@ -215,7 +229,23 @@ fn combine_into_one_surface_creates_single_surface_and_undoes() {
     let steps = h.state().editor.history.undo_len();
     click(&mut h, "More");
     item(&mut h, "Combine into one surface");
-    assert_eq!(surfaces(&h).len(), 1);
+    let made = surfaces(&h);
+    assert_eq!(made.len(), 1);
+    let combined_id = &made[0];
+    let status = h.state().editor.status.clone();
+    assert!(
+        status.starts_with(&format!("Made {combined_id}")),
+        "unexpected status line: {status}"
+    );
+    let corners = h
+        .state()
+        .editor
+        .project
+        .surface(combined_id)
+        .unwrap()
+        .warp
+        .outer_corners();
+    assert!(corners.iter().all(|c| c.is_finite()), "{corners:?}");
     assert_eq!(h.state().editor.history.undo_len(), steps + 1);
     assert!(h.state_mut().editor.undo());
     assert!(surfaces(&h).is_empty());
@@ -281,6 +311,11 @@ fn remake_it_true_button_shows_for_legacy_surface_and_respects_lock() {
         .is_disabled());
     h.state_mut().editor.set_locked(&legacy_id, false);
     h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(h
+        .get_by_label("Remake it true")
+        .accesskit_node()
+        .is_disabled());
     assert_eq!(
         lumap_session::outline_surface::remake_surface_true(&mut h.state_mut().editor, &legacy_id),
         Err("Cannot change shapes while the show is live.".into())

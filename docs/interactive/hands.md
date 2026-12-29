@@ -102,7 +102,9 @@ can read it, but a hand that is found shows at once.
 | No hand seen | Hold one hand up, open, where the camera can see it, or come closer |
 | Come closer | Your palm, from the wrist to the knuckles, is too short in the picture. The line gives its length and the length it needs: a fortieth of the picture's longer side, which is 32 pixels of 1280. How near that is depends on the camera's lens |
 | It is too dark | Turn on a light |
+| The camera sees nothing: is the lens covered? | The picture is black and even all over, not a dim room with things in it. Take the lens cap off, or move whatever covers the camera |
 | Too dark to keep up with a quick hand | Your hand is followed while it moves slowly. Turn on a light for [quick hands](#quick-hands) |
+| Hands are slow: signs may come late | The camera is being read slowly for a few seconds. Close other apps that use the camera or computer, or move more slowly |
 | The camera is late | It is more than 0.4 seconds behind, and the line says by how much. Everything your hand does shows that much later: move slowly, or use a webcam on a cable |
 | Not in front of the picture on the wall | The scan knows only the part of the wall that the projector lights: move your hand there |
 | Scan the room first | Signs work without a scan. Drawing on the wall and moving corners need one made with this camera |

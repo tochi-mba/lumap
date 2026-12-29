@@ -119,7 +119,9 @@ answering for it), the companion follows one set of rights:
   waiting." and the question stays up for you to answer at the computer.
 
 Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
-you paired (with an invite link or a PIN). A guest's phone and an outside AI cannot. A program or
+you paired (with an invite link or a PIN). A spoken yes answers only a question you raised by voice
+or in lumap; anything raised by a guest's phone, another phone, or an outside AI needs a tap in
+lumap or on your phone. A guest's phone and an outside AI cannot. A program or
 script that uses the full or room link without a paired phone counts as an outside AI. A guest's
 phone may ask for the first group only, at most one change every 20 seconds for each paired phone
 (guests on a link with no paired phone share one 20 seconds); your own phone is never held back.
@@ -176,7 +178,10 @@ the picture it gets:
   requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
   `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
   palm in front of a camera (or tap *Quiet for an hour*) to hush spoken replies; tap *Hide the
-  ambient room pieces* or *Wake up* anytime. It speaks only when you talk to it; choosing that
+  ambient room pieces* or *Wake up* anytime. A hush lasts across a restart until its time passes
+  (one that ended while lumap was closed does not come back), *Go away* stays until you call it
+  back, and the talk choice is kept with them on this computer only (`companion-manners.toml`),
+  never inside a shared show. It speaks only when you talk to it; choosing that
   yourself is planned, and so is always-on wake word capture, which waits on built-in speech
   recognition. Speaker output pans
   horizontally to match the companion's position on the wall across stereo or surround outputs.

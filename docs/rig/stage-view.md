@@ -26,4 +26,6 @@ Right-click a projector or an empty place for a short menu: see
 
 - The display is missing: check that the projector is on, then press **Look for displays again** in the
   projector's **Placement**.
+- A surface shows a warning mark and *No picture*: its file is missing or cannot be read. Click the
+  mark to pick the file again. The mark is only in the editor and is never drawn on the projector.
 - [The window opened on the wrong display](../reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected)

@@ -17,9 +17,10 @@ use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{redact_url, CameraKind, CameraRole, WifiCamProtocol};
 use lumap_sources::live_input::actioncam_wifi::{self as wifi, WifiAdapter, WifiNetwork};
 use lumap_sources::live_input::camera::{
-    discover_lan_cameras, probe_camera, probe_remembered, CameraCredentials, DiscoveredLanCamera,
-    ProbePreview, ProbeReport,
+    discover_lan_cameras, discover_lan_cameras_on_interfaces, probe_camera, probe_remembered,
+    CameraCredentials, DiscoveredLanCamera, ProbePreview, ProbeReport,
 };
+use lumap_sources::live_input::camera::netcam_discover::DEFAULT_DISCOVERY_WINDOW;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 
@@ -87,7 +88,25 @@ impl Default for WifiTools {
             probe_remembered: |scope, url, bind_addr| {
                 probe_remembered(scope, url, bind_addr, |_| {})
             },
-            discover_lan: discover_lan_cameras,
+            discover_lan: |bind| match bind {
+                Some(ip) => discover_lan_cameras(Some(ip)),
+                None => {
+                    let lan_ips: Vec<Ipv4Addr> = lumap_control::web::nics::lan_interfaces()
+                        .into_iter()
+                        .filter(|nic| nic.kind == lumap_control::web::nics::NicKind::Lan)
+                        .map(|nic| nic.ip)
+                        .collect();
+                    if lan_ips.is_empty() {
+                        discover_lan_cameras(None)
+                    } else {
+                        discover_lan_cameras_on_interfaces(
+                            &lan_ips,
+                            DEFAULT_DISCOVERY_WINDOW,
+                            true,
+                        )
+                    }
+                }
+            },
             adapter_ip: |name| wifi::address_of(name).ok().flatten(),
         }
     }

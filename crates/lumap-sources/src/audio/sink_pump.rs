@@ -182,6 +182,7 @@ fn feed_until_stopped(
     open: &OpenSink<'_>,
     watch: &Watch,
 ) {
+    let doing = lumap_core::flight::thread("sound mixer", "idle");
     let mut feeding: Option<Feeding<'_>> = None;
     let mut pcm = Vec::new();
     let mut bytes = Vec::with_capacity(BLOCK_FRAMES * CHANNELS * 2);
@@ -201,10 +202,12 @@ fn feed_until_stopped(
             )
         };
         if !active {
+            doing.now("idle");
             feeding = None;
             std::thread::sleep(Duration::from_millis(12));
             continue;
         }
+        doing.now("mixing sound");
         if feeding
             .as_ref()
             .is_some_and(|f| f.topology != topology || f.device != device)

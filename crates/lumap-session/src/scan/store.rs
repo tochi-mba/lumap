@@ -800,6 +800,7 @@ fn without_camera_preview(scan: &ScanData) -> ScanData {
         features: scan.features.clone(),
         unreached: scan.unreached.clone(),
         views: scan.views.clone(),
+        gives_back: scan.gives_back.clone(),
         camera_preview: None,
         optics_cache: std::sync::OnceLock::new(),
         shared_eyes: super::eyes::SharedEyes::default(),

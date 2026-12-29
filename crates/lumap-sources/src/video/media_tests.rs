@@ -173,6 +173,132 @@ fn real_ffmpeg_shows_hdr_white_near_full_white() {
     }
 }
 
+/// Builds a 10-bit TV-range BT.2020 FFV1 clip of side-by-side neutral grey stripes (`steps`)
+/// and returns its first decoded picture.
+fn ramp_film(tools: &Tools, out: &Path, steps: &[u16], says: &[&str]) -> Arc<Frame> {
+    let cell = 16usize;
+    let w = steps.len() * cell;
+    let h = 16usize;
+    let mut y_plane = Vec::with_capacity(w * h * 2);
+    for _ in 0..h {
+        for &y in steps {
+            let le = y.to_le_bytes();
+            for _ in 0..cell {
+                y_plane.extend_from_slice(&le);
+            }
+        }
+    }
+    let chroma = 512u16.to_le_bytes().repeat((w * h) / 2);
+    let raw = out.with_extension("raw");
+    let frame = [y_plane, chroma].concat();
+    std::fs::write(&raw, frame.repeat(3)).unwrap();
+    let size = format!("{w}x{h}");
+    let raw_str = raw.to_str().unwrap();
+    let mut args = vec![
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "yuv420p10le",
+        "-s",
+        &size,
+        "-r",
+        "10",
+    ];
+    args.extend(says);
+    args.extend(["-i", raw_str, "-c:v", "ffv1"]);
+    args.extend(says);
+    assert!(ffmpeg(tools, &args, out));
+    assert!(probe(tools, out).unwrap().hdr.is_some());
+    first_picture(tools, out)
+}
+
+fn sample_grey_ramp(frame: &Frame, steps: usize) -> Vec<u8> {
+    (0..steps)
+        .map(|i| {
+            let x = i64::try_from(i * 16 + 8).unwrap();
+            let px = frame.pixel(x, 8);
+            assert!(
+                px[0].abs_diff(px[1]) <= 1 && px[1].abs_diff(px[2]) <= 1,
+                "step {i} not neutral grey: {px:?}"
+            );
+            px[0]
+        })
+        .collect()
+}
+
+#[test]
+fn real_ffmpeg_maps_pq_grey_ramp_with_dark_shadows_bright_white_and_highlight_rolloff() {
+    let Some(tools) = tools() else { return };
+    if !tools.supports_tonemap() {
+        eprintln!("skipping: this ffmpeg has no zscale or tonemap");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let film = dir.path().join("pq_ramp.mkv");
+    // 10-bit TV-range PQ (SMPTE ST 2084) codes for:
+    // 0, 0.5, 5, 100, 162, 203 (BT.2408 diffuse white), 300, 400, 1000 nits.
+    let steps = [64u16, 167, 281, 509, 552, 573, 609, 636, 723];
+    let says = [
+        "-color_trc",
+        "smpte2084",
+        "-color_primaries",
+        "bt2020",
+        "-colorspace",
+        "bt2020nc",
+        "-color_range",
+        "tv",
+    ];
+    let frame = ramp_film(&tools, &film, &steps, &says);
+    let got = sample_grey_ramp(&frame, steps.len());
+    assert!(got[0] <= 2, "black lifted: {got:?}");
+    assert!((10..=35).contains(&got[1]), "0.5 nit shadow: {got:?}");
+    assert!((40..=70).contains(&got[2]), "5 nit shadow: {got:?}");
+    assert!((175..=205).contains(&got[3]), "100 nit midtone: {got:?}");
+    assert!((220..=242).contains(&got[4]), "162 nit knee: {got:?}");
+    // Diffuse white (203 nits) was 194 with npl=100/hable; lands near SDR white now.
+    assert!((238..=252).contains(&got[5]), "203 nit white: {got:?}");
+    // Highlights above 203 nits roll off smoothly instead of hard-clipping at diffuse white.
+    assert!(got[6] > got[5] && got[6] <= 254, "300 nit roll-off: {got:?}");
+    assert!(got[7] >= got[6] && got[7] <= 254, "400 nit roll-off: {got:?}");
+    assert!(got[8] >= got[7], "1000 nit highlight: {got:?}");
+    assert!(got.windows(2).all(|w| w[1] >= w[0]), "non-monotonic: {got:?}");
+}
+
+#[test]
+fn real_ffmpeg_maps_hlg_grey_ramp_with_dark_shadows_bright_white_and_highlight_rolloff() {
+    let Some(tools) = tools() else { return };
+    if !tools.supports_tonemap() {
+        eprintln!("skipping: this ffmpeg has no zscale or tonemap");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let film = dir.path().join("hlg_ramp.mkv");
+    // 10-bit TV-range HLG (ARIB STD-B67) codes for:
+    // 0%, 10%, 25%, 50%, 75% (BT.2408 203 nit diffuse white), 85%, 100% (1000 nits).
+    let steps = [64u16, 152, 283, 502, 721, 809, 940];
+    let says = [
+        "-color_trc",
+        "arib-std-b67",
+        "-color_primaries",
+        "bt2020",
+        "-colorspace",
+        "bt2020nc",
+        "-color_range",
+        "tv",
+    ];
+    let frame = ramp_film(&tools, &film, &steps, &says);
+    let got = sample_grey_ramp(&frame, steps.len());
+    assert!(got[0] <= 2, "black lifted: {got:?}");
+    assert!((15..=45).contains(&got[1]), "10% shadow: {got:?}");
+    assert!((55..=90).contains(&got[2]), "25% low mid: {got:?}");
+    assert!((125..=165).contains(&got[3]), "50% mid: {got:?}");
+    // Diffuse white (75% HLG / 203 nits) was 194 with npl=100/hable; matches PQ now.
+    assert!((238..=252).contains(&got[4]), "75% HLG white: {got:?}");
+    assert!(got[5] > got[4] && got[5] <= 254, "85% roll-off: {got:?}");
+    assert!(got[6] >= got[5], "100% highlight: {got:?}");
+    assert!(got.windows(2).all(|w| w[1] >= w[0]), "non-monotonic: {got:?}");
+}
+
 #[test]
 fn a_see_through_webm_is_told_from_an_ordinary_one() {
     let clear = |codec: &str, mode: &str| {
@@ -387,19 +513,40 @@ fn a_film_that_played_to_its_end_is_not_tried_again() {
 
 #[test]
 fn cut_short_margin_and_message_are_honest_without_false_alarms() {
-    assert!(!again::is_cut_short(10.0, 10.5), "audio tail");
-    assert!(!again::is_cut_short(2.5, 3.0), "short film rounding");
-    assert!(!again::is_cut_short(218.0, 220.0), "under 10% short");
-    assert!(again::is_cut_short(72.0, 220.0), "1:12 of 3:40");
-    assert!(again::is_cut_short(3.0, 10.0), "3s of 10s");
-    assert!(again::is_cut_short(0.5, 5.0), "0:00 of 0:05");
-    assert!(!again::is_cut_short(f64::NAN, 10.0));
-    assert!(!again::is_cut_short(1.0, 0.0));
+    use cut_short::{
+        detect_cut_short, format_duration_clock, EndCheckInput, EndReason, LiveWallBehavior,
+        CUT_SHORT_ICON,
+    };
+    let check = |ended, total, reason, looping| {
+        detect_cut_short(EndCheckInput {
+            decoded_end_secs: ended,
+            probed_duration_secs: total,
+            fps: 10.0,
+            reason,
+            looping,
+        })
+    };
+    assert!(check(10.0, 10.5, EndReason::ReachedEof, false).is_none(), "audio tail");
+    assert!(check(2.5, 3.0, EndReason::ReachedEof, false).is_none(), "short film rounding");
+    assert!(check(218.0, 220.0, EndReason::ReachedEof, false).is_none(), "within 2% margin");
+    assert!(check(72.0, 220.0, EndReason::StoppedByTrim, false).is_none(), "trim exempt");
+    assert!(check(72.0, 220.0, EndReason::StoppedByCue, false).is_none(), "cue exempt");
+    assert!(check(72.0, 220.0, EndReason::StoppedByUser, false).is_none(), "user stop exempt");
+    assert!(check(f64::NAN, 10.0, EndReason::ReachedEof, false).is_none());
+    assert!(check(1.0, 0.0, EndReason::ReachedEof, false).is_none());
+
+    let sample = check(72.0, 220.0, EndReason::ReachedEof, false).unwrap();
     assert_eq!(
-        again::cut_short_message(72.0, 220.0),
+        sample.message,
         "This film ends at 1:12 of 3:40: the file looks cut off. Copy it again."
     );
-    assert_eq!(again::format_clock(3661.0), "1:01:01");
+    assert_eq!(sample.icon, CUT_SHORT_ICON);
+    assert_eq!(sample.live_wall, LiveWallBehavior::KeepLastFrame);
+    assert!(!sample.show_on_wall);
+    let looping_sample = check(72.0, 220.0, EndReason::ReachedEof, true).unwrap();
+    assert_eq!(looping_sample.live_wall, LiveWallBehavior::Loop);
+    assert!(!looping_sample.show_on_wall);
+    assert_eq!(format_duration_clock(3661.0), "1:01:01");
 
     // Clean end at 2.0 s of 10.0 s reports cut short while keeping the last frame.
     let dir = tempfile::tempdir().unwrap();
@@ -423,6 +570,9 @@ fn cut_short_margin_and_message_are_honest_without_false_alarms() {
         v.buffer_error(),
         Some("This film ends at 0:02 of 0:10: the file looks cut off. Copy it again.")
     );
+    let notice = v.cut_short_notice().unwrap();
+    assert_eq!(notice.icon, CUT_SHORT_ICON);
+    assert!(!notice.show_on_wall);
     assert!(v.current.is_some());
 
     // Clean end at 9.5 s of 10.0 s stays silent.
@@ -436,6 +586,7 @@ fn cut_short_margin_and_message_are_honest_without_false_alarms() {
     assert!(whole.frame(0.0).is_some());
     assert!(whole.frame(10.0).is_some());
     assert_eq!(whole.buffer_error(), None);
+    assert!(whole.cut_short_notice().is_none());
 }
 
 #[test]

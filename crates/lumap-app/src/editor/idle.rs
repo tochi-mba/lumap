@@ -28,28 +28,25 @@ pub(super) fn somebody_used(i: &egui::InputState) -> bool {
     })
 }
 
-/// A real pointer move, click, touch, key press or wheel event this frame: somebody is at the
-/// window controls. Synthetic repaints and programmatic actions produce none of these.
-pub(super) fn pointer_or_key(i: &egui::InputState) -> bool {
+/// A pointer move or touch event this frame without a click or key press.
+pub(super) fn pointer_moved(i: &egui::InputState) -> bool {
     i.events.iter().any(|e| {
         matches!(
             e,
-            egui::Event::PointerMoved(_)
-                | egui::Event::PointerButton { pressed: true, .. }
-                | egui::Event::Key { pressed: true, .. }
-                | egui::Event::MouseWheel { .. }
-                | egui::Event::Touch { .. }
+            egui::Event::PointerMoved(_) | egui::Event::Touch { .. }
         )
     })
 }
 
 impl LumapApp {
-    /// Somebody used lumap's window: a sleeping or absence-dimmed room wakes to the hour's
-    /// level, and its stillness is counted again. (The projector windows say so themselves, in
-    /// `outputs.rs`.)
+    /// Somebody used lumap's window: a click, key or wheel wakes both sleeping and dimmed rooms;
+    /// a bare pointer move wakes only an absence-dimmed room (a knocked mouse never wakes a
+    /// sleeping room at night). (The projector windows say so themselves, in `outputs.rs`.)
     pub(super) fn note_person_at_the_computer(&mut self, ctx: &egui::Context) {
-        if ctx.input(pointer_or_key) {
+        if ctx.input(somebody_used) {
             self.editor.window_touched();
+        } else if ctx.input(pointer_moved) {
+            self.editor.window_pointer_moved();
         }
     }
 

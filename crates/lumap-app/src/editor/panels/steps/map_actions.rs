@@ -4,6 +4,7 @@ use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
 use eframe::egui::{self, Stroke};
+use lumap_core::lock_guard::LOCKED_HOVER_HINT;
 use lumap_core::project::Surface;
 use lumap_core::warp::WarpKind;
 
@@ -67,7 +68,7 @@ pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
 }
 
 /// One picture across surfaces: the selected ones, or the whole room.
-fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool) {
+fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool, locked: bool) {
     use crate::editor::square::picture::{lay, own, Frame};
     let mut group = editor.selected_surfaces();
     if !group.iter().any(|s| s == sid) {
@@ -81,10 +82,14 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
         let source = editor.project.surface(sid).map(|s| s.source.clone());
         if group.len() > 1
             && ui
-                .button(format!("Share one picture ({} surfaces)", group.len()))
+                .add_enabled(
+                    !locked,
+                    egui::Button::new(format!("Share one picture ({} surfaces)", group.len())),
+                )
                 .on_hover_text(
                     "This surface's content, laid across all of them as the camera sees them",
                 )
+                .on_disabled_hover_text(LOCKED_HOVER_HINT)
                 .clicked()
         {
             if let Err(e) = lay(editor, &group, Frame::Together, source.as_deref()) {
@@ -93,10 +98,11 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
             ui.close();
         }
         if ui
-            .button("Across the room")
+            .add_enabled(!locked, egui::Button::new("Across the room"))
             .on_hover_text(
                 "This surface's content laid over the camera's whole view, every surface showing the part where it stands",
             )
+            .on_disabled_hover_text(LOCKED_HOVER_HINT)
             .clicked()
         {
             if let Err(e) = lay(editor, &[], Frame::Room, source.as_deref()) {
@@ -105,13 +111,57 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
             ui.close();
         }
     }
-    if shared && ui.button("A picture of its own").clicked() {
+    if shared
+        && ui
+            .add_enabled(!locked, egui::Button::new("A picture of its own"))
+            .on_disabled_hover_text(LOCKED_HOVER_HINT)
+            .clicked()
+    {
         own(editor, &[sid.to_string()]);
         ui.close();
     }
     if scanned || shared {
         ui.separator();
     }
+}
+
+/// Camera-assisted squaring items for a quad surface on a scanned projector.
+fn square_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locked: bool) {
+    for (label, checker, mode, hint) in [
+        (
+            "Square to the object",
+            false,
+            crate::editor::square::SquareMode::OnWall,
+            "Move the corners so the picture is a rectangle on the wall itself from its edges",
+        ),
+        (
+            "Square, with a checkerboard",
+            true,
+            crate::editor::square::SquareMode::OnWall,
+            "Move the corners so the picture is a rectangle on the wall and show a checkerboard",
+        ),
+        (
+            "Square as I see it",
+            false,
+            crate::editor::square::SquareMode::AsSeen,
+            "Move the corners so the picture is a rectangle in the camera's view, which can look right from the sofa",
+        ),
+    ] {
+        if ui
+            .add_enabled(!locked, egui::Button::new(label))
+            .on_hover_text(hint)
+            .on_disabled_hover_text(LOCKED_HOVER_HINT)
+            .clicked()
+        {
+            if let Err(e) =
+                crate::editor::square::square_surface_with_mode(editor, sid, checker, mode)
+            {
+                editor.problem(e);
+            }
+            ui.close();
+        }
+    }
+    ui.separator();
 }
 
 /// Right-click on a layer, or on the surface on the canvas.
@@ -130,38 +180,9 @@ pub(crate) fn surface_context_menu(
         .surface(sid)
         .is_some_and(|s| editor.scans.get(&s.output).is_some());
     if quad && scanned {
-        for (label, checker, mode, hint) in [
-            (
-                "Square to the object",
-                false,
-                crate::editor::square::SquareMode::OnWall,
-                "Move the corners so the picture is a rectangle on the wall itself from its edges",
-            ),
-            (
-                "Square, with a checkerboard",
-                true,
-                crate::editor::square::SquareMode::OnWall,
-                "Move the corners so the picture is a rectangle on the wall and show a checkerboard",
-            ),
-            (
-                "Square as I see it",
-                false,
-                crate::editor::square::SquareMode::AsSeen,
-                "Move the corners so the picture is a rectangle in the camera's view, which can look right from the sofa",
-            ),
-        ] {
-            if ui.button(label).on_hover_text(hint).clicked() {
-                if let Err(e) =
-                    crate::editor::square::square_surface_with_mode(editor, sid, checker, mode)
-                {
-                    editor.problem(e);
-                }
-                ui.close();
-            }
-        }
-        ui.separator();
+        square_menu_items(ui, editor, sid, locked);
     }
-    picture_menu(ui, editor, sid, scanned);
+    picture_menu(ui, editor, sid, scanned, locked);
     if ui.button("Duplicate  (Ctrl+D)").clicked() {
         editor.duplicate_surface(sid);
         ui.close();
@@ -182,9 +203,10 @@ pub(crate) fn surface_context_menu(
         ui.close();
     }
     surface_group_menu_items(ui, editor, sid);
+    child_hide_behavior_menu(ui, editor, sid, locked);
     if ui
         .add_enabled(!locked, egui::Button::new("Fill the whole picture"))
-        .on_disabled_hover_text("Locked. Press L to unlock.")
+        .on_disabled_hover_text(LOCKED_HOVER_HINT)
         .clicked()
     {
         editor.set_warp(sid, WarpKind::default());
@@ -198,7 +220,7 @@ pub(crate) fn surface_context_menu(
                 egui::RichText::new("Delete this surface").color(crate::theme::DANGER_FG),
             ),
         )
-        .on_disabled_hover_text("Locked. Press L to unlock.")
+        .on_disabled_hover_text(LOCKED_HOVER_HINT)
         .clicked()
     {
         editor.selection = Selection::Surface {
@@ -267,6 +289,62 @@ fn surface_group_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str) {
             }
         });
     }
+    ui.separator();
+}
+
+/// For a surface cut out of a parent wall, lets the person pick whether hiding it lets the wall
+/// fill back in or keeps that spot dark.
+fn child_hide_behavior_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locked: bool) {
+    use lumap_core::project::CutWhenHidden;
+    let as_child = editor
+        .project
+        .all_cut_by()
+        .into_iter()
+        .find_map(|(parent_id, entries)| {
+            entries
+                .into_iter()
+                .find(|e| e.child == sid)
+                .map(|e| (parent_id, e))
+        });
+    let Some((parent_id, entry)) = as_child else {
+        return;
+    };
+    let parent_locked = editor
+        .project
+        .surface(&parent_id)
+        .is_some_and(|s| s.locked);
+    let can_edit = !editor.show_mode && !locked && !parent_locked;
+    let blocked_msg = if editor.show_mode {
+        "Stop the live show to edit cuts."
+    } else {
+        LOCKED_HOVER_HINT
+    };
+    ui.menu_button("When this is hidden", |ui| {
+        for (choice, label, hint) in [
+            (
+                CutWhenHidden::FillWall,
+                "the wall fills in",
+                "Remove the cut while this is hidden so the wall lights behind it",
+            ),
+            (
+                CutWhenHidden::StayDark,
+                "it stays dark",
+                "Keep the cut dark even while this is hidden",
+            ),
+        ] {
+            let btn = ui
+                .add_enabled(
+                    can_edit,
+                    egui::Button::selectable(entry.when_hidden == choice, label),
+                )
+                .on_hover_text(hint)
+                .on_disabled_hover_text(blocked_msg);
+            if btn.clicked() && entry.when_hidden != choice {
+                lumap_session::scan::map_room::set_cut_when_hidden(editor, sid, choice);
+                ui.close();
+            }
+        }
+    });
     ui.separator();
 }
 
@@ -377,6 +455,12 @@ pub const MORE: [(&str, &str, MoreAction); 5] = [
     ),
 ];
 
+/// Whether a button in the action bar's "More" menu is enabled for a surface's lock state.
+#[must_use]
+pub(crate) const fn more_action_enabled(locked: bool, action: MoreAction) -> bool {
+    !locked || matches!(action, MoreAction::Send(_))
+}
+
 /// The action bar: Lock, Duplicate and More. What changes the shape, and Delete, are in the
 /// inspector of the surface, so neither is on the screen twice.
 fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
@@ -392,11 +476,11 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
     }
     let more = ui.menu_button("More", |ui| {
         for (label, hint, action) in MORE {
-            let enabled = !surface.locked || matches!(action, MoreAction::Send(_));
+            let enabled = more_action_enabled(surface.locked, action);
             if ui
                 .add_enabled(enabled, egui::Button::new(label))
                 .on_hover_text(hint)
-                .on_disabled_hover_text("Locked. Press L to unlock.")
+                .on_disabled_hover_text(LOCKED_HOVER_HINT)
                 .clicked()
             {
                 match action {
@@ -453,6 +537,16 @@ mod tests {
         assert_eq!(MORE[3].2, MoreAction::Send(true));
         assert_eq!(MORE[4].2, MoreAction::Send(false));
         assert!(MORE.iter().all(|(_, hint, _)| !hint.is_empty()));
+    }
+
+    #[test]
+    fn locked_more_menu_disables_shape_actions_and_keeps_layer_order() {
+        assert_eq!(LOCKED_HOVER_HINT, "Locked. Press L to unlock.");
+        for (_, _, action) in MORE {
+            assert!(more_action_enabled(false, action));
+            let expected = matches!(action, MoreAction::Send(_));
+            assert_eq!(more_action_enabled(true, action), expected, "{action:?}");
+        }
     }
 
     #[test]

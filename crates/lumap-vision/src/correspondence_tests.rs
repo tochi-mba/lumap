@@ -240,3 +240,33 @@ fn sample_interpolates_between_pixel_centres_and_clean_drops_shared_piles() {
     assert_eq!(cleaned.get(11, 1), Some(Vec2::new(20.0, 10.0)));
     assert_eq!(cleaned.get(0, 2), Some(Vec2::new(20.0, 10.0)));
 }
+
+#[test]
+fn median_filter_removes_isolated_spike_without_smoothing_across_step() {
+    let mut c = straight(24, 24);
+    // Box sits in x in [4..12), y in [4..12) shifted +30 projector px from the wall behind.
+    for y in 4..12 {
+        for x in 4..12 {
+            let i = y * 24 + x;
+            c.proj[i][0] += 30.0;
+        }
+    }
+    // Single isolated decode outlier on the flat wall.
+    let spike = 18 * 24 + 18;
+    let expected_wall = c.proj[spike];
+    c.proj[spike][0] += 40.0;
+    let before_corner = c.proj[4 * 24 + 4];
+    let before_edge = c.proj[8 * 24 + 11];
+    let before_wall_next = c.proj[8 * 24 + 12];
+
+    c.median_filter();
+
+    // Isolated spike is repaired and its confidence halved.
+    let repaired = c.proj[spike];
+    assert!((repaired[0] - expected_wall[0]).abs() <= 2.0, "{repaired:?}");
+    assert!(c.confidence[spike] < 255);
+    // Sharp 30 px box corner, edge, and adjacent wall pixel stay exact.
+    assert_eq!(c.proj[4 * 24 + 4], before_corner);
+    assert_eq!(c.proj[8 * 24 + 11], before_edge);
+    assert_eq!(c.proj[8 * 24 + 12], before_wall_next);
+}

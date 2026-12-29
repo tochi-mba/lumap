@@ -42,6 +42,14 @@ fn save_and_load_are_atomic_and_create_dirs() {
     p2.name = "renamed".into();
     p2.save(&path).unwrap();
     assert_eq!(Project::load(&path).unwrap().name, "renamed");
+    // A blocked temp file leaves the target whole (fails with a plain fs::write).
+    let tmp_name = format!(".show.lumap.toml.tmp-{}", std::process::id());
+    let tmp = path.parent().unwrap().join(tmp_name);
+    std::fs::create_dir(&tmp).unwrap();
+    p2.name = "blocked".into();
+    assert!(matches!(p2.save(&path), Err(ProjectError::Io(_))));
+    assert_eq!(Project::load(&path).unwrap().name, "renamed");
+    std::fs::remove_dir(&tmp).unwrap();
     // Saving into a path whose parent is a file fails cleanly.
     let bad = path.join("child.toml");
     assert!(matches!(p.save(&bad), Err(ProjectError::Io(_))));
@@ -556,7 +564,7 @@ fn source_transport_params() {
             own: LookTuning::default(),
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 70);
+    assert_eq!(GeneratorKind::ALL.len(), 80);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
@@ -564,10 +572,7 @@ fn source_transport_params() {
         toml::from_str("id = \"c\"\nkind = \"generator\"\npattern = \"candle\"\n").unwrap();
     assert!(matches!(
         candle.kind,
-        SourceKind::Generator {
-            pattern: GeneratorKind::Candle,
-            ..
-        }
+        SourceKind::Generator { pattern: GeneratorKind::Candle, .. }
     ));
     assert_eq!(GeneratorKind::Candle.category(), GeneratorCategory::Romance);
 }
@@ -589,7 +594,8 @@ fn the_seasonal_and_new_architectural_looks_read_and_audio_reactive_is_a_live_sw
             GeneratorKind::FrostCrystal,
             GeneratorKind::WinterWindow,
             GeneratorKind::ChristmasTree,
-            GeneratorKind::ChristmasFireside
+            GeneratorKind::ChristmasFireside,
+            GeneratorKind::TreeThatKnowsTheDate
         ]
     );
     assert_eq!(

@@ -3,6 +3,8 @@
 //! and its lag behind the projectors as the last scan measured it. The "+ Add camera" sheet
 //! adds a system camera or a Wi-Fi camera.
 
+#[path = "camera_quick_pair.rs"]
+mod quick_pair;
 #[path = "camera_slots_wifi.rs"]
 mod wifi_edit;
 pub(super) use wifi_edit::parse_inline_creds;
@@ -96,7 +98,7 @@ pub fn set_companion_camera_off(ctx: &egui::Context, off: bool) {
     super::companion_vision::set_camera_off(ctx, off);
 }
 
-/// Takes a pending "Turn the camera on again" click from the companion's camera preview.
+/// Takes a pending "Turn the camera on" click from the companion's camera preview.
 pub fn take_companion_turn_camera_on(ctx: &egui::Context) -> bool {
     super::companion_vision::take_turn_camera_on(ctx)
 }
@@ -114,6 +116,7 @@ pub fn list_and_add_sheet(
     actions: &mut Actions,
     names: &[String],
 ) {
+    quick_pair::row(ui, editor, hub, state, names);
     let slots = editor.project.camera.views.clone();
     if !slots.is_empty() {
         ui.separator();

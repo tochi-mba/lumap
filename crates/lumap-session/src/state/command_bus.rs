@@ -328,8 +328,28 @@ fn did_you_mean(needle: &str, candidates: &[&str]) -> String {
 impl Editor {
     /// Centralized typed command funnel enforcing authorization scopes, live Show Mode safety,
     /// hardware optical busy guards, dry-run checks, audit logging, and event broadcast.
+    ///
+    /// Uses fail-closed default [`lumap_core::recording_consent::ActorContext`] (network OSC,
+    /// guest phone link). Transports that know the sender's origin or role call
+    /// [`Self::dispatch_with_context`].
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch(&mut self, env: CommandEnvelope, now: f64) -> Result<CommandOutcome, String> {
+        self.dispatch_with_context(
+            env,
+            lumap_core::recording_consent::ActorContext::default(),
+            now,
+        )
+    }
+
+    /// Like [`Self::dispatch`], carrying transport context (phone link role, OSC origin) for
+    /// permission gates such as recording consent.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn dispatch_with_context(
+        &mut self,
+        env: CommandEnvelope,
+        ctx: lumap_core::recording_consent::ActorContext,
+        now: f64,
+    ) -> Result<CommandOutcome, String> {
         let meta = env.command.meta();
         if !self.scope_allows(&env, &meta) {
             let msg = format!(
@@ -393,7 +413,7 @@ impl Editor {
         // copy of the whole show: OSC, MIDI and the rest run many times a second.
         let before = matches!(env.actor, Actor::Companion(_)).then(|| self.companion_before());
         let was = self.value_sent(&env);
-        let outcome = self.execute_command(&env, &meta, now);
+        let outcome = self.execute_command(&env, &meta, ctx, now);
         match &outcome {
             Ok(out) => {
                 if let Some(before) = before {
@@ -428,6 +448,7 @@ impl Editor {
         &mut self,
         env: &CommandEnvelope,
         meta: &CommandMeta,
+        ctx: lumap_core::recording_consent::ActorContext,
         now: f64,
     ) -> Result<CommandOutcome, String> {
         let mut changed = true;
@@ -451,11 +472,14 @@ impl Editor {
                 ) || self.show_mode
                     || super::control::is_never_an_edit(&address);
                 if by_controller && !edits {
-                    changed = self.handle_control(
+                    let asker =
+                        lumap_core::recording_consent::RecordingAsker::from_actor(env.actor, ctx);
+                    changed = self.handle_control_as(
                         &ParamPatch {
                             address: addr,
                             value,
                         },
+                        asker,
                         now,
                     );
                     if !changed {
@@ -741,14 +765,24 @@ impl Editor {
                     return Err("Nothing to redo".into());
                 }
             }
-            Command::ToggleProjectors
+            cmd @ (Command::ToggleProjectors
             | Command::Save
             | Command::RescanDisplays
             | Command::ScanAll
             | Command::AlignCheck
-            | Command::ApplyRoomEffect { .. } => {
-                changed = false;
-                message = Some("deferred-to-shell".into());
+            | Command::ApplyRoomEffect { .. }) => {
+                use lumap_core::shell_deferral::{resolve_shell_command, ShellCommand};
+                let shell = match cmd {
+                    Command::ToggleProjectors => ShellCommand::ToggleProjectors,
+                    Command::Save => ShellCommand::Save,
+                    Command::RescanDisplays => ShellCommand::RescanDisplays,
+                    Command::ScanAll => ShellCommand::ScanAll,
+                    Command::AlignCheck => ShellCommand::AlignCheck,
+                    Command::ApplyRoomEffect { .. } => ShellCommand::ApplyRoomEffect,
+                    _ => return Err("Cannot run this command from here.".into()),
+                };
+                let reply = resolve_shell_command(shell, self.show_mode, false, false);
+                return Err(reply.message);
             }
         }
         Ok(CommandOutcome {

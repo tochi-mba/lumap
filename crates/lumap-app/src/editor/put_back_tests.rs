@@ -869,6 +869,12 @@ fn only_scan_again_starts_the_scan_after_a_realign_that_could_not_tell() {
     // Named by the show, or the first whole frame would forget it.
     r.app.editor.project.output_mut(&r.out).unwrap().scan =
         Some(folder.to_string_lossy().into_owned());
+    r.app.editor.project.output_mut(&r.out).unwrap().placement =
+        Some(lumap_core::project::Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
     r.person = Some([40, 20, 290, 165]);
     r.app.ask_realign();
     r.run();

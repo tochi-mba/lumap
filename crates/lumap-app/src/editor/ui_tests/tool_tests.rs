@@ -95,6 +95,11 @@ fn a_scan_takes_a_tool_off_first_and_nothing_of_it_is_on_the_wall() {
     let _settings = settings_guard();
     let name = "Camera for a scan with a tool left up (ui test)";
     let (mut h, wall) = demo();
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     let camera = Arc::new(FakeCamera::solid(name, 64, 36, [40, 40, 40, 255]));
     h.state_mut().camera = listed(CameraHub::new(camera as Arc<_>));
     h.state_mut().editor.project.camera.device = name.into();
@@ -216,7 +221,7 @@ fn every_part_of_the_app_says_which_tool_is_up_and_takes_it_off() {
             workspace(&mut h, ws);
         }
         assert!(
-            h.query_by_label("On the wall: \"Is it sharp?\", on projector left.")
+            h.query_by_label("On the wall: Is it sharp?, on projector left.")
                 .is_some(),
             "in {ws}"
         );
@@ -321,6 +326,7 @@ fn fine_grid_from_the_scan_opens_by_name_and_takes_off_cleanly() {
 
     let scan = lumap_session::scan::leaning_scan("left");
     assert!(scan.wall.is_some());
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
     settle(&mut h);
     assert!(!h.get_by_label(tile).accesskit_node().is_disabled());

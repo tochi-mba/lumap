@@ -12,6 +12,8 @@ use std::time::Duration;
 
 /// How long after one picture the next is drawn, in seconds, whichever game it is of.
 const EVERY: f64 = 0.125;
+/// Minimum seconds between redraws of any single already-drawn tile (at most twice a second).
+const MIN_REDRAW: f64 = 0.5;
 /// How often the room is looked at again, in seconds.
 const ROOM_EVERY: f64 = 2.0;
 /// How long a game has been played on its first picture, in seconds: something is going on.
@@ -143,7 +145,11 @@ impl Films {
             self.reels.len() - 1
         });
         let reel = &mut self.reels[at];
-        let passed = (now - reel.at) as f32;
+        let elapsed = now - reel.at;
+        if reel.drawn.is_some() && elapsed < MIN_REDRAW {
+            return;
+        }
+        let passed = elapsed as f32;
         reel.at = now;
         if reel.demo.played() < OPENS {
             // To where something goes on, in a few turns so that no frame waits for it.

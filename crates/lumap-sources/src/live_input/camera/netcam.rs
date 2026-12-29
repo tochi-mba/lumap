@@ -585,7 +585,7 @@ impl NetCamBackend {
         }
 
         let opened = self
-            .open_with_protocol(&target, bind_addr, login.creds(), settings)
+            .open_with_protocol(scope, &target, bind_addr, login.creds(), settings)
             .map_err(|e| {
                 let said = login.refused(&e);
                 let said = said.unwrap_or_else(|| scrub_secrets(&e, login.creds()));
@@ -596,10 +596,16 @@ impl NetCamBackend {
     }
 }
 
+pub use super::redirect_guard::{
+    check_camera_redirect, is_ip_on_local_networks, safe_redirect_headers, Ipv4Subnet,
+    REDIRECT_NEXT_STEP, REDIRECT_REFUSED_MSG as CROSS_ORIGIN_REDIRECT_MSG,
+};
+
 /// Refuses a stream or wake-up URL the one camera URL parser refuses, before anything connects or
 /// ffmpeg is handed it, so no reader can read a different host from it than the check did.
 fn refuse_ambiguous_urls(target: &NetCamTarget) -> Result<(), String> {
     parse_camera_url(&target.url)?;
+    super::redirect_guard::parse_camera_url(&target.url).map_err(str::to_string)?;
     if let Some(wakeup) = target.wakeup_url.as_deref() {
         parse_http_url(wakeup)?;
     }
@@ -640,6 +646,7 @@ fn parse_url_port(url: &str) -> Option<u16> {
 impl NetCamBackend {
     fn open_with_protocol(
         &self,
+        scope: u64,
         target: &NetCamTarget,
         bind_addr: Option<Ipv4Addr>,
         creds: Option<&CameraCredentials>,
@@ -651,11 +658,11 @@ impl NetCamBackend {
         }
         match target.protocol {
             WifiCamProtocol::Rtsp | WifiCamProtocol::NovatekRtsp | WifiCamProtocol::ViidureRtsp => {
-                self.open_rtsp_ffmpeg(&target.url, creds, settings)
+                self.open_rtsp_ffmpeg(scope, &target.url, creds, settings)
             }
             WifiCamProtocol::HttpMjpeg => {
                 if lower.starts_with("https://") {
-                    self.open_http_ffmpeg(&target.url, creds, settings)
+                    self.open_http_ffmpeg(scope, &target.url, creds, settings)
                 } else {
                     self.open_http_mjpeg(&target.url, bind_addr, creds)
                 }
@@ -668,11 +675,11 @@ impl NetCamBackend {
             }
             WifiCamProtocol::Auto => {
                 if is_rtsp(&target.url) {
-                    self.open_rtsp_ffmpeg(&target.url, creds, settings)
+                    self.open_rtsp_ffmpeg(scope, &target.url, creds, settings)
                 } else if lower.starts_with("https://") {
-                    self.open_http_ffmpeg(&target.url, creds, settings)
+                    self.open_http_ffmpeg(scope, &target.url, creds, settings)
                 } else if lower.starts_with("http://") {
-                    self.open_http_auto(&target.url, bind_addr, creds, settings)
+                    self.open_http_auto(scope, &target.url, bind_addr, creds, settings)
                 } else {
                     Err(format!(
                         "unsupported stream URL {}",
@@ -686,6 +693,7 @@ impl NetCamBackend {
 
     fn open_http_auto(
         &self,
+        scope: u64,
         url: &str,
         bind_addr: Option<Ipv4Addr>,
         creds: Option<&CameraCredentials>,
@@ -714,11 +722,12 @@ impl NetCamBackend {
         if is_playlist_content_type(ct) {
             return Err(PLAYLIST_MSG.into());
         }
-        self.open_http_ffmpeg(url, creds, settings)
+        self.open_http_ffmpeg(scope, url, creds, settings)
     }
 
     fn open_rtsp_ffmpeg(
         &self,
+        scope: u64,
         url: &str,
         creds: Option<&CameraCredentials>,
         settings: &CaptureSettings,
@@ -735,6 +744,7 @@ impl NetCamBackend {
         let launch_url = inject_url_credentials(url, creds);
         let timeout = self.config.start_timeout.max(FFMPEG_START_TIMEOUT);
         match start_ffmpeg_process(
+            scope,
             &tools,
             url,
             &launch_url,
@@ -751,6 +761,7 @@ impl NetCamBackend {
                     redact_url(url)
                 );
                 start_ffmpeg_process(
+                    scope,
                     &tools,
                     url,
                     &launch_url,
@@ -767,6 +778,7 @@ impl NetCamBackend {
 
     fn open_http_ffmpeg(
         &self,
+        scope: u64,
         url: &str,
         creds: Option<&CameraCredentials>,
         settings: &CaptureSettings,
@@ -774,6 +786,7 @@ impl NetCamBackend {
         let tools = self.tools();
         let timeout = self.config.start_timeout.max(FFMPEG_START_TIMEOUT);
         start_ffmpeg_process(
+            scope,
             &tools,
             url,
             url,

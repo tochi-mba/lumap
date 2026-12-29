@@ -67,6 +67,8 @@ pub struct Peekaboo {
     width: u32,
     height: u32,
     places: Vec<Place>,
+    /// Wall relief just in front of each hiding place (parallel to `places`).
+    wall_relief: Vec<f32>,
     /// Who lives at each, and how far something close has it ducking, 0 to 1.
     creatures: Vec<Creature>,
     ducked: Vec<f32>,
@@ -95,66 +97,199 @@ fn way_out(normal: [f32; 2]) -> [f32; 2] {
     }
 }
 
+/// True when `p` has unobstructed, reachable projection headroom on its `+out` side.
+fn has_headroom(fields: &RoomFields, p: Place, r: f32) -> bool {
+    let (w, h) = (fields.width as f32, fields.height as f32);
+    if !fits(fields, fields.width, fields.height) {
+        return true;
+    }
+    let has_unreached = !fields.unreached_mask.data.is_empty();
+    for mult in [0.55_f32, 1.15, 1.75, 2.2] {
+        let x = p.at[0] + p.out[0] * r * mult;
+        let y = p.at[1] + p.out[1] * r * mult;
+        if x < 0.0 || y < 0.0 || x >= w || y >= h {
+            return false;
+        }
+        if has_unreached && fields.unreached_mask.sample(x, y) >= 0.5 {
+            return false;
+        }
+        if fields.projectable_at(x, y, true) <= 0.25 {
+            return false;
+        }
+    }
+    true
+}
+
+/// True when `fields` carries real-scan photo contrast (so flat-wall rails can be rejected).
+fn has_real_scan_detail(fields: &RoomFields) -> bool {
+    if fields.albedo_luma.data.is_empty() {
+        return false;
+    }
+    let (lo, hi) = fields
+        .albedo_luma
+        .data
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    hi - lo > 0.08
+}
+
+/// Finds hiding places along protruding peak edges that show a real relief drop.
+fn peak_places(fields: &RoomFields, r: f32) -> Vec<(f32, Place)> {
+    let (w, h) = (fields.width, fields.height);
+    let max_walk = (r * 3.5).ceil() as u32;
+    let half_span = r * 1.15;
+    let span_depth = (r * 0.45).max(3.0);
+    let mut out = Vec::new();
+    for peak in &fields.anchors.peaks {
+        for dir in [[0.0_f32, -1.0], [-1.0, 0.0], [1.0, 0.0]] {
+            let (mut x, mut y) = (peak.at[0], peak.at[1]);
+            let mut found = false;
+            for _ in 0..max_walk {
+                x += dir[0];
+                y += dir[1];
+                if x < 1.0 || y < 1.0 || x >= w as f32 - 1.0 || y >= h as f32 - 1.0 {
+                    break;
+                }
+                if fields.edge_dt.sample(x, y) <= 0.75 {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                continue;
+            }
+            let r_behind = fields.relief.sample(x - dir[0] * 3.0, y - dir[1] * 3.0);
+            let r_front = fields.relief.sample(x + dir[0] * 5.0, y + dir[1] * 5.0);
+            if r_behind - r_front >= 0.06
+                && fields.occluder_span_ok([x, y], dir, half_span, span_depth)
+            {
+                out.push((
+                    60.0 + peak.height * 15.0,
+                    Place {
+                        at: [x, y],
+                        out: dir,
+                    },
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Finds hiding places along unreached shadow rims with verified outward normals, tangent rim
+/// continuity, and deep backing.
+fn unreached_rim_places(fields: &RoomFields, r: f32) -> Vec<(f32, Place)> {
+    let (w, h) = (fields.width, fields.height);
+    let (wf, hf) = (w as f32, h as f32);
+    let short = w.min(h) as f32;
+    let step = ((short / 40.0) as usize).max(2);
+    let deep = (r * 0.9).max(5.0);
+    let tangent = 0.7 * r;
+    let has_dt = !fields.unreached_dt.data.is_empty();
+    let rim: Vec<usize> = (0..fields.unreached_edges.data.len())
+        .filter(|i| fields.unreached_edges.data[*i] > 0.5)
+        .collect();
+    let mut out = Vec::new();
+    for &i in rim.iter().step_by(step) {
+        let (x, y) = ((i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5);
+        let Some(out_way) = fields.unreached_outward(x, y) else {
+            continue;
+        };
+        if has_dt {
+            let side = [-out_way[1], out_way[0]];
+            let (px, py) = (x + side[0] * tangent, y + side[1] * tangent);
+            let (nx, ny) = (x - side[0] * tangent, y - side[1] * tangent);
+            if px < 0.0 || py < 0.0 || px >= wf || py >= hf {
+                continue;
+            }
+            if nx < 0.0 || ny < 0.0 || nx >= wf || ny >= hf {
+                continue;
+            }
+            if fields.unreached_dt.sample(px, py) > 2.5 || fields.unreached_dt.sample(nx, ny) > 2.5
+            {
+                continue;
+            }
+        }
+        let near_u = fields
+            .unreached_mask
+            .sample(x - out_way[0] * 2.0, y - out_way[1] * 2.0);
+        let deep_u = fields
+            .unreached_mask
+            .sample(x - out_way[0] * deep, y - out_way[1] * deep);
+        if near_u >= 0.5 && deep_u >= 0.5 {
+            out.push((
+                40.0,
+                Place {
+                    at: [x, y],
+                    out: out_way,
+                },
+            ));
+        }
+    }
+    out
+}
+
 /// Where things can hide in `fields` (see the module's notes), at most [`PLACES`].
-fn places(fields: &RoomFields) -> Vec<Place> {
+/// Candidates are oriented outward, snapped onto verified edges, gated for real occluders &
+/// unobstructed headroom, and paired with the wall relief just in front of each hiding spot.
+fn places_with_relief(fields: &RoomFields) -> Vec<(Place, f32)> {
     let (w, h) = (fields.width, fields.height);
     let short = w.min(h) as f32;
-    let mut out = Vec::new();
+    let r = head(w, h);
+    let real_detail = has_real_scan_detail(fields);
+    let snap_max = (r * 0.45).clamp(3.0, 8.0);
+    let half_span = r * 1.15;
+    let span_depth = (r * 0.45).max(3.0);
+    let mut out: Vec<(f32, Place)> = Vec::new();
     for rail in fields.anchors.rails() {
-        let ts: &[f32] = if rail.length() > short * 0.6 {
+        let len = rail.length();
+        let ts: &[f32] = if len > short * 0.6 {
             &[0.2, 0.5, 0.8]
-        } else if rail.length() > short * 0.15 {
+        } else if len > short * 0.15 {
             &[0.5]
         } else {
             &[]
         };
-        out.extend(ts.iter().map(|t| Place {
-            at: rail.at(*t),
-            out: way_out(rail.normal),
-        }));
+        let score = 100.0 + rail.score * 20.0 + (len / short.max(1.0)).min(1.0) * 15.0;
+        for &t in ts {
+            let raw = rail.at(t);
+            let (out_dir, _) = fields.orient_outward(raw, way_out(rail.normal), r * 1.4);
+            let at = fields.snap_to_edge(raw, out_dir, snap_max);
+            if real_detail
+                && (!fields.has_occluder_behind(at, out_dir, r * 1.3)
+                    || !fields.occluder_span_ok(at, out_dir, half_span, span_depth))
+            {
+                continue;
+            }
+            out.push((score, Place { at, out: out_dir }));
+        }
     }
     if fits(fields, w, h) {
-        // Over the top of what stands proudest of the wall: up from its peak to its edge.
-        for peak in &fields.anchors.peaks {
-            let (x, mut y) = (peak.at[0], peak.at[1]);
-            while y > 1.0 && fields.edge_dt.sample(x, y) > 0.75 {
-                y -= 1.0;
-            }
-            if y > 1.0 {
-                out.push(Place {
-                    at: [x, y],
-                    out: [0.0, -1.0],
-                });
-            }
-        }
-        // Out of the projector's shadows: a few points round each rim, the way out of it.
-        let step = ((short / 40.0) as usize).max(2);
-        let rim: Vec<usize> = (0..fields.unreached_edges.data.len())
-            .filter(|i| fields.unreached_edges.data[*i] > 0.5)
-            .collect();
-        for &i in rim.iter().step_by(step) {
-            let (x, y) = ((i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5);
-            // Two pixels out of the shadow, on whichever side that is, the way out is known.
-            let out_way = [(0.0, -2.0), (2.0, 0.0), (-2.0, 0.0), (0.0, 2.0)]
-                .iter()
-                .map(|(dx, dy)| fields.unreached_grad.sample(x + dx, y + dy))
-                .find(|g| g[0].hypot(g[1]) > 0.5)
-                .unwrap_or([0.0, 0.0]);
-            if out_way != [0.0, 0.0] {
-                out.push(Place {
-                    at: [x, y],
-                    out: out_way,
-                });
+        for (score, p) in peak_places(fields, r)
+            .into_iter()
+            .chain(unreached_rim_places(fields, r))
+        {
+            let at = fields.snap_to_edge(p.at, p.out, snap_max);
+            if fields.occluder_span_ok(at, p.out, half_span, span_depth) {
+                out.push((score, Place { at, out: p.out }));
             }
         }
     }
-    // Room for each pair: none where another would show in front of it.
-    let apart = head(w, h) * 6.5;
-    let mut kept: Vec<Place> = Vec::new();
-    for p in out {
-        let clear = |q: &Place| (q.at[0] - p.at[0]).hypot(q.at[1] - p.at[1]) >= apart;
-        if kept.len() < PLACES && kept.iter().all(clear) {
-            kept.push(p);
+    // Prefer the strongest real shelves/edges, then require clear headroom and spacing.
+    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let apart = r * 4.6;
+    let mut kept: Vec<(Place, f32)> = Vec::new();
+    for (_, p) in out {
+        let clear = |(q, _): &(Place, f32)| (q.at[0] - p.at[0]).hypot(q.at[1] - p.at[1]) >= apart;
+        if kept.len() < PLACES && kept.iter().all(clear) && has_headroom(fields, p, r) {
+            let wr = if fields.relief.data.is_empty() {
+                0.0
+            } else {
+                fields
+                    .relief
+                    .sample(p.at[0] + p.out[0] * 3.0, p.at[1] + p.out[1] * 3.0)
+            };
+            kept.push((p, wr));
         }
     }
     kept
@@ -162,20 +297,22 @@ fn places(fields: &RoomFields) -> Vec<Place> {
 
 /// Half the height of the smallest creature's head in a frame of `w` by `h`, in pixels.
 fn head(w: u32, h: u32) -> f32 {
-    (w.min(h) as f32 * 0.034).max(2.5)
+    (w.min(h) as f32 * 0.048).clamp(3.0, 36.0)
 }
 
 impl Peekaboo {
     /// The peekers of `fields`, seeded with `seed`.
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u32) -> Self {
-        let places = places(fields);
+        let (places, wall_relief): (Vec<Place>, Vec<f32>) =
+            places_with_relief(fields).into_iter().unzip();
         Self {
             width: fields.width,
             height: fields.height,
             creatures: (0..places.len()).map(|n| Creature::new(n, seed)).collect(),
             ducked: vec![0.0; places.len()],
             places,
+            wall_relief,
             peekers: [1.0, 2.6, 5.0].map(Doing::Waiting),
             crowd: 0.0,
             clock: 0.0,
@@ -377,8 +514,18 @@ impl Wonder for Peekaboo {
                 shut: blink(i, self.clock),
                 look,
                 bob: self.bob,
+                clock: self.clock + i as f32 * 1.7,
             };
-            self.creatures[i].draw(out, place, r, pose, ink);
+            self.creatures[i].draw(
+                out,
+                fields,
+                self.wall_relief[i],
+                drive.respect_clutter,
+                place,
+                r,
+                pose,
+                ink,
+            );
         }
         finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.8, &self.fade);
     }

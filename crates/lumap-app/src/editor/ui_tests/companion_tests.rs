@@ -390,3 +390,67 @@ fn the_card_lists_what_the_companion_remembers() {
     assert!(h.query_by_label("\"the shelf\" means logo").is_some());
     assert!(h.query_by_label_contains("Nothing yet.").is_none());
 }
+
+#[test]
+fn when_it_talks_combo_sets_policy_and_gating_for_remarks_and_timers() {
+    use lumap_core::companion::manners::{
+        QuietReason, SpeakDecision, TalkPolicy, UnpromptedReason,
+    };
+    use lumap_core::companion_talk_choice::WHEN_IT_TALKS_LABEL;
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    settle(&mut h);
+
+    assert!(h.query_by_label(WHEN_IT_TALKS_LABEL).is_some());
+    assert_eq!(
+        h.state().editor.companion_manners().talk_policy,
+        TalkPolicy::OnlyWhenAsked
+    );
+    assert_eq!(
+        h.state()
+            .editor
+            .companion_can_speak_first(UnpromptedReason::OwnerDoorbell, 10.0),
+        SpeakDecision::LookOnly(QuietReason::OnlyWhenAskedPolicy)
+    );
+
+    click(&mut h, WHEN_IT_TALKS_LABEL);
+    click(&mut h, TalkPolicy::NowAndThen.label());
+    assert_eq!(
+        h.state().editor.companion_manners().talk_policy,
+        TalkPolicy::NowAndThen
+    );
+    assert_eq!(
+        h.state()
+            .editor
+            .companion_can_speak_first(UnpromptedReason::OwnerDoorbell, 10.0),
+        SpeakDecision::Speak
+    );
+    assert_eq!(
+        h.state()
+            .editor
+            .companion_can_speak_first(UnpromptedReason::OwnerTimer, 10.0),
+        SpeakDecision::Speak
+    );
+
+    click(&mut h, WHEN_IT_TALKS_LABEL);
+    click(&mut h, TalkPolicy::NeverSpeaks.label());
+    assert_eq!(
+        h.state().editor.companion_manners().talk_policy,
+        TalkPolicy::NeverSpeaks
+    );
+    assert_eq!(
+        h.state()
+            .editor
+            .companion_can_speak_first(UnpromptedReason::OwnerDoorbell, 10.0),
+        SpeakDecision::LookOnly(QuietReason::NeverSpeaksPolicy)
+    );
+    assert_eq!(
+        h.state()
+            .editor
+            .companion_can_speak_first(UnpromptedReason::OwnerTimer, 10.0),
+        SpeakDecision::LookOnly(QuietReason::NeverSpeaksPolicy)
+    );
+}

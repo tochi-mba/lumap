@@ -139,7 +139,11 @@ pub fn sanitize_terminal_text(text: &str, allow_ansi: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
-        if ch == '\x1b' && !allow_ansi {
+        if ch == '\x1b' {
+            if allow_ansi {
+                out.push(ch);
+                continue;
+            }
             if chars.peek() == Some(&'[') {
                 let _ = chars.next();
                 for esc in chars.by_ref() {

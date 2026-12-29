@@ -62,7 +62,7 @@ companion did it: a refusal or a question comes afterwards, said by the companio
 | Method & Path | Payload | Purpose |
 |---|---|---|
 | `GET /api/companion` | - | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
-| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In `live_camera` mode there is a picture only for 30 s after a person's message went to an outside AI (`user_message` with `answered_by: outside_ai`, sent by voice, in lumap or from a paired phone); before and after that it answers `503`, and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn. |
+| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In `live_camera` mode there is a picture only for 30 s after a person's message went to an outside AI (`user_message` with `answered_by: outside_ai`, sent by voice, in lumap or from a paired phone); before and after that it answers `503` (canonical reason: `"no one has asked in the last 30 s"`), and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn. |
 | `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
 | `GET /api/companion/events` | `?since=<seq>` | Returns what happened after event `<seq>`: `protocol`, `latest_seq` and `events`, each with `seq`, `kind`, `at_s`, `message`, and `position` and `data` when it has them. |
 | `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Refused to an outside AI ("... The owner changes this in lumap, on the AI Companion card."): the owner sets what the AI sees in lumap. |
@@ -188,7 +188,10 @@ redo are `Never`: show mode is the owner's alone, and undo would take back the o
 work (*Undo what it did tonight* takes back the companion's). Saving writes the show's file,
 and showing or hiding the projector windows and a room effect are done by lumap's own window,
 so a yes would run nothing; they are `Never` too, as is selecting a surface (the editor's
-selection is the owner's, and the companion has no use for it). The test
+selection is the owner's, and the companion has no use for it). When any of the six shell-only
+commands (`save`, `toggle_projectors`, `rescan_displays`, `scan_all`, `align_check`,
+`apply_room_effect`) is sent directly on the headless command bus, it returns an error with a
+plain sentence telling the person what to do instead (never `deferred-to-shell` or fake success). The test
 `every_asks_first_command_runs_after_a_yes_and_every_never_is_refused` walks
 `command_examples` and fails when the table promises a yes that the bus refuses.
 
@@ -203,7 +206,9 @@ selection is the owner's, and the companion has no use for it). The test
 A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
 run spends money. `CompanionAsk` holds the one request waiting for a yes; "yes" or "no" typed or
 spoken, **Yes, do it** under the talk box, or `Editor::approve_companion_ask` answers it, and
-`may_say_yes` lets only `owner`, `phone` and `voice` approve. A question lapses after
+`may_say_yes(answerer, raiser)` lets `owner` and `phone` approve any ask, while `voice` may
+approve only asks raised by `owner` or `voice` (others reply with `SPOKEN_YES_NEEDS_TAP` and keep
+the waiting ask open). A question lapses after
 `ASK_LAPSES_AFTER_SECS` (60 s) and the companion says nothing was done; a late yes runs nothing.
 While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
 one from the owner, a phone or a voice replaces it by saying which question now waits. Each

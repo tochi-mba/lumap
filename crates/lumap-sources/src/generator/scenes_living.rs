@@ -424,4 +424,47 @@ mod tests {
             assert!(white_px == 0, "{kind:?} had {white_px} pure white pixels");
         }
     }
+
+    #[test]
+    fn four_opening_scenes_have_no_double_black_frame_inside_vignette() {
+        let kinds = [
+            GeneratorKind::AbyssalHallway,
+            GeneratorKind::OrbitalAirlock,
+            GeneratorKind::PaperForest,
+            GeneratorKind::UkiyoeStorm,
+        ];
+        for kind in kinds {
+            let (w, h) = (96_u32, 170_u32);
+            let f = super::super::render(kind, 2.0, Canvas::new(w, h), [1.0; 4]).unwrap();
+            let lum = |x: i64, y: i64| {
+                let p = f.pixel(x, y);
+                p[0].max(p[1]).max(p[2])
+            };
+            // Inside the 0.065 square-measure vignette (~6 px), every edge carries real art
+            // rather than a second black frame from the uncropped source image.
+            let pad = 10_i64;
+            let (iw, ih) = (i64::from(w), i64::from(h));
+            let top = (pad..iw - pad).filter(|&x| lum(x, pad) > 10).count();
+            let bottom = (pad..iw - pad)
+                .filter(|&x| lum(x, ih - 1 - pad) > 10)
+                .count();
+            let left = (pad..ih - pad).filter(|&y| lum(pad, y) > 10).count();
+            let right = (pad..ih - pad)
+                .filter(|&y| lum(iw - 1 - pad, y) > 10)
+                .count();
+            assert!(top > 10, "{kind:?} top inner frame dark ({top})");
+            assert!(bottom > 10, "{kind:?} bottom inner frame dark ({bottom})");
+            assert!(left > 20, "{kind:?} left inner frame dark ({left})");
+            assert!(right > 20, "{kind:?} right inner frame dark ({right})");
+        }
+    }
+
+    #[test]
+    fn bounds_sample_uv_clamps_parallax_strictly_inside_crop() {
+        let b = ABYSSAL_BOUNDS;
+        let (u_lo, v_lo) = b.sample_uv(0.0, 0.0, -0.05, -0.05);
+        let (u_hi, v_hi) = b.sample_uv(1.0, 1.0, 0.05, 0.05);
+        assert!(u_lo >= b.u0 && v_lo >= b.v0);
+        assert!(u_hi <= b.u0 + b.u_span && v_hi <= b.v0 + b.v_span);
+    }
 }

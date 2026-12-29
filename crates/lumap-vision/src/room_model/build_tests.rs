@@ -571,3 +571,266 @@ fn multi_neighbour_noisy_overlap_leaves_no_residual_overlap() {
         }
     }
 }
+
+#[test]
+fn circle_and_flat_facet_gates_reject_borderline_and_non_finite_planes() {
+    let outline = rect(80.0, 80.0, 160.0, 145.0); // 80 x 65 px legitimate small frame
+    let seen_hints = vec![
+        EdgeHint {
+            kind: LineKind::Step,
+            seen: 0.85,
+            from: vec!["camera.png".into()],
+            behind: None,
+        };
+        4
+    ];
+    let zero_hints = vec![
+        EdgeHint {
+            kind: LineKind::Step,
+            seen: 0.0,
+            from: Vec::new(),
+            behind: None,
+        };
+        4
+    ];
+
+    // Exact circle gate boundaries: flatness >= 0.60, plane flat >= 0.30, share >= 0.45.
+    assert_eq!(
+        accept_circle_facet(
+            0.59,
+            Some(&identity_plane(0.80, 0.80)),
+            &outline,
+            &seen_hints
+        ),
+        None
+    );
+    assert_eq!(
+        accept_circle_facet(
+            0.60,
+            Some(&identity_plane(0.29, 0.80)),
+            &outline,
+            &seen_hints
+        ),
+        None
+    );
+    assert_eq!(
+        accept_circle_facet(
+            0.60,
+            Some(&identity_plane(0.80, 0.44)),
+            &outline,
+            &seen_hints
+        ),
+        None
+    );
+    assert_eq!(
+        accept_circle_facet(
+            0.60,
+            Some(&identity_plane(0.80, 0.80)),
+            &outline,
+            &zero_hints
+        ),
+        None
+    );
+    let edge_ok = accept_circle_facet(
+        0.60,
+        Some(&identity_plane(0.30, 0.45)),
+        &outline,
+        &seen_hints,
+    );
+    assert!(edge_ok.is_some(), "boundary circle must pass");
+    assert!(
+        accept_flat_facet(
+            0.60,
+            Some(&identity_plane(0.30, 0.45)),
+            &outline,
+            &seen_hints
+        )
+        .is_some(),
+        "small 80x65 frame must pass"
+    );
+
+    // Non-finite plane metrics are rejected and never poison sure with NaN.
+    for bad in [
+        identity_plane(f64::NAN, 0.80),
+        identity_plane(0.80, f64::INFINITY),
+    ] {
+        assert_eq!(
+            accept_circle_facet(0.85, Some(&bad), &outline, &seen_hints),
+            None
+        );
+        assert_eq!(
+            accept_flat_facet(0.85, Some(&bad), &outline, &seen_hints),
+            None
+        );
+        let sure = honest_facet_sure(0.85, Some(&bad));
+        assert!(sure.is_finite() && (0.0..=0.95).contains(&sure), "{sure}");
+    }
+}
+
+#[test]
+fn legitimate_small_lamp_and_frame_survive_from_scan_inputs() {
+    // Small lamp (r = 32 px, 64 px diameter) survives end-to-end as a round lamp.
+    let small_lamp_pts: Vec<Vec2> = (0..12)
+        .map(|i| {
+            let a = std::f64::consts::TAU * f64::from(i) / 12.0;
+            Vec2::new(160.0 + 32.0 * a.cos(), 90.0 + 32.0 * a.sin())
+        })
+        .collect();
+    let small_disc = |p: Vec2| p.distance(Vec2::new(160.0, 90.0)) <= 32.0;
+    let lamp = called(small_lamp_pts, SuggestionKind::Circle, &small_disc);
+    assert_eq!(lamp.kind, "lamp");
+    assert_eq!(lamp.curve.map(|c| c.kind), Some("circle".to_string()));
+
+    // Small frame (80 x 65 px) survives end-to-end as a panel.
+    let outline = rect(80.0, 80.0, 160.0, 145.0);
+    let frame_photo = Rgba::from_fn(320, 180, |x, y| {
+        if (80..160).contains(&x) && (80..145).contains(&y) {
+            [230, 224, 210, 255]
+        } else {
+            [90, 90, 90, 255]
+        }
+    });
+    let frame_suggestion = Suggestion {
+        kind: SuggestionKind::Quad,
+        points: outline,
+        score: 0.85,
+        label: "Frame".into(),
+    };
+    let model = from_scan_inputs(
+        "scan-small-frame",
+        &Rgba::new(0, 0),
+        &frame_photo,
+        &plain(320, 180),
+        None,
+        &[frame_suggestion],
+        &[],
+        "camera.png",
+    );
+    assert_eq!(model.face.len(), 1);
+    assert_eq!(model.face[0].kind, "panel");
+}
+
+#[test]
+fn noisy_specks_and_unsupported_slivers_produce_zero_phantom_faces() {
+    let weak = |seen: f64, n: usize| {
+        vec![
+            EdgeHint {
+                kind: LineKind::Step,
+                seen,
+                from: vec!["camera.png".into()],
+                behind: None,
+            };
+            n
+        ]
+    };
+    let make = |id: &str, outline: Vec<Vec2>, seen: f64| CandidateFace {
+        id: Some(id.into()),
+        edge_hints: weak(seen, outline.len()),
+        outline,
+        curve: None,
+        kind: "panel".into(),
+        name: id.into(),
+        name_from: "bench".into(),
+        size: None,
+        sure: 0.7,
+        plane_fit: None,
+    };
+    let noise_only = build_model(
+        "scan-specks",
+        None,
+        vec![
+            make("speck-5", rect(10.0, 10.0, 15.0, 15.0), 0.9),
+            make("speck-7", rect(30.0, 30.0, 37.0, 37.0), 0.9),
+            make("sliver-6", rect(80.0, 20.0, 86.0, 240.0), 0.10),
+            make("sliver-8", rect(120.0, 20.0, 128.0, 200.0), 0.20),
+        ],
+    );
+    assert_eq!(noise_only.validate(), Ok(()));
+    assert!(
+        noise_only.face.is_empty(),
+        "expected zero phantom faces, got {:?}",
+        noise_only.face
+    );
+
+    // A thin strip backed by strong continuous edge support survives.
+    let kept = build_model(
+        "scan-strip",
+        None,
+        vec![make("strip", rect(120.0, 20.0, 128.0, 240.0), 0.90)],
+    );
+    assert_eq!(kept.validate(), Ok(()));
+    assert_eq!(kept.face.len(), 1);
+    assert_eq!(kept.face[0].id, "strip");
+}
+
+#[test]
+fn slanted_edges_snap_shared_line_to_stronger_measurement_without_shifting_clean_rooms() {
+    let p = identity_plane(0.92, 0.95);
+    // Two slanted faces sharing a tilted TV/curtain seam (~22 deg off vertical):
+    // left_face is slightly wider so it runs first with weaker support (-0.9 px gap along x),
+    // and right_face runs second with crisp support on the exact seam.
+    let seam_top = Vec2::new(220.0, 60.0);
+    let seam_bot = Vec2::new(300.0, 260.0);
+    let shift = Vec2::new(-0.9, 0.0);
+    let left_face = face_on_plane(
+        "tv-left",
+        vec![
+            Vec2::new(0.0, 60.0),
+            seam_top + shift,
+            seam_bot + shift,
+            Vec2::new(80.0, 260.0),
+        ],
+        0.40,
+        p,
+    );
+    let right_face = face_on_plane(
+        "curtain-right",
+        vec![
+            seam_top,
+            Vec2::new(420.0, 60.0),
+            Vec2::new(500.0, 260.0),
+            seam_bot,
+        ],
+        0.95,
+        p,
+    );
+    let model = build_model("scan-slant", Some(p), vec![left_face, right_face]);
+    assert_eq!(model.validate(), Ok(()));
+    assert_eq!(model.face.len(), 2);
+    let f0 = &model.face[0];
+    let f1 = &model.face[1];
+    assert_eq!(f0.id, "tv-left");
+    assert_eq!(f1.id, "curtain-right");
+    let shared_id = f0
+        .line_loop
+        .iter()
+        .find(|id| f1.line_loop.contains(id))
+        .expect("slanted faces must share a deduplicated line");
+    let shared = model.line(shared_id).unwrap();
+    assert!(shared.signed_distance(seam_top).abs() < 1e-6);
+    assert!(shared.signed_distance(seam_bot).abs() < 1e-6);
+    assert!((shared.seen - 0.95).abs() < 1e-6);
+
+    // Clean synthetic room keeps exact corner positions with zero drift.
+    let clean_wall = rect(0.0, 0.0, 800.0, 600.0);
+    let clean_door = rect(120.0, 80.0, 340.0, 520.0);
+    let clean = build_model(
+        "scan-clean",
+        Some(p),
+        vec![
+            face_on_plane("wall", clean_wall.clone(), 1.0, p),
+            face_on_plane("door", clean_door.clone(), 1.0, p),
+        ],
+    );
+    assert_eq!(clean.validate(), Ok(()));
+    let wall_poly = clean.face_polygon(&clean.face[0]).unwrap();
+    assert_eq!(wall_poly.len(), 4);
+    for got in &wall_poly {
+        assert!(clean_wall.iter().any(|w| got.distance(*w) < 1e-6), "{got:?}");
+    }
+    let door_poly = clean.face_polygon(&clean.face[1]).unwrap();
+    assert_eq!(door_poly.len(), 4);
+    for got in &door_poly {
+        assert!(clean_door.iter().any(|w| got.distance(*w) < 1e-6), "{got:?}");
+    }
+}

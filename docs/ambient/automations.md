@@ -30,6 +30,14 @@ You should see a line that says what will happen, and when it runs next.
 camera". *+ Blank rule* there starts from nothing. Once you have a rule, the ready-made ones fold under
 *Add an automation*.
 
+Beside the night schedule card sits **When someone gets up at night, light the way softly**. It needs a
+camera (and lets you pick a camera zone when the show has one). It stays dim and warm (at most 12 %
+brightness, fading in gently with no white glare or text), never fires by day, during a live show, or under
+Blackout, and only fires when **Movement wakes the room at night** is turned on (the card explains this and
+offers that switch when it is off). An ordinary camera sees little in total darkness, so the card notes that
+an IR camera, subtle ambient bounce, or depth tracking works best, and the bedside phone dock button always
+works in complete darkness.
+
 ## The card
 
 Each rule is one card with three lanes, **WHEN**, **AND IF** and **THEN DO**.

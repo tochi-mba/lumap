@@ -56,6 +56,7 @@ impl LumapApp {
     pub(super) fn tell_the_panels(&mut self) {
         self.panels.camera_hold = self.live.camera_hold;
         self.panels.camera_busy = self.live.camera_busy;
+        self.panels.game_hands_status = self.live.hands.auto_decision;
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.proof_summary = self.live.last_proof.clone();

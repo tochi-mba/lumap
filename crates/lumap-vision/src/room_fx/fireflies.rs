@@ -587,6 +587,7 @@ impl Fireflies {
         }
         self.bloom.finish(out, 1.0);
         cap_out_rgb(out);
+        super::fx_kit::clip_unreached(out, drive.fields, drive.respect_clutter);
     }
 
     /// How together the swarm flashes: the Kuramoto order parameter, 0 (at random) to 1 (as

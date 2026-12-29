@@ -1,19 +1,41 @@
 //! Bundled `ffmpeg` low-latency decoder for RTSP and HTTP network camera streams.
 //!
-//! A camera password reaches `ffmpeg` in the stream URL's userinfo (`scheme://user:pass@host`).
+//! For `http://` and `https://` streams with credentials, lumap routes `ffmpeg` through a small
+//! loopback proxy (`HttpAuthProxy` / `HttpsAuthProxy`) authenticated with a per-stream token, so
+//! the camera's password stays off `ffmpeg`'s command line and `3xx` redirects are refused. For
+//! `https://`, `HttpsAuthProxy` pins certificates against the caller's `scope`.
+//!
+//! For `rtsp://` and `rtsps://` streams, `ffmpeg` has no header option for credentials, so the
+//! password still reaches `ffmpeg` in the stream URL's userinfo (`scheme://user:pass@host`).
 //! lumap checks that URL with the one camera URL parser first, so `ffmpeg` is only handed a URL
 //! whose host is unambiguous and is the camera's.
 //!
 //! A person said yes to that address, not to wherever it points next. So over HTTP `ffmpeg` may
 //! only speak HTTP, reads only a stream and never a playlist (which names other addresses), and
 //! follows no redirect where the build can be told so (`stays_put`; the bundled one can). An
-//! RTSP camera that answers with a redirect is still followed: `ffmpeg` has no option against it.
+//! RTSP camera that answers with a redirect after login is still followed: `ffmpeg` has no option
+//! against it.
 
 use super::super::parse::Banner;
 use super::super::reap;
 use super::super::{lock, Slot};
 use super::http_proxy::HttpAuthProxy;
 use super::https_proxy::HttpsAuthProxy;
+use super::{
+    classify_ffmpeg_failure, inject_url_credentials, is_rtsp, redact_url, CameraCredentials,
+    MetadataEntry, NetCamStream, StreamTransport, MAX_DIM_PIXELS,
+};
+use crate::video::Tools;
+use crate::Frame;
+use std::collections::{HashMap, VecDeque};
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::process::{ChildStdout, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
 /// Loopback authenticating proxy for either plain `http://` or TOFU-pinned `https://` cameras.
 pub(super) enum AuthProxy {
@@ -36,21 +58,6 @@ impl AuthProxy {
         }
     }
 }
-use super::{
-    classify_ffmpeg_failure, inject_url_credentials, is_rtsp, redact_url, CameraCredentials,
-    MetadataEntry, NetCamStream, StreamTransport, MAX_DIM_PIXELS,
-};
-use crate::video::Tools;
-use crate::Frame;
-use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader, Read};
-use std::path::PathBuf;
-use std::process::{ChildStdout, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::thread::JoinHandle;
-use std::time::Duration;
 
 const FFMPEG_LOG_LINES: usize = 12;
 pub(super) const FFMPEG_TIMEOUT_US: &str = "5000000";
@@ -155,9 +162,11 @@ pub(super) fn should_retry_rtsp_udp(err: &str) -> bool {
     lower.contains("461") || lower.contains("unsupported transport")
 }
 
-/// Prepares the URL handed to `ffmpeg` and an optional loopback proxy for `http://` cameras
-/// with credentials so the password never appears on `ffmpeg`'s command line.
-fn prepare_ffmpeg_input(
+/// Prepares the URL handed to `ffmpeg` and an optional loopback proxy for `http://` and `https://`
+/// cameras with credentials so the password never appears on `ffmpeg`'s command line, pinning
+/// `https://` camera certificates against `scope`.
+fn prepare_ffmpeg_input_in(
+    scope: u64,
     url: &str,
     creds: Option<&CameraCredentials>,
     connect_timeout: Duration,
@@ -177,7 +186,7 @@ fn prepare_ffmpeg_input(
     }
     if is_https && has_creds {
         let creds = creds.cloned().unwrap_or_default();
-        let proxy = HttpsAuthProxy::start(0, url, creds, connect_timeout)?;
+        let proxy = HttpsAuthProxy::start(scope, url, creds, connect_timeout)?;
         let local = proxy.local_url().to_string();
         return Ok((local, Some(AuthProxy::Https(proxy))));
     }
@@ -186,12 +195,13 @@ fn prepare_ffmpeg_input(
 
 #[cfg(test)]
 fn build_http_ffmpeg_command_for_test(
+    scope: u64,
     url: &str,
     creds: Option<&CameraCredentials>,
     fps: Option<u32>,
     spawner: &mut dyn FnMut(&[String]),
 ) -> Result<Option<AuthProxy>, String> {
-    let (launch_url, proxy) = prepare_ffmpeg_input(url, creds, Duration::from_secs(2))?;
+    let (launch_url, proxy) = prepare_ffmpeg_input_in(scope, url, creds, Duration::from_secs(2))?;
     let mut args = build_ffmpeg_args(&launch_url, None, fps);
     stays_put(&mut args, true);
     spawner(&args);
@@ -200,6 +210,7 @@ fn build_http_ffmpeg_command_for_test(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn start_ffmpeg_process(
+    scope: u64,
     tools: &Tools,
     redacted_url: &str,
     raw_launch_url: &str,
@@ -212,7 +223,7 @@ pub(super) fn start_ffmpeg_process(
     let (launch_url, proxy) = if is_rtsp(raw_launch_url) {
         (raw_launch_url.to_string(), None)
     } else {
-        prepare_ffmpeg_input(raw_launch_url, creds, Duration::from_secs(3))?
+        prepare_ffmpeg_input_in(scope, raw_launch_url, creds, Duration::from_secs(3))?
     };
     let mut args = build_ffmpeg_args(&launch_url, rtsp_transport, fps);
     if !is_rtsp(&launch_url) {
@@ -478,6 +489,7 @@ mod tests {
         );
         let mut captured = Vec::new();
         let Ok(proxy) = build_http_ffmpeg_command_for_test(
+            0,
             "http://192.0.2.7:81/live",
             Some(&creds),
             None,
@@ -485,7 +497,7 @@ mod tests {
         ) else {
             panic!("proxy must start");
         };
-        assert!(proxy.is_some());
+        assert!(matches!(proxy, Some(AuthProxy::Http(_))));
         let joined = captured.join(" ");
         assert!(!joined.contains(&creds.password), "{joined}");
         assert!(!joined.contains(&encoded_pw), "{joined}");
@@ -497,6 +509,51 @@ mod tests {
         assert!(!joined.contains("camadmin"), "{joined}");
         let input = after(&captured, "-i").unwrap_or_default();
         assert!(input.starts_with("http://127.0.0.1:"), "{input}");
+        assert_eq!(after(&captured, "-max_redirects"), Some("0"));
+        assert_eq!(
+            after(&captured, "-protocol_whitelist"),
+            Some("http,tcp,httpproxy")
+        );
+        drop(proxy);
+    }
+
+    #[test]
+    fn https_camera_password_stays_off_ffmpeg_command_line() {
+        let creds = CameraCredentials {
+            username: "camadmin".into(),
+            password: "super-secret-https-pw".into(),
+        };
+        let encoded_pw = super::super::encode_userinfo(&creds.password);
+        let b64 = super::super::super::netcam_wakeup::base64_encode(
+            format!("{}:{}", creds.username, creds.password).as_bytes(),
+        );
+        let mut captured = Vec::new();
+        let Ok(proxy) = build_http_ffmpeg_command_for_test(
+            42,
+            "https://192.0.2.7:8443/live",
+            Some(&creds),
+            None,
+            &mut |args| captured = args.to_vec(),
+        ) else {
+            panic!("https proxy must start");
+        };
+        assert!(matches!(proxy, Some(AuthProxy::Https(_))));
+        let joined = captured.join(" ");
+        assert!(!joined.contains(&creds.password), "{joined}");
+        assert!(!joined.contains(&encoded_pw), "{joined}");
+        assert!(!joined.contains(&b64), "{joined}");
+        assert!(
+            !joined.to_ascii_lowercase().contains("authorization"),
+            "{joined}"
+        );
+        assert!(!joined.contains("camadmin"), "{joined}");
+        let input = after(&captured, "-i").unwrap_or_default();
+        assert!(input.starts_with("http://127.0.0.1:"), "{input}");
+        assert_eq!(after(&captured, "-max_redirects"), Some("0"));
+        assert_eq!(
+            after(&captured, "-protocol_whitelist"),
+            Some("http,tcp,httpproxy")
+        );
         drop(proxy);
     }
 }

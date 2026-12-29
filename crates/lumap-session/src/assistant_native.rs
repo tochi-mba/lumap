@@ -270,6 +270,7 @@ impl NativeSidecar {
         std::thread::Builder::new()
             .name("lumap-copilot".into())
             .spawn(move || {
+                let _doing = lumap_core::flight::thread("Co-Pilot", "running assistant turn");
                 let mut exec = ChannelExecutor {
                     jobs: job_tx,
                     tools: worker_tools,

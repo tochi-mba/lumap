@@ -25,6 +25,10 @@ Timers, a calendar, the weather and other live panels for the wall.
   clock*, *Bauhaus clock*), *Notifications banner*, *Notifications glow*, *Now playing, atelier*
   (and *minimal*, *neon*, *retro*), *Device status, orb* (and *minimal*, *neon*, *retro*), every
   look as *Look: \<name>* and everything in the show as *Content: \<id>*.
+  Every clock keeps its shape on tall (`1:3` door) and wide (`3:1` shelf) surfaces, and marks the
+  top of each hour with a calm sub-6-second moment (see [Clocks](clocks.md#hour-moments)). Saved
+  shows using `face = "digital"` keep opening and resolve into *Pulse*; searching for `Digits`
+  still finds it.
 - **Widget gallery** (a fold in the Ambient workspace) lists all 15 widget kinds with a preview
   and an *Add \<name>* button for the surface picked in *Widget surface*. All 15 are also in the
   Library under their groups.
@@ -77,21 +81,21 @@ nothing burns into a lamp or a panel. Bright colours are softly capped to stay w
 
 | Widget | What it shows | Its own settings and addresses |
 |---|---|---|
-| *Timer & Pomodoro* | A focus timer with a ring, then a break | *Minutes* (1 to 90), *Break minutes* (0 makes a plain timer), *Start timer* / *Pause timer*, *Reset timer*; `minutes`, `break_minutes`, `paused`, `reset` |
-| *Countdown* | Days and hours to a date, hours, minutes and seconds on the last day, then how long ago | *Target date* (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time, or `New Year` for the next one, as a new countdown starts); `target_date` |
-| *Moon & sun* | Tonight's moon as it is lit, its name, sunrise and sunset | None. Worked out on the computer for the show's place, or a guess from the time zone when none is set |
-| *Photo frame* | The PNG and JPEG photos of a folder, in number order (2 before 10), fading one into the next | *Local folder / file* with *Browse...*, *Seconds per photo*; `photo_seconds` |
+| *Timer & Pomodoro* | A focus timer with a ring, then a break; at zero it shows *Done* for 4 s and names what comes next, and a plain timer stops at zero until reset | *Minutes* (1 to 90), *Break minutes* (0 makes a plain timer), *Celebrate at the end*, *Start the next one by itself*, *Start timer* / *Pause timer*, *Reset timer*; `minutes`, `break_minutes`, `paused`, `reset` |
+| *Countdown* | Days and hours to a date, hours, minutes and seconds on the last day, a calm 6 s arrival celebration, then *Since ...* counting up | *Target date* (`YYYY-MM-DD` or `YYYY-MM-DD HH:MM`, local time, or `New Year` for the next one, as a new countdown starts), *Celebrate at the end*; `target_date` |
+| *Moon & sun* | Tonight's moon as it is lit (with a slow evening turn on the lit limb), its name, sunrise and sunset | None. Worked out on the computer for the show's place, or a guess from the time zone when none is set |
+| *Photo frame* | The PNG and JPEG photos of a folder, in number order (2 before 10), crossing over with a slow drift and fade | *Local folder / file* with *Browse...*, *Seconds per photo*; `photo_seconds` |
 | *Quote of the day* | One line of *Text*, a new one at local midnight | One quote per line; a name after ` -- ` |
 | *To-do list* | Up to six items with open items first in file order, then done ones, and `"+N more"` when not all fit; `[x]` ticked, `[ ]`, `-` or `*` open | *Local folder / file* for a text file, else *Text* |
 | *Message board* | One note in large letters | *Text*; the phone remote shows the note and can send a new one |
 | *Weather forecast* | Temperature, sky and a bar per hour | *Text* as typed (`14 C Clear sky`, hourly numbers on the next line); *Allow internet fetch (opt-in)* and *Weather place* |
-| *Audio scope* | Moves with the music lumap hears | *Widget mode*: *Vinyl platter*, *Radial spectrum*, *Oscilloscope ribbon*, *VU meters* |
-| *Habit grid* | Twelve weeks of check-ins as dots, with the streak | *Check in today* / *Undo today's check-in*; `checkin` (`YYYY-MM-DD`, a leading `-` takes a day back), `POST /api/widget/habit` |
-| *Day agenda* | Today's events on a timeline and what is next | `09:00-10:00 Title` lines, or an `.ics` file in *Local folder / file* |
+| *Audio scope* | Moves with the music lumap hears, drawn thick enough to read at 3 m and coloured by pitch and loudness (never full white, flash-safe at fast tempos). When nothing plays, the record stands still and reads *Nothing playing* and the scopes rest as a flat line; long song titles cut with `...` and scroll slowly | *Widget mode*: *Vinyl platter*, *Radial spectrum*, *Oscilloscope ribbon*, *VU meters* |
+| *Habit grid* | Twelve weeks of check-ins as dots, with the streak (up to three lines, fading changes over one second) | *Check in today* / *Undo today's check-in*; `checkin` (`YYYY-MM-DD`, a leading `-` takes a day back), `POST /api/widget/habit` |
+| *Day agenda* | Today's events on a timeline and what is next (up to three lines, fading changes over one second) | `09:00-10:00 Title` lines, or an `.ics` file in *Local folder / file* |
 | *System HUD* | Gauges for this computer's processor, memory, graphics and disk | None |
-| *Status tiles* | Up to six badges, `Label: Value`, one per line | *Widget mode*: *3 x 2 tiles*, *2 x 3 tiles*; `tile/0` to `tile/5`, `POST /api/widget/tile` |
+| *Status tiles* | Up to six badges, `Label: Value`, one per line (quiet ring when calm, steady diamond outline for an alert; never flashes, no filled panel, fading changes over one second) | *Widget mode*: *3 x 2 tiles*, *2 x 3 tiles*; `tile/0` to `tile/5`, `POST /api/widget/tile` |
 | *Breath pacer* | A petal of light opening and closing to a breathing rhythm | *Widget mode*: *Box 4-4-4-4*, *4-7-8*, *Coherent 5.5-5.5* |
-| *Kinetic lyrics* | `[mm:ss.xx]` lines in time with the song playing | Typed lines, or an `.lrc` file, or a folder of `.lrc` files matched to the song's title (in number order, 2 before 10, when no file matches) |
+| *Kinetic lyrics* | `[mm:ss.xx]` lines in time with the song playing: the active line stands out large with a traveling progress bar while previous and next lines slide smoothly in and out | Typed lines, or an `.lrc` file, or a folder of `.lrc` files matched to the song's title (in number order, 2 before 10, when no file matches) |
 
 The numbers of a **breathing pattern** are seconds: breathe in, hold, breathe out. *4-7-8* is in for
 4, hold for 7, out for 8. *Box 4-4-4-4* holds again after breathing out. *Coherent 5.5-5.5* has no
@@ -137,8 +141,12 @@ only, 15 s limit) for two requests to Open-Meteo, a free service with no account
 latitude and longitude that came back (three decimals). The name is sent once: until lumap closes
 it remembers where the place is, and widgets that share a place ask once between them. Nothing else is sent; the answer becomes
 the widget's text. Every other widget reads only the clock, local files, the phone remote,
-the music lumap plays and the computer's own readings. The *Widget gallery* marks each widget
-*Local* or *Local (optional net)*.
+the music lumap plays and the computer's own readings. Clean relative files beside the show
+load without asking; any widget file outside the show folder (including `..` paths or symlinks
+leading out) stays empty until the owner approves it on this computer with **Show it** (or
+remembers **Not this one**). During a live show nothing is asked and the widget stays quiet.
+Outside programs (MCP, the lab, SDK clients) can never approve a widget file. The *Widget
+gallery* marks each widget *Local* or *Local (optional net)*.
 
 ## How a widget is made
 

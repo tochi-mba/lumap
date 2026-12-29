@@ -732,10 +732,13 @@ impl Editor {
         }
     }
 
-    /// Writes the autosave file now, live or not. Quietly does nothing for a show never saved.
+    /// Queues the autosave file on the background writer thread, live or not. Quietly does nothing
+    /// for a show never saved.
     pub(super) fn autosave_now(&mut self) {
-        let Some(path) = &self.path else { return };
-        let auto = crate::autosave::autosave_path(path);
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let auto = crate::autosave::autosave_path(&path);
         if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
             return;
         }
@@ -743,13 +746,23 @@ impl Editor {
             self.status = format!("autosave failed: {}", super::private_here::NOT_SAFE_YET);
             return;
         }
-        match crate::autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id) {
-            Ok(()) => {
-                self.autosaved = Some(auto);
-                self.autosave.mark_saved(std::time::Instant::now());
-            }
-            Err(e) => self.status = format!("autosave failed: {e}"),
-        }
+        let now = std::time::Instant::now();
+        let file = self.for_the_file(&self.project);
+        self.autosave.mark_queued(now);
+        self.disk_writer
+            .enqueue(crate::disk_writer::WriteJob::Autosave(
+                crate::disk_writer::AutosaveJob {
+                    project: Box::new(file),
+                    target: auto,
+                    writer_id: self.autosave_id.clone(),
+                    show_path: Some(path),
+                    in_fallback: false,
+                    fallback: None,
+                    cleanup: Vec::new(),
+                    queued_at: now,
+                    immediate: true,
+                },
+            ));
     }
 
     /// Puts a piece on a surface: a new one, or in place of the piece with the same id. Every

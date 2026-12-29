@@ -42,6 +42,7 @@ mod names;
 pub mod netcam;
 pub mod netcam_discover;
 mod netcam_moves;
+pub mod netcam_nics;
 pub mod netcam_probe;
 pub mod netcam_wakeup;
 mod parse;
@@ -87,6 +88,7 @@ pub use netcam::{
 pub use netcam_discover::{
     discover_lan_cameras, discover_lan_cameras_with_window, DiscoveredLanCamera,
 };
+pub use netcam_nics::discover_lan_cameras_on_interfaces;
 pub use netcam_moves::REDIRECT_REFUSED_MSG;
 pub use netcam_probe::{
     probe_camera, probe_camera_with_config, PortCheck, PortState, ProbeCandidate, ProbeConfig,

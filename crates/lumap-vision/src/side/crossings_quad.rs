@@ -262,8 +262,8 @@ pub fn refit_sides_excluding_corners(
                 .iter()
                 .copied()
                 .filter(|p| {
-                    let far_a = c_start.map_or(true, |c| p.distance(c) >= radius);
-                    let far_b = c_end.map_or(true, |c| p.distance(c) >= radius);
+                    let far_a = c_start.is_none_or(|c| p.distance(c) >= radius);
+                    let far_b = c_end.is_none_or(|c| p.distance(c) >= radius);
                     far_a && far_b
                 })
                 .collect();
@@ -275,6 +275,55 @@ pub fn refit_sides_excluding_corners(
     Some(sides)
 }
 
+struct CornerFillet {
+    u1: Vec2,
+    u2: Vec2,
+    touch_dist: f64,
+    centre: Vec2,
+    radius: f64,
+}
+
+/// Computes the inscribed circular fillet tangent to both sides meeting at `corners[i]`.
+/// Clamps `touch_dist` to at most half the shorter adjacent side so large radii never invert.
+fn corner_fillet(corners: &[Vec2; 4], i: usize, raw_r: f64) -> Option<CornerFillet> {
+    if !raw_r.is_finite() || raw_r <= 0.0 {
+        return None;
+    }
+    let c = corners[i];
+    let d_prev = corners[(i + 3) % 4] - c;
+    let d_next = corners[(i + 1) % 4] - c;
+    let l_prev = d_prev.length();
+    let l_next = d_next.length();
+    if l_prev < 1e-6 || l_next < 1e-6 {
+        return None;
+    }
+    let u1 = d_prev * (1.0 / l_prev);
+    let u2 = d_next * (1.0 / l_next);
+    let cos_a = u1.dot(u2).clamp(-0.9999, 0.9999);
+    let half_a = 0.5 * cos_a.acos();
+    let sin_h = half_a.sin();
+    let tan_h = half_a.tan();
+    if sin_h < 1e-6 || tan_h < 1e-6 {
+        return None;
+    }
+    let max_touch = 0.5 * l_prev.min(l_next);
+    let radius = raw_r.min(max_touch * tan_h);
+    let touch_dist = radius / tan_h;
+    let bisector = u1 + u2;
+    let blen = bisector.length();
+    if blen < 1e-6 {
+        return None;
+    }
+    let centre = c + bisector * (radius / (sin_h * blen));
+    Some(CornerFillet {
+        u1,
+        u2,
+        touch_dist,
+        centre,
+        radius,
+    })
+}
+
 /// Returns `true` if `point` lies inside the convex quad `corners` and outside every rounded
 /// corner's tangent quarter-circle fillet defined by `radii_px`.
 #[must_use]
@@ -282,57 +331,74 @@ pub fn inside_rounded_quad(point: Vec2, corners: &[Vec2; 4], radii_px: &[f64; 4]
     if !point.is_finite() || !quad_is_convex(corners) {
         return false;
     }
-    let winding = signed_quad_winding(corners);
-    let sign = if winding >= 0.0 { 1.0 } else { -1.0 };
-    // Must lie on the inside of all four edges.
+    let sign = if signed_quad_winding(corners) >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
     for i in 0..4 {
         let a = corners[i];
-        let b = corners[(i + 1) % 4];
-        let edge = b - a;
+        let edge = corners[(i + 1) % 4] - a;
         let rel = point - a;
-        let cross = edge.x * rel.y - edge.y * rel.x;
-        if cross * sign < -1e-9 {
+        if (edge.x * rel.y - edge.y * rel.x) * sign < -1e-9 {
             return false;
         }
     }
-    // Trim each corner whose fillet radius is positive.
     for i in 0..4 {
-        let r = radii_px[i];
-        if !r.is_finite() || r <= 0.0 {
+        let Some(fillet) = corner_fillet(corners, i, radii_px[i]) else {
             continue;
-        }
-        let c = corners[i];
-        let prev = corners[(i + 3) % 4];
-        let next = corners[(i + 1) % 4];
-        let d_prev = prev - c;
-        let d_next = next - c;
-        let l_prev = d_prev.length();
-        let l_next = d_next.length();
-        if l_prev < 1e-6 || l_next < 1e-6 {
-            continue;
-        }
-        let u1 = d_prev * (1.0 / l_prev);
-        let u2 = d_next * (1.0 / l_next);
-        let cos_a = u1.dot(u2).clamp(-0.9999, 0.9999);
-        let half_a = 0.5 * cos_a.acos();
-        let sin_h = half_a.sin();
-        let tan_h = half_a.tan();
-        if sin_h < 1e-6 || tan_h < 1e-6 {
-            continue;
-        }
-        let touch_dist = r / tan_h;
-        let bisector = u1 + u2;
-        let blen = bisector.length();
-        if blen < 1e-6 {
-            continue;
-        }
-        let centre = c + bisector * (r / (sin_h * blen));
-        let p_rel = point - c;
-        if p_rel.dot(u1) < touch_dist && p_rel.dot(u2) < touch_dist && point.distance(centre) > r {
+        };
+        let p_rel = point - corners[i];
+        if p_rel.dot(fillet.u1) < fillet.touch_dist
+            && p_rel.dot(fillet.u2) < fillet.touch_dist
+            && point.distance(fillet.centre) > fillet.radius
+        {
             return false;
         }
     }
     true
+}
+
+/// Builds a closed polygon tracing the convex quad `corners` with inscribed circular fillet arcs
+/// for any positive entry in `radii_px`. Because the arc vertices lie on the circle itself, a
+/// window mask built from this polygon lights no pixel outside the rounded boundary.
+#[must_use]
+pub fn rounded_quad_outline(
+    corners: &[Vec2; 4],
+    radii_px: &[f64; 4],
+    arc_steps: usize,
+) -> Vec<Vec2> {
+    if !quad_is_convex(corners) {
+        return corners.to_vec();
+    }
+    let steps = arc_steps.max(2);
+    let mut out = Vec::with_capacity(4 * (steps + 1));
+    for i in 0..4 {
+        let c = corners[i];
+        let Some(fillet) = corner_fillet(corners, i, radii_px[i]) else {
+            out.push(c);
+            continue;
+        };
+        let t1 = c + fillet.u1 * fillet.touch_dist;
+        let t2 = c + fillet.u2 * fillet.touch_dist;
+        let a1 = (t1.y - fillet.centre.y).atan2(t1.x - fillet.centre.x);
+        let a2 = (t2.y - fillet.centre.y).atan2(t2.x - fillet.centre.x);
+        let mut da = a2 - a1;
+        while da > std::f64::consts::PI {
+            da -= std::f64::consts::TAU;
+        }
+        while da < -std::f64::consts::PI {
+            da += std::f64::consts::TAU;
+        }
+        for k in 0..=steps {
+            let angle = a1 + da * (k as f64 / steps as f64);
+            out.push(Vec2::new(
+                fillet.centre.x + angle.cos() * fillet.radius,
+                fillet.centre.y + angle.sin() * fillet.radius,
+            ));
+        }
+    }
+    out
 }
 
 fn classify_corner_tip(
@@ -612,5 +678,100 @@ mod tests {
         assert!(!inside_rounded_quad(Vec2::new(99.0, 79.0), &corners, &radii));
         assert!(inside_rounded_quad(Vec2::new(5.0, 5.0), &corners, &radii));
         assert!(!inside_rounded_quad(Vec2::new(-1.0, 40.0), &corners, &radii));
+    }
+
+    #[test]
+    fn synthetic_boxes_radii_0_to_20_give_tight_corners_and_radii() {
+        let fallback = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(140.0, 0.0),
+            Vec2::new(140.0, 100.0),
+            Vec2::new(0.0, 100.0),
+        ];
+        let arc_samples = |c: Vec2, cx: f64, cy: f64, start: f64, r: f64| -> Vec<Vec2> {
+            let eff = r.max(0.0);
+            if eff == 0.0 {
+                return vec![c; 5];
+            }
+            (0..=8)
+                .map(|i| {
+                    let a = start + (i as f64 / 8.0) * std::f64::consts::FRAC_PI_2;
+                    Vec2::new(cx + a.cos() * eff, cy + a.sin() * eff)
+                })
+                .collect()
+        };
+        for r in [0.0_f64, 0.5, 1.0, 1.4, 2.0, 5.0, 10.0, 15.0, 20.0] {
+            let trim = r.max(0.0);
+            let top = line_pts(Vec2::new(trim, 0.0), Vec2::new(140.0 - trim, 0.0), 21);
+            let right = line_pts(Vec2::new(140.0, trim), Vec2::new(140.0, 100.0 - trim), 17);
+            let bottom = line_pts(Vec2::new(140.0 - trim, 100.0), Vec2::new(trim, 100.0), 21);
+            let left = line_pts(Vec2::new(0.0, 100.0 - trim), Vec2::new(0.0, trim), 17);
+            let sides = refit_sides_excluding_corners(&[&top, &right, &bottom, &left], trim + 1.0)
+                .unwrap_or_else(|| panic!("r={r}: expected refitted sides"));
+            let c0 = arc_samples(fallback[0], r, r, std::f64::consts::PI, r);
+            let c1 = arc_samples(
+                fallback[1],
+                140.0 - r,
+                r,
+                -std::f64::consts::FRAC_PI_2,
+                r,
+            );
+            let c2 = arc_samples(fallback[2], 140.0 - r, 100.0 - r, 0.0, r);
+            let c3 = arc_samples(
+                fallback[3],
+                r,
+                100.0 - r,
+                std::f64::consts::FRAC_PI_2,
+                r,
+            );
+            let quad =
+                assemble_quad_from_sides(&sides, &fallback, Some(&[&c0, &c1, &c2, &c3]));
+            assert!(quad.is_convex, "r={r}");
+            assert!(!quad.has_guessed_corner(), "r={r}: {:?}", quad.kinds);
+            for (i, (got, want)) in quad.corners.iter().zip(fallback.iter()).enumerate() {
+                assert!(
+                    got.distance(*want) < 0.4,
+                    "r={r} corner {i}: got {got:?}, want {want:?}"
+                );
+                if r < 1.5 {
+                    assert_eq!(
+                        quad.kinds[i],
+                        QuadCornerKind::Sharp,
+                        "r={r} corner {i} wrongly called round: {:?}",
+                        quad.kinds[i]
+                    );
+                } else {
+                    let QuadCornerKind::Rounded { radius_px, .. } = quad.kinds[i] else {
+                        panic!("r={r} corner {i}: expected Rounded, got {:?}", quad.kinds[i]);
+                    };
+                    assert!(
+                        (radius_px - r).abs() < 1.0,
+                        "r={r} corner {i}: measured {radius_px}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rounded_quad_outline_stays_inside_rounded_quad_and_clamps_huge_radii() {
+        let corners = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(100.0, 0.0),
+            Vec2::new(100.0, 80.0),
+            Vec2::new(0.0, 80.0),
+        ];
+        let radii = [0.0, 10.0, 0.0, 20.0];
+        let poly = rounded_quad_outline(&corners, &radii, 12);
+        assert_eq!(poly.len(), 2 + 2 * 13);
+        assert!(poly[0].distance(corners[0]) < 1e-9);
+        for p in &poly {
+            assert!(
+                inside_rounded_quad(*p, &corners, &radii),
+                "vertex {p:?} fell outside rounded quad"
+            );
+        }
+        let clamped = rounded_quad_outline(&corners, &[500.0; 4], 8);
+        assert!(clamped.iter().all(|p| p.is_finite()));
     }
 }

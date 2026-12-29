@@ -293,7 +293,11 @@ impl Sing {
     /// Where a grain is at `t`, and how much it is in flight, `0..=1`.
     #[inline]
     fn place(&self, g: &Grain, t: f64, sharp: f32) -> ([f32; 2], f32) {
-        let gone = (((t - g.starts) as f32) / g.takes).clamp(0.0, 1.0);
+        let gone = if g.takes > 0.0 {
+            (((t - g.starts) as f32) / g.takes).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         let left = 1.0 - gone;
         // Off with a jump, down softly.
         let e = 1.0 - left * left * left.sqrt();
@@ -334,7 +338,11 @@ impl Sing {
             let g = self.grains[i];
             let (p, fly) = self.place(&g, t, sharp);
             let bright = 0.45 + 0.55 * g.own * g.own.sqrt();
-            let gone = (((t - g.starts) as f32) / g.takes).clamp(0.0, 1.0);
+            let gone = if g.takes > 0.0 {
+                (((t - g.starts) as f32) / g.takes).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             let mut light = mix(g.was, g.ink, gone);
             let times = f64::from((11.0 + 21.0 * bright).floor());
             let turn = (f64::from(g.own) * 991.0 + t / ROUND * times).fract();

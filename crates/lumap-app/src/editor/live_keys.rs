@@ -340,10 +340,15 @@ pub fn live_help_window(ctx: &egui::Context, open: &mut bool) {
         return;
     }
     let vp = ctx.content_rect();
+    let max_w = (vp.width() - 32.0).clamp(200.0, 460.0);
+    let max_scroll_h = (vp.height() - 160.0).clamp(120.0, 460.0);
+    let col_w = ((max_w - 48.0) * 0.4).clamp(72.0, 140.0);
+    let gap_x = if max_w < 360.0 { 12.0 } else { 24.0 };
     egui::Window::new("Keyboard shortcuts")
         .collapsible(false)
         .resizable(false)
-        .default_width((vp.width() - 48.0).clamp(300.0, 460.0))
+        .default_width(max_w)
+        .max_width(max_w)
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
             ui.label(
@@ -352,16 +357,22 @@ pub fn live_help_window(ctx: &egui::Context, open: &mut bool) {
                     .weak(),
             );
             ui.add_space(4.0);
-            egui::Grid::new("lumap-live-shortcuts-grid")
-                .num_columns(2)
-                .min_col_width(140.0)
-                .spacing([24.0, 4.0])
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-live-shortcuts-scroll")
+                .auto_shrink([false, true])
+                .max_height(max_scroll_h)
                 .show(ui, |ui| {
-                    for (k, what) in live_help_rows() {
-                        crate::theme::keycap(ui, k);
-                        ui.label(what);
-                        ui.end_row();
-                    }
+                    egui::Grid::new("lumap-live-shortcuts-grid")
+                        .num_columns(2)
+                        .min_col_width(col_w)
+                        .spacing([gap_x, 4.0])
+                        .show(ui, |ui| {
+                            for (k, what) in live_help_rows() {
+                                crate::theme::keycap(ui, k);
+                                ui.add(egui::Label::new(what).wrap());
+                                ui.end_row();
+                            }
+                        });
                 });
             ui.add_space(8.0);
             if ui.button("Close").clicked() {

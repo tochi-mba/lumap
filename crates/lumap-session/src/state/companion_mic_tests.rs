@@ -181,3 +181,53 @@ fn background_model_downloader_rejects_bad_sha256_and_clears_error() {
         VoiceModelStage::Missing { .. }
     ));
 }
+
+#[test]
+fn muted_mic_reports_closing_before_twenty_seconds_and_lingering_after() {
+    let mut r = Rig::new();
+    PrivacyTier::AskFirst.apply(&mut r.ed.project.companion);
+    r.ed.project.companion.mic.muted = true;
+
+    // Fast close within 500 ms grace stays quiet as muted (no flicker).
+    r.hub.set_closing_for_test(Some(250));
+    r.poll(1.0, 0);
+    let fast = r.ed.ears_mic_status();
+    assert_eq!(fast.kind, MicStatusKind::Muted);
+    assert_eq!(fast.message, MUTED_MESSAGE);
+    assert!(!fast.show_closing_indicator);
+
+    // Helper still alive after 500 ms (well before 20 s): shows Closing in place of muted.
+    r.hub.set_closing_for_test(Some(1_200));
+    r.poll(2.0, 0);
+    let closing = r.ed.ears_mic_status();
+    assert_eq!(closing.kind, MicStatusKind::Closing);
+    assert_eq!(closing.message, CLOSING_MIC_MESSAGE);
+    assert!(closing.show_closing_indicator);
+    assert!(r.ed.ears_mic_closing());
+
+    // Even switching to Private while the ended helper has not exited still reports Closing.
+    PrivacyTier::Private.apply(&mut r.ed.project.companion);
+    r.poll(2.5, 0);
+    assert_eq!(r.ed.ears_mic_status().kind, MicStatusKind::Closing);
+
+    // At 20 s, status escalates to lingering.
+    r.hub.set_closing_for_test(Some(LINGER_TIMEOUT_MS));
+    r.poll(21.0, 0);
+    let lingering = r.ed.ears_mic_status();
+    assert_eq!(lingering.kind, MicStatusKind::Lingering);
+    assert_eq!(lingering.message, LINGERING_HELPER_MESSAGE);
+    assert!(lingering.show_closing_indicator);
+
+    // Once confirmed exited, status returns to muted immediately.
+    r.hub.set_closing_for_test(None);
+    r.poll(22.0, 0);
+    let stopped = r.ed.ears_mic_status();
+    assert_eq!(stopped.kind, MicStatusKind::Muted);
+    assert!(!stopped.show_closing_indicator);
+    assert!(!r.ed.ears_mic_closing());
+
+    // Wrapper command detection distinguishes scripts/shells from direct recogniser binaries.
+    assert!(looks_like_wrapper_command("listen.cmd"));
+    assert!(looks_like_wrapper_command("bash -c whisper"));
+    assert!(!looks_like_wrapper_command("lumap-ears.exe"));
+}

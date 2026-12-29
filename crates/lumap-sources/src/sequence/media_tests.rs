@@ -228,6 +228,16 @@ fn a_half_copied_photo_is_refused_and_one_with_more_after_its_end_opens() {
         assert!(refused(&empty_end), "{tenths} tenths, then nothing");
     }
     assert!(!refused(&whole));
+    // Decoding the half-copied file directly succeeds with a flat lower corner (the non-strict
+    // decoder fault that `load_photo` guards against, reused once mending gives up waiting).
+    std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+    let half = load_photo_allowing_half(&path).unwrap();
+    assert_eq!((half.width, half.height), (160, 120));
+    let corner = half.pixel(i64::from(half.width - 1), i64::from(half.height - 1));
+    assert_eq!(
+        half.pixel(i64::from(half.width - 32), i64::from(half.height - 8)),
+        corner
+    );
     // Some cameras leave the end mark out, or put bytes, a second picture (MPO) or a short
     // film (motion photos) after it.
     assert!(!refused(&whole[..whole.len() - 2]), "no end mark");

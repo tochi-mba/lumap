@@ -5,6 +5,8 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::web::{RemoteAmbient, RemoteCommand, RemoteServer, RemoteTransport};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
+#[path = "control_record.rs"]
+mod control_record;
 #[path = "control_remote.rs"]
 mod control_remote;
 
@@ -96,7 +98,9 @@ impl Editor {
             ["cue", "go"] => released || self.cue_go_with_countdown(None, now),
             ["cue", "back"] => released || self.cue_back(now),
             ["cue", "stop"] => {
-                self.cue_stop();
+                if !released {
+                    self.cue_stop();
+                }
                 true
             }
             ["cue", "take_back"] => released || self.take_stop_back(now),
@@ -107,7 +111,7 @@ impl Editor {
                 _ => false,
             },
             ["cue", id, "go"] => released || self.cue_go_id(id, now),
-            ["paint", id, "clear"] => self.wipe_paint(&[(*id).to_string()]),
+            ["paint", id, "clear"] => released || self.wipe_paint(&[(*id).to_string()]),
             ["camera", "hands"] => {
                 if let Some(on) = patch.value.as_bool() {
                     self.set_hands_enabled(on, now)
@@ -116,7 +120,12 @@ impl Editor {
                     false
                 }
             }
-            ["record", verb] => self.record_control(verb, &patch.value),
+            ["record", verb] => self.record_control_as(
+                verb,
+                &patch.value,
+                lumap_core::recording_consent::RecordingAsker::PersonUi,
+                now,
+            ),
             ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
@@ -272,26 +281,6 @@ impl Editor {
                     .collect(),
             }
         })
-    }
-
-    /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value. A
-    /// button that sends 1 when pressed and 0 when let go would start and at once stop a
-    /// recording, so the three commands ignore a zero.
-    fn record_control(&mut self, verb: &str, value: &ParamValue) -> bool {
-        use super::super::record::Ask;
-        let on = value.as_bool().unwrap_or(true);
-        let ask = match verb {
-            "active" => Some(if on { Ask::Start } else { Ask::Stop }),
-            "start" if on => Some(Ask::Start),
-            "stop" if on => Some(Ask::Stop),
-            "toggle" if on => Some(Ask::Toggle),
-            "start" | "stop" | "toggle" => None,
-            _ => return false,
-        };
-        if ask.is_some() {
-            self.record_ask = ask;
-        }
-        true
     }
 
     /// Takes over the running controllers and session preferences of the editor this one
@@ -622,10 +611,12 @@ impl Editor {
                 }
             }
             RemoteCommand::Param(p) if p.address.to_string() == "/ambient/friends" => {
-                // By a person's hand, unlike the same address over OSC: it may turn it off.
-                let here = p.value.as_bool().unwrap_or(!self.friends_here());
-                self.person_touched();
-                Ok(self.set_friends_here(here))
+                // Without `RemoteCommand::Asked` from a paired phone, D12 treats this as one-tap.
+                self.friends_from_remote(
+                    &p.value,
+                    lumap_core::companion::rights::CompanionAsker::OutsideAi,
+                    None,
+                )
             }
             RemoteCommand::Param(p)
                 if p.address.to_string() == lumap_control::web::wire::LAST_NIGHT_NOTED_PARAM =>
@@ -636,8 +627,17 @@ impl Editor {
                 }
                 Ok(had)
             }
+            RemoteCommand::Param(p)
+                if p.address.to_string() == lumap_control::web::wire::TAKE_OFF_TOOL_PARAM =>
+            {
+                let had = self.take_off_tool().is_some();
+                if had {
+                    self.remote_dirty = true;
+                }
+                Ok(had)
+            }
             RemoteCommand::Param(p) => self
-                .dispatch(
+                .dispatch_with_context(
                     lumap_core::command::CommandEnvelope::new(
                         lumap_core::command::Actor::PhoneRemote,
                         lumap_core::command::Command::SetParam {
@@ -645,6 +645,9 @@ impl Editor {
                             value: p.value,
                         },
                     ),
+                    // RemoteServer's `routes.rs` already refused `/record/...` for every scoped
+                    // role via `RemoteRole::may_set`, so only the owner's Full link reaches here.
+                    lumap_core::recording_consent::ActorContext::full_phone(),
                     now,
                 )
                 .map(|o| o.changed),
@@ -691,28 +694,16 @@ impl Editor {
                 body,
                 color,
                 written,
-            } => {
-                if color.is_some() || !written {
-                    // A program's, which shows what was picked for it.
-                    let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
-                    n.color = color;
-                    self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
-                    Ok(true)
-                } else {
-                    self.dispatch(
-                        lumap_core::command::CommandEnvelope::new(
-                            lumap_core::command::Actor::PhoneRemote,
-                            lumap_core::command::Command::DispatchNotification {
-                                topic,
-                                title,
-                                body,
-                            },
-                        ),
-                        now,
-                    )
-                    .map(|o| o.changed)
-                }
-            }
+            } => self.notify_from_remote(
+                topic,
+                title,
+                body,
+                color,
+                written,
+                lumap_core::companion::rights::CompanionAsker::OutsideAi,
+                None,
+                now,
+            ),
             // The web remote wraps its companion requests in `Asked`; one without it is an
             // outside AI's (MCP, or a token with no paired phone).
             RemoteCommand::Asked {

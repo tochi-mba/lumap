@@ -3,6 +3,70 @@
 use super::tree::{MergeNode, ObjectTree};
 use std::collections::{HashMap, HashSet};
 
+/// Plain-English hint shown on hover when a picked part has an enclosing parent object.
+pub const SECOND_CLICK_HINT: &str = "Click again for the whole thing.";
+/// Plain-English notice shown when fewer than three planes exist and colour-only fallback runs.
+pub const COLOUR_ONLY_NOTICE: &str = "Found by colour only";
+
+/// True when the scene has fewer than three planes and should fall back to colour-only finding.
+#[must_use]
+pub const fn fallback_needed(plane_count: usize) -> bool {
+    plane_count < 3
+}
+
+/// Returns [`SECOND_CLICK_HINT`] when `picked` has an enclosing parent branch.
+#[must_use]
+pub const fn second_click_hint(picked: &PickedObject) -> Option<&'static str> {
+    if picked.parent_node_id.is_some() {
+        Some(SECOND_CLICK_HINT)
+    } else {
+        None
+    }
+}
+
+fn candidate_contains(tree: &ObjectTree, cand: &PickedObject, x: u32, y: u32) -> bool {
+    if x < cand.bbox[0] || x >= cand.bbox[2] || y < cand.bbox[1] || y >= cand.bbox[3] {
+        return false;
+    }
+    match (tree.leaf_at(x, y), tree.node(cand.node_id)) {
+        (Some(leaf), Some(node)) => node.piece_ids.contains(&leaf),
+        _ => true,
+    }
+}
+
+/// Selects the object branch under camera pixel `(x, y)`.
+///
+/// The first click (`current` is `None`, or outside `current`) picks the smallest candidate branch
+/// under the pointer (for example a door panel). Passing that node back as `current` steps up to
+/// its enclosing parent branch (for example the door), staying on the top-level parent once
+/// reached.
+#[must_use]
+pub fn pick_at_click<'a>(
+    tree: &ObjectTree,
+    candidates: &'a [PickedObject],
+    x: u32,
+    y: u32,
+    current: Option<usize>,
+) -> Option<&'a PickedObject> {
+    if let Some(cur_id) = current {
+        if let Some(cur) = candidates
+            .iter()
+            .find(|c| c.node_id == cur_id && candidate_contains(tree, c, x, y))
+        {
+            if let Some(pid) = cur.parent_node_id {
+                if let Some(parent) = candidates.iter().find(|c| c.node_id == pid) {
+                    return Some(parent);
+                }
+            }
+            return Some(cur);
+        }
+    }
+    candidates
+        .iter()
+        .filter(|c| candidate_contains(tree, c, x, y))
+        .min_by_key(|c| (c.pixel_count, std::cmp::Reverse(c.depth_level)))
+}
+
 /// Maximum nesting depth kept among picked object/part branches.
 pub const MAX_NEST_DEPTH: usize = 3;
 /// Bounding-box `IoU` above which two candidates on the same plane are treated as duplicates.

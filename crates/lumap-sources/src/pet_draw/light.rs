@@ -196,14 +196,19 @@ impl Dye<'_> {
                     (p[0] / 0.36).hypot((p[1] - muzzle[0]) / muzzle[1].max(0.05)),
                 );
                 let mut c = b.main;
-                if matches!(b.pattern, PetPattern::Stripes | PetPattern::Patches) {
-                    // Three bars on the brow, or one dark eye.
-                    let brow = if b.pattern == PetPattern::Stripes {
-                        step(0.2, 0.32, p[1])
-                            * step(0.3, 0.7, (p[0] * 17.0).cos())
-                            * step(0.3, 0.24, p[0].abs())
-                    } else {
-                        step(0.36, 0.3, (p[0] - 0.32).hypot(p[1] - 0.06))
+                if matches!(
+                    b.pattern,
+                    PetPattern::Stripes | PetPattern::Patches | PetPattern::Stars
+                ) {
+                    // Three bars on the brow, one patch over an eye, or a bright forehead star.
+                    let brow = match b.pattern {
+                        PetPattern::Stripes => {
+                            step(0.2, 0.32, p[1])
+                                * step(0.3, 0.7, (p[0] * 17.0).cos())
+                                * step(0.3, 0.24, p[0].abs())
+                        }
+                        PetPattern::Stars => star(p[0] - 0.14, p[1] - 0.28, 0.19),
+                        _ => step(0.36, 0.3, (p[0] - 0.32).hypot(p[1] - 0.06)),
                     };
                     c = mix3(c, self.marks(), brow);
                 }
@@ -220,10 +225,28 @@ impl Dye<'_> {
         }
     }
 
-    /// The colour of its marks: its second colour, or the light of its stars.
+    /// The colour of its marks: its second colour, or a bright star hue that stays legible
+    /// even when the kind's own glow matches its coat (as on dog, bunny, and axolotl).
     fn marks(&self) -> V3 {
         if self.build.pattern == PetPattern::Stars {
-            mix3(self.build.glow, WHITE, 0.25)
+            let glow_star = mix3(self.build.glow, WHITE, 0.25);
+            let dist = |c: V3| {
+                (c[0] - self.build.main[0]).abs()
+                    + (c[1] - self.build.main[1]).abs()
+                    + (c[2] - self.build.main[2]).abs()
+            };
+            if dist(glow_star) >= 0.55 {
+                glow_star
+            } else {
+                [
+                    [1.0, 0.94, 0.35],
+                    [0.45, 0.95, 1.0],
+                    WHITE,
+                ]
+                .into_iter()
+                .max_by(|a, b| dist(*a).total_cmp(&dist(*b)))
+                .unwrap_or(WHITE)
+            }
         } else if self.build.pattern == PetPattern::Stripes {
             // Stripes go deeper, not paler, so that they part from the belly.
             deep(self.build.main, 0.62)

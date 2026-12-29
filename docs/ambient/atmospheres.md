@@ -38,8 +38,9 @@ lumap makes these sounds itself, so there is no file to find.
 
 ## What comes with it
 
-- **The clock and panels.** They go where the projector is sharp, and never over each other. With more
-  than one mapped surface, they spread over them.
+- **The clock and panels.** Atmospheres pick surfaces by their part (backdrop on the main stage,
+  clock and panels on sharp reading places), skip hidden and keep-dark surfaces, and never place
+  widgets over each other.
 - **A style pack.** It decides how clocks and panels are drawn. Change it with *Style pack* under
   **Timing, style & daylight**.
 - **The room lamp.** It needs a controller with a light. In *Vinyl listening room* it swells

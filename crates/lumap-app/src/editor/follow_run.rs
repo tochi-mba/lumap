@@ -12,6 +12,7 @@ use super::follow::{self, FollowOutcome, LightNotice};
 use super::lab::placed;
 use super::panels::shell::Toast;
 use super::LumapApp;
+use lumap_core::bumped_pieces::{BumpChoice, PieceVisibilitySnapshot};
 use lumap_core::words::count;
 use lumap_vision::sides::Answer;
 use std::sync::Arc;
@@ -54,6 +55,9 @@ impl LumapApp {
     /// Advances the quiet check under way, or starts the next one when it is due. Call it every
     /// frame.
     pub(crate) fn tick_follow(&mut self, now: Instant) {
+        self.live
+            .follow_watch
+            .step_bump_fade(now, self.editor.project.blackout);
         let waits = self.editor.check_waits();
         if let Some(mut run) = self.live.follow_run.take() {
             if let Some(why) = waits {
@@ -77,6 +81,11 @@ impl LumapApp {
         // An alert answered (Put it back, Choose new places or Leave it) settles the slide it
         // was about.
         if self.live.moved_alert.is_none() {
+            if self.live.follow_watch.bump_hide.is_waiting() && !self.live.put_back.under_way() {
+                self.live
+                    .follow_watch
+                    .answer_bump_alert(BumpChoice::PutItBack);
+            }
             if let Some((projector, scan_id, total)) = self.live.follow_watch.pending.take() {
                 self.live
                     .follow_watch
@@ -247,6 +256,24 @@ impl LumapApp {
                     "{projector} moved {:.0} px since its scan: asking to re-fit or redesign",
                     alert.px
                 );
+                let snapshots: Vec<PieceVisibilitySnapshot> = self
+                    .editor
+                    .project
+                    .ambient
+                    .pieces
+                    .iter()
+                    .filter_map(|piece| {
+                        let s = self.editor.project.surface(&piece.surface)?;
+                        Some(PieceVisibilitySnapshot {
+                            id: piece.id.clone(),
+                            projector: s.output.clone(),
+                            saved_visible: piece.visible,
+                        })
+                    })
+                    .collect();
+                self.live
+                    .follow_watch
+                    .begin_bump_alert(projector, &snapshots);
                 self.live.follow_watch.pending = Some((projector.to_string(), scan_id, total));
                 self.live.moved_alert = Some(alert.clone());
             }
@@ -673,5 +700,117 @@ mod tests {
         h.state_mut().tick_follow(Instant::now());
         assert!(h.state().live.follow_watch.pending.is_none());
         assert!(h.state().live.follow_watch.followed.contains_key("left"));
+        assert!(!h.state().live.follow_watch.bump_hide.is_waiting());
+        assert!(
+            !h.state()
+                .live
+                .follow_watch
+                .bump_hide
+                .render_state("hidden-by-hand", false, false)
+                .draw
+        );
+    }
+
+    #[test]
+    fn all_three_bump_answers_keep_manual_hidden_piece_off_and_respect_blackout() {
+        use lumap_core::bumped_pieces::BumpChoice;
+        for choice in [
+            BumpChoice::LeaveIt,
+            BumpChoice::PutItBack,
+            BumpChoice::ApplyRedesign,
+        ] {
+            let mut r = room("Camera checking all three bump choices");
+            let src = r.app.editor.project.sources[0].id.clone();
+            let mut hidden = Piece::new("hidden-by-hand", "wall-left", &src);
+            hidden.visible = false;
+            r.app.editor.project.ambient.put(hidden);
+
+            r.check([LIT[0] + 30, LIT[1], LIT[2] + 30, LIT[3]]);
+            let alert = r.app.live.moved_alert.take().unwrap();
+            assert_eq!(alert.stopped_pieces, vec!["leaves".to_string()]);
+            assert!(
+                !r.app
+                    .live
+                    .follow_watch
+                    .bump_hide
+                    .render_state("leaves", true, false)
+                    .draw
+            );
+            assert!(
+                !r.app
+                    .live
+                    .follow_watch
+                    .bump_hide
+                    .render_state("hidden-by-hand", false, false)
+                    .draw
+            );
+
+            match choice {
+                BumpChoice::LeaveIt => {
+                    r.app.live.follow_watch.answer_bump_alert(choice);
+                    crate::editor::follow::ignore_alert(&mut r.app.editor, &alert);
+                }
+                BumpChoice::PutItBack => {
+                    r.app.live.follow_watch.answer_bump_alert(choice);
+                    crate::editor::follow::refit_from_alert(&mut r.app.editor, &alert);
+                }
+                BumpChoice::ApplyRedesign => {
+                    r.app.live.follow_watch.answer_bump_alert(choice);
+                    crate::editor::follow::apply_redesign(&mut r.app.editor, &alert);
+                }
+            }
+
+            // Under Blackout, nothing lights prematurely.
+            let t0 = Instant::now();
+            r.app.editor.project.blackout = true;
+            r.app.live.follow_watch.step_bump_fade(t0, true);
+            r.app
+                .live
+                .follow_watch
+                .step_bump_fade(t0 + Duration::from_secs(5), true);
+            assert!(
+                !r.app
+                    .live
+                    .follow_watch
+                    .bump_hide
+                    .render_state("leaves", true, true)
+                    .draw
+            );
+
+            // Once Blackout lifts, the previously visible piece fades back softly; manual-hidden stays off.
+            r.app.editor.project.blackout = false;
+            r.app
+                .live
+                .follow_watch
+                .step_bump_fade(t0 + Duration::from_secs(6), false);
+            let mid = r
+                .app
+                .live
+                .follow_watch
+                .bump_hide
+                .render_state("leaves", true, false);
+            assert!(mid.draw && mid.gain > 0.0 && mid.gain < 1.0);
+            r.app
+                .live
+                .follow_watch
+                .step_bump_fade(t0 + Duration::from_secs(8), false);
+            let done = r
+                .app
+                .live
+                .follow_watch
+                .bump_hide
+                .render_state("leaves", true, false);
+            assert!(done.draw && (done.gain - 1.0).abs() < 1e-9);
+            assert!(
+                !r.app
+                    .editor
+                    .project
+                    .ambient
+                    .piece("hidden-by-hand")
+                    .unwrap()
+                    .visible
+            );
+            assert!(r.app.editor.project.ambient.piece("leaves").unwrap().visible);
+        }
     }
 }

@@ -543,3 +543,39 @@ fn recent_show_asks_put_it_on_the_wall_and_respects_no_projector() {
     assert!(has(&h2, LOOK_AGAIN));
     assert!(!has(&h2, YES_LIGHT_WALL));
 }
+
+#[test]
+fn scan_my_room_on_empty_show_asks_for_a_projector_and_camera_card_jumps_to_rig() {
+    use crate::editor::canvas::CanvasView;
+    use crate::editor::panels::shell::Workspace;
+    use crate::editor::panels::Actions;
+
+    let _settings = settings_guard();
+    let mut app = app(Editor::new(Project::default(), None));
+    let ctx = egui::Context::default();
+
+    app.run_actions(
+        Actions {
+            quick_scan_room: true,
+            ..Actions::default()
+        },
+        &ctx,
+    );
+    assert_eq!(app.panels.workspace, Workspace::Rig);
+    assert!(app
+        .panels
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("Add a projector in Rig")));
+
+    app.panels.workspace = Workspace::Design;
+    app.canvas.view = CanvasView::Stage;
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("lumap-open-camera-card"), true));
+    app.run_actions(Actions::default(), &ctx);
+    assert_eq!(app.panels.workspace, Workspace::Rig);
+    assert_eq!(app.canvas.view, CanvasView::Projector);
+    assert_eq!(
+        ctx.data(|d| d.get_temp::<bool>(egui::Id::new("lumap-scroll-camera-card"))),
+        Some(true)
+    );
+}

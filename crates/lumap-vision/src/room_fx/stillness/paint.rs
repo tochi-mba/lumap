@@ -119,6 +119,7 @@ pub(super) fn lay(out: &mut Rgba, picture: Picture<'_>, how: &Laid, colours: &Co
         return;
     }
     let reach = r * if how.shadow > 0.0 { 1.18 } else { 1.04 };
+    let petal_reach = r * 1.12;
     let span = |c: f32, size: usize| {
         let from = (c - reach).floor().max(0.0) as usize;
         from..((c + reach).ceil().max(0.0) as usize).min(size)
@@ -132,16 +133,18 @@ pub(super) fn lay(out: &mut Rgba, picture: Picture<'_>, how: &Laid, colours: &Co
         let y = py as f32 + 0.5 - how.at[1];
         for px in span(how.at[0], w) {
             let x = px as f32 + 0.5 - how.at[0];
-            if x * x + y * y > reach * reach {
+            let d2 = x * x + y * y;
+            if d2 > reach * reach {
                 continue;
             }
             let u = x * cos + y * sin + middle;
             let v = (y * cos - x * sin) / how.flat + middle;
-            let point = if u >= 0.0 && v >= 0.0 && u < last && v < last {
-                between(picture, u, v).map(|c| c * how.solid)
-            } else {
-                [0.0; 4]
-            };
+            let point =
+                if d2 <= petal_reach * petal_reach && u >= 0.0 && v >= 0.0 && u < last && v < last {
+                    between(picture, u, v).map(|c| c * how.solid)
+                } else {
+                    [0.0; 4]
+                };
             let cover = point[3];
             let o = (py * w + px) * 4;
             let Some(to) = out.data.get_mut(o..o + 4) else {

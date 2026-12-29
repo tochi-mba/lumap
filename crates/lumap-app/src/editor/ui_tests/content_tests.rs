@@ -173,8 +173,8 @@ fn every_light_tile_turns_on_shows_on_and_keeps_settings_when_pressed_again() {
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
-    // Hearts and the candle.
-    assert!(h.query_by_label("Romance (2)").is_some());
+    // Hearts, the candle and Written in the steam.
+    assert!(h.query_by_label("Romance (3)").is_some());
     click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
     assert!(h.query_by_label("Is it sharp?").is_none());

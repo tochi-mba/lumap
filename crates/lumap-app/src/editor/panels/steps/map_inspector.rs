@@ -10,6 +10,7 @@ use super::surface_values::{percent_slider, LEVEL_HINT, OPACITY_HINT};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, RichText};
 use lumap_core::autoshow::{cast_surfaces, surface_cards};
+use lumap_core::lock_guard::{LOCKED_BADGE_WORD, LOCKED_HOVER_HINT};
 use lumap_core::project::{BlendMode, Surface};
 
 fn cached_occlusion_note(
@@ -82,6 +83,20 @@ pub fn surface_panel(
     let Some(surface) = editor.project.surface(id).cloned() else {
         return;
     };
+    if surface.locked {
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+            crate::theme::icons::paint_icon(
+                ui.painter(),
+                rect,
+                crate::theme::icons::Icon::Lock,
+                crate::theme::SIGNAL,
+            );
+            crate::theme::pill(ui, LOCKED_BADGE_WORD, false);
+        })
+        .response
+        .on_hover_text(LOCKED_HOVER_HINT);
+    }
     nicknames_box(ui, editor, &surface);
     part_line(ui, editor, id);
 
@@ -123,7 +138,11 @@ pub fn surface_panel(
     }
 
     ui.add_space(10.0);
-    if crate::theme::danger_button(ui, &format!("Delete {id}")).clicked() {
+    let del = ui.add_enabled_ui(!surface.locked, |ui| {
+        crate::theme::danger_button(ui, &format!("Delete {id}"))
+    });
+    del.response.on_disabled_hover_text(LOCKED_HOVER_HINT);
+    if del.inner.clicked() {
         if lumap_session::scan::map_room::is_cut_child(&editor.project, id) {
             lumap_session::scan::map_room::delete_child_filling_wall(editor, id);
         } else {
@@ -236,20 +255,24 @@ fn surface_transform_tab(
 
     crate::theme::section_header(ui, "Arrange");
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button("Align", |ui| {
-            for (label, op) in [
-                ("Flip horizontal", AlignOp::FlipHorizontal),
-                ("Flip vertical", AlignOp::FlipVertical),
-                ("Rotate 90°", AlignOp::RotateQuarter),
-                ("Centre", AlignOp::Centre),
-                ("Match the content's shape", AlignOp::MatchSourceAspect),
-            ] {
-                if ui.button(label).clicked() {
-                    editor.align(id, op);
-                    ui.close();
+        ui.add_enabled_ui(!surface.locked, |ui| {
+            ui.menu_button("Align", |ui| {
+                for (label, op) in [
+                    ("Flip horizontal", AlignOp::FlipHorizontal),
+                    ("Flip vertical", AlignOp::FlipVertical),
+                    ("Rotate 90°", AlignOp::RotateQuarter),
+                    ("Centre", AlignOp::Centre),
+                    ("Match the content's shape", AlignOp::MatchSourceAspect),
+                ] {
+                    if ui.button(label).clicked() {
+                        editor.align(id, op);
+                        ui.close();
+                    }
                 }
-            }
-        });
+            });
+        })
+        .response
+        .on_disabled_hover_text(LOCKED_HOVER_HINT);
     });
 
     egui::CollapsingHeader::new("Crop")
@@ -263,7 +286,11 @@ fn surface_transform_tab(
                 .weak()
                 .small(),
             );
-            super::super::inspectors::crop_preview(ui, editor, state, id, surface);
+            ui.add_enabled_ui(!surface.locked, |ui| {
+                super::super::inspectors::crop_preview(ui, editor, state, id, surface);
+            })
+            .response
+            .on_disabled_hover_text(LOCKED_HOVER_HINT);
         });
 
     egui::CollapsingHeader::new("Precise")

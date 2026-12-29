@@ -45,7 +45,11 @@ pub(crate) fn with_lamps(app: &LumapApp, t0: Instant) -> Reveal {
 
 fn lit_app() -> LumapApp {
     let mut app = app(Editor::new(demo_project(), None));
-    app.editor.scans.put(leaning_scan("left"));
+    let scan = leaning_scan("left");
+    let folder = scan.folder.display().to_string();
+    app.editor.project.outputs[0].scan = Some(folder);
+    app.editor.project.blackout = false;
+    app.editor.scans.put(scan);
     app.editor.project.game.lightbar.lamp_mode = LampMode::Manual;
     app.editor.project.game.lightbar.rgb = [10, 20, 30];
     app

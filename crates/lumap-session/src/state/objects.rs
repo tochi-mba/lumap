@@ -2,6 +2,7 @@
 
 use super::{AlignOp, Editor, Selection};
 use lumap_core::geom::Vec2;
+use lumap_core::lock_guard::{check_batch_edit, check_edit, LockVerdict, SurfaceEdit};
 use lumap_core::mask::Mask;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{
@@ -396,7 +397,7 @@ impl Editor {
             }
             Selection::Surface { id, mask: Some(i) } => {
                 self.extra_selected.clear();
-                if self.refuse_if_locked(&id) {
+                if self.refuse_edit_if_locked(&id, SurfaceEdit::Delete) {
                     return;
                 }
                 if let Some(mut masks) = self.project.surface(&id).map(|s| s.masks.clone()) {
@@ -417,7 +418,7 @@ impl Editor {
                     }
                 }
                 if ids.len() == 1 {
-                    if self.refuse_if_locked(&id) {
+                    if self.refuse_edit_if_locked(&id, SurfaceEdit::Delete) {
                         return;
                     }
                     self.edit_named(format!("Delete surface {id}"), |p| {
@@ -425,8 +426,14 @@ impl Editor {
                     });
                     self.status = format!("Deleted {id}. Ctrl+Z brings it back.");
                 } else {
-                    if let Some(locked_id) = ids.iter().find(|sid| self.is_locked(sid)).cloned() {
-                        self.refuse_if_locked(&locked_id);
+                    let targets: Vec<(&str, bool)> = ids
+                        .iter()
+                        .map(|sid| (sid.as_str(), self.is_locked(sid)))
+                        .collect();
+                    if let LockVerdict::Refuse { status_line, .. } =
+                        check_batch_edit(&targets, SurfaceEdit::Delete)
+                    {
+                        self.status = status_line;
                         return;
                     }
                     let more = ids.len() - 1;
@@ -446,7 +453,7 @@ impl Editor {
 
     /// Adds a rectangular hole mask to a surface and selects it.
     pub fn add_mask(&mut self, surface: &str) {
-        if self.refuse_if_locked(surface) {
+        if self.refuse_edit_if_locked(surface, SurfaceEdit::MaskOrWarp) {
             return;
         }
         let Some(mut masks) = self.project.surface(surface).map(|s| s.masks.clone()) else {
@@ -547,11 +554,18 @@ impl Editor {
     /// Refuses a shape, placement, mask, or delete edit on a locked surface with one status line.
     /// Returns `true` when the surface is locked and the caller must abort the edit.
     pub(super) fn refuse_if_locked(&mut self, id: &str) -> bool {
-        if self.is_locked(id) {
-            self.status = format!("{id} is locked. Press L to unlock it.");
-            true
-        } else {
-            false
+        self.refuse_edit_if_locked(id, SurfaceEdit::MaskOrWarp)
+    }
+
+    /// Refuses `edit` on a locked surface via [`check_edit`], setting the single shared status
+    /// line when refused.
+    pub(super) fn refuse_edit_if_locked(&mut self, id: &str, edit: SurfaceEdit) -> bool {
+        match check_edit(id, self.is_locked(id), edit) {
+            LockVerdict::Allow => false,
+            LockVerdict::Refuse { status_line, .. } => {
+                self.status = status_line;
+                true
+            }
         }
     }
 
@@ -665,6 +679,9 @@ impl Editor {
 
     /// Applies an Align operation to a surface's warp.
     pub fn align(&mut self, id: &str, op: AlignOp) -> bool {
+        if self.refuse_edit_if_locked(id, SurfaceEdit::Align) {
+            return false;
+        }
         let Some(surface) = self.project.surface(id).cloned() else {
             return false;
         };
@@ -702,6 +719,9 @@ impl Editor {
     /// Converts a surface whose source is `SourceKind::RoomView { content }` back to the inner
     /// content source with an independent Quad warp (unlocking corner editing) in one undo step.
     pub fn convert_room_view_surface_to_quad(&mut self, surface_id: &str) -> bool {
+        if self.refuse_edit_if_locked(surface_id, SurfaceEdit::MaskOrWarp) {
+            return false;
+        }
         let Some(src_id) = self.project.surface(surface_id).map(|s| s.source.clone()) else {
             return false;
         };
@@ -791,6 +811,11 @@ fn remove_surface_filling_parent(p: &mut lumap_core::Project, sid: &str) {
 mod delete_extra_tests;
 
 #[cfg(test)]
+#[path = "lock_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod lock_tests;
+
+#[cfg(test)]
 #[path = "delete_typed_tests.rs"]
 #[allow(clippy::unwrap_used)]
 mod delete_typed_tests;
@@ -865,75 +890,6 @@ mod delete_shown_tests {
         ed.delete_selection();
         assert_eq!(ed.status, "Not during a show. Leave show mode first.");
         assert!(ed.project.output("left").is_some());
-    }
-
-    #[test]
-    fn locked_surface_refuses_geometry_and_delete_but_allows_live_values() {
-        let mut ed = Editor::new(demo_project(), None);
-        let before = ed.project.surface("wall-left").unwrap().warp.clone();
-        let want_msg = "wall-left is locked. Press L to unlock it.";
-        ed.set_locked("wall-left", true);
-
-        // Fill the whole picture / set_warp
-        assert!(!ed.set_warp("wall-left", WarpKind::default()));
-        assert_eq!(ed.status, want_msg);
-        assert_eq!(ed.project.surface("wall-left").unwrap().warp, before);
-
-        // Every Align choice
-        for op in [
-            AlignOp::FlipHorizontal,
-            AlignOp::FlipVertical,
-            AlignOp::RotateQuarter,
-            AlignOp::FitOutput,
-            AlignOp::Centre,
-            AlignOp::MatchSourceAspect,
-        ] {
-            ed.status.clear();
-            assert!(!ed.align("wall-left", op), "{op:?}");
-            assert_eq!(ed.status, want_msg, "{op:?}");
-            assert_eq!(ed.project.surface("wall-left").unwrap().warp, before);
-        }
-
-        // Precise corner parameter patch
-        ed.status.clear();
-        assert!(!ed.set_param("/surface/wall-left/corner/0/x", ParamValue::Number(0.42)));
-        assert_eq!(ed.status, want_msg);
-        assert_eq!(ed.project.surface("wall-left").unwrap().warp, before);
-
-        // Mask edit & add
-        ed.status.clear();
-        assert!(!ed.set_masks("wall-left", Vec::new()));
-        assert_eq!(ed.status, want_msg);
-        ed.status.clear();
-        ed.add_mask("wall-left");
-        assert_eq!(ed.status, want_msg);
-        assert!(ed.project.surface("wall-left").unwrap().masks.is_empty());
-
-        // Delete single and multi-select containing a locked surface
-        ed.selection = Selection::Surface {
-            id: "wall-left".into(),
-            mask: None,
-        };
-        ed.status.clear();
-        ed.delete_selection();
-        assert_eq!(ed.status, want_msg);
-        assert!(ed.project.surface("wall-left").is_some());
-
-        // Scan leveling & edge snap refuse with the same status line
-        ed.status.clear();
-        assert_eq!(ed.make_surface_level("wall-left").unwrap_err(), want_msg);
-        ed.status.clear();
-        assert_eq!(
-            ed.snap_surface_to_edges("wall-left", None).unwrap_err(),
-            want_msg
-        );
-
-        // Live values (opacity, visible, level) still work on a locked surface.
-        assert!(ed.set_param("/surface/wall-left/opacity", ParamValue::Number(0.5)));
-        assert!(ed.set_param("/surface/wall-left/visible", ParamValue::Bool(false)));
-        assert!(ed.set_param("/surface/wall-left/level", ParamValue::Number(0.75)));
-        let s = ed.project.surface("wall-left").unwrap();
-        assert_eq!((s.opacity, s.visible, s.level), (0.5, false, 0.75));
     }
 
     #[test]

@@ -3,40 +3,64 @@
 
 use super::super::Editor;
 use crate::theme::{interactive_pill, PillTone};
-use eframe::egui::{self, pos2, Stroke};
+use eframe::egui::{self, pos2, RichText, Stroke};
 
 /// Label shown when hand signs are enabled.
 pub const HANDS_ON: &str = "Hands on";
 /// Label shown when hand signs are paused.
 pub const HANDS_OFF: &str = "Hands off";
+/// Words shown beside the live Hands switch when hand tracking is running slowly.
+pub const SLOW_NOTE: &str = "Hands are slow: signs may come late";
+
+/// Temp `egui::Context` key read by [`pill`] to show [`SLOW_NOTE`] when hands are slow.
+pub fn slow_key() -> egui::Id {
+    egui::Id::NULL.with("lumap-hands-slow")
+}
 
 /// Draws the hand-signs switch beside the camera pill on the LIVE LOCK bar.
 pub fn pill(ui: &mut egui::Ui, editor: &mut Editor, clock: f64) {
     let on = editor.hands_enabled();
+    let slow = on && ui.ctx().data(|d| d.get_temp::<bool>(slow_key())).unwrap_or(false);
     let label = if on { HANDS_ON } else { HANDS_OFF };
-    let tone = if on {
-        PillTone::Signal
-    } else {
+    let tone = if !on {
         PillTone::Neutral
+    } else if slow {
+        PillTone::Warning
+    } else {
+        PillTone::Signal
+    };
+    let hover = if !on {
+        "Hand signs are off. Click or press H to turn them back on."
+    } else if slow {
+        "Hands are slow: signs may come late. Click or press H to turn hand signs off."
+    } else {
+        "Hand signs are active. Click or press H to turn them off (zones and Blackout stay on)."
     };
     let resp = ui
         .horizontal(|ui| {
             let (icon_rect, _) =
                 ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
             paint_hand_icon(ui.painter(), icon_rect, on);
-            interactive_pill(ui, label, tone)
+            let pill_resp = interactive_pill(ui, label, tone);
+            if slow {
+                let note = ui.label(RichText::new(SLOW_NOTE).color(crate::theme::WARNING).small());
+                ui.ctx().accesskit_node_builder(note.id, |node| {
+                    node.set_role(egui::accesskit::Role::Status);
+                    node.set_live(egui::accesskit::Live::Polite);
+                    node.set_label(SLOW_NOTE);
+                });
+            }
+            pill_resp
         })
         .inner
-        .on_hover_text(if on {
-            "Hand signs are active. Click or press H to turn them off (zones and Blackout stay on)."
-        } else {
-            "Hand signs are off. Click or press H to turn them back on."
-        });
+        .on_hover_text(hover);
     resp.ctx.accesskit_node_builder(resp.id, |node| {
-        node.set_label(if on {
-            "Hands on (press H to turn off)"
-        } else {
+        node.set_label(if !on {
             "Hands off (press H to turn on)"
+        } else if slow {
+            "Hands on, hands are slow: signs may come late (press H to turn off)"
+        } else {
+            "Hands on (press H to turn off)"
         });
     });
     if resp.clicked() {

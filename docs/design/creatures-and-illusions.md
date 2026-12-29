@@ -9,7 +9,10 @@ A small creature that walks the wall, and objects that look solid.
 ## Mote, the pet
 
 A small creature drawn live, walking a path on its surface. Add it with the *Mote Pet* tile or
-*+ Add* > *Mote Pet*. Settings: *Pose* (*Idle*, *Walk*, *Sit*, *Leap*, *Sleep*, *Greet*), *Mood*
+*+ Add* > *Mote Pet*. Putting the *Mote Pet* (or a 3D illusion) tile on another surface always
+makes a separate creature with its own id (`pet-2`, `illusion-2`, and so on), so changing one
+leaves the others alone; selecting several surfaces before clicking the tile shares one new
+creature across them, and plain looks stay shared. Settings: *Pose* (*Idle*, *Walk*, *Sit*, *Leap*, *Sleep*, *Greet*), *Mood*
 (*Calm*, *Playful*, *Curious*, *Sleepy*; it also sets how briskly it walks), *Path* (where it
 stands along its path), *Scale*, *Pet colour*, *Path waypoints* (*+ Waypoint*, *Reset path*, an x
 and y per point, and a button that says *Remove waypoint* for each; with none it walks a flat ledge near the bottom), and *Patrol speed* (in the
@@ -54,6 +57,28 @@ says *Remove waypoint* for each; with none it walks a flat ledge near the bottom
 walks them all and leaps between them, and *Ledge to walk* picks one (*Choose a ledge* until you do).
 Without a scan or a ledge, the button is greyed out and explains why. Scan the projector in Rig
 if it has no scan, or choose a surface that has a ledge.
+
+### Character and life of its own
+
+Open the **Character** fold on the pet's row in *Interactive > Wall Residents* to shape what the
+pet chooses to do (saved with the show):
+
+- **Name:** what lumap calls the pet in cards and reactions.
+- **Four sliders:** *Lazy to lively*, *Shy to bold*, *Sweet to cheeky*, and *Quiet to noisy*,
+  with a plain-English summary underneath (for example, `Lively, shy, sweet, quiet`). A lazy pet
+  spends far more of the day napping and stretching than a lively one; a shy pet hides more; a
+  cheeky pet nudges nearby widgets and then looks guilty; a noisy pet vocalises more often.
+- **Play and care buttons:** *Stroke*, *Throw a ball*, *Feed*, and *Call it*. All four work with
+  no camera. Before the pet is placed on a surface, they stay greyed out with *Put the pet on a
+  surface first*. On the phone remote, *Full* and *Room* links get all four; *Guest* links get
+  *Stroke* only.
+- **Kind and safe:** being away for a week changes nothing (no hunger death, no begging, no sulk).
+  During night hours (23:00 to 07:00) the pet sleeps unlit (dark, not dim). While a show runs, a
+  cue's pose wins over the character, and *Blackout* hides it. When a camera is connected, the
+  card notes that hands and people stay on this computer.
+
+Character addresses: `/source/<id>/character/energy`, `boldness`, `cheekiness`, `voice`, and
+phone actions `/source/<id>/pet/stroke`, `throw_ball`, `feed`, `call`.
 
 ### From a rule or another app
 

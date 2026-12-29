@@ -17,15 +17,16 @@
 //! **The cameras people really have** ([`real`], [`film`]): the same rooms at a real camera's
 //! size and through its other faults, for a good webcam, a phone on its side or upright, an
 //! action camera, a burnt wall and a dim projector ([`Preset`]). Their exposure follows the
-//! picture, their light burns, bounces and glows, and their frames are compressed. The paint in
-//! their rooms is uneven, and a face half behind another is held against its part in sight.
-//! This is what a change to the scan is judged by (`cargo xtask scan-bench --cameras`);
-//! [`report`] says how much each of them reads and finds.
+//! picture, their light burns, bounces and glows, their frames are sharpened and compressed with
+//! 8x8 block ghosts of the previous frame (plus opt-in frame freeze and subpixel picture slide).
+//! The paint in their rooms is uneven, and a face half behind another is held against its part
+//! in sight. This is what a change to the scan is judged by (`cargo xtask scan-bench --cameras`);
+//! [`report`] says how much each of them reads and finds, and [`guard`] compares a run against a
+//! saved baseline file.
 //!
-//! **Not drawn yet**, so the bench says nothing about it: the ghosts a film's compression leaves
-//! of the picture before, sharpening, late and frozen frames, a picture that slides, a phone
-//! that treats parts of the picture differently, a wide-angle lens, gloss, patterned paint,
-//! round things, a side wall, a lamp's own shadows.
+//! **Not drawn yet**, so the bench says nothing about it: late frames, a phone that treats parts
+//! of the picture differently, a wide-angle lens, gloss, patterned paint, round things, a side
+//! wall, a lamp's own shadows.
 //!
 //! **Scored** ([`score`]): the outlines `find::from_camera` offers, after the decoder and the
 //! map's median filter, as `ScanData::build` runs them. Not the careful scan, close-ups, a
@@ -38,6 +39,7 @@ mod beam;
 mod bounce;
 pub mod film;
 mod grain;
+pub mod guard;
 mod jpeg;
 pub mod photo;
 pub mod real;

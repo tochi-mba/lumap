@@ -72,6 +72,13 @@ fn ago(seconds: u64) -> Option<Instant> {
 
 /// A scan that waits because the camera sees nothing of the projector.
 fn blind_scan(app: &mut LumapApp, of_the_lab: bool, now: Instant) {
+    if app.editor.project.outputs[0].placement.is_none() {
+        app.editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
+    }
     app.start_scan(Kind::Full, Some("left"), now).unwrap();
     app.live.lab_scan = of_the_lab;
     app.scan.as_mut().unwrap().set_blind_for_test();

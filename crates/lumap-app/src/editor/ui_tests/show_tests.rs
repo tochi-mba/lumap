@@ -101,6 +101,15 @@ fn show_mode_screen_and_shortcuts() {
     assert!(h.state().editor.is_locked("logo-copy"));
     h.key_press(Key::Delete);
     settle(&mut h);
+    assert!(
+        h.state().editor.project.surface("logo-copy").is_some(),
+        "locked surface must refuse Delete"
+    );
+    h.key_press(Key::L);
+    settle(&mut h);
+    assert!(!h.state().editor.is_locked("logo-copy"));
+    h.key_press(Key::Delete);
+    settle(&mut h);
     assert!(h.state().editor.project.surface("logo-copy").is_none());
     h.key_press(Key::B);
     settle(&mut h);
@@ -512,6 +521,9 @@ fn welcome_screen_creates_outputs_and_remembers_recent() {
     // embeds it over the middle of the page, so this click goes through accessibility.
     h.get_by_label("old.lumap.toml").click_accesskit();
     settle(&mut h);
+    h.get_by_label(crate::editor::panels::output_pill::OFFER_NOT_NOW)
+        .click_accesskit();
+    settle(&mut h);
     assert!(
         h.query_by_label("Unsaved changes").is_some(),
         "the fresh outputs are unsaved"
@@ -919,7 +931,6 @@ fn stop_all_works_in_a_list_run_by_hand() {
     e.store_cue("three", 0.0);
     e.show_mode = true;
     let mut h = harness(e);
-    workspace(&mut h, "Perform");
     settle(&mut h);
 
     // Before the first GO, nothing holds the room.

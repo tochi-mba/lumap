@@ -30,7 +30,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     ui.add_space(6.0);
     ui.separator();
     ui.add_space(4.0);
-    external_section(ui, editor, state);
+    external_section(ui, editor, state, actions);
 }
 
 /// Who is there, then the games to choose from or, while one plays, its buttons and its score.
@@ -53,7 +53,16 @@ fn builtin_section(
         best_scores(ui, editor);
     }
     let mode = state.ui_mode;
-    super::super::studio_section(ui, "game-sound", SOUND_FOLD, mode, |ui| {
+    // A muted game sound warning and its unmute button are not hidden behind a closed fold.
+    let sound_open = mode.is_studio() || editor.game.sfx_muted;
+    egui::CollapsingHeader::new(
+        RichText::new(SOUND_FOLD)
+            .size(11.0)
+            .color(crate::theme::MUTED),
+    )
+    .id_salt(("studio-sec", "game-sound", sound_open))
+    .default_open(sound_open)
+    .show(ui, |ui| {
         difficulty_row(ui, editor);
         sfx_volume(ui, editor);
     });
@@ -389,7 +398,12 @@ pub const SPOUT_TOGGLE: &str = "Show a game's picture on the walls (Spout)";
 pub const STREAM_VISION: &str = "Send what the camera sees to the game (OSC)";
 
 /// External game engines (Unity and the like): one plain line, then the controls in a fold.
-fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+fn external_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     ui.label(
         RichText::new(
             "Making your own game or picture in Unity, TouchDesigner or another program? It can \
@@ -400,13 +414,18 @@ fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelSta
     );
     let mode = state.ui_mode;
     super::super::studio_section(ui, "game-developers", DEV_SECTION, mode, |ui| {
-        external_body(ui, editor, state);
+        external_body(ui, editor, state, actions);
     });
 }
 
 /// External game engine (Unity / Godot over Spout, the Complete Game Kit, Vision OSC) controls.
 #[allow(clippy::too_many_lines)]
-fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+fn external_body(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     let standing = editor.game_standing();
     let cfg = editor.project.game.clone();
     let mut enabled = cfg.enabled;
@@ -553,16 +572,28 @@ fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState)
     }
 
     let mut stream_vision = cfg.stream_vision;
-    if ui
-        .checkbox(&mut stream_vision, STREAM_VISION)
-        .on_hover_text(
-            "Tells the game where people and hands are, as OSC messages: /lumap/zone/*, \
-             /lumap/point/0 and /lumap/hand/0, to the Vision OSC port",
-        )
-        .changed()
-    {
-        editor.game_settings(|g| g.stream_vision = stream_vision);
-    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut stream_vision, STREAM_VISION)
+            .on_hover_text(
+                "Tells the game where people and hands are, as OSC messages: /lumap/zone/*, \
+                 /lumap/point/0 and /lumap/hand/0, to the Vision OSC port",
+            )
+            .changed()
+        {
+            editor.game_settings(|g| g.stream_vision = stream_vision);
+        }
+        if cfg.enabled && cfg.stream_vision {
+            if let Some(decision) = state.game_hands_status {
+                ui.label(RichText::new(decision.status_line).weak().small());
+                if let Some(fix) = decision.fix_action {
+                    if ui.small_button(fix).clicked() {
+                        actions.camera_busy_toggle = true;
+                    }
+                }
+            }
+        }
+    });
     super::smart_home_calls::game_notice(ui, editor);
     super::game_dev_ui::monitor(ui, editor);
 }

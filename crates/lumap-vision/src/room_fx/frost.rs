@@ -68,6 +68,28 @@ const FAN: usize = 9;
 /// The share of the pixels along an edge a fern grows from.
 const SEEDS: f32 = 0.14;
 
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
 /// The ferns as they are laid out, once per scan.
 struct Garden<'a> {
     fields: &'a RoomFields,
@@ -100,6 +122,29 @@ impl Garden<'_> {
             }
             let i = (p[1] as u32 * w + p[0] as u32) as usize;
             if depth == 0 && gone > 5.0 && self.fields.edge_dt.data[i] < 0.75 {
+                return;
+            }
+            if gone > 2.0
+                && (self
+                    .fields
+                    .unreached_mask
+                    .data
+                    .get(i)
+                    .is_some_and(|&v| v > 0.5)
+                    || self
+                        .fields
+                        .clutter_keep
+                        .data
+                        .get(i)
+                        .is_some_and(|&v| v < 0.3)
+                    || self
+                        .fields
+                        .reach
+                        .fade
+                        .data
+                        .get(i)
+                        .is_some_and(|&v| v < 0.2))
+            {
                 return;
             }
             let bright = [1.0, 0.62, 0.42][depth.min(2) as usize] * (1.0 - 0.45 * gone / length);
@@ -195,18 +240,18 @@ impl Frost {
                 continue;
             }
             let at = [(i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5];
-            let grad = if shadow {
-                &fields.unreached_grad
+            let way = if shadow {
+                fields.unreached_outward(at[0], at[1])
             } else {
-                &fields.edge_grad
+                // Out of the edge on either side: the way off it is known two pixels away.
+                let side = garden.rng.below(4);
+                (0..4).find_map(|k| {
+                    let (dx, dy) =
+                        [(0.0, -2.0), (2.0, 0.0), (0.0, 2.0), (-2.0, 0.0)][(side + k) % 4];
+                    let g = fields.edge_grad.sample(at[0] + dx, at[1] + dy);
+                    (g[0].hypot(g[1]) > 0.5).then_some(g)
+                })
             };
-            // Out of it on either side: the way off it is known two pixels away.
-            let side = garden.rng.below(4);
-            let way = (0..4).find_map(|k| {
-                let (dx, dy) = [(0.0, -2.0), (2.0, 0.0), (0.0, 2.0), (-2.0, 0.0)][(side + k) % 4];
-                let g = grad.sample(at[0] + dx, at[1] + dy);
-                (g[0].hypot(g[1]) > 0.5).then_some(g)
-            });
             let Some(way) = way else { continue };
             let angle = way[1].atan2(way[0]) + 0.5 * garden.rng.signed();
             let length = short * (0.03 + 0.2 * garden.rng.unit().powi(3));
@@ -347,6 +392,7 @@ impl Wonder for Frost {
             light::blend(out, i64::from(x), i64::from(y), light::tint(rgb, a, white));
         }
         finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.7, &self.fade);
+        mask_unreached(out, fields);
     }
 }
 

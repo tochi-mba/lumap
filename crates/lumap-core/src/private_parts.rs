@@ -73,6 +73,10 @@ pub fn toml_without_value(words: &str) -> String {
         _ => found.to_string(),
     };
     let stripped = scrub_bare_numbers(&stripped);
+    let stripped = stripped
+        .strip_suffix(", expected")
+        .unwrap_or(&stripped)
+        .trim_end();
     format!("{stripped}{wanted}{field}")
 }
 
@@ -410,7 +414,9 @@ safety_sources = ["Smoke alarm", "Messages"]
             assert!(!said.contains("secret"), "{said}");
         }
         let plain = words("name = \"a\"\nwall = [left\n");
-        assert!(plain.contains("wall = [left"), "{plain}");
+        assert!(plain.starts_with("line 2: "), "{plain}");
+        assert!(plain.contains("unclosed array"), "{plain}");
+        assert!(!plain.contains("wall = [left"), "{plain}");
     }
 
     #[test]

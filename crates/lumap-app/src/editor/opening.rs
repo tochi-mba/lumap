@@ -272,7 +272,7 @@ impl LumapApp {
         self.record_ends_with_its_show();
         self.reset_placed_check();
         opened.adopt_services(&mut self.editor);
-        opened.preserve_room_ambient_from(&self.editor);
+        super::room_file::switch_for_open(&mut opened, &self.editor);
         self.editor = opened;
         self.canvas.reset_view();
         self.panels.home = false;

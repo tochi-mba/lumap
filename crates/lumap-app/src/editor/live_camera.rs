@@ -10,10 +10,11 @@ mod live_camera_osc;
 mod live_camera_safety;
 use eframe::egui;
 use live_camera_osc::floats_text;
-use lumap_core::cammap::PRESS_AT;
+use lumap_core::cammap::{CamKey, PRESS_AT};
 use lumap_core::geom::Vec2;
 use lumap_core::warp::WarpKind;
 use lumap_session::state::game_dev::OscDir;
+use lumap_session::state::hands::{BLACKOUT_KEPT_NOTE, HANDS_OFF_STATUS};
 use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -273,19 +274,28 @@ impl LumapApp {
         seen.let_go();
         self.live.hands.camera_gone(&seen.camera);
         let held = self.live.previous.iter().any(|e| e.value >= PRESS_AT);
+        let zone_held = self
+            .live
+            .previous
+            .iter()
+            .any(|e| matches!(e.key, CamKey::Zone { .. }) && e.value >= PRESS_AT);
+        let hands_just_off = self.editor.hands.just_turned_off;
         let clock = self.editor.sources.time();
         self.live.presses.let_go();
         let blackout_kept = self.let_go_safe(seen, clock);
-        if !self.editor.hands_enabled() {
-            let mut msg =
-                "Hands off: hand signs are paused. Zones and Blackout still work.".to_string();
+        if hands_just_off || (!self.editor.hands_enabled() && !zone_held) {
+            let mut msg = HANDS_OFF_STATUS.to_string();
             if blackout_kept {
-                msg.push_str(" The wall is still dark; press B to light it.");
+                msg.push_str(BLACKOUT_KEPT_NOTE);
             }
             self.editor.status = msg;
         } else if held {
-            self.editor.status =
-                "The camera stopped, so what a hand or a zone was holding is let go.".into();
+            let mut msg =
+                "The camera stopped, so what a hand or a zone was holding is let go.".to_string();
+            if blackout_kept {
+                msg.push_str(BLACKOUT_KEPT_NOTE);
+            }
+            self.editor.status = msg;
         }
     }
 
@@ -915,3 +925,7 @@ mod tests {
         assert!(n > 0);
     }
 }
+
+#[cfg(test)]
+#[path = "live_camera_tests.rs"]
+mod extra_tests;

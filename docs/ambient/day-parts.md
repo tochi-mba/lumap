@@ -77,9 +77,17 @@ their own page: [Last Light and the night](last-light.md).
   shows a line like *Asleep until 7:00. Wake it now*.
 - **Morning eases in softly over one minute.** When the night schedule ends, a sleeping room fades back up
   gently over 60 seconds instead of jumping bright.
+- **A wind-down switched on by hand ends in the morning.** When the real clock crosses the wind-down's end
+  hour (7:00 by default), it turns itself off, clears the saved room state so a restart does not bring it
+  back, and fades the brightness ceiling back up over the ramp duration instead of jumping. Looking at
+  another hour with *Preview an hour* never ends it, and large clock jumps (such as computer sleep) are
+  ignored.
 - **Turning over in bed stays dark.** Motion inside a configured bed zone does not light the wall. By
   default, *Movement wakes the room at night* is off; when turned on, movement outside the bed zone brings
-  up only a dim bedside path light, never the full-brightness greeting.
+  up only a dim bedside path light, never the full-brightness greeting. You can add the **When someone gets
+  up at night, light the way softly** card in [Automations](automations.md#starting-from-a-blueprint) when
+  a camera is set up (without a camera it appears under *More ideas* saying *Needs a camera*). It never
+  fires by day, during a live show, or under Blackout.
 - **Night timers wait until morning.** Countdown pins that come due during quiet hours or while the room is
   asleep hold silently until the morning.
 

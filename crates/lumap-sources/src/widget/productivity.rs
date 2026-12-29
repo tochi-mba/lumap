@@ -1,11 +1,78 @@
 //! Drawing the Habit grid, the Day agenda and the Status tiles.
 
 use super::agenda::{self, hhmm, Event};
-use super::ctx::{Ctx, GAP, LEAST, MAIN, SECOND, SMALL};
+use super::ctx::{faded, Ctx, GAP, LEAST, MAIN, SECOND, SMALL};
 use super::habit::{self, Dot};
-use super::layout::{Area, Arrangement};
+use super::layout::{self, Area, Arrangement};
+use super::motion::{ease_out, mark_of};
 use super::{files, quiet};
+use crate::status::canvas::Ink;
 use lumap_core::project::MAX_TILES;
+use std::hash::Hash;
+
+/// Seconds a changed line, value or alert shape takes to fade smoothly on the wall.
+const WALL_FADE: f64 = 1.0;
+
+/// Draws `text` on one line, shrunk from `sizes.0` down to `sizes.1` and trimmed with `...`,
+/// centred vertically in `area`. Respects `area.h` and never wraps past one line.
+fn draw_line(c: &mut Ctx<'_, '_>, text: &str, area: Area, sizes: (f32, f32), align: f32, ink: Ink) {
+    let Some(font) = c.font else { return };
+    let measure = layout::measure_with(font, 0.01);
+    let min_size = sizes.1.min(sizes.0).max(1.0);
+    let max_size = sizes.0.min(area.h / 1.05).max(min_size);
+    let (size, fitted) = layout::fit_line(&measure, text, area.w, max_size, min_size);
+    let (x, y) = area.at(align, 0.5);
+    c.canvas.text(&fitted, (x, y), size, align, 0.01, ink);
+}
+
+/// Single-line words that fade smoothly over [`WALL_FADE`] seconds when changed, without a jump.
+fn line_fade(
+    c: &mut Ctx<'_, '_>,
+    key: impl Hash,
+    text: &str,
+    area: Area,
+    sizes: (f32, f32),
+    align: f32,
+    ink: Ink,
+) {
+    let mut into = 1.0;
+    if let Some((before, x)) = c.motion.swapped(mark_of(&(0, key)), text, WALL_FADE) {
+        into = ease_out(x);
+        draw_line(c, &before, area, sizes, align, faded(ink, 1.0 - into));
+    }
+    draw_line(c, text, area, sizes, align, faded(ink, into));
+}
+
+/// `target`, reached smoothly over [`WALL_FADE`] seconds each time it changes.
+fn eased_fade(c: &mut Ctx<'_, '_>, key: impl Hash, target: f32) -> f32 {
+    c.motion.eased(mark_of(&(2, key)), target, WALL_FADE)
+}
+
+/// Draws a steady diamond outline centred at `(cx, cy)` (the alert shape: no flash, no fill).
+fn alert_diamond(c: &mut Ctx<'_, '_>, (cx, cy): (f32, f32), r: f32, width: f32, ink: Ink) {
+    let top = (cx, cy - r);
+    let right = (cx + r, cy);
+    let bottom = (cx, cy + r);
+    let left = (cx - r, cy);
+    c.canvas.line(top, right, width, ink);
+    c.canvas.line(right, bottom, width, ink);
+    c.canvas.line(bottom, left, width, ink);
+    c.canvas.line(left, top, width, ink);
+}
+
+/// Draws the badge state shape at `center`: a quiet ring when calm, or a steady diamond outline
+/// when the value needs eyes. Never flashes and never draws a filled panel.
+fn tile_mark(c: &mut Ctx<'_, '_>, center: (f32, f32), r: f32, wants: f32) {
+    let wide = c.stroke(1.8);
+    if wants < 1.0 {
+        let calm = c.soft_ink(0.55 * (1.0 - wants));
+        c.canvas.ring(center.0, center.1, r * 0.8, wide, calm);
+    }
+    if wants > 0.0 {
+        let alert = c.accent_ink(0.95 * wants).glow(0.35, 6.0);
+        alert_diamond(c, center, r * 1.15, wide * 1.15, alert);
+    }
+}
 
 /// Twelve weeks of dots, and the streak in words beside or under them once there is one day.
 pub(crate) fn habit_grid(c: &mut Ctx<'_, '_>) {
@@ -55,10 +122,10 @@ pub(crate) fn habit_grid(c: &mut Ctx<'_, '_>) {
     } else {
         "days in a row"
     };
-    c.words("label", said, label, (SECOND, LEAST), align, ink);
+    line_fade(c, "label", said, label, (SECOND, LEAST), align, ink);
     if !note.is_empty() {
         let ink = c.soft_ink(0.95);
-        c.words("note", &note, rest, (SMALL, LEAST), align, ink);
+        line_fade(c, "note", &note, rest, (SMALL, LEAST), align, ink);
     }
 }
 
@@ -150,13 +217,13 @@ pub(crate) fn day_agenda(c: &mut Ctx<'_, '_>) {
     };
     let (top, rest) = words.split_down(0.24, 2.0);
     let ink = c.accent_ink(0.95);
-    c.words("when", &when, top, (SECOND, LEAST), 0.0, ink);
+    line_fade(c, "when", &when, top, (SECOND, LEAST), 0.0, ink);
     let (main, under) = rest.split_down(if then.is_empty() { 1.0 } else { 0.68 }, 2.0);
     let ink = c.text_ink(0.96);
-    c.words("title", title, main, (76.0, LEAST), 0.0, ink);
+    line_fade(c, "title", title, main, (76.0, LEAST), 0.0, ink);
     if !then.is_empty() {
         let ink = c.soft_ink(0.95);
-        c.words("then", &then, under, (SMALL, LEAST), 0.0, ink);
+        line_fade(c, "then", &then, under, (SMALL, LEAST), 0.0, ink);
     }
     timeline(c, &events, now, line);
 }
@@ -184,7 +251,8 @@ fn timeline(c: &mut Ctx<'_, '_>, events: &[Event], now: u32, area: Area) {
         lanes_end[lane] = lanes_end[lane].max(e.end);
         let y = line_y + thick * (1.4 * lane as f32 - 0.7);
         let (a, b) = (at(e.start), at(e.end));
-        let alpha = c.eased(
+        let alpha = eased_fade(
+            c,
             ("past", e.start, lane),
             if e.end <= now { 0.35 } else { 0.85 },
         );
@@ -245,8 +313,9 @@ pub fn split_tile(line: &str) -> (&str, &str) {
 }
 
 /// Up to six badges, as many as say something: three by two or two by three as asked for on a
-/// usual shape, in a row on a strip and one under another on a door. A hairline outline each,
-/// a dot that lights when the value wants attention, the label small and the value large.
+/// usual shape, in a row on a strip and one under another on a door. A hairline outline each (no
+/// filled panel), a quiet ring when calm or a steady diamond outline when the value wants
+/// attention, the label small and the value large.
 pub(crate) fn status_tiles(c: &mut Ctx<'_, '_>) {
     let tiles: Vec<(usize, String)> = (0..MAX_TILES)
         .filter_map(|i| Some((i, c.cfg.tile(i)?.trim().to_string())))
@@ -270,7 +339,7 @@ pub(crate) fn status_tiles(c: &mut Ctx<'_, '_>) {
 fn tile(c: &mut Ctx<'_, '_>, i: usize, line: &str, cell: Area) {
     let (label, value) = split_tile(line);
     let loud = needs_eyes(value);
-    let wants = c.eased(("loud", i), if loud { 1.0 } else { 0.0 });
+    let wants = eased_fade(c, ("loud", i), if loud { 1.0 } else { 0.0 });
     let (cx, cy) = cell.at(0.5, 0.5);
     let (hw, hh) = (cell.w * 0.5, cell.h * 0.5);
     let edge = c.accent_ink(0.32 + 0.3 * wants);
@@ -288,30 +357,65 @@ fn tile(c: &mut Ctx<'_, '_>, i: usize, line: &str, cell: Area) {
     } else {
         c.text_ink(0.96)
     };
+    let r = 5.0;
+    let marker_w = r * 2.0 + 8.0;
     if label.is_empty() {
-        c.words(("value", i), value, inner, (SECOND * 1.4, LEAST), 0.0, ink);
+        let mark_at = (inner.x + r, inner.at(0.0, 0.5).1);
+        tile_mark(c, mark_at, r, wants);
+        let value_area = Area {
+            x: inner.x + marker_w,
+            w: (inner.w - marker_w).max(8.0),
+            ..inner
+        };
+        line_fade(
+            c,
+            ("value", i),
+            value,
+            value_area,
+            (SECOND * 1.4, LEAST),
+            0.0,
+            ink,
+        );
         return;
     }
     let (top, under) = inner.split_down(0.42, 0.0);
-    c.words(("value", i), value, under, (SECOND * 1.6, LEAST), 0.0, ink);
-    let r = 4.5;
-    let dot = (top.x + r, top.at(0.0, 0.5).1);
-    let ink = c.soft_ink(0.5 * (1.0 - wants));
-    c.canvas.disc(dot.0, dot.1, r, ink);
-    let ink = c.accent_ink(0.95 * wants).glow(0.5, 7.0);
-    c.canvas.disc(dot.0, dot.1, r, ink);
+    line_fade(
+        c,
+        ("value", i),
+        value,
+        under,
+        (SECOND * 1.6, LEAST),
+        0.0,
+        ink,
+    );
+    let mark_at = (top.x + r, top.at(0.0, 0.5).1);
+    tile_mark(c, mark_at, r, wants);
     let name = Area {
-        x: top.x + r * 2.0 + 6.0,
-        w: (top.w - r * 2.0 - 6.0).max(8.0),
+        x: top.x + marker_w,
+        w: (top.w - marker_w).max(8.0),
         ..top
     };
     let ink = c.soft_ink(0.95);
-    c.block(label, name, (SMALL, LEAST), 0.0, ink);
+    line_fade(c, ("label", i), label, name, (SMALL, LEAST), 0.0, ink);
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
+    use super::super::motion::Motion;
+    use super::super::stage::Stage;
+    use super::super::{
+        compose, peak_of, render_widget_frame, Around, WidgetLive, WidgetSource, WidgetTime,
+    };
     use super::*;
+    use crate::timepiece::FixedClock;
+    use crate::FrameSource;
+    use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
+    use std::sync::Arc;
+
+    fn held(cfg: WidgetConfig) -> WidgetSource {
+        WidgetSource::with_clock(cfg, Box::new(FixedClock(36_000.0)))
+    }
 
     #[test]
     fn badges_split_and_say_when_they_need_eyes() {
@@ -332,5 +436,182 @@ mod tests {
         assert_eq!((s, e2), (1080, 1440), "kept inside the day");
         let (s, e3) = window(&[], 5);
         assert_eq!((s, e3), (0, 360));
+    }
+
+    #[test]
+    fn empty_status_tiles_habit_and_agenda_invent_no_words() {
+        let font = crate::banner::font();
+        let time = WidgetTime::sample();
+        let tile_preset = WidgetConfig::preset(WidgetKind::StatusTiles);
+        assert!(
+            tile_preset.text.is_empty(),
+            "new StatusTiles preset must not contain example door state"
+        );
+        for kind in [
+            WidgetKind::StatusTiles,
+            WidgetKind::DayAgenda,
+            WidgetKind::HabitGrid,
+        ] {
+            let cfg = WidgetConfig::preset(kind);
+            let with_font = render_widget_frame(&cfg, 448, 288, &time, None, font.as_ref());
+            let shapes_only = render_widget_frame(&cfg, 448, 288, &time, None, None);
+            assert_eq!(
+                with_font.rgba, shapes_only.rgba,
+                "{kind:?} invented text when empty"
+            );
+        }
+    }
+
+    #[test]
+    fn alert_tile_draws_a_distinct_shape_without_flashing_or_filled_panel() {
+        let time = WidgetTime::sample();
+        for (calm_text, alert_text) in [("Door: Locked", "Door: Open"), ("Locked", "Open")] {
+            let mut calm = WidgetConfig::preset(WidgetKind::StatusTiles);
+            calm.text = calm_text.into();
+            let mut alert = WidgetConfig::preset(WidgetKind::StatusTiles);
+            alert.text = alert_text.into();
+            // Render without a font so only geometry/shapes are compared.
+            let calm_frame = render_widget_frame(&calm, 448, 288, &time, None, None);
+            let alert_frame = render_widget_frame(&alert, 448, 288, &time, None, None);
+            assert_ne!(
+                calm_frame.rgba, alert_frame.rgba,
+                "alert tile ({alert_text}) must differ in shape from calm ({calm_text})"
+            );
+        }
+        // Alert tile stays completely steady (no blinking or flashing) and has no filled panel.
+        let mut alert = WidgetConfig::preset(WidgetKind::StatusTiles);
+        alert.text = "Door: Open".into();
+        let no_font_frame = render_widget_frame(&alert, 448, 288, &time, None, None);
+        let mid_alpha = no_font_frame.rgba[((144 * 448 + 224) * 4 + 3) as usize];
+        assert_eq!(mid_alpha, 0, "interior of alert tile must stay dark (no filled panel)");
+        let mut src = held(alert);
+        let first = src.frame(1.0).unwrap();
+        for t in [1.3, 1.6, 2.0, 3.5, 5.0] {
+            let next = src.frame(t).unwrap();
+            assert!(
+                Arc::ptr_eq(&first, &next),
+                "alert tile must not flash or redraw at t={t}"
+            );
+        }
+    }
+
+    #[test]
+    fn status_tiles_and_agenda_fade_over_one_second_and_then_rest() {
+        let mut tiles = WidgetConfig::preset(WidgetKind::StatusTiles);
+        tiles.text = "Door: Locked".into();
+        let mut src = held(tiles.clone());
+        let before = src.frame(1.0).unwrap();
+        assert!(Arc::ptr_eq(&before, &src.frame(1.8).unwrap()));
+
+        tiles.text = "Door: Open".into();
+        src.configure(&SourceKind::Widget(tiles));
+        let start = src.frame(2.0).unwrap();
+        let mid = src.frame(2.5).unwrap();
+        let late = src.frame(2.7).unwrap();
+        let settled = src.frame(3.2).unwrap();
+        assert!(!Arc::ptr_eq(&start, &mid), "fading halfway through 1 s");
+        assert!(
+            !Arc::ptr_eq(&late, &settled),
+            "still fading at 0.7 s (past old 0.4 s fade)"
+        );
+        assert!(
+            Arc::ptr_eq(&settled, &src.frame(5.0).unwrap()),
+            "rests cleanly once the 1 s fade completes"
+        );
+
+        let mut agenda_cfg = WidgetConfig::preset(WidgetKind::DayAgenda);
+        agenda_cfg.text = "09:00-11:00 Studio".into();
+        let mut agenda_src = held(agenda_cfg.clone());
+        let _ = agenda_src.frame(1.0).unwrap();
+        agenda_cfg.text = "09:00-11:00 Rehearsal".into();
+        agenda_src.configure(&SourceKind::Widget(agenda_cfg));
+        let a_start = agenda_src.frame(2.0).unwrap();
+        let a_late = agenda_src.frame(2.7).unwrap();
+        let a_settled = agenda_src.frame(3.2).unwrap();
+        assert!(!Arc::ptr_eq(&a_start, &a_late));
+        assert!(!Arc::ptr_eq(&a_late, &a_settled));
+        assert!(Arc::ptr_eq(&a_settled, &agenda_src.frame(5.0).unwrap()));
+    }
+
+    #[test]
+    fn habit_agenda_and_tiles_stay_at_most_three_lines_above_the_size_floor() {
+        let font = crate::banner::font();
+        let time = WidgetTime::sample();
+        let live = WidgetLive::default();
+        let around = Around {
+            time: &time,
+            light: None,
+            font: font.as_ref(),
+            live: &live,
+        };
+        let long = "An extraordinarily long description that must stay on a single line ".repeat(4);
+        let floor = 448_u32.min(288) as f32 * 0.06 - 0.05;
+
+        let mut habit_cfg = WidgetConfig::preset(WidgetKind::HabitGrid);
+        habit_cfg.checkins = vec!["2026-06-08".into(), "2026-06-09".into()];
+        habit_cfg.text = long.clone();
+        let habit_scene = compose(&habit_cfg, (448, 288), &around, &mut Motion::default());
+        let habit_items = habit_scene.text_sizes();
+        let non_digit_lines = habit_items
+            .iter()
+            .filter(|(s, _)| !(s.len() == 1 && s.chars().all(|c| c.is_ascii_digit())))
+            .count();
+        assert!(non_digit_lines <= 2, "habit non-digit lines: {habit_items:?}");
+        for (text, size) in &habit_items {
+            assert!(*size >= floor, "habit drew {text:?} at {size:.2}px < {floor:.2}px");
+        }
+
+        let mut agenda_cfg = WidgetConfig::preset(WidgetKind::DayAgenda);
+        agenda_cfg.text = format!("20:00-22:00 {long}\n22:00-23:00 {long}");
+        let agenda_scene = compose(&agenda_cfg, (448, 288), &around, &mut Motion::default());
+        let agenda_items = agenda_scene.text_sizes();
+        let prose_lines = agenda_items
+            .iter()
+            .filter(|(s, _)| !(s.len() == 2 && s.chars().all(|c| c.is_ascii_digit())))
+            .count();
+        assert!(prose_lines <= 3, "agenda prose lines: {agenda_items:?}");
+        for (text, size) in &agenda_items {
+            assert!(*size >= floor, "agenda drew {text:?} at {size:.2}px < {floor:.2}px");
+        }
+
+        let mut tiles_cfg = WidgetConfig::preset(WidgetKind::StatusTiles);
+        tiles_cfg.text = format!("{long}: {long}");
+        let tiles_scene = compose(&tiles_cfg, (448, 288), &around, &mut Motion::default());
+        let tiles_items = tiles_scene.text_sizes();
+        assert!(tiles_items.len() <= 2, "tile lines: {tiles_items:?}");
+        for (text, size) in &tiles_items {
+            assert!(*size >= floor, "tile drew {text:?} at {size:.2}px < {floor:.2}px");
+        }
+    }
+
+    #[test]
+    fn idle_productivity_widgets_reuse_cached_frame_with_zero_tile_repaints() {
+        let font = crate::banner::font();
+        let time = WidgetTime::sample();
+        let live = WidgetLive::default();
+        let around = Around {
+            time: &time,
+            light: None,
+            font: font.as_ref(),
+            live: &live,
+        };
+        let mut habit_cfg = WidgetConfig::preset(WidgetKind::HabitGrid);
+        habit_cfg.checkins = vec!["2026-06-09".into()];
+        let mut agenda_cfg = WidgetConfig::preset(WidgetKind::DayAgenda);
+        agenda_cfg.text = "20:00-22:00 Studio".into();
+        let mut tiles_cfg = WidgetConfig::preset(WidgetKind::StatusTiles);
+        tiles_cfg.text = "Door: Open\nLamp: Off".into();
+
+        for cfg in [habit_cfg, agenda_cfg, tiles_cfg] {
+            let mut stage = Stage::default();
+            let mut motion = Motion::default();
+            let s1 = compose(&cfg, (448, 288), &around, &mut motion);
+            let f1 = stage.paint(s1, (448, 288), font.as_ref(), peak_of(&cfg), (0, 0));
+            assert!(stage.painted() > 0);
+            let s2 = compose(&cfg, (448, 288), &around, &mut motion);
+            let f2 = stage.paint(s2, (448, 288), font.as_ref(), peak_of(&cfg), (0, 0));
+            assert_eq!(stage.painted(), 0, "{:?} repainted while idle", cfg.kind);
+            assert!(Arc::ptr_eq(&f1, &f2), "{:?} did not reuse Arc frame", cfg.kind);
+        }
     }
 }

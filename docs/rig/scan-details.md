@@ -506,6 +506,11 @@ decoded share (camera pixels and projector coverage; 70 % or more of the project
 mean contrast (12 levels or more is usable), lens residual (`rms_after` in px; under 1 px is sharp), precision in projector px,
 suspect stripe pairs, and any closing check mismatch.
 
+While decoding, lumap checks whether the camera's picture slid between photos (`steady` in `scan.toml`) and undoes smooth
+per-pair shifts only when held-out observations improve by at least 10 %. Otherwise the photos are left untouched and the
+scan card notes *The camera's picture was steady: nothing to correct* or *The picture slid, but lumap could not measure it safely*
+(a quiet detail, not a warning).
+
 </details>
 
 ## Wall directions for squaring
@@ -544,8 +549,10 @@ lumap refuses the lens update quietly without changing the scan, and notes it un
 
 From one scan lumap can work out every flat face the light reached: walls, a door leaf, the side
 of a box, a cabinet front. It uses the readings, not the colours of the photo, so a white box on
-a white wall still has its own faces, and a poster does not become one. Nothing in the app uses
-this yet: the scan still finds its surfaces as before.
+a white wall still has its own faces, and a poster does not become one. When flat planes cover at
+least 60 % of the readings, the finished scan card shows their count and uses them to place
+surfaces (falling back to the colour finder below 60 % with a plain note to scan again with less
+daylight).
 
 - **How it works.** On a flat face the relief (see "Relief and the lens bend") changes evenly. The
   photo is cut into squares of 5 to 16 pixels, and squares join, the flattest first, for as long
@@ -731,3 +738,9 @@ surface rather than one spot:
 - **Frozen camera stream** (`[X] The camera's picture froze during the scan. Scan again, and keep
   the phone awake and on Wi-Fi.`): recorded as a `frozen` trouble in `scan.toml` (not counted as a
   blurry spot) and shown with **Scan again**.
+- **Glare and clipping on the sensor** (`A shiny place was too bright to read`): glare and clipped
+  checks multiply the exposure-normalised white and black photos back by the scan's saved gains so
+  a clipped spot is caught even after evening out exposure, and a merely bright spot (such as 200
+  of 255) is not falsely called glare.
+- **Fallback camera response**: when too few clear edges exist to fit the camera's tone curve,
+  lumap falls back to gamma `2.2` and shows the fallback notice on the finished scan sheet.

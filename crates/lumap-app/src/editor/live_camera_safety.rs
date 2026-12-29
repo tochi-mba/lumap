@@ -93,7 +93,11 @@ impl LumapApp {
                 let addr = patch.address.to_string();
                 let addr = addr.as_str();
                 if is_gesture && starts_a_recording(addr) {
-                    self.editor.warn_hand_sign_record_once();
+                    self.editor.handle_control_as(
+                        &patch,
+                        lumap_core::recording_consent::RecordingAsker::HandSign,
+                        clock,
+                    );
                     continue;
                 }
                 if is_gesture && is_blackout(addr) && !allow_hand_blackout {
@@ -102,7 +106,12 @@ impl LumapApp {
                 if is_gesture && is_camera_hands(addr) && patch.value.as_bool() == Some(true) {
                     continue;
                 }
-                self.editor.handle_control(&patch, clock);
+                let asker = if is_gesture {
+                    lumap_core::recording_consent::RecordingAsker::HandSign
+                } else {
+                    lumap_core::recording_consent::RecordingAsker::CameraMovement
+                };
+                self.editor.handle_control_as(&patch, asker, clock);
             }
         }
     }
@@ -113,6 +122,10 @@ impl LumapApp {
     /// kept.
     pub(super) fn let_go_safe(&mut self, seen: &mut vision::Seen, clock: f64) -> bool {
         let _ = seen;
+        if !self.editor.project.ambient.presence.enabled {
+            let zones_active = !self.editor.project.camera.zones.is_empty();
+            let _ = self.editor.feed_zone_frame(clock, zones_active, false);
+        }
         self.sync_hands_blackout_transitions();
         let epoch = self.editor.sync_blackout_epoch();
         let lift_blackout = self
@@ -158,7 +171,12 @@ impl LumapApp {
                         continue;
                     }
                 }
-                self.editor.handle_control(&patch, clock);
+                let asker = if matches!(m.key, CamKey::Gesture { .. }) {
+                    lumap_core::recording_consent::RecordingAsker::HandSign
+                } else {
+                    lumap_core::recording_consent::RecordingAsker::CameraMovement
+                };
+                self.editor.handle_control_as(&patch, asker, clock);
             }
         }
         self.live.previous = nothing;
@@ -213,9 +231,27 @@ impl LumapApp {
             self.live.previous = events;
             return;
         }
+        let zones_allowed = if self.editor.project.ambient.presence.enabled {
+            true
+        } else {
+            let zones_active = !self.editor.project.camera.zones.is_empty();
+            if !zones_active {
+                true
+            } else {
+                self.editor
+                    .feed_zone_frame(clock, true, true)
+                    .allows_trigger()
+            }
+        };
+        let mut pressed = pressed;
+        if !zones_allowed {
+            events.retain(|e| !matches!(e.key, CamKey::Zone { .. }));
+            pressed.retain(|e| !matches!(e.key, CamKey::Zone { .. }));
+        }
         let rule_pressed: Vec<CamEvent> = pressed
             .iter()
             .filter(|e| self.editor.hands_enabled() || !matches!(e.key, CamKey::Gesture { .. }))
+            .filter(|e| zones_allowed || !matches!(e.key, CamKey::Zone { .. }))
             .cloned()
             .collect();
         self.editor.dispatch_camera_rules(&rule_pressed, clock);

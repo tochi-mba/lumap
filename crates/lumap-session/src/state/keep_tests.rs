@@ -47,6 +47,7 @@ fn a_soft_edge_set_live_is_in_the_show_file_once_it_settles() {
     assert!(!e.write_kept(11.0 + SETTLE_SECONDS - 0.1), "still moving");
     assert_eq!(on_disk(&path).outputs[0].blend.right.width, 0.2);
     assert!(e.write_kept(11.0 + SETTLE_SECONDS));
+    e.flush_disk_writer();
     assert!(!e.kept.waiting());
     assert_eq!(on_disk(&path).outputs[0].blend.right.width, 0.35);
     assert!(!e.dirty, "the file now holds everything the editor does");

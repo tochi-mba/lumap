@@ -785,6 +785,7 @@ impl RoomArcs {
             }
         }
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 }
 

@@ -82,10 +82,38 @@ function renderLastNight() {
   if (text) setText($('last-night-text'), text);
 }
 
+// 'idle' | 'waiting' (tap sent, awaiting null) | 'done' (showing "Taken off.")
+let toolTakeOffState = 'idle';
+
+function renderToolOnWall() {
+  const box = $('tool-bar');
+  if (!box) return;
+  const mayShow = state.role === 'full' || state.role === 'show' || state.role === 'room';
+  const text = mayShow && state.tool_on_wall ? String(state.tool_on_wall) : '';
+  const btn = $('tool-take-off');
+  if (text && toolTakeOffState === 'done') toolTakeOffState = 'idle';
+  if (!text && toolTakeOffState === 'waiting') toolTakeOffState = 'done';
+  if (text) {
+    box.hidden = false;
+    setText($('tool-line'), text);
+    if (btn) btn.hidden = false;
+  } else if (mayShow && toolTakeOffState === 'done') {
+    box.hidden = false;
+    setText($('tool-line'), 'Taken off.');
+    if (btn) btn.hidden = true;
+  } else {
+    toolTakeOffState = 'idle';
+    box.hidden = true;
+    setText($('tool-line'), '');
+    if (btn) btn.hidden = true;
+  }
+}
+
 function renderHome() {
   if (sync.locked) return;
   placePhoneCard();
   renderLastNight();
+  renderToolOnWall();
   renderGuest();
   renderMore();
 }
@@ -95,4 +123,11 @@ function bindHome() {
   onTap($('guest-draw'), () => openMore('more-point', $('sketchpad-panel-slot')));
   const noted = $('last-night-noted');
   if (noted) onTap(noted, () => post('/api/last-night/noted', {}, false, noted));
+  const takeOff = $('tool-take-off');
+  if (takeOff) {
+    onTap(takeOff, () => {
+      toolTakeOffState = 'waiting';
+      post('/api/tool/take-off', {}, false, takeOff);
+    });
+  }
 }

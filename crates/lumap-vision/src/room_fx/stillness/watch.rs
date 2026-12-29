@@ -356,20 +356,29 @@ impl Watch {
     }
 }
 
-/// How much of cell `i` the shadows of `mask` cover, from nine points of it.
+/// How much of cell `i` the shadows of `mask` cover, averaged evenly over the pixels it spans.
 fn cover(mask: &Gray, i: usize) -> f32 {
     let (w, h) = (mask.width as usize, mask.height as usize);
     if w == 0 || h == 0 || mask.data.len() != w * h {
         return 0.0;
     }
     let (x, y) = (i % COLS, i / COLS);
-    let mut on = 0u8;
-    for k in 0..9 {
-        let at = |c: usize, k: usize, n: usize, size: usize| (6 * c + 2 * k + 1) * size / (6 * n);
-        let o = at(y, k / 3, ROWS, h) * w + at(x, k % 3, COLS, w);
-        on += u8::from(mask.data[o] > 0);
+    let span = |c: usize, n: usize, size: usize| {
+        let from = (c * size / n).min(size - 1);
+        let to = ((c + 1) * size / n).max(from + 1).min(size);
+        from..to
+    };
+    let (xs, ys) = (span(x, COLS, w), span(y, ROWS, h));
+    let mut on = 0u32;
+    let mut total = 0u32;
+    for py in ys {
+        let row = py * w;
+        for px in xs.clone() {
+            on += u32::from(mask.data[row + px] > 0);
+            total += 1;
+        }
     }
-    f32::from(on) / 9.0
+    on as f32 / total.max(1) as f32
 }
 
 #[cfg(test)]

@@ -10,14 +10,30 @@
 use super::{Seen, ShadowInput};
 use lumap_vision::expect::{Expect, ExpectedRange};
 use lumap_vision::shadow::{self, ShadowCatcher};
+use lumap_vision::what_is_it::{FrameInput, WallClassifier};
 use lumap_vision::Gray;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Each projector's shadow catcher, by projector id.
+impl Seen {
+    /// True while any projector reports a global room-light or exposure jump (`> 60%`).
+    #[must_use]
+    pub fn light_changed(&self) -> bool {
+        self.cell_shares.values().any(|s| s.light_changed)
+    }
+
+    /// True when any projector's wall picture is too dark (`E - B < 18`) to judge shadows.
+    #[must_use]
+    pub fn too_dark_for_shadow(&self) -> bool {
+        self.cell_shares.values().any(|s| s.too_dark)
+    }
+}
+
+/// Each projector's shadow catcher and wall classifier, by projector id.
 #[derive(Debug, Default)]
 pub(crate) struct Shadows {
     catchers: HashMap<String, ShadowCatcher>,
+    classifiers: HashMap<String, WallClassifier>,
 }
 
 impl Shadows {
@@ -35,16 +51,39 @@ impl Shadows {
     ) {
         self.catchers
             .retain(|id, _| wants.iter().any(|s| &s.projector == id));
+        self.classifiers
+            .retain(|id, _| wants.iter().any(|s| &s.projector == id));
         for s in wants {
             if s.white.width != grey.width || s.white.height != grey.height {
                 continue;
             }
-            let settings = shadow::ShadowSettings::default();
             let mask = match expected {
                 Some(exp) if expect.has_projector(&s.projector) => {
-                    shadow::mask_expected(grey, exp, &settings)
+                    let clf = self
+                        .classifiers
+                        .entry(s.projector.clone())
+                        .or_insert_with(|| WallClassifier::new(&s.white, &s.black));
+                    if !clf.matches_size(grey.width, grey.height) {
+                        *clf = WallClassifier::new(&s.white, &s.black);
+                    }
+                    let judged = clf.classify(&FrameInput {
+                        observed: grey,
+                        expected_lo: &exp.lo,
+                        expected_hi: &exp.hi,
+                        reach: &exp.reach,
+                        gain: exp.gain,
+                        offset: exp.offset,
+                        t_secs: t,
+                        person_mask: None,
+                    });
+                    report.cell_shares.insert(s.projector.clone(), judged.shares);
+                    if let Some(notice) = judged.furniture_added {
+                        report.furniture_notices.push((s.projector.clone(), notice));
+                    }
+                    judged.people_mask
                 }
                 _ => {
+                    let settings = shadow::ShadowSettings::default();
                     let expected = shadow::expected(&s.white, &s.black, &s.projected);
                     shadow::mask(grey, &expected, &settings)
                 }
@@ -209,5 +248,59 @@ mod tests {
         let mut report = Seen::default();
         shadows.judge(&still, (&expect, None), &[], 2.0, &mut report);
         assert!(shadows.catchers.is_empty() && report.caught.is_empty());
+        assert!(shadows.classifiers.is_empty());
+    }
+
+    #[test]
+    fn sunset_and_lamp_through_vision_judge_emit_no_shadow_events() {
+        let (w, h) = (SHOWN_W, SHOWN_H);
+        let view = scan(w, h);
+        let mut expect = Expect::new();
+        expect.set_scan("left", view.clone(), None);
+        let wants = [ShadowInput {
+            projector: "left".into(),
+            white: Arc::clone(&view.white),
+            black: Arc::clone(&view.black),
+            projected: Arc::new(Gray::new(w, h)),
+            paint: Vec::new(),
+        }];
+        let mut shadows = Shadows::default();
+        let exp = ExpectedRange {
+            width: w,
+            height: h,
+            lo: vec![120; (w * h) as usize],
+            hi: vec![120; (w * h) as usize],
+            reach: vec![true; (w * h) as usize],
+            gain: 1.0,
+            offset: 0.0,
+        };
+        // Three hours of sunset (+120 grey levels gradually).
+        for step in 0..=1080 {
+            let t = f64::from(step) * 10.0;
+            let level = (120.0 + 120.0 * (t / 10_800.0)).clamp(0.0, 255.0) as u8;
+            let grey = Gray::from_fn(w, h, |_, _| level);
+            let mut report = Seen::default();
+            shadows.judge(&grey, (&expect, Some(&exp)), &wants, t, &mut report);
+            assert!(report.caught.is_empty(), "sunset shadow at t={t}");
+            assert!(
+                report.shadows.get("left").is_some_and(|m| m.data.iter().all(|&p| p == 0)),
+                "sunset mask lit at t={t}"
+            );
+        }
+        // Lamp jump on a fresh classifier: settles within 2 s with zero shadows.
+        let mut lamp_shadows = Shadows::default();
+        let lamp = Gray::from_fn(w, h, |_, _| 180);
+        let mut r0 = Seen::default();
+        lamp_shadows.judge(&lamp, (&expect, Some(&exp)), &wants, 0.0, &mut r0);
+        assert!(r0.light_changed());
+        assert!(r0.caught.is_empty());
+        let mut r1 = Seen::default();
+        lamp_shadows.judge(&lamp, (&expect, Some(&exp)), &wants, 1.1, &mut r1);
+        assert!(!r1.light_changed());
+        assert!(r1.caught.is_empty());
+        let mut r2 = Seen::default();
+        lamp_shadows.judge(&lamp, (&expect, Some(&exp)), &wants, 2.0, &mut r2);
+        assert!(!r2.light_changed());
+        assert!(r2.shadows.get("left").is_some_and(|m| m.data.iter().all(|&p| p == 0)));
     }
 }

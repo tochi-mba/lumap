@@ -427,6 +427,7 @@ impl Wonder for Tide {
         }
         self.draw_ledges(out, drive, t);
         finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.7, &self.fade);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 }
 

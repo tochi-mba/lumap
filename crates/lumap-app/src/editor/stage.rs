@@ -230,6 +230,8 @@ pub fn show(
     draw_placed_outputs(ui, &painter, editor, state, avail, format);
     draw_overlaps(ui, &painter, &placed, (origin, scale));
     draw_output_chrome(&painter, editor, monitors, &state.stage_rects);
+    let mark_clicked =
+        draw_stage_trouble_marks(ui, &painter, editor, &state.stage_rects, avail, actions);
     state.ghost.paint_stage(&painter, &state.stage_rects);
     paint_stage_preview_and_flash(
         ui,
@@ -249,7 +251,9 @@ pub fn show(
         paint_pointer_words(ui.ctx(), avail, intent.at, &intent.words);
     }
 
-    handle_stage_interaction(&response, editor, state, monitors, scale);
+    if !mark_clicked {
+        handle_stage_interaction(&response, editor, state, monitors, scale);
+    }
     menu::show(&response, editor, state, monitors, actions);
 }
 
@@ -720,6 +724,110 @@ fn handle_stage_interaction(
     }
 }
 
+/// Where and how to place a surface's missing-content mark in an editor view.
+pub(super) struct TroublePlace<'a> {
+    pub(super) scope: &'a str,
+    pub(super) surface: &'a str,
+    pub(super) bounds: Rect,
+    pub(super) clip: Rect,
+    pub(super) draw: bool,
+}
+
+/// Accessible name for a surface whose content cannot be shown, e.g. `"Door: its film is missing"`.
+#[must_use]
+pub(super) fn trouble_mark_label(surface_id: &str, why: &str) -> String {
+    format!("{surface_id}: {}", why.trim_end_matches('.'))
+}
+
+/// Places a readable, clickable trouble mark with warning icon and reason over a surface in
+/// an editor view, clamped inside `place.clip`. Never drawn on a projector.
+pub(super) fn paint_trouble_mark(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    editor: &mut Editor,
+    actions: &mut super::panels::Actions,
+    trouble: &lumap_session::state::content_trouble::ContentTrouble,
+    place: TroublePlace<'_>,
+) -> bool {
+    let accent = crate::theme::LIVE;
+    let (icon_side, pad_x, pad_y, gap) = (14.0_f32, 6.0_f32, 4.0_f32, 5.0_f32);
+    let show_why = place.bounds.height() >= 48.0 && place.clip.width() >= 180.0;
+    let text = if show_why {
+        format!("No picture: {}\n{}", trouble.id, trouble.why)
+    } else {
+        format!("No picture: {}", trouble.id)
+    };
+    let max_w = (place.clip.width() - icon_side - gap - pad_x * 2.0 - 8.0).clamp(80.0, 320.0);
+    let galley = painter.layout(text, egui::FontId::proportional(11.5), accent, max_w);
+    let size = Vec2::new(
+        icon_side + gap + galley.size().x + pad_x * 2.0,
+        icon_side.max(galley.size().y) + pad_y * 2.0,
+    );
+    let (min_x, min_y) = (place.clip.left() + 4.0, place.clip.top() + 4.0);
+    let max_x = (place.clip.right() - size.x - 4.0).max(min_x);
+    let max_y = (place.clip.bottom() - size.y - 4.0).max(min_y);
+    let c = place.bounds.center();
+    let tl = Pos2::new((c.x - size.x * 0.5).clamp(min_x, max_x), (c.y - size.y * 0.5).clamp(min_y, max_y));
+    let pill = Rect::from_min_size(tl, size);
+    if place.draw {
+        painter.rect_filled(pill, 4.0, crate::theme::INK);
+        painter.rect_stroke(pill, 4.0, Stroke::new(1.2, accent), egui::StrokeKind::Inside);
+        let ir = Rect::from_min_size(Pos2::new(pill.left() + pad_x, pill.center().y - icon_side * 0.5), Vec2::splat(icon_side));
+        crate::theme::icons::paint_icon(painter, ir, crate::theme::icons::Icon::Warning, accent);
+        painter.galley(Pos2::new(ir.right() + gap, pill.center().y - galley.size().y * 0.5), galley, accent);
+    }
+    let a11y = trouble_mark_label(place.surface, &trouble.why);
+    let is_file = editor.project.source(&trouble.id).is_some_and(|s| s.kind.path().is_some());
+    let hover = if is_file { format!("{}\nClick to find the missing file.", trouble.said()) } else { trouble.said() };
+    let id = ui.make_persistent_id(("trouble-mark", place.scope, place.surface));
+    let resp = ui.interact(pill, id, Sense::click()).on_hover_text(hover);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &a11y));
+    if !resp.clicked() {
+        return false;
+    }
+    editor.extra_selected.clear();
+    if is_file {
+        editor.selection = Selection::Surface { id: place.surface.to_owned(), mask: None };
+        actions.relink_source = Some(trouble.id.clone());
+    } else {
+        editor.selection = Selection::Source(trouble.id.clone());
+    }
+    true
+}
+
+fn draw_stage_trouble_marks(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    editor: &mut Editor,
+    stage_rects: &[(String, Rect)],
+    clip: Rect,
+    actions: &mut super::panels::Actions,
+) -> bool {
+    let mut clicked = false;
+    for (out_id, sr) in stage_rects {
+        let map = super::handles::Mapping { rect: *sr };
+        let clipped = painter.with_clip_rect(*sr);
+        let troubled: Vec<_> = editor
+            .project
+            .surfaces_for_output(out_id)
+            .filter(|s| s.visible)
+            .filter_map(|s| Some((s.id.clone(), s.warp.clone(), editor.trouble_with(&s.source)?)))
+            .collect();
+        for (surface, warp, trouble) in troubled {
+            super::handles_draw::draw_wireframe(&clipped, &map, &warp, &[], None, crate::theme::LIVE);
+            let mut bounds = Rect::NOTHING;
+            for p in warp.points() {
+                bounds.extend_with(map.to_screen(p));
+            }
+            if bounds.is_finite() {
+                let place = TroublePlace { scope: "stage", surface: &surface, bounds, clip, draw: true };
+                clicked |= paint_trouble_mark(ui, painter, editor, actions, &trouble, place);
+            }
+        }
+    }
+    clicked
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
@@ -792,5 +900,67 @@ mod tests {
             display_words(&["left", "right"], None),
             "Shows projector \"left\", \"right\""
         );
+    }
+
+    #[test]
+    fn trouble_mark_label_names_surface_and_reason() {
+        assert_eq!(
+            trouble_mark_label("Door", "its film is missing."),
+            "Door: its film is missing"
+        );
+        assert_eq!(
+            trouble_mark_label("logo", "the file poster.png is missing"),
+            "logo: the file poster.png is missing"
+        );
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn missing_content_mark_shows_and_relinks_in_every_view() {
+        use super::super::canvas::{show as show_canvas, CanvasView};
+        use super::super::panels::Actions;
+        use egui_kittest::kittest::{NodeT, Queryable};
+        use lumap_core::project::{demo_project, Placement, Source, SourceKind};
+        let fmt = wgpu::TextureFormat::Bgra8Unorm;
+        for view in [CanvasView::Projector, CanvasView::WholeRoom, CanvasView::Stage] {
+            let mut project = demo_project();
+            project.outputs[1].placement = Some(Placement { monitor: "DISPLAY1".into(), x: 0, y: 0 });
+            project.sources.push(Source {
+                id: "poster".into(),
+                kind: SourceKind::Image { path: "no-such-folder/poster.png".into() },
+            });
+            project.surface_mut("logo").unwrap().source = "poster".into();
+            let mut ed = Editor::new(project, None);
+            ed.sources.sync(&ed.project);
+            for _ in 0..100 {
+                if ed.trouble_with("poster").is_some() {
+                    break;
+                }
+                ed.poll_sources(false);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            ed.scans.put(lumap_session::scan::map_room::scan_of("right", &[]));
+            assert!(ed.trouble_with("poster").is_some());
+            let mons = vec![MonitorInfo { name: "DISPLAY1".into(), x: 0, y: 0, width: 1920, height: 1080, scale: 1.0 }];
+            let st = CanvasState { view, output: Some("right".into()), ..CanvasState::default() };
+            let mut h = egui_kittest::Harness::builder().with_size(Vec2::new(1200.0, 720.0)).build_ui_state(
+                move |ui, (ed, st, act): &mut (Editor, CanvasState, Actions)| {
+                    if st.is_stage() {
+                        show(ui, ed, st, &mons, Some("DISPLAY1"), fmt, act);
+                    } else {
+                        show_canvas(ui, ed, st, fmt, act);
+                    }
+                },
+                (ed, st, Actions::default()),
+            );
+            h.run_steps(3);
+            let node = h.get_by_label_contains("logo: ");
+            assert!(node.rect().width() >= 40.0 && node.rect().height() >= 18.0);
+            node.click();
+            h.run_steps(2);
+            let (ed, _, act) = h.state();
+            assert_eq!(act.relink_source.as_deref(), Some("poster"), "view {view:?}");
+            assert_eq!(ed.selection, Selection::Surface { id: "logo".into(), mask: None });
+        }
     }
 }

@@ -254,13 +254,14 @@ fn bauble(fir: &mut Sheet<Rgb>, at: At, r: f32, colour: Rgb) {
     );
 }
 
-/// Papers and ribbons.
+/// Papers and ribbons (index 1 is blue, skipped on warm trees).
 const GIFTS: [(Rgb, Rgb); 4] = [
     ([0.75, 0.06, 0.07], [1.0, 0.8, 0.35]),
     ([0.06, 0.36, 0.62], [0.9, 0.9, 0.95]),
     ([0.10, 0.50, 0.20], [0.95, 0.15, 0.12]),
     ([0.90, 0.72, 0.35], [0.75, 0.06, 0.08]),
 ];
+const WARM_GIFTS: [(Rgb, Rgb); 3] = [GIFTS[0], GIFTS[2], GIFTS[3]];
 /// Baubles on a coloured tree; a warm one has only the first two.
 const BAUBLES: [Rgb; 4] = [
     [0.95, 0.09, 0.07],
@@ -310,8 +311,9 @@ fn stand(c: &Canvas, coloured: bool) -> Stand {
             (0.02, 0.16, 0.10),
             (-0.10, 0.13, 0.17),
         ];
+        let gift_pool: &[(Rgb, Rgb)] = if coloured { &GIFTS } else { &WARM_GIFTS };
         for (i, (u, across, up)) in gifts.into_iter().enumerate() {
-            let (paper, ribbon) = GIFTS[(i + k) % GIFTS.len()];
+            let (paper, ribbon) = gift_pool[(i + k) % gift_pool.len()];
             let foot = (middle + u * wide, ay - 0.030 + 0.004 * i as f32);
             let size = (across * wide * 0.85, up * wide * 0.95);
             gift(&mut fir, foot, size, paper, ribbon);

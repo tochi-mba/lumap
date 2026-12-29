@@ -349,7 +349,12 @@ impl Editor {
                 service,
                 payload_json,
             } => self.execute_webhook_action(from, (target_id, service, payload_json), notes),
-            RuleAction::PathLight { .. } if self.night_status().asleep => {
+            RuleAction::PathLight { .. }
+                if self.night_status().asleep
+                    && !self.show_mode
+                    && !self.project.blackout
+                    && self.project.night_mode.movement_wakes_at_night =>
+            {
                 self.trigger_path_light_from_rule(action, now_s);
             }
             _ => {}

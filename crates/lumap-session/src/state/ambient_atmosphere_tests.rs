@@ -542,3 +542,44 @@ fn nowhere_to_put_it_makes_nothing() {
     assert_eq!(lay_atmosphere(&mut p, AmbientPreset::WarmRoom, &flat), 0);
     assert!(p.ambient.pieces.is_empty() && !p.ambient.enabled);
 }
+
+#[test]
+fn warm_room_places_by_part_skipping_switch_and_hidden() {
+    use lumap_core::autoshow::SurfacePart;
+    use std::collections::BTreeMap;
+
+    let mut p = demo_project();
+    let mut switch = p.surfaces[0].clone();
+    switch.id = "light_switch".into();
+    switch.warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad {
+        corners: [
+            lumap_core::geom::Vec2::new(0.0, 0.0),
+            lumap_core::geom::Vec2::new(0.05, 0.0),
+            lumap_core::geom::Vec2::new(0.05, 0.05),
+            lumap_core::geom::Vec2::new(0.0, 0.05),
+        ],
+    });
+    let mut hidden = p.surfaces[0].clone();
+    hidden.id = "hidden_wall".into();
+    hidden.visible = false;
+    let wall_id = p.surfaces[0].id.clone();
+    let read_id = p.surfaces[1].id.clone();
+    p.surfaces.insert(0, hidden);
+    p.surfaces.insert(0, switch);
+
+    let parts = BTreeMap::from([
+        ("light_switch".into(), SurfacePart::Spark),
+        ("hidden_wall".into(), SurfacePart::Stage),
+        (wall_id.clone(), SurfacePart::Stage),
+        (read_id.clone(), SurfacePart::ReadingPlace),
+    ]);
+    let made =
+        lay_atmosphere_with_parts(&mut p, AmbientPreset::WarmRoom, &flat, When::default(), &parts);
+    assert!(made >= 2);
+    assert_eq!(p.ambient.pieces[0].surface, wall_id);
+    assert!(p
+        .ambient
+        .pieces
+        .iter()
+        .all(|q| q.surface != "light_switch" && q.surface != "hidden_wall"));
+}

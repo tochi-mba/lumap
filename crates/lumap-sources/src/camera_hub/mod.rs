@@ -29,6 +29,7 @@ use crate::live_input::camera::{
     self, CameraBackend, CameraControls, CameraInfo, CameraStream, Reopener, LOOK,
 };
 use crate::Frame;
+use lumap_core::camera_backoff::{CameraBackoffBook, FailureKind};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -171,6 +172,10 @@ pub struct CameraHub {
     lent: Lent,
     /// Who uses which camera now, by the key it is opened by.
     users: Vec<(String, User)>,
+    /// Exponential retry backoff and handover deduplication for secondary cameras. Kept apart
+    /// from `wanted` so releasing a failed backup camera in [`Self::tick`] never erases its
+    /// rest timer.
+    backoff: CameraBackoffBook,
 }
 
 /// Gives what can be set on the camera opened by a key.
@@ -227,6 +232,7 @@ impl CameraHub {
             viewed: None,
             lent: Lent::default(),
             users: Vec::new(),
+            backoff: CameraBackoffBook::new(),
         }
     }
 
@@ -303,6 +309,7 @@ impl CameraHub {
         self.list();
         for w in &mut self.wanted {
             w.camera.hurry();
+            self.backoff.reset_camera(w.camera.device());
         }
     }
 
@@ -454,6 +461,9 @@ impl CameraHub {
         }
         wanted.camera.poll(&self.backend, now);
         let stream = wanted.camera.stream().cloned();
+        if stream.as_ref().is_some_and(|s| s.error().is_none()) && wanted.problem().is_none() {
+            self.backoff.record_success(device);
+        }
         match &stream {
             Some(s) if wanted.watch.as_ref().is_some_and(|w| w.on(s)) => {}
             Some(s) => wanted.watch = Some(camera::Watch::new(s)),
@@ -520,6 +530,58 @@ impl CameraHub {
             .filter_map(|w| w.camera.look_again(now))
             .chain(self.looking().then_some(LOOK))
             .min()
+    }
+
+    /// Records a failure for a secondary/backup camera so it rests with exponential backoff
+    /// even after [`Self::tick`] drops it from active streams. Auth failures rest much longer
+    /// to avoid locking out network camera accounts. Returns the rest duration in seconds.
+    pub fn record_backup_failure(&mut self, device: &str, now_secs: f64, problem: &str) -> f64 {
+        let kind = if matches!(Reason::of(problem), Reason::WantsPassword) {
+            FailureKind::AuthRejected
+        } else {
+            FailureKind::OpenOrDrop
+        };
+        self.backoff.record_failure(device, now_secs, kind)
+    }
+
+    /// Clears backoff for a secondary/backup camera after it opens and delivers pictures cleanly.
+    pub fn record_backup_success(&mut self, device: &str) {
+        self.backoff.record_success(device);
+    }
+
+    /// Manually resets backoff for `device` (for example after editing credentials or pressing
+    /// retry).
+    pub fn reset_backoff(&mut self, device: &str) {
+        self.backoff.reset_camera(device);
+    }
+
+    /// True while secondary camera `device` is resting after a failure at `now_secs`.
+    #[must_use]
+    pub fn is_resting(&self, device: &str, now_secs: f64) -> bool {
+        self.backoff.is_resting(device, now_secs)
+    }
+
+    /// Seconds left before secondary camera `device` may be retried (`0.0` when ready).
+    #[must_use]
+    pub fn remaining_rest_secs(&self, device: &str, now_secs: f64) -> f64 {
+        self.backoff.remaining_rest_secs(device, now_secs)
+    }
+
+    /// Picks the first backup camera candidate not currently resting at `now_secs`.
+    #[must_use]
+    pub fn pick_backup<'a>(&self, candidates: &'a [String], now_secs: f64) -> Option<&'a str> {
+        self.backoff.pick_backup(candidates, now_secs)
+    }
+
+    /// Returns the handover status line once when switching to `backup_camera` during an
+    /// active main-camera outage; returns `None` if already announced for that camera.
+    pub fn announce_handover_once(&mut self, backup_camera: &str) -> Option<String> {
+        self.backoff.announce_handover_once(backup_camera)
+    }
+
+    /// Clears the handover announcement once the main camera recovers.
+    pub fn clear_outage(&mut self) {
+        self.backoff.clear_outage();
     }
 
     /// Closes every stream nothing used during this app frame. UI camera consumers request

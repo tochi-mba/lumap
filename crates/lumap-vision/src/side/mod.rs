@@ -12,6 +12,7 @@
 pub mod carry;
 pub mod choose;
 pub mod corner;
+pub mod crossings_quad;
 pub mod fit;
 pub mod peaks;
 pub mod vote;

@@ -220,6 +220,13 @@ impl Kept {
         let folder = path.parent().unwrap_or(path);
         self.dead_folders.retain(|d| d != folder);
     }
+
+    /// Restores rig changes after a queued background write failed.
+    pub fn restore_failed(&mut self, patches: Vec<ParamPatch>, ambient: bool, rules: bool) {
+        self.patches = patches;
+        self.ambient = ambient;
+        self.rules = rules;
+    }
 }
 
 /// Puts `from`'s ambient scene, and the sources made for its pieces, into `show`; every other
@@ -469,7 +476,7 @@ impl Editor {
             return false;
         }
         let wrote_rig = if self.kept.waiting() {
-            self.write_kept_once()
+            self.write_kept_once(true)
         } else {
             true
         };
@@ -551,11 +558,13 @@ impl Editor {
         if !settled {
             return false;
         }
-        self.write_kept_once()
+        self.write_kept_once(now.is_infinite())
     }
 
-    /// Performs a single write of the open show's pending live rig settings (no retry loop).
-    fn write_kept_once(&mut self) -> bool {
+    /// Queues a single write of pending live rig settings on the background writer thread.
+    /// When `sync` is true (leaving show mode or closing), waits for the write to finish.
+    fn write_kept_once(&mut self, sync: bool) -> bool {
+        self.poll_disk_writer(Instant::now());
         if let Some(path) = self.path.clone() {
             // Both files are read and written again below: what either still holds that belongs
             // to this computer is on its disk first, or they stay as they are for now.
@@ -584,65 +593,22 @@ impl Editor {
         let Some(path) = self.path.clone() else {
             return false;
         };
-        let put_into = |file: &Path| {
-            Project::load(file).and_then(|mut show| {
-                show.take_private();
-                for patch in &patches {
-                    if let Err(e) = show.apply_patch(patch) {
-                        log::warn!("not kept in the show: {e}");
-                    }
-                }
-                if ambient {
-                    keep_ambient(&mut show, &self.project);
-                }
-                if rules {
-                    show.rules.clone_from(&self.project.rules);
-                }
-                // An autosave stays the work of the editor that wrote it.
-                autosave::save_keeping_mark(&show, file).map(|()| show)
-            })
-        };
-        let written = put_into(&path);
-        // Edits nobody has saved wait in the autosave: bringing them back must not turn the
-        // projector back to how it was before the show.
         let auto = autosave::autosave_path(&path);
-        if auto.is_file() {
-            if let Err(e) = put_into(&auto) {
-                log::warn!("what was changed live is not in the autosave: {e}");
-            }
+        let job = crate::disk_writer::KeepJob {
+            path: path.clone(),
+            auto,
+            patches,
+            ambient: ambient.then(|| AmbientKeep::from_project(&self.project)),
+            rules: rules.then(|| self.project.rules.clone()),
+            matches_project: Box::new(self.project.clone()),
+        };
+        self.disk_writer
+            .enqueue(crate::disk_writer::WriteJob::Keep(job));
+        if sync {
+            self.flush_disk_writer();
+            return !self.kept.folder_is_dead(&path);
         }
-        match written {
-            Ok(show) => {
-                self.kept.mark_folder_alive(&path);
-                log::info!(
-                    "kept {settings}{}{} changed live in {}",
-                    if ambient {
-                        " and the ambient scene"
-                    } else {
-                        ""
-                    },
-                    if rules { " and the rules" } else { "" },
-                    path.display(),
-                    settings = count(patches.len(), "projector setting")
-                );
-                if show == self.project {
-                    self.dirty = false;
-                    self.drop_autosave();
-                }
-                true
-            }
-            Err(e) => {
-                self.kept.mark_folder_dead(&path);
-                // Put the rig changes back and stash into fallback so nothing is lost.
-                self.kept.patches = patches;
-                self.kept.ambient = ambient;
-                self.kept.rules = rules;
-                self.stash_left_show(None);
-                self.status = format!("what was changed live was not saved: {e}");
-                log::warn!("{}", self.status);
-                false
-            }
-        }
+        true
     }
 
     /// Goes live the way a room that has just started by itself must: show mode with every

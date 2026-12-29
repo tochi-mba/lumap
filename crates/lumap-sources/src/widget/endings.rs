@@ -345,4 +345,113 @@ mod tests {
         }
         assert_eq!(rises, 1, "at most one gentle swell");
     }
+
+    fn mean_luma(frame: &crate::Frame) -> f32 {
+        let mut sum = 0.0_f64;
+        let px = frame.rgba.chunks_exact(4);
+        let n = px.len().max(1) as f64;
+        for p in px {
+            let a = f64::from(p[3]) / 255.0;
+            let l = (0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]))
+                / 255.0;
+            sum += l * a;
+        }
+        (sum / n) as f32
+    }
+
+    fn count_flash_reversals(lumas: &[f32]) -> u32 {
+        let mut reversals = 0_u32;
+        let mut last_dir = 0_i8;
+        let mut anchor = lumas.first().copied().unwrap_or(0.0);
+        for &l in lumas.iter().skip(1) {
+            let delta = l - anchor;
+            if delta.abs() >= 0.05 {
+                let dir = if delta > 0.0 { 1 } else { -1 };
+                if last_dir != 0 && dir != last_dir {
+                    reversals += 1;
+                }
+                last_dir = dir;
+                anchor = l;
+            }
+        }
+        reversals
+    }
+
+    #[test]
+    fn rendered_timer_and_countdown_moments_are_calm_and_reset_ends_done() {
+        use crate::widget::{
+            compose, motion::Motion, peak_of, stage::Stage, Around, WidgetLive, WidgetSource,
+            WidgetTime,
+        };
+        use crate::FrameSource;
+        use lumap_core::project::SourceKind;
+
+        let font = crate::banner::font();
+        let live = WidgetLive::default();
+
+        // Timer Done moment rendered across 4 seconds: never white, < 3 flashes/s.
+        let mut timer = WidgetConfig::preset(WidgetKind::TimerPomodoro);
+        timer.minutes = 1;
+        timer.break_minutes = 5;
+        let mut motion = Motion::default();
+        let mut lumas = Vec::new();
+        for step in 0..=20 {
+            let t = f64::from(step) * 0.2;
+            let time = WidgetTime {
+                elapsed: t,
+                timer: 60.0 + t,
+                ..WidgetTime::sample()
+            };
+            let around = Around {
+                time: &time,
+                light: None,
+                font: font.as_ref(),
+                live: &live,
+            };
+            let scene = compose(&timer, (224, 144), &around, &mut motion);
+            let frame = Stage::default().paint(scene, (224, 144), font.as_ref(), peak_of(&timer), (0, 0));
+            let l = mean_luma(&frame);
+            assert!(l < 0.5, "timer Done frame filled too bright: {l}");
+            lumas.push(l);
+        }
+        assert!(count_flash_reversals(&lumas) <= 2);
+
+        // Countdown arrival celebration across 6 seconds: never white, < 3 flashes/s.
+        let mut cd = WidgetConfig::preset(WidgetKind::Countdown);
+        cd.target_date = "2026-06-09 21:00".into();
+        let mut cd_motion = Motion::default();
+        let mut cd_lumas = Vec::new();
+        for step in 0..=24 {
+            let dt = f64::from(step) * 0.25 - 0.5;
+            let time = WidgetTime {
+                elapsed: 10.0 + f64::from(step) * 0.25,
+                unix: WidgetTime::sample().unix + dt.floor() as i64,
+                ..WidgetTime::sample()
+            };
+            let around = Around {
+                time: &time,
+                light: None,
+                font: font.as_ref(),
+                live: &live,
+            };
+            let scene = compose(&cd, (224, 144), &around, &mut cd_motion);
+            let frame =
+                Stage::default().paint(scene, (224, 144), font.as_ref(), peak_of(&cd), (0, 0));
+            let l = mean_luma(&frame);
+            assert!(l < 0.5, "countdown celebration filled too bright: {l}");
+            cd_lumas.push(l);
+        }
+        assert!(count_flash_reversals(&cd_lumas) <= 2);
+
+        // Reset during a Done moment ends it immediately.
+        let mut src = WidgetSource::new(timer.clone());
+        let _ = src.frame(0.0);
+        let _ = src.frame(60.0);
+        let _ = src.frame(61.0);
+        assert!(matches!(timer_moment(&timer, src.timer()), TimerMoment::Done { .. }));
+        timer.reset += 1;
+        src.configure(&SourceKind::Widget(timer.clone()));
+        assert!(src.timer().abs() < 1e-9);
+        assert!(matches!(timer_moment(&timer, src.timer()), TimerMoment::Running(_)));
+    }
 }

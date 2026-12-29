@@ -279,3 +279,46 @@ fn a_place_says_whether_a_person_gave_it_and_an_older_show_was_found_by_the_came
     let again: ControllerLocation = toml::from_str(&written).unwrap();
     assert_eq!(again, by_hand);
 }
+
+#[test]
+fn forgetting_an_earlier_lamp_keeps_later_numbers_stable_across_save_and_add() {
+    let mut p = demo_project();
+    p.game.set_pad_role("a", ControllerRole::RoomLamp, None);
+    p.game.set_pad_role("b", ControllerRole::RoomLamp, None);
+    p.game.set_pad_role("c", ControllerRole::RoomLamp, None);
+    assert_eq!(
+        (
+            p.game.lamp_number("a"),
+            p.game.lamp_number("b"),
+            p.game.lamp_number("c"),
+        ),
+        (Some(1), Some(2), Some(3))
+    );
+    // Forgetting "a" keeps "b" at #2 and "c" at #3; #1 is now vacant.
+    p.game.forget_pad("a");
+    assert_eq!(
+        (
+            p.game.lamp_number("a"),
+            p.game.lamp_number("b"),
+            p.game.lamp_number("c"),
+        ),
+        (None, Some(2), Some(3))
+    );
+    assert!(!set(&mut p, "/game/lamp/1/rgb", ParamValue::Text("#ff0000".into())));
+    assert!(set(&mut p, "/game/lamp/2/rgb", ParamValue::Text("#00ff00".into())));
+    assert!(set(&mut p, "/game/lamp/3/rgb", ParamValue::Text("#0000ff".into())));
+    assert_eq!(p.game.lamp("b").and_then(|l| l.rgb), Some([0, 255, 0]));
+    assert_eq!(p.game.lamp("c").and_then(|l| l.rgb), Some([0, 0, 255]));
+    // A new lamp "d" takes #4 instead of reusing forgotten #1.
+    p.game.set_pad_role("d", ControllerRole::RoomLamp, None);
+    assert_eq!(p.game.lamp_number("d"), Some(4));
+    // Saving and reloading preserves pinned lamp numbers.
+    let reloaded = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert_eq!(reloaded.game.lamp_number("b"), Some(2));
+    assert_eq!(reloaded.game.lamp_number("c"), Some(3));
+    assert_eq!(reloaded.game.lamp_number("d"), Some(4));
+    assert_eq!(
+        reloaded.game.lamp("c").and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
+}

@@ -191,8 +191,8 @@ impl Held {
             Self::Phone => ["PRESS LAUNCH", "PRESS RESTART", "STEER"],
         };
         words
+            .replace("PRESS SPACE", again)
             .replace("SPACE", launch)
-            .replace("PRESS R", again)
             .replace("LEFT RIGHT", choose)
             .replace("PRESS LAUNCH TO LAUNCH", "PRESS LAUNCH")
     }
@@ -388,9 +388,9 @@ mod tests {
         assert_eq!(Held::Keys.words(how), how);
         let pad = Held::Pad.words(how);
         assert_eq!(pad, "STICK TO CHOOSE - CROSS OR A TO START");
-        assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - CROSS OR A");
+        assert_eq!(Held::Pad.words("TIE - PRESS SPACE"), "TIE - CROSS OR A");
         assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
-        assert_eq!(Held::Phone.words("TIE - PRESS R"), "TIE - PRESS RESTART");
+        assert_eq!(Held::Phone.words("TIE - PRESS SPACE"), "TIE - PRESS RESTART");
     }
 
     #[test]

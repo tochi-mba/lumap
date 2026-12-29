@@ -141,9 +141,11 @@ pub(super) fn offer(ui: &mut egui::Ui, refused: Option<&str>, actions: &mut Acti
     ui.horizontal_wrapped(|ui| {
         let button =
             egui::Button::new(RichText::new(PARTY_NOW).family(crate::theme::strong_family()));
-        let pressed = ui
-            .add_enabled(refused.is_none(), button)
-            .on_disabled_hover_text(refused.unwrap_or_default());
+        let pressed = crate::editor::panels::with_term_description(
+            ui.add_enabled(refused.is_none(), button)
+                .on_disabled_hover_text(refused.unwrap_or_default()),
+            PARTY_NOW,
+        );
         actions.party |= pressed.clicked();
         ui.label(
             RichText::new(
@@ -552,6 +554,9 @@ impl LumapApp {
                             .on_hover_text(
                                 "Saves the party's show to a file of its own. Pressed early, \
                                  keeps the show made to your songs once it exists.",
+                            )
+                            .on_disabled_hover_text(
+                                "Already waiting to save the party's show once it is made.",
                             )
                             .clicked();
                     }

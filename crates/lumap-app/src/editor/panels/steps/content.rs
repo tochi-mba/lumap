@@ -15,6 +15,8 @@ pub use super::content_widgets::WidgetGroup;
 pub use super::content_widgets::WidgetPreset;
 use super::library_menu::LibraryMenu;
 use super::{content_drop, content_widgets};
+#[path = "remix_ui.rs"]
+pub(crate) mod remix_ui;
 #[path = "wall_apps_ui.rs"]
 pub(crate) mod wall_apps_ui;
 use eframe::egui::{self, RichText};
@@ -63,7 +65,7 @@ pub const SOLID_PRESETS: [(&str, &str, [f32; 4], f32, f32); 3] = [
         DEFAULT_SOFT_EDGE_PCT,
     ),
     (
-        "Candlelight",
+        "Soft candlelight",
         "Deep 1800 K candlelight with wide soft edge",
         [1.0, 0.65, 0.34, 1.0],
         1800.0,
@@ -166,6 +168,7 @@ pub struct LibraryState {
     /// The tile pressed while the show had no projector: offered again once it has one.
     asked: Option<Tile>,
     prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
+    pub(crate) remix: remix_ui::RemixState,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -297,6 +300,7 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
     }
     let (mut added, mut last) = (false, String::new());
     if editor.edit_named(scope_label("Put content", surfaces), |p| {
+        let mut fresh_shared: Option<String> = None;
         for (sid, kind) in pairs {
             let fixed = match tile {
                 Tile::White => Some("light-white"),
@@ -305,11 +309,14 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
                 Tile::BorrowColour => Some("borrow-colour"),
                 _ => None,
             };
-            // Each widget tile placed on a surface gets its own Source so changing one
-            // surface's widget never mutates another's. Sharing is explicit via the inspector.
+            // Each widget tile gets its own Source; creatures (pets and 3D illusions) never reuse
+            // an existing Source, while multiple surfaces selected in one click share the new one.
             let is_widget = matches!(tile, Tile::Widget(_));
+            let is_creature = matches!(tile, Tile::Pet | Tile::Illusion(_));
             let existing_id = if is_widget {
                 None
+            } else if is_creature {
+                fresh_shared.clone()
             } else {
                 p.sources
                     .iter()
@@ -332,6 +339,9 @@ pub(super) fn apply_to_all(editor: &mut Editor, tile: &Tile, surfaces: &[String]
                     kind,
                 });
                 added = true;
+                if is_creature {
+                    fresh_shared = Some(fresh.clone());
+                }
                 fresh
             });
             apply_light_extra_for_tile(p, &source_id, tile);
@@ -551,6 +561,7 @@ pub fn library_contents(
     );
     let (clicked, animated_visible, _) =
         render_library_scroll(ui, editor, state, canvas, actions, &query, now, &mut menu);
+    remix_ui::apply_menu_pick(editor, &mut state.library.remix, &mut menu);
     menu.apply(editor, canvas, actions);
     if let Some(t) = clicked {
         press_tile_at(editor, canvas, &mut state.library, t, now);
@@ -603,14 +614,7 @@ fn render_library_header(
     let scope = crate::theme::notice(ui, &apply_to_text, color)
         .on_hover_text("Drag onto the canvas to target one surface.");
     crate::editor::ghost_overlay::Destination::Library.point(&scope);
-    if editor.project.outputs.is_empty()
-        && ui
-            .small_button("Go to Rig")
-            .on_hover_text("Add a projector in Rig first")
-            .clicked()
-    {
-        actions.open_stage_view = true;
-    }
+    content_drop::render_no_projector_prompt(ui, editor, state, actions);
     super::content_features::warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
     ui.add_space(4.0);
@@ -671,6 +675,8 @@ fn render_library_scroll(
         .id_salt("lumap-library-tiles")
         .auto_shrink([false, true])
         .show(ui, |ui| {
+            remix_ui::panel(ui, editor, &mut state.library.remix);
+            shown |= remix_ui::mine_section(ui, editor, &mut state.library.remix, query);
             {
                 let mut take = |(s, c): (bool, Option<Tile>)| {
                     shown |= s;

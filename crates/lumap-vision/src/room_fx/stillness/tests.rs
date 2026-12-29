@@ -18,7 +18,7 @@ fn room() -> RoomFields {
             0
         }
     });
-    let shelf = feature(FeatureKind::Ledge, 0.125, 90.0 / 135.0, 0.875, 94.0 / 135.0);
+    let shelf = feature(FeatureKind::Ledge, 0.125, 88.0 / 135.0, 0.875, 92.0 / 135.0);
     fields(SIZE, Some(&edges), None, None, &[shelf])
 }
 

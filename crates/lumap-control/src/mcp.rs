@@ -229,6 +229,9 @@ fn ambient_tool_definitions() -> Vec<Value> {
 #[must_use]
 pub fn tool_list(profile: McpProfile) -> Value {
     let mut tools = tool_definitions().as_array().cloned().unwrap_or_default();
+    if profile != McpProfile::Companion {
+        tools.push(crate::mcp_make::tool_definition());
+    }
     tools.extend(crate::mcp_tools::generated_tools(profile));
     Value::Array(tools)
 }
@@ -379,6 +382,9 @@ fn handle_tools_call(
     if name == crate::mcp_preview::PREVIEW_TOOL {
         return start_preview(id_val, &args, profile);
     }
+    if name == crate::mcp_make::MAKE_TOOL {
+        return crate::mcp_make::handle_outcome(id_val, &args, state, profile);
+    }
     match crate::mcp_tools::parse_command(profile, name, &args) {
         Ok(Some(cmd)) => {
             let (queued, wait) = crate::mcp_tools::start_bus(id_val, cmd);
@@ -505,9 +511,7 @@ fn call_read_tool(
         }
         "companion_view" => {
             let Some(bytes) = view_png.filter(|b| !b.is_empty()) else {
-                return Err(
-                    "companion view is not rendered yet; enable Companion Mode first".into(),
-                );
+                return Err(crate::web::companion_view_unavailable_reason(state).into());
             };
             let encoded = encode_base64(bytes);
             Ok((
@@ -970,5 +974,25 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn mcp_companion_view_reports_no_recent_ask_reason() {
+        let state = RemoteState {
+            companion: Some(json!({
+                "enabled": true,
+                "vision": { "enabled": true, "mode": "live_camera" },
+                "permissions": { "allow_camera_view": true }
+            })),
+            ..RemoteState::default()
+        };
+        let req = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"companion_view","arguments":{}}}"#;
+        let out = handle_json_rpc_pure(req, &state, None);
+        let resp = out.response.unwrap();
+        assert_eq!(resp["result"]["isError"], true);
+        assert_eq!(
+            resp["result"]["content"][0]["text"],
+            crate::web::NO_RECENT_ASK_REASON
+        );
     }
 }

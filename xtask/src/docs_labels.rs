@@ -567,26 +567,59 @@ pub fn is_for_tests(name: &str) -> bool {
     stem.split('_').any(|part| part == "tests") || stem.ends_with("_test") || stem == "testroom"
 }
 
-/// Rust `source` without the modules of tests written in it. One in a file of its own
-/// (`mod tests;`) says nothing here, and what comes after either is still read.
+/// Rust `source` without the modules or functions of tests written in it, including indented
+/// `#[cfg(test)]` items inside `impl` blocks. One in a file of its own (`mod tests;`) says
+/// nothing here, and what comes after either is still read.
 #[must_use]
 pub fn without_tests(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
     let mut lines = source.lines();
     while let Some(line) = lines.next() {
-        if line != "#[cfg(test)]" {
+        let trimmed = line.trim_start();
+        if trimmed != "#[cfg(test)]" {
             out.push_str(line);
             out.push('\n');
             continue;
         }
-        // Past its other attributes, one of which may take several lines.
-        let item = lines
-            .by_ref()
-            .find(|l| !l.starts_with("#[") && !l.starts_with(' ') && *l != ")]");
-        // rustfmt puts the end of an item at the edge of the file, also when its arguments take
-        // several lines.
-        if item.is_some_and(|l| l.ends_with(['{', '('])) {
-            lines.by_ref().find(|l| *l == "}");
+        let indent = line.len() - trimmed.len();
+        // Skip additional attributes (including multi-line ones) until the item header.
+        let mut attr_depth = 0isize;
+        let item = lines.by_ref().find(|l| {
+            let t = l.trim();
+            if attr_depth > 0 {
+                attr_depth += t.matches('(').count() as isize - t.matches(')').count() as isize;
+                return false;
+            }
+            if t.starts_with("#[") {
+                attr_depth += t.matches('(').count() as isize - t.matches(')').count() as isize;
+                return false;
+            }
+            !t.is_empty() && !t.starts_with("//")
+        });
+        // Skip the body of a braced item (including multi-line signatures) until matching `}`.
+        if let Some(head) = item {
+            let t = head.trim_end();
+            if t.ends_with(['{', '(']) {
+                let mut saw_open = t.ends_with('{');
+                let mut depth = i32::from(saw_open);
+                for body_line in lines.by_ref() {
+                    let bt = body_line.trim_start();
+                    let bindent = body_line.len() - bt.len();
+                    if !saw_open {
+                        if body_line.trim_end().ends_with('{') {
+                            saw_open = true;
+                            depth = 1;
+                        } else if body_line.trim_end().ends_with(';') {
+                            break;
+                        }
+                        continue;
+                    }
+                    depth += bt.matches('{').count() as i32 - bt.matches('}').count() as i32;
+                    if depth <= 0 || (bindent == indent && bt == "}") {
+                        break;
+                    }
+                }
+            }
         }
     }
     out

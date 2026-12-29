@@ -347,11 +347,30 @@ fn the_curve_grid_is_set_beside_make_it_curved_and_not_under_precise() {
         panic!("still curved after second Apply patches")
     };
     assert_eq!((after_second.cols, after_second.rows), (3, 3));
+    assert_eq!(after_second, after_first.resample(3, 3).unwrap());
+    assert!(
+        after_second.evaluate(0.5, 0.5).distance(mid) > 0.02,
+        "second Apply patches must keep the bend, not flatten it"
+    );
     assert!(
         h.get_by_label("Apply patches")
             .accesskit_node()
             .is_disabled(),
         "Apply patches waits until steppers differ"
+    );
+
+    // Switching to a quad, editing its stepper, and returning to the curve reloads (3, 3).
+    h.state_mut().editor.select_surface("wall-right", false);
+    settle(&mut h);
+    h.state_mut().panels.mesh_cols = 5;
+    h.state_mut().panels.mesh_rows = 6;
+    settle(&mut h);
+    h.state_mut().editor.select_surface("wall-left", false);
+    settle(&mut h);
+    assert_eq!(
+        (h.state().panels.mesh_cols, h.state().panels.mesh_rows),
+        (3, 3),
+        "returning to a curve reloads its own patch counts"
     );
 }
 

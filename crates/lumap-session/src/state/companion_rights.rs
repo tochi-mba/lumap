@@ -16,7 +16,7 @@ use lumap_core::companion::ambient::AmbientOp;
 use lumap_core::companion::rights::{
     command_right, command_right_with, companion_command_right, local_intent_changes_room,
     local_intent_right, may_say_yes, spend_right, CompanionAsker, CompanionRight,
-    GUEST_CHANGE_COOLDOWN_SECS,
+    GUEST_CHANGE_COOLDOWN_SECS, SPOKEN_YES_NEEDS_TAP,
 };
 use lumap_core::companion::understand::LocalIntent;
 use lumap_core::companion::{CompanionCommand, CompanionMood};
@@ -321,7 +321,7 @@ impl Editor {
             self.bus
                 .companion_ask
                 .as_ref()
-                .filter(|_| !may_say_yes(ask.asker))
+                .filter(|_| !may_say_yes(ask.asker, ask.asker))
                 .map(|waiting| ask_busy_sentence(&waiting.says))
         };
         if let Some(why) = refusal {
@@ -397,12 +397,17 @@ impl Editor {
                 (not_mine_reply_varied(&listing, v), Listener::Nobody)
             }
         };
+        let speak_to_guest = listener == Listener::Local
+            && self.project.companion.allow_speak_to_guests;
         self.companion
             .tell
             .push_turn(TellSpeaker::You, from, text.to_string(), false, None, None);
         self.companion
             .tell
-            .push_turn(TellSpeaker::Companion, from, reply, false, None, None);
+            .push_turn(TellSpeaker::Companion, from, reply.clone(), false, None, None);
+        if speak_to_guest {
+            self.speak_companion_reply(&reply, None, Some(8.0));
+        }
         if let Some(turn) = self.companion.tell.turns.back_mut() {
             turn.asker = Some(asker);
         }
@@ -498,7 +503,7 @@ impl Editor {
             }
             true
         } else if says_no(text) {
-            if may_say_yes(asker) {
+            if may_say_yes(asker, CompanionAsker::Owner) {
                 self.decline_companion_ask();
             } else if asker.is_guest() {
                 let why = "Only the owner can answer that.".to_string();
@@ -533,7 +538,7 @@ impl Editor {
         now: f64,
     ) -> Result<bool, String> {
         // Somebody who may not answer is told that, whichever question waits.
-        if may_say_yes(asker) && (says_yes(text) || says_no(text)) {
+        if may_say_yes(asker, CompanionAsker::Owner) && (says_yes(text) || says_no(text)) {
             if self.expire_companion_ask(now) {
                 return Err(LAPSED.into());
             }
@@ -564,7 +569,7 @@ impl Editor {
         id: Option<u64>,
         now: f64,
     ) -> Result<(), String> {
-        if !may_say_yes(by) {
+        if !may_say_yes(by, CompanionAsker::Owner) {
             return Err("Only the owner can say yes to that.".into());
         }
         if self.expire_companion_ask(now) {
@@ -572,6 +577,12 @@ impl Editor {
         }
         if id.is_some() && self.bus.companion_ask.as_ref().map(|a| a.id) != id {
             return Err(STALE_ANSWER.into());
+        }
+        let Some(waiting) = self.bus.companion_ask.as_ref() else {
+            return Err("Nothing is waiting for a yes.".into());
+        };
+        if !may_say_yes(by, waiting.asker) {
+            return Err(SPOKEN_YES_NEEDS_TAP.into());
         }
         let Some(ask) = self.bus.companion_ask.take() else {
             return Err("Nothing is waiting for a yes.".into());
@@ -727,6 +738,16 @@ impl Editor {
             RemoteCommand::AssistantApprove { id, allow } => {
                 self.answer_copilot_card_as(id, allow, asker, who)
             }
+            RemoteCommand::Param(p) if p.address.to_string() == "/ambient/friends" => {
+                self.friends_from_remote(&p.value, asker, who.as_deref())
+            }
+            RemoteCommand::Notify {
+                topic,
+                title,
+                body,
+                color,
+                written,
+            } => self.notify_from_remote(topic, title, body, color, written, asker, who.as_deref(), now),
             RemoteCommand::TrackpadKeyboard(tk) => {
                 self.run_trackpad_keyboard_command_as(tk, Some((asker, who)), now)
             }
@@ -885,3 +906,8 @@ mod tests;
 #[allow(clippy::unwrap_used)]
 #[path = "companion_guest_tests.rs"]
 mod guest_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "companion_spoken_yes_tests.rs"]
+mod spoken_yes_tests;

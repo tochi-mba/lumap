@@ -1,5 +1,5 @@
 //! The Active Play banner over the canvas while the built-in game has the wall: score and
-//! wave, Launch, Pause or Resume, Restart, Mute SFX and Exit to wall. Going to the Design
+//! wave, Launch, Pause or Resume, Restart, Mute game sounds and End the game. Going to the Design
 //! workspace (the map tools) pauses the game, so a click on the canvas there is never quietly
 //! taken by it.
 
@@ -8,6 +8,10 @@ use super::super::shell::Workspace;
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
 use lumap_core::arcade::GameKind;
+use lumap_core::game_restart_hold::{
+    decide_escape_in_game_night, NightExitDecision, RestartHoldState, END_NIGHT_LABEL,
+    HOLD_TO_RESTART_LABEL, KEEP_PLAYING_LABEL,
+};
 
 /// Launches the waiting ball.
 pub const LAUNCH: &str = "Launch";
@@ -178,27 +182,164 @@ fn launch_button(ui: &mut egui::Ui, editor: &mut Editor, joining: bool) {
     }
 }
 
-/// Pauses the game once when the editor turns to the Design workspace, where the canvas is for
-/// the map tools. Resuming there plays on: it is the arrival that pauses, not being there.
+/// Requires a continuous 1.5 s hold before restarting (even when the score is 0, per D3).
 pub(super) fn restart(ui: &mut egui::Ui, label: &str, scored: bool) -> bool {
-    if !scored {
-        return ui
-            .small_button(label)
-            .on_hover_text("Start again (hold Options / Start on a controller)")
-            .clicked();
-    }
-    let mut confirmed = false;
-    ui.menu_button(label, |ui| {
-        ui.label("Starting again clears this score.");
-        if ui.button("Clear the score and restart").clicked() {
-            confirmed = true;
-            ui.close();
-        }
-        if ui.button("Keep playing").clicked() {
-            ui.close();
-        }
+    let id = ui.make_persistent_id(("lumap-restart-hold", label));
+    let mut hold = ui
+        .data(|d| d.get_temp::<RestartHoldState>(id))
+        .unwrap_or_default();
+    let hover = if scored {
+        "Hold for 1.5 s to clear the score and restart (or hold Options / Start on a controller)"
+    } else {
+        "Hold for 1.5 s to restart (or hold Options / Start on a controller)"
+    };
+    let resp = ui
+        .add(
+            egui::Button::new(label)
+                .small()
+                .sense(egui::Sense::click_and_drag()),
+        )
+        .on_hover_text(hover);
+    resp.ctx.accesskit_node_builder(resp.id, |node| {
+        node.set_description(HOLD_TO_RESTART_LABEL);
     });
-    confirmed
+    let holding = resp.is_pointer_button_down_on();
+    let dt = f64::from(ui.input(|i| i.unstable_dt));
+    let triggered = hold.update(holding, dt);
+    if hold.is_holding() {
+        let frac = hold.progress() as f32;
+        let rect = resp.rect;
+        let fill_rect =
+            egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * frac, rect.height()));
+        ui.painter().rect_filled(
+            fill_rect,
+            egui::CornerRadius::same(4),
+            crate::theme::SIGNAL.gamma_multiply(0.35),
+        );
+        ui.ctx().request_repaint();
+    }
+    ui.data_mut(|d| d.insert_temp(id, hold));
+    triggered
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EndNightAsk {
+    rounds_counted: u32,
+    prompt: String,
+}
+
+fn end_night_ask_key() -> egui::Id {
+    egui::Id::unique("lumap-end-night-ask")
+}
+
+fn end_night_focus_key() -> egui::Id {
+    egui::Id::unique("lumap-end-night-focus")
+}
+
+/// Returns the pending laptop-only game-night exit prompt, if open.
+pub(crate) fn end_night_ask(ctx: &egui::Context) -> Option<(u32, String)> {
+    ctx.data(|d| {
+        d.get_temp::<EndNightAsk>(end_night_ask_key())
+            .map(|a| (a.rounds_counted, a.prompt))
+    })
+}
+
+/// Opens the laptop-only confirmation asking before ending a game night with counted rounds.
+pub(crate) fn ask_end_night(ctx: &egui::Context, rounds_counted: u32, prompt: String) {
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            end_night_ask_key(),
+            EndNightAsk {
+                rounds_counted,
+                prompt,
+            },
+        );
+        d.insert_temp(end_night_focus_key(), false);
+    });
+}
+
+/// Closes the game-night exit confirmation without ending the night.
+pub(crate) fn cancel_end_night_ask(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.remove::<EndNightAsk>(end_night_ask_key());
+        d.remove::<bool>(end_night_focus_key());
+    });
+}
+
+/// How many rounds of the active game night have already been counted.
+pub(crate) fn rounds_counted_in_night(editor: &Editor) -> u32 {
+    let Some(hud) = editor.builtin_game_hud() else {
+        return 0;
+    };
+    let Some(night) = hud.night else {
+        return 0;
+    };
+    if night.over {
+        return 0;
+    }
+    if hud.game_over || night.next.is_some() {
+        night.round
+    } else {
+        night.round.saturating_sub(1)
+    }
+}
+
+/// Handles `Escape` during a built-in game: ends immediately unless a game night already has
+/// counted rounds, in which case it asks on the laptop only.
+pub(crate) fn request_escape_game(ctx: &egui::Context, editor: &mut Editor) {
+    match decide_escape_in_game_night(rounds_counted_in_night(editor)) {
+        NightExitDecision::EndNow => editor.stop_builtin_game(),
+        NightExitDecision::AskOnLaptop {
+            rounds_counted,
+            prompt,
+            ..
+        } => ask_end_night(ctx, rounds_counted, prompt),
+    }
+}
+
+/// Renders the laptop-only game-night exit confirmation (never called on projector viewports).
+pub(crate) fn show_end_night_ask(ctx: &egui::Context, editor: &mut Editor) {
+    let Some((_, prompt)) = end_night_ask(ctx) else {
+        return;
+    };
+    let focused = ctx.data(|d| d.get_temp::<bool>(end_night_focus_key()).unwrap_or(false));
+    let mut confirm = false;
+    let mut cancel = false;
+    let modal = egui::Modal::new(end_night_ask_key())
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
+            ui.set_max_width(max_w);
+            ui.heading(END_NIGHT_LABEL);
+            ui.add_space(4.0);
+            ui.label(RichText::new(prompt).color(crate::theme::TEXT));
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Blackout (B) always works while this question is open.")
+                    .weak()
+                    .small(),
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let keep = ui.button(KEEP_PLAYING_LABEL);
+                if !focused {
+                    keep.request_focus();
+                    ctx.data_mut(|d| d.insert_temp(end_night_focus_key(), true));
+                }
+                if keep.clicked() {
+                    cancel = true;
+                }
+                if crate::theme::danger_button(ui, END_NIGHT_LABEL).clicked() {
+                    confirm = true;
+                }
+            });
+        });
+    if confirm {
+        cancel_end_night_ask(ctx);
+        editor.stop_builtin_game();
+    } else if cancel || modal.should_close() {
+        cancel_end_night_ask(ctx);
+    }
 }
 
 fn pause_on_entering_design(ui: &egui::Ui, editor: &mut Editor, ws: Workspace) {

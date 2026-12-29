@@ -172,6 +172,36 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(6.0);
 }
 
+/// Renders the missing-projector prompt (and remembers a tile clicked before any projector
+/// existed so `missing::offer` can offer it again once a projector is added).
+pub(super) fn render_no_projector_prompt(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    if editor.project.outputs.is_empty() {
+        if let Some(tile) = state.library.asked.clone() {
+            super::super::missing::row_button(
+                ui,
+                editor,
+                super::super::missing::Step::AddProjector,
+                "put content on it",
+                vec![super::super::missing::Want::Tile(tile)],
+            );
+        }
+        if ui
+            .small_button("Go to Rig")
+            .on_hover_text("Add a projector in Rig first")
+            .clicked()
+        {
+            actions.open_stage_view = true;
+        }
+    } else {
+        state.library.asked = None;
+    }
+}
+
 /// Renders the **Light** group (the lights, Last Light, Hidden Strip Lights) and **Set up** group
 /// (Grid, Colour bars, Checker, Grey ramp on the Tool stage). *Borrow a Colour* lives in **Wall apps**.
 pub(super) fn render_light_and_setup(

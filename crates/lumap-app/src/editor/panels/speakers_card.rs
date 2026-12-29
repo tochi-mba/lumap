@@ -464,6 +464,13 @@ pub fn speakers_section(
     guard.quiet_hours_active = state.quiet_hours_active;
     guard.ambient_sound_level = state.ambient_sound_level;
     guard.ensure_probed(ui.ctx());
+    // Sync once if Walk the Room (or Undo) changed the active speaker setup outside Settings.
+    if let Some(active) = lumap_core::room_sound::active_speaker_setup() {
+        if active != guard.setup {
+            guard.profiles = SpeakerProfiles::load();
+            guard.setup = active;
+        }
+    }
     guard.poll_probe();
     speakers_card_ui(ui, &mut guard);
 }

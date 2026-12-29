@@ -384,6 +384,8 @@ button.wide { width: 100%; }
 .waiting main, .waiting .sheet:not(.window-sheet) > *, .waiting .window-work, .waiting .window-off, .waiting .thumb-set, .waiting #record { opacity: .5; }
 .waiting .dimmed { opacity: 1; }
 .wall-line { padding: 9px 12px; background: var(--panel); border-inline-start: 3px solid var(--quiet); overflow-wrap: anywhere; }
+.tool-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tool-take-off { min-height: 44px; padding: 0 14px; }
 @media (orientation: landscape) {
   .thumbbar { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
 }

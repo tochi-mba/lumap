@@ -59,6 +59,7 @@ pub fn widget_controls(
     finish_drag(editor, &col_r);
     colour_menu(&col_r, editor, id);
     super::text_places_ui::offer(ui, editor, id, 36);
+    super::ambient_inspectors::people_policy_controls(ui, editor, id, state);
 }
 
 fn widget_basic_fields(
@@ -287,7 +288,8 @@ fn todo_status_line(cfg: &WidgetConfig) -> Option<String> {
     if cfg.kind != WidgetKind::TodoList {
         return None;
     }
-    let (open, total) = todo_counts(&cfg.text);
+    let file = lumap_sources::widget::files::todo_text(&cfg.path);
+    let (open, total) = todo_counts(file.as_deref().unwrap_or(&cfg.text));
     (total > MAX_TODO_SHOWN)
         .then(|| format!("Showing {MAX_TODO_SHOWN} of {total}: {open} still to do."))
 }

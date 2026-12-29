@@ -91,11 +91,13 @@ pub enum Reason {
     Coarse,
     /// The room steps there: the edge of something in front of what is behind it.
     Edge,
+    /// Three-number plane fit over this area had too few or poorly spread readings.
+    PlaneNotSure,
 }
 
 impl Reason {
     /// Every reason, the order settings are chosen in when several apply.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Glare,
         Self::Glow,
         Self::Washed,
@@ -104,6 +106,7 @@ impl Reason {
         Self::Uneven,
         Self::Coarse,
         Self::Edge,
+        Self::PlaneNotSure,
     ];
 
     /// A short name for files and scripts.
@@ -117,6 +120,7 @@ impl Reason {
             Self::Uneven => "uneven",
             Self::Coarse => "coarse",
             Self::Edge => "edge",
+            Self::PlaneNotSure => "plane_not_sure",
         }
     }
 
@@ -131,6 +135,7 @@ impl Reason {
             Self::Uneven => "readings disagree",
             Self::Coarse => "only coarse stripes read",
             Self::Edge => "an edge",
+            Self::PlaneNotSure => "plane not sure",
         }
     }
 
@@ -139,6 +144,7 @@ impl Reason {
         match self {
             Self::Glare | Self::Glow | Self::Unread | Self::Uneven => 1.0,
             Self::Washed | Self::Dark => 0.8,
+            Self::PlaneNotSure => 0.7,
             Self::Coarse => 0.6,
             Self::Edge => 0.5,
         }
@@ -164,6 +170,8 @@ pub struct Shares {
     pub dark: f64,
     /// On a step in the room.
     pub edge: f64,
+    /// Three-number plane fit is uncertain (too few or collinear readings).
+    pub plane_not_sure: f64,
 }
 
 impl Shares {
@@ -179,6 +187,7 @@ impl Shares {
             Reason::Uneven => self.uneven,
             Reason::Coarse => self.coarse,
             Reason::Edge => (self.edge * 4.0).min(1.0),
+            Reason::PlaneNotSure => self.plane_not_sure,
         }
     }
 
@@ -396,6 +405,7 @@ impl Input<'_> {
                 uneven: of(count[4], read),
                 coarse: of(count[5], read),
                 edge: of(count[6], seen),
+                plane_not_sure: 0.0,
             },
             bright: sorted_at(&whites, 0.9),
             white: sorted_at(&whites, 0.5),
@@ -647,6 +657,15 @@ pub fn choose(reason: Reason, stats: &Stats) -> Settings {
             settle_ms: 1200,
             min_diff: 5,
         },
+        Reason::PlaneNotSure => Settings {
+            level: lit,
+            low: lit / 4,
+            surround: DIM,
+            finest: crate::closeup::FINEST - 1,
+            frames: 5,
+            settle_ms: 1500,
+            min_diff: 4,
+        },
     };
     let faint = matches!(reason, Reason::Washed | Reason::Dark);
     if !faint && stats.shares.of(Reason::Edge) >= 1.0 {
@@ -811,6 +830,7 @@ fn candidates_for(input: &Input<'_>, tiles: &Tiles) -> Vec<Job> {
                     washed: weighted(|s| s.washed),
                     dark: weighted(|s| s.dark),
                     edge: weighted(|s| s.edge),
+                    plane_not_sure: weighted(|s| s.plane_not_sure),
                 },
                 white: middle(&mut whites),
                 bright: stats.iter().map(|s| s.bright).max().unwrap_or(0),

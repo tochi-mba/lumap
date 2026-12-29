@@ -692,6 +692,7 @@ mod tests {
         assert!(ed.set_param("/show/master", ParamValue::Number(0.25)));
         let now = Instant::now() + Duration::from_secs(15);
         assert!(ed.maybe_autosave(now));
+        ed.flush_disk_writer();
 
         // Opened copy and older copy are untouched byte for byte.
         assert_eq!(std::fs::read(&fb).unwrap(), fb_bytes_before);
@@ -776,11 +777,13 @@ mod tests {
         let t0 = Instant::now();
         assert!(ed.set_param("/show/master", ParamValue::Number(0.41)));
         assert!(ed.maybe_autosave(t0 + Duration::from_secs(15)));
+        ed.flush_disk_writer();
         let first_copy = ed.autosaved.clone().unwrap();
 
         // A second edit reuses the same session file rather than spamming copies.
         assert!(ed.set_param("/show/master", ParamValue::Number(0.62)));
         assert!(ed.maybe_autosave(t0 + Duration::from_secs(30)));
+        ed.flush_disk_writer();
         assert_eq!(ed.autosaved.as_ref(), Some(&first_copy));
         assert!(
             (lumap_core::project::Project::load(&first_copy)
@@ -803,9 +806,10 @@ mod tests {
         ed2.autosave = autosave::Autosave::new(Duration::ZERO);
         assert!(ed2.set_param("/show/master", ParamValue::Number(0.11)));
         assert!(ed2.dirty);
-        assert!(!ed2.maybe_autosave(t0 + Duration::from_secs(45)));
+        assert!(ed2.maybe_autosave(t0 + Duration::from_secs(45)));
+        ed2.flush_disk_writer();
         assert!(ed2.problem.is_some());
-        assert!(ed2.status.contains("autosave failed"));
+        assert!(ed2.status.contains("Could not save a safety copy:"));
         if let Some(fb2) = ed2.autosave.fallback_path() {
             let _ = std::fs::remove_file(fb2);
         }

@@ -94,7 +94,7 @@ fn shortcuts_page() -> String {
 fn sample() -> anyhow::Result<Project> {
     Project::from_toml(
         r#"
-schema_version = 1
+schema_version = 2
 name = "Sample"
 [[sources]]
 id = "clip"

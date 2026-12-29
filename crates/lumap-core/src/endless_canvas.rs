@@ -278,10 +278,32 @@ enum UndoEntry {
 /// Persistent endless-canvas drawing stored in a sparse tree of integer tiles.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct EndlessCanvas {
+    #[serde(with = "tile_map_serde")]
     tiles: BTreeMap<TileKey, Vec<CanvasStroke>>,
     next_id: u64,
     #[serde(skip)]
     undo_stack: Vec<UndoEntry>,
+}
+
+mod tile_map_serde {
+    use super::{CanvasStroke, TileKey};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    pub(super) fn serialize<S: Serializer>(
+        map: &BTreeMap<TileKey, Vec<CanvasStroke>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let entries: Vec<(&TileKey, &Vec<CanvasStroke>)> = map.iter().collect();
+        entries.serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<TileKey, Vec<CanvasStroke>>, D::Error> {
+        let entries: Vec<(TileKey, Vec<CanvasStroke>)> = Vec::deserialize(deserializer)?;
+        Ok(entries.into_iter().collect())
+    }
 }
 
 impl EndlessCanvas {

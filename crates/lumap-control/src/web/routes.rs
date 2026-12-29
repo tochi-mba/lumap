@@ -9,7 +9,7 @@ use super::types::{
     MemoryPinAddBody, MemoryPinDismissBody, PhonePointerBody, SaveAtmosphereBody,
     WallItemActionBody,
 };
-use super::wire::wire_state_for_seat;
+use super::wire::wire_state_for_caller;
 use super::{
     static_asset, BackBody, CueBody, GameInputBody, LightBody, NotifyBody, ParamBody,
     RemoteCommand, RemoteState, RoomEdgeBody, StylePackBody, FORBIDDEN,
@@ -108,20 +108,7 @@ pub(super) fn parse_request_with_context(
         body,
         state,
     );
-    if parsed.status == 200 && !parsed.commands.iter().all(|c| role.permits(c)) {
-        return reply(403, "application/json", FORBIDDEN.into());
-    }
-    // Who asked travels with every companion request, so its rights treat a guest as a guest.
-    // Only a remembered phone names who; a seat code is new in every tab, so it never does.
-    let who = phone_id.map(str::to_string);
-    ParsedWebRequest {
-        commands: parsed
-            .commands
-            .into_iter()
-            .map(|c| role.asked(who.clone(), c))
-            .collect(),
-        ..parsed
-    }
+    role.finish_parsed(phone_id, parsed)
 }
 
 /// Guards `/game/pause` and `/game/resume` so only seated players or the owner (`Full`) may
@@ -199,7 +186,7 @@ fn parse_routes(
         ("GET", "/api/state") => reply(
             200,
             "application/json",
-            wire_state_for_seat(state, role, caller_seat).to_string(),
+            wire_state_for_caller(state, role, caller_seat, phone_id.is_some()).to_string(),
         ),
         ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
             Ok(b) if lumap_core::project::owner_only_address(&b.address) => reply(
@@ -266,6 +253,19 @@ fn parse_routes(
         },
         ("POST", "/api/last-night/noted") => {
             match ParamAddress::parse(super::wire::LAST_NIGHT_NOTED_PARAM) {
+                Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
+                    address,
+                    value: lumap_core::params::ParamValue::Bool(true),
+                })]),
+                Err(e) => reply(
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            }
+        }
+        ("POST", "/api/tool/take-off") => {
+            match ParamAddress::parse(super::wire::TAKE_OFF_TOOL_PARAM) {
                 Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
                     address,
                     value: lumap_core::params::ParamValue::Bool(true),

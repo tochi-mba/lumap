@@ -239,6 +239,59 @@ pub fn screen_reader(lock: &str) -> Option<String> {
     })
 }
 
+/// The `eframe` workspace dependency must keep its `"clipboard"` feature enabled, otherwise
+/// `egui-winit` compiles without OS clipboard support and every *Copy* button (and pasting text
+/// into lumap) silently stays inside the process.
+#[must_use]
+pub fn clipboard_feature(workspace_toml: &str) -> Option<String> {
+    let mut in_deps = false;
+    let mut collecting_eframe = false;
+    let mut eframe_buf = String::new();
+    for raw in workspace_toml.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_deps = line == "[workspace.dependencies]";
+            collecting_eframe = false;
+            continue;
+        }
+        if !in_deps {
+            continue;
+        }
+        if !collecting_eframe {
+            if let Some(rest) = line.strip_prefix("eframe") {
+                if rest.starts_with('=') || rest.starts_with(' ') || rest.starts_with('\t') {
+                    collecting_eframe = true;
+                    eframe_buf.push_str(line);
+                }
+            }
+        } else {
+            eframe_buf.push(' ');
+            eframe_buf.push_str(line);
+        }
+        if collecting_eframe && eframe_buf.contains('}') {
+            break;
+        }
+    }
+    let has_clipboard = eframe_buf
+        .split_once("features")
+        .and_then(|(_, after)| after.split_once('['))
+        .and_then(|(_, inside)| inside.split_once(']'))
+        .is_some_and(|(items, _)| {
+            items
+                .split(',')
+                .map(|item| item.trim().trim_matches(|c| c == '"' || c == '\''))
+                .any(|item| item == "clipboard")
+        });
+    (!has_clipboard).then(|| {
+        "Cargo.toml: eframe is missing its \"clipboard\" feature, so Copy buttons and pasting do \
+         not reach the computer's clipboard"
+            .to_string()
+    })
+}
+
 /// Whether a file or a folder of this name holds tests.
 fn is_for_tests(name: &str) -> bool {
     let is_rs = Path::new(name)
@@ -313,6 +366,27 @@ mod tests {
             None
         );
         assert!(screen_reader("[[package]]\nname = \"accesskit\"\n").is_some());
+    }
+
+    #[test]
+    fn eframe_clipboard_feature_must_stay_enabled() {
+        let ok = "[workspace.dependencies]\neframe = { version = \"0.37\", default-features = false, features = [\"accesskit\", \"clipboard\", \"wgpu\"] }\n";
+        assert_eq!(clipboard_feature(ok), None);
+
+        let multiline = "[workspace.dependencies]\neframe = {\n  version = \"0.37\",\n  features = [\n    \"accesskit\",\n    \"clipboard\",\n  ],\n}\n";
+        assert_eq!(clipboard_feature(multiline), None);
+
+        let missing = "[workspace.dependencies]\neframe = { version = \"0.37\", default-features = false, features = [\"accesskit\", \"default_fonts\", \"wgpu\", \"x11\", \"wayland\"] }\n";
+        assert!(clipboard_feature(missing).is_some());
+
+        let commented = "[workspace.dependencies]\neframe = { version = \"0.37\", features = [\"accesskit\"] } # \"clipboard\"\n";
+        assert!(clipboard_feature(commented).is_some());
+
+        let other_crate = "[workspace.dependencies]\nother = { features = [\"clipboard\"] }\neframe = { version = \"0.37\", features = [\"accesskit\"] }\n";
+        assert!(clipboard_feature(other_crate).is_some());
+
+        let wrong_section = "[dependencies]\neframe = { version = \"0.37\", features = [\"clipboard\"] }\n";
+        assert!(clipboard_feature(wrong_section).is_some());
     }
 
     #[test]

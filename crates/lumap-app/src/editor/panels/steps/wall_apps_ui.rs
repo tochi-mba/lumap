@@ -4,12 +4,18 @@
 //! Wall apps are things a person uses with their hands, a controller or a phone with no goal
 //! to reach: the three ways to paint on the wall and *Borrow a Colour*.
 
+#[path = "endless_canvas_ui.rs"]
+pub mod endless_canvas_ui;
+
 use super::super::{borrow_colour_ui, content_drop, library_menu, room};
 use super::{add_tagged_tile, add_tile, grid, matches_query, Filter, PanelState, Tile};
+
+#[path = "own_app.rs"]
+pub mod own_app;
 use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::library::{self, Item, Kind, Need};
-use lumap_core::project::PaintInput;
+use lumap_core::project::{CameraRole, PaintInput};
 
 /// Empty-search line shown when the **Wall apps** filter has no matching tiles.
 pub const NO_APP_MATCH: &str = "No app by that name.";
@@ -100,6 +106,10 @@ pub(super) fn render_section(
         .collect();
 
     if items.is_empty() {
+        let showed_endless = endless_canvas_ui::section(ui, editor, query);
+        if showed_endless {
+            return (true, None);
+        }
         if state.library.filter == Filter::WallApps && !query.is_empty() {
             ui.label(RichText::new(NO_APP_MATCH).weak().small());
             return (true, None);
@@ -111,7 +121,11 @@ pub(super) fn render_section(
     ui.label(RichText::new(Kind::WallApp.line()).weak().small());
 
     let gyro_ok = editor.has_gyro_pad();
-    let has_camera = !editor.project.camera.device.is_empty();
+    let has_camera = editor
+        .project
+        .camera
+        .camera_for(CameraRole::Main)
+        .is_some();
     let mut clicked = None;
     let mut show_borrow_card = false;
 
@@ -168,6 +182,10 @@ pub(super) fn render_section(
 
     if show_borrow_card && matches!(state.library.filter, Filter::All | Filter::WallApps) {
         borrow_colour_ui::borrow_colour_controls(ui, editor, state);
+    }
+    if matches!(state.library.filter, Filter::All | Filter::WallApps) {
+        endless_canvas_ui::section(ui, editor, query);
+        own_app::section(ui, editor, state);
     }
     (true, clicked)
 }

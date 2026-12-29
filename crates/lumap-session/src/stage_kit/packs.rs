@@ -205,7 +205,59 @@ pub fn pack_files(packs: KitPacks, kit: &StageKit, dir: &Path) -> Vec<(String, S
             lumap_core::game::unreal_adaptive_stage_helper().to_string(),
         ));
     }
+    let stage_json = serde_json::to_string_pretty(kit).unwrap_or_else(|_| "{}".to_string());
+    if packs.unity() {
+        files.extend(starter_project_files(
+            lumap_core::game_kit_starter::StarterEngine::Unity,
+            "unity-project",
+            &stage_json,
+        ));
+    }
+    if packs.godot {
+        files.extend(starter_project_files(
+            lumap_core::game_kit_starter::StarterEngine::Godot4,
+            "godot-project",
+            &stage_json,
+        ));
+    }
     files
+}
+
+fn starter_project_files(
+    engine: lumap_core::game_kit_starter::StarterEngine,
+    prefix: &str,
+    stage_json: &str,
+) -> Vec<(String, String)> {
+    use lumap_core::game_kit_starter::{
+        default_starter_manifest, validate_starter_manifest, StarterEngine,
+    };
+    let mut manifest = default_starter_manifest(engine, stage_json);
+    for file in &mut manifest.files {
+        match (engine, file.relative_path.as_str()) {
+            (StarterEngine::Unity, "Assets/lumap/LumapSpout.cs") => {
+                file.contents = UNITY_SCRIPTS[0].1.to_string();
+            }
+            (StarterEngine::Unity, "Assets/lumap/LumapInput.cs") => {
+                file.contents = UNITY_SCRIPTS[1].1.to_string();
+            }
+            (StarterEngine::Godot4, "lumap/LumapSpout.gd") => {
+                file.contents = GODOT_FILES[0].1.to_string();
+            }
+            (StarterEngine::Godot4, "lumap/LumapInput.gd") => {
+                file.contents = GODOT_FILES[1].1.to_string();
+            }
+            _ => {}
+        }
+    }
+    if let Err(issues) = validate_starter_manifest(&manifest) {
+        log::warn!("starter project validation issues for {prefix}: {}", issues.join("; "));
+        return Vec::new();
+    }
+    manifest
+        .files
+        .into_iter()
+        .map(|f| (format!("{prefix}/{}", f.relative_path), f.contents))
+        .collect()
 }
 
 /// The kit's front page: what is in it, for this room.
@@ -230,12 +282,19 @@ fn readme(packs: KitPacks, kit: &StageKit) -> String {
             pipes.push("`unity/hdrp` (HDRP 14+)");
         }
         parts.push(format!(
-            "- `unity/`: the scripts (see `unity/README.md`), and the baked warp shader for {}.",
+            "- `unity/`: the scripts (see `unity/README.md`), and the baked warp shader for {}.\n\
+             - `unity-project/`: starter project skeleton with `Packages/manifest.json` (KlakSpout registry) \
+             and this room's `Assets/lumap/stage.json` (not yet opened inside Unity on a rig).",
             pipes.join(", ")
         ));
     }
     if packs.godot {
-        parts.push("- `godot/`: Godot 4 scripts and shader (see `godot/README.md`).".to_string());
+        parts.push(
+            "- `godot/`: Godot 4 scripts and shader (see `godot/README.md`).\n\
+             - `godot-project/`: starter project skeleton with `project.godot` and this room's \
+             `lumap/stage.json` (not yet opened inside Godot on a rig)."
+                .to_string(),
+        );
     }
     if packs.touchdesigner {
         parts.push(
@@ -293,4 +352,39 @@ fn readme(packs: KitPacks, kit: &StageKit) -> String {
         port = kit.osc_port,
         roles = roles.join("\n"),
     )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pack_files_includes_validated_unity_and_godot_starter_projects() {
+        let project = lumap_core::project::demo_project();
+        let kit = lumap_core::game::build_stage_kit(&project);
+        let dir = Path::new(".");
+
+        let all = pack_files(KitPacks::ALL, &kit, dir);
+        let find = |p: &str| all.iter().find(|(path, _)| path == p).map(|(_, c)| c.as_str());
+
+        let manifest = find("unity-project/Packages/manifest.json").unwrap();
+        assert!(manifest.contains(lumap_core::game_kit_starter::KLAKSPOUT_REGISTRY_URL));
+        assert!(manifest.contains(lumap_core::game_kit_starter::KLAKSPOUT_PACKAGE));
+        let u_stage = find("unity-project/Assets/lumap/stage.json").unwrap();
+        assert!(u_stage.contains(&kit.project_name));
+        assert!(find("unity-project/Assets/lumap/LumapSpout.cs")
+            .unwrap()
+            .contains("class LumapSpout"));
+        assert!(find("unity-project/Assets/Scenes/Main.unity").is_some());
+
+        assert!(find("godot-project/project.godot").is_some());
+        let g_stage = find("godot-project/lumap/stage.json").unwrap();
+        assert!(g_stage.contains(&kit.project_name));
+        assert!(find("godot-project/main.tscn").is_some());
+
+        let none = pack_files(KitPacks::NONE, &kit, dir);
+        assert!(none.iter().all(|(p, _)| !p.starts_with("unity-project/")));
+        assert!(none.iter().all(|(p, _)| !p.starts_with("godot-project/")));
+    }
 }

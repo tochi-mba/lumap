@@ -72,12 +72,13 @@ impl LumapApp {
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
         let game_show_ask_open = panels::golive::game_show_ask(ctx).is_some();
+        let end_night_ask_open = panels::steps::arcade_banner::end_night_ask(ctx).is_some();
         if game_active {
             let up_launches = self
                 .editor
                 .builtin_game_kind()
                 .is_some_and(lumap_core::arcade::GameKind::up_launches);
-            let input = if typing || game_show_ask_open {
+            let input = if typing || game_show_ask_open || end_night_ask_open {
                 lumap_core::arcade::ArcadeInput::default()
             } else {
                 ctx.input_mut(|i| {
@@ -208,6 +209,38 @@ impl LumapApp {
         // GO or a game launch into an embedded projector viewport.
         let confirm_sheet = active_modal.is_some_and(is_confirmation_sheet);
         let game_show_ask = active_modal == Some(ActiveModal::GameShowAsk);
+        if end_night_ask_open {
+            if !k.blackout
+                && ctx.input_mut(|i| consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B))
+            {
+                k.blackout = true;
+            }
+            ctx.input_mut(|i| {
+                i.events.retain(|ev| {
+                    !matches!(
+                        ev,
+                        egui::Event::Key {
+                            key: egui::Key::Space,
+                            ..
+                        }
+                    )
+                });
+            });
+            k.go = false;
+            if k.blackout {
+                let clock = self.editor.sources.time();
+                self.editor.toggle_blackout(clock);
+            }
+            if k.escape
+                || (typing
+                    && ctx.input_mut(|i| {
+                        consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::Escape)
+                    }))
+            {
+                panels::steps::arcade_banner::cancel_end_night_ask(ctx);
+            }
+            return;
+        }
         if (live && confirm_sheet) || game_show_ask {
             if !k.blackout
                 && ctx.input_mut(|i| consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B))
@@ -339,7 +372,7 @@ impl LumapApp {
             }
             // A Set up tool covers the game and the show: it goes before them.
             if !live && game_active && !self.editor.tool_stage_active() {
-                self.editor.stop_builtin_game();
+                panels::steps::arcade_banner::request_escape_game(ctx, &mut self.editor);
             } else {
                 let had_tool = !live && self.editor.tool_stage_active();
                 self.editor.press_escape(now, Duration::from_secs(2));
@@ -364,6 +397,20 @@ impl LumapApp {
             self.editor.toggle_blackout(clock);
         }
         if game_active {
+            if k.record
+                && lumap_core::game_restart_hold::route_game_key(
+                    "R",
+                    self.editor.builtin_game_hud().is_some_and(|h| h.game_over),
+                    false,
+                ) == lumap_core::game_restart_hold::GameKeyRoute::Record
+            {
+                let was_active = self.record.active();
+                self.record_key(now);
+                live_keys::apply_record_notice(self, was_active);
+                if live {
+                    live_keys::clear_non_live_key_notice(ctx);
+                }
+            }
             if k.help {
                 self.panels.help = !self.panels.help;
             }
@@ -633,6 +680,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             workspace: workspace_cmd,
             escape: consume_key_no_repeat(i, Modifiers::NONE, Key::Escape),
             blackout: consume_key_no_repeat(i, Modifiers::NONE, Key::B),
+            record: consume_key_no_repeat(i, Modifiers::NONE, Key::R),
             help: read_help_key(i),
             ..Shortcuts::default()
         };

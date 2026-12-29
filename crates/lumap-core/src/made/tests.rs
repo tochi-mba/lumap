@@ -151,6 +151,25 @@ fn every_input_says_what_it_carries() {
         .iter()
         .any(|f| f.name == "place" && f.holds == FieldType::Place));
     assert!(RoomInput::Lamps.many() && !RoomInput::Music.many());
+
+    let edges = RoomInput::Edges.fields();
+    for name in ["distance", "outward_normal", "projectable", "anchors"] {
+        assert!(
+            edges
+                .iter()
+                .any(|f| f.name == name && f.holds == FieldType::Picture),
+            "missing edges.{name}"
+        );
+    }
+    let depth = RoomInput::Depth.fields();
+    for name in ["relief", "occluders"] {
+        assert!(
+            depth
+                .iter()
+                .any(|f| f.name == name && f.holds == FieldType::Picture),
+            "missing depth.{name}"
+        );
+    }
 }
 
 #[test]

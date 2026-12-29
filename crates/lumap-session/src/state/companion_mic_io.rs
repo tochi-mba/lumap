@@ -27,10 +27,6 @@ const DEFAULT_STALL_TIMEOUT: Duration = Duration::from_secs(2);
 const RETRY_COOLDOWN: Duration = Duration::from_secs(3);
 /// Minimum interval between rate-limited queue-full warnings in the log.
 const DROP_WARN_INTERVAL: Duration = Duration::from_secs(5);
-/// Wait before showing "Closing the microphone..." so a fast close never flickers.
-pub(super) const CLOSING_GRACE: Duration = Duration::from_millis(500);
-/// Shown in place of "muted" while an ended helper process is not yet known to be gone.
-pub const CLOSING_MIC_MESSAGE: &str = "Closing the microphone...";
 /// Calm plain-English notice emitted when the microphone helper stops accepting control lines.
 pub(super) const MIC_STOPPED_MESSAGE: &str =
     "The microphone stopped listening. Turn it on again in Companion settings.";
@@ -51,6 +47,14 @@ fn pipe_ear_stream(r: impl Read + Send + 'static, tx: Sender<EarEvent>, is_err: 
     let _ = std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
+            let _doing = lumap_core::flight::thread(
+                if is_err {
+                    "microphone errors"
+                } else {
+                    "microphone reader"
+                },
+                "reading microphone helper",
+            );
             for line in BufReader::new(r).lines().map_while(Result::ok) {
                 let ev = if is_err {
                     let m = line.trim().to_string();
@@ -92,6 +96,7 @@ impl StdinWriter {
         let res = std::thread::Builder::new()
             .name("lumap-ears-stdin".into())
             .spawn(move || {
+                let doing = lumap_core::flight::thread("microphone writer", "waiting for command");
                 let (lock, cv) = &*bg;
                 loop {
                     let line = {
@@ -107,7 +112,9 @@ impl StdinWriter {
                             st = cv.wait(st).unwrap_or_else(PoisonError::into_inner);
                         }
                     };
+                    doing.now("writing to microphone helper");
                     let ok = writeln!(writer, "{line}").is_ok() && writer.flush().is_ok();
+                    doing.now("waiting for command");
                     let mut st = lock_unpoisoned(lock);
                     st.writing_since = None;
                     if !ok {
@@ -211,6 +218,28 @@ fn reap_child_async(
     }
 }
 
+/// Shared helper returning elapsed close time in ms while a terminated helper is still alive.
+pub(super) fn closing_elapsed_ms(closing: &ClosingState) -> Option<u64> {
+    let mut guard = lock_unpoisoned(closing);
+    match guard.as_ref() {
+        Some((since, alive)) if alive.load(Ordering::Acquire) => {
+            Some(u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX))
+        }
+        Some(_) => {
+            *guard = None;
+            None
+        }
+        None => None,
+    }
+}
+
+/// True when `LUMAP_STT_CMD` is set to a shell or batch wrapper rather than a direct recogniser.
+pub(super) fn env_stt_cmd_is_wrapper() -> bool {
+    std::env::var("LUMAP_STT_CMD")
+        .ok()
+        .is_some_and(|raw| lumap_core::mic_status::looks_like_wrapper_command(&raw))
+}
+
 /// Privacy-gated background subprocess bridge (`lumap-ears` or `LUMAP_STT_CMD`).
 pub struct SystemMicStt {
     child: Option<Child>,
@@ -247,20 +276,17 @@ impl SystemMicStt {
         }
     }
 
-    /// True once an ended helper has not finished exiting after [`CLOSING_GRACE`].
+    /// True once an ended helper has not finished exiting after
+    /// [`lumap_core::mic_status::CLOSING_GRACE_MS`].
     #[must_use]
     pub fn is_closing_slowly(&self) -> bool {
-        let mut guard = lock_unpoisoned(&self.closing);
-        match guard.as_ref() {
-            Some((since, alive)) if alive.load(Ordering::Acquire) => {
-                since.elapsed() >= CLOSING_GRACE
-            }
-            Some(_) => {
-                *guard = None;
-                false
-            }
-            None => false,
-        }
+        self.closing_elapsed_ms()
+            .is_some_and(|ms| ms >= lumap_core::mic_status::CLOSING_GRACE_MS)
+    }
+
+    /// Elapsed milliseconds since an ended helper was asked to stop, while it is not yet gone.
+    pub(super) fn closing_elapsed_ms(&self) -> Option<u64> {
+        closing_elapsed_ms(&self.closing)
     }
     fn resolve_command(models_dir: Option<&Path>) -> Option<(String, Vec<String>)> {
         if let Ok(raw) = std::env::var("LUMAP_STT_CMD") {

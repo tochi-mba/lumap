@@ -104,9 +104,8 @@ impl LumapApp {
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
         let game = &self.editor.project.game;
-        let game_vision =
-            (game.enabled && game.stream_vision && self.editor.game_messages_may_go())
-                || game_camera;
+        let game_osc_vision = game.enabled && game.stream_vision && self.editor.game_messages_may_go();
+        let game_vision = game_osc_vision || game_camera;
         let companion = &self.editor.project.companion;
         let companion_vision = companion.enabled
             && companion.follow_camera != lumap_core::companion::FollowCameraMode::Off;
@@ -118,8 +117,20 @@ impl LumapApp {
         let points = game_camera || companion_vision;
         let draws = hand_paint || self.canvas.hands_map;
         self.live.hands.wall_matters = draws || !(signs || points);
-        let hands =
-            (hand_paint && desk.is_none()) || trying || self.canvas.hands_map || signs || points;
+        let consumers = lumap_core::game_auto_hands::HandsConsumers {
+            game_mode_on: game.enabled && self.editor.game_messages_may_go(),
+            stream_vision_ticked: game.stream_vision,
+            try_your_hands: trying,
+            hand_rule_active: signs,
+            builtin_game_needs_hands: game_camera,
+        };
+        let (auto_hands, _) = self.evaluate_game_auto_hands(consumers);
+        let hands = (hand_paint && desk.is_none())
+            || trying
+            || self.canvas.hands_map
+            || signs
+            || points
+            || auto_hands.follow_hands;
         let hands = hands && !off;
         self.live.hands.wanted = hands || desk.is_some();
         let spot = spot || game_vision || companion_vision;

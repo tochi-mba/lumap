@@ -56,7 +56,11 @@ or start again while it plays does not ask again.
 |---|---|---|---|
 | Move | Left stick, D-pad, touchpad | Arrows or WASD | Drag on the canvas, the phone remote's Game page |
 | Press | Cross / A | Space or Enter | A click on the canvas, *Launch* on the phone |
-| Start again | Options / Start, or Cross / A once it is over | R | *Restart game* |
+| Start again | Hold Options / Start, or Cross / A once it is over | Space once it is over | Hold *Restart game* (1.5 s) |
+
+`R` always records and never restarts or plays again. On a game night with rounds already counted,
+`Escape` asks on the laptop before ending the night (never on the wall), while `Blackout` (`B`)
+keeps working.
 
 Up to eight play together, each with a controller, a phone or the keyboard. Press any button and you are
 in: one that is only switched on is nobody. When the question on the wall was skipped, the keyboard and

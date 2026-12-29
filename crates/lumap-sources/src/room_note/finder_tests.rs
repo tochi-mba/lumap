@@ -192,3 +192,79 @@ fn notes_have_the_names_musicians_give_them() {
         ["A4", "C4", "C#5", "E2"]
     );
 }
+
+/// Conversational speech fixture: gliding syllables (1.2-3.0 semitones per 150 ms) broken by
+/// brief unvoiced consonants and pauses.
+fn speech_clip(seconds: f32) -> Vec<f32> {
+    let total = (seconds * SR as f32) as usize;
+    let mut out = vec![0.0_f32; total];
+    let mut pos = 0usize;
+    let mut seed = 17u32;
+    let mut pick = |lo: f32, hi: f32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        lo + (hi - lo) * (seed as f32 / u32::MAX as f32)
+    };
+    while pos < total {
+        let dur = (pick(0.08, 0.22) * SR as f32) as usize;
+        let gap = (pick(0.02, 0.08) * SR as f32) as usize;
+        let f0 = pick(105.0, 210.0);
+        let dir = if pick(0.0, 1.0) > 0.5 { 1.0 } else { -1.0 };
+        let glide = pick(1.4, 3.8) * dir;
+        let end = (pos + dur).min(total);
+        let mut phase = 0.0_f32;
+        for (k, sample) in out[pos..end].iter_mut().enumerate() {
+            let u = k as f32 / dur.max(1) as f32;
+            let hz = f0 * (glide * u / 12.0).exp2();
+            phase += hz / SR as f32;
+            let env = (std::f32::consts::PI * u).sin();
+            let v: f32 = (1..=10)
+                .map(|h| ah(h as f32 * hz) / (h as f32).sqrt() * (TAU * (phase * h as f32).fract()).sin())
+                .sum();
+            *sample = (v * 0.14 * env).clamp(-1.0, 1.0);
+        }
+        // Add a short unvoiced consonant hiss between syllables.
+        let c_start = end;
+        let c_end = (c_start + (gap / 2)).min(total);
+        if c_end > c_start {
+            for (dst, n) in out[c_start..c_end]
+                .iter_mut()
+                .zip(noise(c_end - c_start, 0.05, seed | 1))
+            {
+                *dst += n;
+            }
+        }
+        pos = (end + gap).min(total);
+    }
+    out
+}
+
+#[test]
+fn speech_and_door_slam_do_not_move_the_door() {
+    let speech = speech_clip(12.0);
+    let log = heard(&speech);
+    let triggered = log.iter().filter(|k| k.is_some()).count();
+    let share = triggered as f32 / log.len().max(1) as f32;
+    assert!(
+        share < 0.05,
+        "speech triggered {triggered}/{} frames ({:.1}%), expected < 5%",
+        log.len(),
+        share * 100.0
+    );
+
+    // Door slam: 90 ms decaying broadband thump with low-end impulse.
+    let mut slam = vec![0.0_f32; SR as usize];
+    let n = (0.09 * SR as f32) as usize;
+    let burst = noise(n, 0.9, 123);
+    for i in 0..n {
+        let t = i as f32 / SR as f32;
+        let env = (-t * 42.0).exp();
+        slam[SR as usize / 4 + i] =
+            (0.65 * env * (TAU * (75.0 * t).fract()).sin() + 0.35 * env * burst[i]).clamp(-1.0, 1.0);
+    }
+    assert!(
+        heard(&slam).iter().all(Option::is_none),
+        "a door slam must not be heard as a sung note"
+    );
+}

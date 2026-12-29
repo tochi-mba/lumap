@@ -286,3 +286,111 @@ fn a_wave_lights_the_edges_at_its_front_and_no_others() {
         assert_eq!(lit(&wave(reach, width)), 0, "{reach}, {width}");
     }
 }
+
+fn tv_occluder_fields() -> RoomFields {
+    let edges = Gray::from_fn(80, 40, |x, y| {
+        if y == 20 || ((25..=55).contains(&x) && (10..=30).contains(&y)) {
+            255
+        } else {
+            0
+        }
+    });
+    let unreached = Gray::from_fn(80, 40, |x, y| {
+        if (25..=55).contains(&x) && (10..=30).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let relief = crate::room_fields::Field::from_fn(80, 40, |x, y| {
+        ((x as f32 / 80.0) * 0.7 + (y as f32 / 40.0) * 0.3).clamp(0.0, 1.0)
+    });
+    let mut tv = RoomFields::compute(&crate::room_fields::Layers {
+        size: (80, 40),
+        edges: &edges,
+        off_wall: &relief,
+        steps: &Gray::new(80, 40),
+        unreached: &unreached,
+        features: &[],
+        photo: &Rgba::new(80, 40),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    tv.reach.fade = crate::room_fields::Field::from_fn(80, 40, |x, y| {
+        if x == 0 || y == 0 || x == 79 || y == 39 {
+            0.1
+        } else {
+            1.0
+        }
+    });
+    tv
+}
+
+#[test]
+fn room_edges_excludes_unreached_interior_and_border_while_keeping_rim() {
+    let tv = tv_occluder_fields();
+    let re = RoomEdges::new(&tv);
+    let mut out = Rgba::default();
+    light::begin(&mut out, 80, 40);
+    // Wide wave passing over the whole frame so every retained edge pixel lights up.
+    light_edges_passed(&mut out, &re, [40.0, 20.0], [1.0, 0.8, 0.4, 1.0], 100.0, 100.0);
+    // Strictly interior TV pixels are excluded.
+    for y in 11..=29u32 {
+        for x in 26..=54u32 {
+            assert_eq!(out.get(x, y), [0; 4], "interior TV ({x}, {y}) was lit");
+        }
+    }
+    // TV rim pixels stay lit.
+    assert!(out.get(25, 20)[3] > 0, "left TV rim must remain");
+    assert!(out.get(55, 20)[3] > 0, "right TV rim must remain");
+    assert!(out.get(40, 10)[3] > 0, "top TV rim must remain");
+    assert!(out.get(40, 30)[3] > 0, "bottom TV rim must remain");
+    // Out-of-reach border pixels are excluded.
+    assert_eq!(out.get(0, 20), [0; 4], "left border must be excluded");
+    assert_eq!(out.get(79, 20), [0; 4], "right border must be excluded");
+    assert_eq!(out.get(40, 0), [0; 4], "top border must be excluded");
+    assert_eq!(out.get(40, 39), [0; 4], "bottom border must be excluded");
+}
+
+#[test]
+fn kintsugi_fireflies_and_topography_do_not_bleed_into_unreached_tv() {
+    let tv = tv_occluder_fields();
+    let empty = Gray::new(80, 40);
+    let assert_tv_dark = |name: &str, out: &Rgba| {
+        for y in 11..=29u32 {
+            for x in 26..=54u32 {
+                assert_eq!(
+                    out.get(x, y),
+                    [0; 4],
+                    "{name} bled into unreached TV at ({x}, {y}): {:?}",
+                    out.get(x, y)
+                );
+            }
+        }
+    };
+
+    let mut kin = Kintsugi::new(&tv, 7);
+    let mut topo = crate::room_fx::Topography::new(&tv, 7);
+    let mut flies = crate::room_fx::Fireflies::new(&tv, 7);
+    let mut out = Rgba::new(80, 40);
+    for i in 0..25u32 {
+        let t = f64::from(i) / 30.0;
+        let ld = LightDrive {
+            color: [1.0, 0.85, 0.4, 1.0],
+            intensity: 1.0,
+            respect_clutter: true,
+            dt: 1.0 / 30.0,
+            t,
+            ..LightDrive::default()
+        };
+        let nd = Drive::quiet(&tv, &empty, 1.0);
+        kin.render(&mut out, &tv, &ld);
+        assert_tv_dark("kintsugi", &out);
+        topo.render(&mut out, &tv, &ld);
+        assert_tv_dark("topography", &out);
+        flies.step(&nd, 1.0 / 30.0);
+        flies.render(&mut out, [1.0, 0.9, 0.4, 1.0], &nd);
+        assert_tv_dark("fireflies", &out);
+    }
+}

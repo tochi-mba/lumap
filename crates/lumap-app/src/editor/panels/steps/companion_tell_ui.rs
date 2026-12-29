@@ -133,6 +133,7 @@ pub fn talk_section(ui: &mut egui::Ui, editor: &mut Editor) {
         );
     }
     ui.add_space(3.0);
+    render_when_it_talks(ui, editor);
     render_quick_actions(ui, editor);
     render_tonight_list(ui, editor);
 }
@@ -184,6 +185,25 @@ fn render_recent_turns(
     if let Some(id) = undo_turn_id {
         editor.undo_companion_turn(id);
     }
+}
+
+fn render_when_it_talks(ui: &mut egui::Ui, editor: &mut Editor) {
+    use lumap_core::companion_talk_choice::{combo_options, WHEN_IT_TALKS_LABEL};
+    let current = editor.companion_manners().talk_policy;
+    ui.horizontal_wrapped(|ui| {
+        let lbl = ui.label(WHEN_IT_TALKS_LABEL);
+        egui::ComboBox::from_id_salt("lumap-companion-when-it-talks")
+            .selected_text(current.label())
+            .show_ui(ui, |ui| {
+                for (text, policy) in combo_options() {
+                    if ui.selectable_label(current == policy, text).clicked() && current != policy {
+                        editor.set_companion_talk_policy(policy);
+                    }
+                }
+            })
+            .response
+            .labelled_by(lbl.id);
+    });
 }
 
 fn render_quick_actions(ui: &mut egui::Ui, editor: &mut Editor) {

@@ -120,3 +120,56 @@ fn a_controller_lights_the_silk_its_trigger_drops_the_spider_and_a_spider_flees_
     let gone = (now[0] - at[0]).hypot(now[1] - at[1]);
     assert!(gone > 10.0, "{gone} pixels in a second and a half");
 }
+
+#[test]
+fn finds_tv_and_valance_rim_corners_and_masks_unreached_and_reach() {
+    let (w, h) = (160u32, 90u32);
+    // No explicit anchors.corners: only a dark TV/valance cutout in unreached_mask.
+    let unreached = crate::image::Gray::from_fn(w, h, |x, y| {
+        if (52..108).contains(&x) && (22..64).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let reach = crate::reach::Reach::whole(w, h);
+    let photo = Rgba::from_fn(w, h, |_, _| [100, 100, 100, 255]);
+    let fields = RoomFields::compute(&crate::room_fields::Layers {
+        size: (w, h),
+        edges: &crate::image::Gray::new(w, h),
+        off_wall: &crate::room_fields::Field::new(w, h),
+        steps: &crate::image::Gray::new(w, h),
+        unreached: &unreached,
+        features: &[],
+        photo: &photo,
+        blur: None,
+        projector_per_px: 1.0,
+        reach: Some(&reach),
+    });
+    assert!(fields.anchors.corners.is_empty());
+    let mut fx = Cobwebs::new(&fields, 3);
+    assert!(
+        !fx.webs().is_empty(),
+        "expected cobwebs anchored on TV/valance rim corners"
+    );
+    let mut out = Rgba::default();
+    let step = Drive {
+        dt: 0.1,
+        ..Drive::default()
+    };
+    for _ in 0..80 {
+        fx.render(&mut out, &fields, &step);
+    }
+    assert!(lit(&out) > 0, "expected crisp visible silk");
+    // Unreached cutout interior must remain strictly black.
+    for y in 24..62 {
+        for x in 54..106 {
+            assert_eq!(out.get(x, y), [0, 0, 0, 0], "bleed onto TV at ({x},{y})");
+        }
+    }
+    // Outer reach border band must remain strictly black.
+    for x in 0..w {
+        assert_eq!(out.get(x, 0), [0, 0, 0, 0]);
+        assert_eq!(out.get(x, h - 1), [0, 0, 0, 0]);
+    }
+}

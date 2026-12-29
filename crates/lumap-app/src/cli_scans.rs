@@ -67,8 +67,8 @@ pub fn run(show: &Path, asked: Asked) -> anyhow::Result<ExitCode> {
         );
     }
     let (settings, said) = lumap_session::settings::Settings::load_saying();
-    if let Some(said) = said {
-        println!("{said}");
+    if let Some(line) = model_move_notice(said.as_deref()) {
+        println!("{line}");
     }
     let (others, note) = unused::known_shows(&settings, &[]).map_err(anyhow::Error::msg)?;
     if let Some(note) = note {
@@ -125,4 +125,34 @@ pub fn run(show: &Path, asked: Asked) -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::from(1)
     })
+}
+
+/// Returns the startup settings notice printed by `lumap scans`, when one is waiting.
+fn model_move_notice(said: Option<&str>) -> Option<&str> {
+    said.filter(|s| !s.trim().is_empty())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::model_move_notice;
+    use lumap_session::assistant_anthropic::{DEFAULT_MODEL, OLD_DEFAULT_MODEL};
+    use lumap_session::settings::Settings;
+
+    #[test]
+    fn scans_prints_old_default_model_move_notice_once_and_stays_quiet_next_time() {
+        let mut settings = Settings::default();
+        settings.assistant.model = OLD_DEFAULT_MODEL.into();
+        settings.assistant.model_default_moved = false;
+
+        let first = settings.assistant.move_old_default_model();
+        let line = model_move_notice(first.as_deref()).unwrap();
+        assert!(line.contains(DEFAULT_MODEL), "{line}");
+        assert!(line.contains(OLD_DEFAULT_MODEL), "{line}");
+        assert_eq!(settings.assistant.model, DEFAULT_MODEL);
+
+        let second = settings.assistant.move_old_default_model();
+        assert!(model_move_notice(second.as_deref()).is_none());
+        assert!(model_move_notice(Some("   ")).is_none());
+    }
 }

@@ -5,5 +5,6 @@ pub mod directions;
 pub mod focal;
 mod lines;
 pub mod polish;
+pub mod size;
 pub mod trust;
 pub mod upgrade;

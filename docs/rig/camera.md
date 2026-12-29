@@ -169,10 +169,11 @@ over a live show.
 1. Click it to see what the camera is used for, whether a film or scan photo is kept, and what may be sent on.
 2. Press **Turn the camera off** to make everything let go of every camera. A camera's picture on the wall goes black,
    a film under way ends, every live camera preview (including the companion's camera preview and published
-   `/api/companion/view.png`) is cleared immediately, and **The camera is off** is shown with **Turn the camera on
-   again**. This choice is saved in your computer's settings, stays off after a restart, and appears on the
-   **Before you go live** check.
-3. Press **Turn the camera on again** when you want them back.
+   `/api/companion/view.png`) is cleared immediately, any active 30-second companion camera-view ask window ends so
+   turning the camera back on does not resume sending old frames, and **The camera is off** is shown with
+   **Turn the camera on**. This choice is saved in your computer's settings, stays off after a restart, fails closed if
+   the settings file or `camera_off` cannot be read, and appears on the **Before you go live** check.
+3. Press **Turn the camera on** when you want them back.
 
 **Show a small dot on the wall while it is on** puts a dot in the corner of every projector, for guests.
 
@@ -194,10 +195,11 @@ sent before is not kept.
 Camera pictures, scans and recordings stay on this computer: scans in `<show>.scan/`, films in `recordings` beside the
 show file. While a scan runs or has a kept room photo (`camera.png`), the camera mark says so instead of saying
 "Nothing is recorded": **"The scan keeps one photo of your room, in this show's folder. Nothing leaves this
-computer."** From there you can press **Show the photo**, toggle **Do not keep photos** (which stops future scans from
-writing `camera.png`, though Wall Sim cannot show your room and edges cannot be found again without it), or press
-**Delete kept photos** with a one-step confirmation. Three things can send a picture further, and each is off until
-you turn it on:
+computer."** When **Do not keep photos** is on during a scan, it says **"Do not keep photos is on, so this scan keeps no
+room photo. Nothing leaves this computer."** From there you can press **Show the photo**, toggle **Do not keep photos**
+(which stops future scans from writing `camera.png`, though Wall Sim cannot show your room and edges cannot be found
+again without it), or press **Delete kept photos** with a one-step confirmation. Screen readers hear the scan start and
+end once. Three things can send a picture further, and each is off until you turn it on:
 
 - **The Co-Pilot** sends a room photo to Claude only with **Allow sending room photos to Claude** ticked. A step that
   needs a photo asks first, with **Allow photos & approve**.
@@ -219,7 +221,8 @@ companion's view (`/api/companion/view.png`) gets the camera's picture (up to tw
 window opened when a person asks that program something: by voice, in lumap, or on a paired phone. A program that only
 asks for the picture gets none, and neither a guest's phone nor lumap's own automatic actions open that window. Turning
 the camera off, unticking the permission (or the permission going off any other way), turning the companion off, or
-opening another show takes that picture down at once. The remote then answers with no picture until a new one is
+opening another show takes that picture down at once. The remote then answers with no picture (canonical refusal reason:
+*"no one has asked in the last 30 s"* when outside an ask window) until a new one is
 allowed.
 
 </details>
@@ -353,7 +356,7 @@ and **Stop allowing**. A webcam plugged into this computer has no address, so lu
 
 </details>
 
-## Cameras for a dark room
+## Depth sensors (planned)
 
 Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
 what a webcam can see.
@@ -364,4 +367,5 @@ A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take
 
 On the Camera card, open **Use my phone** and choose **Android** or **iPhone**. lumap shows the steps for your computer,
 watches for the phone, and offers **Use this phone camera** when it arrives. The whole way is in
-[A phone as the camera](phone-camera.md).
+[A phone as the camera](phone-camera.md). When searching for network cameras, **Find cameras** searches all local Wi-Fi
+and Ethernet adapters, not only the default route.

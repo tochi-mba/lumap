@@ -8,6 +8,7 @@
 
 pub mod ambient;
 pub mod attention;
+pub mod dev_kit;
 pub mod manners;
 pub mod memory;
 pub mod mood;

@@ -304,7 +304,9 @@ fn two_bent_cameras_are_found_whatever_the_projector_does_to_its_picture() {
         let pose = pose(&a, &b, rig.2.size, &seen.0).unwrap();
         assert_right(&pose, &rig);
         assert!(pose.error_px < 0.2, "{}", pose.error_px);
-        // Half the points, 3 m away, come back within five centimetres.
+        // Commit 2bf9d7d5 broadened this from 15 mm (plain lens) to 50 mm once the projector
+        // model allows squash (0.9) and keystone lean (2.5 deg): half the points 3 m away stay
+        // within five centimetres (reprojection error remains < 0.2 px).
         let off = median_error_mm(&pose, &rig, &seen);
         assert!(off < 50.0, "{off} mm");
     }
@@ -318,6 +320,8 @@ fn wrong_readings_do_not_throw_it() {
     let seen = matches(&scene, &rig, 0.1, 0.033);
     let pose = pose(&a, &b, rig.2.size, &seen.0).unwrap();
     assert_right(&pose, &rig);
+    // With 1-in-30 outlier readings on the squashed/leaning projector (commit 2bf9d7d5),
+    // median depth error stays within 50 mm (tighter than clean-input 15 mm is not expected here).
     let off = median_error_mm(&pose, &rig, &seen);
     assert!(off < 50.0, "{off} mm");
 }
@@ -403,8 +407,8 @@ fn too_few_shared_points_and_unrelated_scans_are_not_known() {
 
 #[test]
 fn every_reason_says_what_to_do() {
-    use NotKnown::{Disagree, Flat, SameSpot, TooFew, Unsure};
-    for why in [TooFew, Disagree, Flat, SameSpot, Unsure] {
+    use NotKnown::{Disagree, EdgesDisagree, Flat, SameSpot, TooFew, Unsure};
+    for why in [TooFew, Disagree, Flat, SameSpot, Unsure, EdgesDisagree] {
         let says = why.says();
         assert!(
             ["scan", "Scan", "Move"].iter().any(|w| says.contains(w)),

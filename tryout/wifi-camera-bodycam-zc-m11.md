@@ -6,7 +6,7 @@ priority: 1
 area: camera
 gear: [webcam, phone]
 session: camera-and-scan
-todos: [docs-wifi-cameras-guide-and-terms, helpers-back-off-and-hide]
+todos: [docs-wifi-cameras-guide-and-terms, helpers-back-off-and-hide, wifi-camera-join-waits-for-windows]
 added: 2026-12-18
 last_tested: ""
 ---
@@ -72,7 +72,12 @@ remote and the internet to drop meanwhile.
 
 ## Edge cases to poke
 
-- A wrong Wi-Fi password on purpose: a clear message, and it is ready to try again.
+- A wrong Wi-Fi password on purpose: lumap waits up to about 15 seconds while saying it is
+  joining, then keeps the drawer open with the password still in it and says
+  `Windows did not join <network>. The password may be wrong, or the camera is too far away.`
+  Nothing is probed, and `netsh wlan show profiles` does not list a new profile added only for
+  that failed join (a profile that existed before is never deleted).
+- Network switched off or out of range: same timeout message, drawer stays open ready to retry.
 - With the second adapter: joining the camera on it keeps the internet and the phone remote
   alive on the first.
 - A wrong camera password: lumap sends it once and stops (many cameras lock after a few).
@@ -92,5 +97,7 @@ remote and the internet to drop meanwhile.
 - The to-dos this sheet named when it was written (`wifi-camera-discovery-and-any-ssid-join`,
   `wifi-camera-universal-rtsp-mjpeg-backend`, `wifi-camera-auto-probe-and-lan-discovery`,
   `wifi-camera-ui-rename-and-guided-setup`) are not in `todo/` now; the features are in the
-  app. Open: `docs-wifi-cameras-guide-and-terms`, `helpers-back-off-and-hide`.
+  app. Open: `docs-wifi-cameras-guide-and-terms`, `helpers-back-off-and-hide`,
+  `wifi-camera-join-waits-for-windows` (code and unit/UI tests landed; needs real Windows Wi-Fi
+  check for right password, wrong password + profile cleanup, and network switched off).
 - Steps 6 and 7 are the network-camera password, which had no sheet of its own.

@@ -580,6 +580,7 @@ impl Wonder for Thunderstorm {
             0.9 + 0.7 * flash,
             &self.fade,
         );
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 
     fn real_time(&mut self, seconds: f32) {

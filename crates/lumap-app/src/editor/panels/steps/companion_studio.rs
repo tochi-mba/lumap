@@ -204,8 +204,9 @@ fn ears_status_banner(
     }
 
     let wake = effective_wake_word(cfg);
-    let status = if editor.ears_mic_closing() {
-        lumap_session::state::companion_mic::CLOSING_MIC_MESSAGE.to_string()
+    let mic_report = editor.ears_mic_status();
+    let status = if mic_report.show_closing_indicator {
+        mic_report.message.clone()
     } else if snap.gate != EarsGate::Allowed {
         snap.gate.status_note().to_string()
     } else if snap.listening_now && snap.mic_open {
@@ -266,6 +267,13 @@ fn ears_status_banner(
                 .italics()
                 .small(),
         );
+    }
+    if let Some(warn) = mic_report.wrapper_warning {
+        ui.label(RichText::new(warn).color(crate::theme::WARNING).small());
+    }
+    if mic_report.show_closing_indicator {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
     }
     if snap.listening_now || snap.follow_up_remaining_secs > 0.0 {
         ui.ctx().request_repaint();
@@ -404,7 +412,7 @@ fn hold_to_talk_button(
             || (!ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_down(egui::Key::F8)));
         held_now = can_hold && (resp.is_pointer_button_down_on() || key_hold);
 
-        if cfg.mic.muted && !editor.ears_mic_closing() {
+        if cfg.mic.muted && !editor.ears_mic_status().show_closing_indicator {
             if missing::fix(ui, editor.show_mode, UNMUTE, "talk to it now") {
                 editor.companion_settings(|c| c.mic.muted = false);
             }
@@ -598,10 +606,16 @@ mod tests {
     fn closing_mic_shows_closing_message_and_wizard_button_opens_window() {
         let _guard = settings_guard();
         let mut h = voice_tab_harness();
+        h.get_by_label(PrivacyTier::AskFirst.label()).click();
+        h.run_steps(2);
         h.state_mut()
             .editor
             .companion_settings(|c| c.mic.muted = true);
-        h.state_mut().editor.set_ears_mic_closing_for_test(true);
+        // Drive the real closing state on `live.companion_mic` so per-frame polling keeps it.
+        h.state_mut()
+            .live
+            .companion_mic
+            .set_closing_for_test(Some(600));
         h.run_steps(3);
         assert!(h
             .query_by_label(lumap_session::state::companion_mic::CLOSING_MIC_MESSAGE)
@@ -609,6 +623,26 @@ mod tests {
         assert!(h
             .query_by_label("Unmute the microphone, to talk to it now")
             .is_none());
+
+        // Past the 20 s linger bound, the UI escalates to the lingering helper notice.
+        h.state_mut()
+            .live
+            .companion_mic
+            .set_closing_for_test(Some(lumap_session::state::companion_mic::LINGER_TIMEOUT_MS));
+        h.run_steps(3);
+        assert!(h
+            .query_by_label(lumap_session::state::companion_mic::LINGERING_HELPER_MESSAGE)
+            .is_some());
+
+        // Clearing the closing helper restores the muted state and unmute button.
+        h.state_mut().live.companion_mic.set_closing_for_test(None);
+        h.run_steps(3);
+        assert!(h
+            .query_by_label(lumap_session::state::companion_mic::CLOSING_MIC_MESSAGE)
+            .is_none());
+        assert!(h
+            .query_by_label("Unmute the microphone, to talk to it now")
+            .is_some());
 
         h.get_by_label(
             crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,

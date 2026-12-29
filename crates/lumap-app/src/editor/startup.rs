@@ -160,6 +160,13 @@ impl LumapApp {
                 command.as_deref().unwrap_or("off")
             );
             self.start_up.set(command);
+            if on
+                && self.panels.sleep_hours_ask.is_none()
+                && !lumap_session::sleep_hours::was_asked(&self.editor.project)
+            {
+                self.panels.sleep_hours_ask =
+                    Some(super::panels::sleep_hours::SleepHoursDialog::default());
+            }
         }
         self.start_up.poll();
         self.panels.start_up = self.start_up.view(self.editor.path.as_deref());

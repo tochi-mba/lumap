@@ -8,6 +8,9 @@ use crate::theme;
 use eframe::egui::{self, Color32, RichText, Stroke};
 use lumap_core::geom::Vec2;
 use lumap_vision::align::Check;
+use lumap_vision::proven_score::{
+    LineStyle, ProvenBreakdown, ProvenReport, ScoredSide, SideVerdict, LOOK_CLOSER_BUTTON,
+};
 
 /// The widest the photo is drawn.
 const PHOTO_WIDTH: f32 = 640.0;
@@ -115,9 +118,10 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
         }
         return;
     };
-    summary(ui, report, &align.history);
+    let proven = report.proven_with(align.scale_mm_per_px, align.stale_after_bump);
+    summary(ui, report, &proven, &align.history, align.stale_after_bump, actions);
     ui.add_space(6.0);
-    sides(ui, report);
+    sides(ui, report, &proven, align.stale_after_bump);
     ui.add_space(8.0);
     let idle = align.run.is_none();
     ui.horizontal_wrapped(|ui| {
@@ -167,24 +171,33 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
     });
 }
 
-/// One line on how it went.
-fn summary(ui: &mut egui::Ui, report: &Report, history: &[f64]) {
-    let t = report.tally();
-    let head = if report.aligned() && t.unmeasured == 0 {
-        format!("Every side is within {:.1} px.", report.tolerance)
+/// One plain-English line on how much of the map is proven, with expert counts under Details.
+fn summary(
+    ui: &mut egui::Ui,
+    report: &Report,
+    proven: &ProvenReport,
+    history: &[f64],
+    stale: bool,
+    actions: &mut Actions,
+) {
+    let head = proven.headline();
+    let head_color = if stale {
+        theme::MUTED
     } else {
-        format!(
-            "{} within {:.1} px, {} off, {} not measured.",
-            t.within, report.tolerance, t.off, t.unmeasured
-        )
+        ui.visuals().text_color()
     };
-    ui.label(RichText::new(head).strong());
-    if history.len() > 1 {
-        let rounds: Vec<String> = history.iter().map(|w| format!("{w:.1}")).collect();
-        ui.label(
-            RichText::new(format!("Worst side by round: {} px.", rounds.join(", ")))
-                .color(theme::MUTED),
-        );
+    let head_label = ui.add(
+        egui::Label::new(RichText::new(&head).strong().color(head_color)).wrap(),
+    );
+    head_label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &head));
+    if !stale && (proven.unsure_count > 0 || proven.proven_count == 0) {
+        if ui
+            .button(LOOK_CLOSER_BUTTON)
+            .on_hover_text("Check these outlines again to prove any unsure sides.")
+            .clicked()
+        {
+            actions.align = Some(Ask::Again);
+        }
     }
     if report.applied {
         ui.label(
@@ -192,15 +205,75 @@ fn summary(ui: &mut egui::Ui, report: &Report, history: &[f64]) {
                 .color(theme::MUTED),
         );
     }
+    let breakdown = ProvenBreakdown::from_report(proven);
+    ui.collapsing("Details", |ui| {
+        ui.label(breakdown.format_expert_counts());
+        let goal_line = match proven.scale_mm_per_px {
+            Some(scale) if scale.is_finite() && scale > 0.0 => format!(
+                "Within {:.1} camera pixels ({:.1} mm).",
+                proven.goal_px,
+                proven.goal_px * scale
+            ),
+            _ => format!("Within {:.1} camera pixels.", proven.goal_px),
+        };
+        ui.label(RichText::new(goal_line).color(theme::MUTED));
+        if history.len() > 1 {
+            let rounds: Vec<String> = history.iter().map(|w| format!("{w:.1}")).collect();
+            ui.label(
+                RichText::new(format!("Worst side by round: {} px.", rounds.join(", ")))
+                    .color(theme::MUTED),
+            );
+        }
+        for s in &proven.sides {
+            ui.label(
+                RichText::new(format!(
+                    "{}: {:.0}% likely, miss {:.1} px, err {:.2} px",
+                    s.accessible_label,
+                    s.prob_within * 100.0,
+                    s.mean_miss_px,
+                    s.max_sigma_px
+                ))
+                .small()
+                .color(theme::MUTED),
+            );
+        }
+    });
 }
 
-/// The colour a side is drawn in.
-fn colour(check: &Check, tolerance: f64) -> Color32 {
-    match check.within(tolerance) {
-        Some(true) => theme::SIGNAL,
-        Some(false) => theme::LIVE,
-        None => theme::MUTED,
+/// The colour a side is drawn in, greyed out when movement invalidated the check.
+fn verdict_colour(verdict: SideVerdict, stale: bool) -> Color32 {
+    if stale {
+        return theme::MUTED;
     }
+    match verdict {
+        SideVerdict::Proven => theme::SIGNAL,
+        SideVerdict::Close => theme::WARNING,
+        SideVerdict::Unsure(_) => theme::LIVE,
+        SideVerdict::Hidden => theme::MUTED,
+    }
+}
+
+/// Single verdict word plus short reason when unsure.
+fn verdict_text(verdict: SideVerdict) -> String {
+    match verdict {
+        SideVerdict::Proven => "Proven".into(),
+        SideVerdict::Close => "Close".into(),
+        SideVerdict::Unsure(why) => format!("Unsure ({})", why.plain()),
+        SideVerdict::Hidden => "Hidden".into(),
+    }
+}
+
+/// Flat index into `proven.sides` matching `(surface_idx, check_idx)`.
+fn side_offset(report: &Report, surface_idx: usize, check_idx: usize) -> usize {
+    let mut base = 0usize;
+    for s in report.surfaces.iter().take(surface_idx) {
+        base += if s.skipped.is_some() {
+            1
+        } else {
+            s.checks.len()
+        };
+    }
+    base + check_idx
 }
 
 /// A side's offset, or why it has none, in a few words.
@@ -276,14 +349,34 @@ fn photo(ui: &mut egui::Ui, align: &mut Align) {
             rect.min.y + c.y as f32 / h * rect.height(),
         )
     };
-    for s in report.surfaces.iter().filter(|s| &s.projector == projector) {
-        for check in &s.checks {
+    let proven = report.proven_with(align.scale_mm_per_px, align.stale_after_bump);
+    let stale = align.stale_after_bump;
+    for (s_idx, s) in report.surfaces.iter().enumerate() {
+        if &s.projector != projector || s.skipped.is_some() {
+            continue;
+        }
+        for (c_idx, check) in s.checks.iter().enumerate() {
             let points: Vec<egui::Pos2> = check.cam.iter().map(|c| at(*c)).collect();
             if points.len() < 2 {
                 continue;
             }
-            let colour = colour(check, report.tolerance);
-            painter.add(egui::Shape::line(points.clone(), Stroke::new(2.0, colour)));
+            let Some(scored) = proven.sides.get(side_offset(report, s_idx, c_idx)) else {
+                continue;
+            };
+            let colour = verdict_colour(scored.verdict, stale);
+            let stroke = Stroke::new(2.0, colour);
+            match scored.verdict.line_style() {
+                LineStyle::Solid => {
+                    painter.add(egui::Shape::line(points.clone(), stroke));
+                }
+                LineStyle::Dashed => {
+                    painter.extend(egui::Shape::dashed_line(&points, stroke, 8.0, 5.0));
+                }
+                LineStyle::Dotted => {
+                    painter.extend(egui::Shape::dashed_line(&points, stroke, 2.0, 4.0));
+                }
+                LineStyle::None => continue,
+            }
             let label = match check.reading() {
                 Some(r) => format!("{:+.1}", r.worst.copysign(r.median)),
                 None => "?".into(),
@@ -300,8 +393,8 @@ fn photo(ui: &mut egui::Ui, align: &mut Align) {
     }
 }
 
-/// Every side, in words.
-fn sides(ui: &mut egui::Ui, report: &Report) {
+/// Every side, in words, with non-colour verdict state and accessible label.
+fn sides(ui: &mut egui::Ui, report: &Report, proven: &ProvenReport, stale: bool) {
     egui::ScrollArea::vertical()
         .max_height(220.0)
         .id_salt("align-sides")
@@ -310,27 +403,41 @@ fn sides(ui: &mut egui::Ui, report: &Report) {
                 .num_columns(3)
                 .spacing([12.0, 4.0])
                 .show(ui, |ui| {
-                    for s in &report.surfaces {
+                    for (s_idx, s) in report.surfaces.iter().enumerate() {
                         if let Some(why) = &s.skipped {
                             ui.label(&s.id);
                             ui.label("");
-                            ui.label(
+                            let status = ui.label(
                                 RichText::new(format!("not checked: {why}")).color(theme::MUTED),
                             );
+                            if let Some(scored) = proven.sides.get(side_offset(report, s_idx, 0)) {
+                                row_a11y(&status, scored);
+                            }
                             ui.end_row();
                             continue;
                         }
                         let names = s.side_names();
-                        for (i, check) in s.checks.iter().enumerate() {
-                            ui.label(if i == 0 { s.id.as_str() } else { "" });
-                            ui.label(names.get(i).map_or("", String::as_str));
-                            ui.label(
-                                RichText::new(offset_text(check))
-                                    .color(colour(check, report.tolerance)),
+                        for (c_idx, check) in s.checks.iter().enumerate() {
+                            let scored = proven.sides.get(side_offset(report, s_idx, c_idx));
+                            ui.label(if c_idx == 0 { s.id.as_str() } else { "" });
+                            ui.label(names.get(c_idx).map_or("", String::as_str));
+                            let text = scored.map_or_else(
+                                || offset_text(check),
+                                |sc| format!("{} - {}", verdict_text(sc.verdict), offset_text(check)),
                             );
+                            let col =
+                                scored.map_or(theme::MUTED, |sc| verdict_colour(sc.verdict, stale));
+                            let status = ui.label(RichText::new(text).color(col));
+                            if let Some(sc) = scored {
+                                row_a11y(&status, sc);
+                            }
                             ui.end_row();
                         }
                     }
                 });
         });
+}
+
+fn row_a11y(resp: &egui::Response, scored: &ScoredSide) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &scored.accessible_label));
 }

@@ -59,6 +59,9 @@ pub use wipes::{bring_paint_back, clear_paint, has_paint, note_strokes};
 const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
 const SCALE: u32 = 3;
+/// Time-step multiplier applied to every room effect when [`Inputs::calm`] is on so motion
+/// drifts slowly without rushing or shaking. Does not replace the three-flashes-per-second limit.
+pub const CALM_TIME_SCALE: f64 = 0.2;
 
 /// What a room or paint source reads every frame: the scan (once loaded) and the camera's
 /// reports (once the camera runs).
@@ -85,6 +88,9 @@ pub struct Inputs {
     pub paint_back: u64,
     /// When the effect was last asked for its big moment, or is to have it.
     pub moment: Option<Instant>,
+    /// When true, room effects advance at [`CALM_TIME_SCALE`] so motion drifts slowly without
+    /// rushing or shaking. Does not replace the three-flashes-per-second limit.
+    pub calm: bool,
 }
 
 /// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
@@ -307,6 +313,11 @@ pub(crate) fn render(
         *state = State::fresh(inputs.scan.as_deref(), key, size);
     }
     let (w, h) = size;
+    let dt = if inputs.calm {
+        dt * CALM_TIME_SCALE
+    } else {
+        dt
+    };
     let shadow = shadow_mask(inputs, kind, size);
     match kind {
         SourceKind::Room {

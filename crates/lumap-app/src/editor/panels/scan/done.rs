@@ -79,6 +79,11 @@ pub(super) fn show(
     let (scanned, chosen) = choose_scanned_projector(ui, editor, session, &mut state.scan_ui);
     let mut next_look = next_look_ui::Said::default();
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
+        if !editor.show_mode {
+            if let Some(proven) = &scan.stats.proven {
+                proven_banner(ui, proven, actions);
+            }
+        }
         trust_ui::show(ui, &scan, editor.show_mode, actions);
         let (did, said) = result(
             ui,
@@ -824,14 +829,20 @@ fn standing(scan: &ScanData, x: u32, y: u32) -> String {
 }
 
 /// Draws the found surfaces as far as they have drawn in `age` seconds after the results
-/// showed: each outline runs round its surface, then its name appears. One that is left out is
-/// grey. True while any is still drawing.
+/// showed: each outline runs round its surface, lightly fills once closed, and shows its name.
+/// Left-out faces are grey and doubtful faces use a dashed outline so doubt is never colour alone.
+/// True while any is still drawing.
 fn found(painter: &egui::Painter, picture: Rect, places: &[Place], age: f32) -> bool {
     let mut drawing = false;
     let apart = APART.min(ALL_BEGUN / places.len().max(1) as f32);
     for (i, place) in places.iter().enumerate() {
         let left_out = !place.on() && !place.in_show();
         let colour = if left_out { MUTED } else { SIGNAL };
+        let fill = if left_out {
+            MUTED.gamma_multiply(0.08)
+        } else {
+            SIGNAL.gamma_multiply(0.14)
+        };
         let share = ((age - FIRST - apart * i as f32) / DRAWING).clamp(0.0, 1.0);
         drawing |= share < 1.0;
         if share <= 0.0 {
@@ -842,11 +853,23 @@ fn found(painter: &egui::Painter, picture: Rect, places: &[Place], age: f32) -> 
             .iter()
             .map(|p| picture.min + egui::vec2(p.x as f32, p.y as f32) * picture.size())
             .collect();
+        if share >= 1.0 && points.len() >= 3 {
+            painter.add(egui::Shape::convex_polygon(
+                points.clone(),
+                fill,
+                Stroke::NONE,
+            ));
+        }
         // Slow, fast, slow.
         let eased = share * share * (3.0 - 2.0 * share);
         let line = reveal::drawn(&points, eased);
         if line.len() > 1 {
-            painter.add(egui::Shape::line(line, Stroke::new(2.0, colour)));
+            let stroke = Stroke::new(2.0, colour);
+            if place.doubt.is_some() {
+                painter.extend(egui::Shape::dashed_line(&line, stroke, 5.0, 4.0));
+            } else {
+                painter.add(egui::Shape::line(line, stroke));
+            }
         }
         if let (true, Some(first)) = (share >= 1.0, points.first()) {
             inked(
@@ -866,6 +889,72 @@ pub(super) fn diagnostic_sizes(scan: &ScanData) -> (u32, u32, u32, u32) {
     let (cw, ch) = scan.stats.camera_size;
     let (pw, ph) = scan.stats.projector_size;
     (cw, ch, pw, ph)
+}
+
+fn proven_banner(
+    ui: &mut egui::Ui,
+    proven: &lumap_vision::proven_score::ProvenRecord,
+    actions: &mut Actions,
+) {
+    let stale = proven.is_greyed_out();
+    let colour = if stale {
+        MUTED
+    } else {
+        ui.visuals().text_color()
+    };
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .stroke(Stroke::new(1.0, crate::theme::LINE))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let head = ui.add(
+                egui::Label::new(RichText::new(&proven.headline).strong().color(colour)).wrap(),
+            );
+            head.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Label, true, &proven.headline)
+            });
+            if let Some(button) = proven.next_action() {
+                if ui.button(button).clicked() {
+                    if button == lumap_vision::proven_score::CHECK_AGAIN_BUTTON {
+                        actions.align = Some(crate::editor::scan::align::Ask::Start {
+                            surfaces: Vec::new(),
+                            auto: false,
+                        });
+                    } else {
+                        actions.closer_unsure = true;
+                    }
+                }
+            }
+            ui.collapsing("Details", |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{} proven, {} close, {} unsure, {} hidden.",
+                        proven.proven_count,
+                        proven.close_count,
+                        proven.unsure_count,
+                        proven.hidden_count
+                    ))
+                    .small()
+                    .color(MUTED),
+                );
+                let goal = match proven.scale_mm_per_px {
+                    Some(scale) if scale.is_finite() && scale > 0.0 => format!(
+                        "Within {:.1} camera pixels ({:.1} mm); error factor {:.2}x.",
+                        proven.goal_px,
+                        proven.goal_px * scale,
+                        proven.sigma_scale
+                    ),
+                    _ => format!(
+                        "Within {:.1} camera pixels; error factor {:.2}x.",
+                        proven.goal_px, proven.sigma_scale
+                    ),
+                };
+                ui.label(RichText::new(goal).small().color(MUTED));
+            });
+        });
+    ui.add_space(6.0);
 }
 
 #[cfg(test)]

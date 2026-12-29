@@ -34,7 +34,7 @@ pub const fn unsure_from_doubt(reason: Reason) -> UnsureWhy {
         Reason::Dark => UnsureWhy::TooDark,
         Reason::Unread | Reason::Edge => UnsureWhy::Unseen,
         Reason::Glare | Reason::Glow => UnsureWhy::SpillDetected,
-        Reason::Washed | Reason::Uneven | Reason::Coarse => UnsureWhy::Noisy,
+        Reason::Washed | Reason::Uneven | Reason::Coarse | Reason::PlaneNotSure => UnsureWhy::Noisy,
     }
 }
 

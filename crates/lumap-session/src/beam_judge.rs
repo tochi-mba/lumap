@@ -124,23 +124,33 @@ pub fn judge(
 /// pixels) for a 30 % dim level to clear the `2 * margin` shadow threshold on its own.
 #[must_use]
 pub fn is_weak_projector(view: &AuxScanView) -> bool {
-    let (w, h) = (view.white.width, view.white.height);
-    if w == 0 || h == 0 || (view.black.width, view.black.height) != (w, h) {
+    is_weak_projector_parts(&view.white, &view.black, &view.corr)
+}
+
+/// Same weakness check as [`is_weak_projector`], over raw scan images and correspondence so a
+/// main camera's `ScanData` can be checked identically to an [`AuxScanView`].
+#[must_use]
+pub fn is_weak_projector_parts(
+    white: &Gray,
+    black: &Gray,
+    corr: &lumap_vision::correspondence::Correspondence,
+) -> bool {
+    let (w, h) = (white.width, white.height);
+    if w == 0 || h == 0 || (black.width, black.height) != (w, h) {
         return true;
     }
     let (mut strong, mut total) = (0usize, 0usize);
-    let (cw, ch) = (view.corr.cam_w, view.corr.cam_h);
+    let (cw, ch) = (corr.cam_w, corr.cam_h);
     let step_x = (w / 64).max(1);
     let step_y = (h / 36).max(1);
     let mut y = 0;
     while y < h {
         let mut x = 0;
         while x < w {
-            let watched = cw == w && ch == h && view.corr.get(x, y).is_some();
+            let watched = cw == w && ch == h && corr.get(x, y).is_some();
             if watched {
                 total += 1;
-                if view.white.get(x, y).saturating_sub(view.black.get(x, y)) >= WEAK_CONTRAST_LEVELS
-                {
+                if white.get(x, y).saturating_sub(black.get(x, y)) >= WEAK_CONTRAST_LEVELS {
                     strong += 1;
                 }
             }

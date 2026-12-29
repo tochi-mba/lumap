@@ -39,15 +39,19 @@ pub fn window(ctx: &egui::Context, editor: &mut Editor) {
         ctx.data_mut(|d| d.insert_temp(open_id, false));
         return;
     }
+    let vp = ctx.content_rect();
+    let max_w = (vp.width() - 32.0).clamp(200.0, 420.0);
+    let max_scroll_h = (vp.height() - 160.0).clamp(120.0, 240.0);
     let mut clear = false;
     egui::Window::new("Refused OSC messages")
         .id(egui::Id::unique("lumap-osc-refused-window"))
         .open(&mut open)
         .collapsible(false)
-        .default_width(420.0)
+        .default_width(max_w)
+        .max_width(max_w)
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
-                .max_height(240.0)
+                .max_height(max_scroll_h)
                 .show(ui, |ui| {
                     for line in editor.osc_refused_recent().iter().rev() {
                         ui.label(RichText::new(line).small());

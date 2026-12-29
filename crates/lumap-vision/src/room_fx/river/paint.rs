@@ -249,6 +249,7 @@ pub(super) fn draw(river: &mut River, out: &mut Rgba, color: [f32; 4], drive: &D
     motes(river, out, rgb, alpha);
     river.glow.draw(out);
     river.film.bloom.finish(out, 1.0);
+    crate::room_fx::wonder_kit::cap_out_rgb(out);
 }
 
 /// The wall where water has been: hardly lit, and the things it runs along glow at their edge.

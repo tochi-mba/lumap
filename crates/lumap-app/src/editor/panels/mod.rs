@@ -512,6 +512,8 @@ pub struct PanelState {
     pub start_up: crate::editor::startup::View,
     /// "Start this show with the computer" was just switched on or off.
     pub start_up_set: Option<bool>,
+    /// One-shot *When do you sleep?* modal opened the first time *Keep the room running* turns on.
+    pub sleep_hours_ask: Option<sleep_hours::SleepHoursDialog>,
     /// Saved room mappings in the user library (`mappings/`).
     pub saved_mappings: Vec<crate::mappings::SavedMapping>,
     /// The "Save room mapping" modal is open.
@@ -556,6 +558,8 @@ pub struct PanelState {
     pub camera_hold: Option<Instant>,
     /// Mirror of `live.camera_busy` for floating pill / camera card.
     pub camera_busy: bool,
+    /// Latest automatic hand-following status for Game Mode's OSC tick box.
+    pub game_hands_status: Option<lumap_core::game_auto_hands::AutoHandsDecision>,
     /// Which cameras are on and what for: what the mark "Camera on" says.
     pub camera_use: crate::editor::camera_use::CameraUse,
     /// The check of what the cameras see.
@@ -710,6 +714,7 @@ impl Default for PanelState {
             record_folder_set: None,
             start_up: crate::editor::startup::View::default(),
             start_up_set: None,
+            sleep_hours_ask: None,
             saved_mappings,
             save_mapping_open: false,
             mapping_name: String::new(),
@@ -732,6 +737,7 @@ impl Default for PanelState {
             last_setlist: crate::editor::setlist::LastSetlist::default(),
             camera_hold: None,
             camera_busy: false,
+            game_hands_status: None,
             camera_use: crate::editor::camera_use::CameraUse::default(),
             sees: steps::sees::SeesUi::default(),
             closeup_slow: false,
@@ -960,6 +966,7 @@ pub mod dialogs;
 pub mod file_sheet;
 pub mod newer_file;
 pub mod show_mode;
+pub mod sleep_hours;
 mod status_bar;
 pub mod unused_scans;
 pub mod versions;

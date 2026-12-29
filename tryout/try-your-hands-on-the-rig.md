@@ -61,6 +61,7 @@ into the lens.
 - Stand with the projector's light or a window behind you.
 - A phone as the camera: *The camera is late* says by how much.
 - Turn off **Follow hands**: nothing follows a hand anywhere in lumap until you turn it on.
+- Cover the lens with your hand or a cap, then uncover it and turn the lights off: a covered lens says *The camera sees nothing: is the lens covered?* after a couple of seconds, while a dark room with things in it says *It is too dark*, and neither flickers.
 - Turn on **Show the ring in a live show**, go live: the ring is on the wall. `Ctrl+Z` after
   the show takes it back.
 - Wipe the paint with an open hand in *Paint with your hand*, then **Bring the paint back**.

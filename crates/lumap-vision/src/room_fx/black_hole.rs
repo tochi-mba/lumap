@@ -952,6 +952,7 @@ impl Wonder for BlackHole {
             0.8 + 0.9 * flash,
             &self.fade,
         );
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 }
 

@@ -747,3 +747,62 @@ fn omitting_keep_scan_photos_defaults_to_true() {
     assert_eq!(settings.osc_port, 9001);
     assert!(settings.keep_scan_photos);
 }
+
+#[test]
+fn camera_off_persists_across_restart_and_fails_closed_when_unreadable() {
+    use lumap_core::camera_off_restart::{
+        CameraStartDecision, CameraSwitchActor, GO_LIVE_OFF_NOTE, PILL_OFF_LABEL,
+    };
+
+    let dir = sandboxed_dir();
+    let path = dir.path().join("settings.toml");
+    let mut settings = Settings::default();
+    assert_eq!(
+        settings.camera_start_decision(false),
+        CameraStartDecision::AllowOpen
+    );
+
+    settings.turn_camera_off(CameraSwitchActor::OwnerAtEditor);
+    settings.save_to(&path).unwrap();
+
+    let mut reloaded = Settings::load_from(&path).unwrap();
+    assert!(reloaded.camera_off);
+    assert_eq!(
+        reloaded.camera_start_decision(true),
+        CameraStartDecision::KeepClosed {
+            pill_label: PILL_OFF_LABEL,
+            go_live_note: GO_LIVE_OFF_NOTE,
+        }
+    );
+
+    for non_owner in [
+        CameraSwitchActor::Autostart,
+        CameraSwitchActor::Mcp,
+        CameraSwitchActor::Lab,
+        CameraSwitchActor::Automation,
+    ] {
+        assert!(reloaded.turn_camera_on(non_owner).is_err());
+        assert!(reloaded.camera_off);
+    }
+
+    assert!(reloaded
+        .turn_camera_on(CameraSwitchActor::OwnerAtEditor)
+        .is_ok());
+    assert!(!reloaded.camera_off);
+    assert_eq!(
+        reloaded.camera_start_decision(false),
+        CameraStartDecision::AllowOpen
+    );
+
+    // Corrupt whole file fails closed.
+    std::fs::write(&path, "camera_off = [not valid").unwrap();
+    let (corrupt, _) = Settings::load_or_set_aside(&path);
+    assert!(corrupt.camera_off);
+
+    // Unreadable camera_off key alone also fails closed.
+    let path2 = dir.path().join("settings-bad-key.toml");
+    std::fs::write(&path2, "camera_off = \"maybe\"\nosc_port = 9002\n").unwrap();
+    let (salvaged, _) = Settings::load_or_set_aside(&path2);
+    assert!(salvaged.camera_off);
+    assert_eq!(salvaged.osc_port, 9002);
+}

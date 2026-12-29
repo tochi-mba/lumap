@@ -107,10 +107,14 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
         .undo_label()
         .is_some_and(|step| step.starts_with(PUT_BACK_STEP));
     let mut close = false;
-    let modal = egui::Modal::new(egui::Id::unique("lumap-earlier-versions"))
+    let id = egui::Id::unique("lumap-earlier-versions");
+    let top = ((ctx.content_rect().height() - (max_h + 180.0)) * 0.5).max(24.0);
+    let area = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, top));
+    let modal = egui::Modal::new(id)
+        .area(area)
         .frame(theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_max_width(max_w);
+            ui.set_width(max_w);
             ui.heading(TITLE);
             ui.add_space(6.0);
             // Keep Close and Undo above the list so they never jump when rows arrive or vanish.
@@ -176,6 +180,12 @@ impl Open {
         self.reader = Some(Reader::start(show, editor.as_saved_now(), move || {
             wake.request_repaint();
         }));
+    }
+
+    /// Whether a background read is still in flight.
+    #[cfg(test)]
+    pub(crate) fn reading(&self) -> bool {
+        self.reading
     }
 
     /// Takes in what the thread has read since the last frame.

@@ -432,6 +432,10 @@ impl LumapApp {
         if actions.open_stage_view {
             self.panels.workspace = panels::shell::Workspace::Rig;
             self.canvas.view = super::canvas::CanvasView::Stage;
+        } else if panels::steps::camera::take_open_camera_card(ctx) {
+            self.panels.home = false;
+            self.panels.workspace = panels::shell::Workspace::Rig;
+            self.canvas.view = super::canvas::CanvasView::Projector;
         }
         if actions.clear_selection {
             self.editor.selection = super::Selection::None;
@@ -521,10 +525,10 @@ impl LumapApp {
         if actions.quick_scan_room {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Rig;
-            if !self.editor.project.outputs.is_empty() {
-                if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
-                    self.panels.error = Some(e);
-                }
+            if self.editor.project.outputs.is_empty() {
+                self.panels.error = Some("Add a projector in Rig before scanning your room.".into());
+            } else if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
+                self.panels.error = Some(e);
             }
         }
         if let Some(tab) = actions.open_calibration_studio {

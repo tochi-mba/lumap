@@ -2,8 +2,10 @@
 # The Linux test job installs Mesa's lavapipe so the wgpu renderer is compared against the
 # software oracle headlessly; the Windows jobs prove the app and the Spout feature build there.
 # A branch named todos/... is one piece of a bigger pull request: it gets the lint, the site and
-# the Linux tests only, and the pull request it is merged into gets everything. Any other branch
-# is checked through its pull request, once: not a second time for the push.
+# the Linux tests only, and the pull request it is merged into gets everything. Name a branch
+# todos/all/... (or start Build lumap by hand with `systems: all`) to run the Windows and macOS
+# test jobs on that trial branch too. Any other branch is checked through its pull request, once:
+# not a second time for the push.
 name: Build lumap
 
 on:
@@ -18,6 +20,14 @@ on:
         required: false
         default: ""
         type: string
+      systems:
+        description: "Which systems to run the test job on (todos/* branches default to linux; main and PRs always run all three)."
+        required: false
+        default: "linux"
+        type: choice
+        options:
+          - linux
+          - all
 
 permissions:
   contents: read
@@ -31,6 +41,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
   RUST_BACKTRACE: 1
   NEXTEST_PROFILE: ci
   # Single pinned package list shared by Linux GPU test and coverage jobs (apt cache key + install).
@@ -49,6 +61,9 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: lint
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo run -p xtask -- file-lengths
       - run: cargo run -p xtask -- check-em-dashes
@@ -77,6 +92,9 @@ jobs:
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: default-features
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: nextest
@@ -89,7 +107,11 @@ jobs:
           mkdir -p "$ws/target/nextest-junit"
           rm -f "$ws/target/nextest-junit/junit.xml"
           printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
-          cargo nextest run --workspace --no-fail-fast --tool-config-file "ci-junit:$junit_cfg"
+          # Check the whole workspace without optional features, then run tests only for the
+          # four crates that declare optional features (lumap-sources, lumap-vision, lumap-session,
+          # lumap-app) instead of repeating every crate's test suite.
+          cargo check --workspace --all-targets
+          cargo nextest run -p lumap-sources -p lumap-vision -p lumap-session -p lumap-app --no-fail-fast --tool-config-file "ci-junit:$junit_cfg"
       - name: Summarise failing tests from JUnit
         if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
         shell: bash
@@ -133,6 +155,9 @@ jobs:
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: site
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - name: The docs pages are what docs/ makes
         id: pages
         run: cargo run -p xtask -- check-site-docs
@@ -195,7 +220,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/todos/') && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/heads/todos/') && !startsWith(github.ref, 'refs/heads/todos/all/') && !(github.event_name == 'workflow_dispatch' && inputs.systems == 'all')) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -203,6 +228,8 @@ jobs:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: test-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
           # The built libraries are good whether or not a test then fails. Without this a pull
           # request whose tests fail builds the ones that changed on it again at every push.
           cache-on-failure: true
@@ -266,23 +293,26 @@ jobs:
           if [ "$installed" -eq 0 ]; then
             sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
             install_from_apt() {
-              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 || return 1
               sudo apt-get install -y --download-only --no-install-recommends \
                 -o Dir::Cache::archives="$cache_dir" \
                 -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
-                $LINUX_GPU_PACKAGES
+                $LINUX_GPU_PACKAGES || return 1
               sudo rm -f "$cache_dir/lock"
               sudo rm -rf "$cache_dir/partial"
-              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES
+              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES || return 1
               sudo chmod -R a+rX "$cache_dir"
             }
             if ! install_from_apt; then
-              echo "::warning::Default apt mirror failed; retrying with archive.ubuntu.com."
-              if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list.d/ubuntu.sources
-              elif [ -f /etc/apt/sources.list ]; then
-                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list
-              fi
+              echo "::warning::Default apt mirror failed; retrying on an alternate Ubuntu mirror."
+              for src in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+                [ -f "$src" ] || continue
+                if grep -q 'azure\.archive\.ubuntu\.com/ubuntu' "$src"; then
+                  sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' "$src"
+                else
+                  sudo sed -i 's|http://archive.ubuntu.com/ubuntu/|http://us.archive.ubuntu.com/ubuntu/|g' "$src"
+                fi
+              done
               sudo rm -f "$cache_dir"/*.deb
               install_from_apt
             fi
@@ -379,6 +409,9 @@ jobs:
           toolchain: 1.97.0
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: coverage
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov,nextest
@@ -414,23 +447,26 @@ jobs:
           if [ "$installed" -eq 0 ]; then
             sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
             install_from_apt() {
-              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 || return 1
               sudo apt-get install -y --download-only --no-install-recommends \
                 -o Dir::Cache::archives="$cache_dir" \
                 -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
-                $LINUX_GPU_PACKAGES
+                $LINUX_GPU_PACKAGES || return 1
               sudo rm -f "$cache_dir/lock"
               sudo rm -rf "$cache_dir/partial"
-              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES
+              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES || return 1
               sudo chmod -R a+rX "$cache_dir"
             }
             if ! install_from_apt; then
-              echo "::warning::Default apt mirror failed; retrying with archive.ubuntu.com."
-              if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list.d/ubuntu.sources
-              elif [ -f /etc/apt/sources.list ]; then
-                sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list
-              fi
+              echo "::warning::Default apt mirror failed; retrying on an alternate Ubuntu mirror."
+              for src in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+                [ -f "$src" ] || continue
+                if grep -q 'azure\.archive\.ubuntu\.com/ubuntu' "$src"; then
+                  sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' "$src"
+                else
+                  sudo sed -i 's|http://archive.ubuntu.com/ubuntu/|http://us.archive.ubuntu.com/ubuntu/|g' "$src"
+                fi
+              done
               sudo rm -f "$cache_dir"/*.deb
               install_from_apt
             fi
@@ -507,6 +543,9 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: msrv
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo check --workspace --all-features --locked
         env:
@@ -524,6 +563,9 @@ jobs:
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: build-windows
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
       - name: Read the version from the workspace manifest
         id: version
         shell: bash
@@ -579,6 +621,8 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: macos-${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'merge_group' }}
           key: ${{ matrix.target }}
       - run: cargo build --release -p lumap-app --target ${{ matrix.target }} --locked
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

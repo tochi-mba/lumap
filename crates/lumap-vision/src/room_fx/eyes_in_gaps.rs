@@ -470,16 +470,28 @@ fn pair_is_safe(fields: &RoomFields, p: [f32; 2], (sx, sy): (f32, f32)) -> bool 
     let lx = (p[0] - EYE_HALF_GAP) * sx;
     let rx = (p[0] + EYE_HALF_GAP) * sx;
     let cy = p[1] * sy;
-    if fields.clutter_keep.sample(lx, cy) < 0.5 || fields.clutter_keep.sample(rx, cy) < 0.5 {
-        return false;
-    }
-    // Reject any pair that would straddle a depth step between the two eyes.
+    let pad_y = 1.5 * sy;
+    let has_clutter = !fields.clutter_keep.data.is_empty();
+    let has_unreached = !fields.unreached_mask.data.is_empty();
+    let has_reach = !fields.reach.fade.data.is_empty();
+    // Reject any pair that touches clutter, unreached cutouts, reach borders, or a depth step.
     let steps = 5usize;
     for s in 0..=steps {
         let t = s as f32 / steps as f32;
         let x = lx + (rx - lx) * t;
         if fields.steps_proj.sample(x, cy) > 0.25 {
             return false;
+        }
+        if has_clutter && fields.clutter_keep.sample(x, cy) < 0.5 {
+            return false;
+        }
+        for y in [cy - pad_y, cy, cy + pad_y] {
+            if has_unreached && fields.unreached_mask.sample(x, y) >= 0.5 {
+                return false;
+            }
+            if has_reach && fields.reach.fade.sample(x, y) <= 0.25 {
+                return false;
+            }
         }
     }
     true
@@ -537,31 +549,57 @@ fn upsample_rgba(
     }
     let people_ok =
         drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
+    let (wu, hu) = (w as usize, h as usize);
     let clutter_ok = drive.respect_clutter
         && drive.fields.clutter_keep.width == w
-        && drive.fields.clutter_keep.height == h;
-    let (wu, hu) = (w as usize, h as usize);
+        && drive.fields.clutter_keep.height == h
+        && drive.fields.clutter_keep.data.len() == wu * hu;
+    let unreached_ok = drive.fields.unreached_mask.width == w
+        && drive.fields.unreached_mask.height == h
+        && drive.fields.unreached_mask.data.len() == wu * hu;
+    if gw == 0 || gh == 0 || wu == 0 || hu == 0 {
+        return;
+    }
+    let scale_x = gw as f32 / wu as f32;
+    let scale_y = gh as f32 / hu as f32;
+    let max_x = (gw - 1) as f32;
+    let max_y = (gh - 1) as f32;
     for y in 0..hu {
-        let sy = (y * gh / hu).min(gh - 1);
+        let fy = ((y as f32 + 0.5) * scale_y - 0.5).clamp(0.0, max_y);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(gh - 1);
+        let ty = fy - y0 as f32;
+        let r0 = y0 * gw;
+        let r1 = y1 * gw;
         for x in 0..wu {
             let off = (y * wu + x) * 4;
             if x == 0 || y == 0 || x + 1 == wu || y + 1 == hu {
                 out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
-            let sx = (x * gw / wu).min(gw - 1);
-            let idx = sy * gw + sx;
+            let fx = ((x as f32 + 0.5) * scale_x - 0.5).clamp(0.0, max_x);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(gw - 1);
+            let tx = fx - x0 as f32;
+            let sample = |buf: &[f32]| {
+                let top = buf[r0 + x0] * (1.0 - tx) + buf[r0 + x1] * tx;
+                let bot = buf[r1 + x0] * (1.0 - tx) + buf[r1 + x1] * tx;
+                top * (1.0 - ty) + bot * ty
+            };
             let mut mask = if clutter_ok {
                 drive.fields.clutter_keep.data[y * wu + x].clamp(0.0, 1.0)
             } else {
                 1.0
             };
+            if unreached_ok {
+                mask *= (1.0 - drive.fields.unreached_mask.data[y * wu + x]).clamp(0.0, 1.0);
+            }
             if people_ok && drive.people.data[y * wu + x] > 0 {
                 mask = 0.0;
             }
-            let vr = (rb[idx] * gain).clamp(0.0, cap) * mask;
-            let vg = (gb[idx] * gain).clamp(0.0, cap) * mask;
-            let vb = (bb[idx] * gain).clamp(0.0, cap) * mask;
+            let vr = (sample(rb) * gain).clamp(0.0, cap) * mask;
+            let vg = (sample(gb) * gain).clamp(0.0, cap) * mask;
+            let vb = (sample(bb) * gain).clamp(0.0, cap) * mask;
             if vr <= 0.004 && vg <= 0.004 && vb <= 0.004 {
                 out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
                 continue;
@@ -730,6 +768,46 @@ mod tests {
                     assert!(px[0] <= max_u8 && px[1] <= max_u8 && px[2] <= max_u8);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn respects_unreached_mask_and_reach_borders() {
+        let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [90, 90, 90, 255]);
+        let unreached = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
+            if (50..110).contains(&x) && (20..70).contains(&y) {
+                255
+            } else {
+                0
+            }
+        });
+        let fields = RoomFields::compute(&Layers {
+            size: SIZE,
+            edges: &Gray::new(SIZE.0, SIZE.1),
+            off_wall: &Field::new(SIZE.0, SIZE.1),
+            steps: &Gray::new(SIZE.0, SIZE.1),
+            unreached: &unreached,
+            features: &[],
+            photo: &photo,
+            blur: None,
+            projector_per_px: 1.0,
+            reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
+        });
+        let people = Gray::new(SIZE.0, SIZE.1);
+        let drive = Drive::quiet(&fields, &people, 1.0);
+        let mut fx = EyesInGaps::new(&fields, 41);
+        let mut out = Rgba::default();
+        for _ in 0..90 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        for y in 20..70 {
+            for x in 50..110 {
+                assert_eq!(out.get(x, y), [0, 0, 0, 0]);
+            }
+        }
+        for x in 0..SIZE.0 {
+            assert_eq!(out.get(x, 0), [0, 0, 0, 0]);
+            assert_eq!(out.get(x, SIZE.1 - 1), [0, 0, 0, 0]);
         }
     }
 

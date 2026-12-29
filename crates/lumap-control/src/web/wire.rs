@@ -43,6 +43,8 @@ pub const TAKE_BACK_REMAINING_PARAM: &str = "/cue/take_back_remaining";
 pub const TAKE_BACK_PARAM: &str = "/cue/take_back";
 /// Control address sent by *Noted* on the phone remote (`POST /api/last-night/noted`).
 pub const LAST_NIGHT_NOTED_PARAM: &str = "/show/last_night_noted";
+/// Control address sent by *Take it off* on the phone remote (`POST /api/tool/take-off`).
+pub const TAKE_OFF_TOOL_PARAM: &str = "/show/take_off_tool";
 
 /// The state as `role` sees it (with no seat cookie resolved). Every key is always there
 /// (`null` when it has nothing), so a later [`diff_wire`] can say that something went away.
@@ -52,14 +54,27 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
 }
 
 /// Everything the phone should see for `role`, tagging `game.self_seat` and scoping any
-/// per-seat private player hand to `caller_seat`.
+/// per-seat private player hand to `caller_seat`. Defaults to unpaired (redacts personal notes
+/// when *Keep personal on phone* is enabled).
 #[must_use]
 pub fn wire_state_for_seat(
     state: &RemoteState,
     role: RemoteRole,
     caller_seat: Option<u8>,
 ) -> Value {
-    let mut base = wire_state_inner(state, role);
+    wire_state_for_caller(state, role, caller_seat, false)
+}
+
+/// Everything the phone should see for `role`, with `is_paired` enforcing D12 for
+/// *Keep personal on phone* so only paired `Full`/`Room` phones receive private notes and codes.
+#[must_use]
+pub fn wire_state_for_caller(
+    state: &RemoteState,
+    role: RemoteRole,
+    caller_seat: Option<u8>,
+    is_paired: bool,
+) -> Value {
+    let mut base = wire_state_inner(state, role, is_paired);
     if let (Some(seat), Some(obj)) = (caller_seat, base.as_object_mut()) {
         if let Some(game_obj) = obj.get_mut("game").and_then(Value::as_object_mut) {
             game_obj.insert("self_seat".into(), json!(seat));
@@ -112,7 +127,7 @@ fn wire_params(
     params
 }
 
-fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
+fn wire_state_inner(state: &RemoteState, role: RemoteRole, is_paired: bool) -> Value {
     let show = role.runs_the_show();
     let room = role.runs_the_room();
     let active_show = state.transport.is_some() || state.go.is_some_and(|g| g.running);
@@ -134,6 +149,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "go": if show { json!(state.go) } else { Value::Null },
         "recording": show && state.recording,
         "wall": if show || room { state.wall.as_str() } else { "" },
+        "tool_on_wall": if show || room { json!(state.tool_on_wall) } else { Value::Null },
         "last_night": if show { state.last_night.as_str() } else { "" },
         "transport": state
             .transport
@@ -166,10 +182,11 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole) -> Value {
         "sketch": wire_sketch(state, role),
         "soundboard": if room { serde_json::to_value(&state.soundboard).unwrap_or(Value::Null) } else { Value::Null },
         "shortcuts": if room { json!(state.shortcuts.iter().map(super::soundboard::public_shortcut_view).collect::<Vec<_>>()) } else { Value::Null },
-        "private_inbox": super::second_screen::wire_private_inbox(
+        "private_inbox": super::second_screen::wire_private_inbox_for_caller(
             Some(&state.private_inbox),
             state.keep_personal_on_phone,
             role,
+            is_paired,
         ),
         "screens": state.screens,
         "window": state.window.wire(role),

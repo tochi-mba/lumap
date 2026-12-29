@@ -713,3 +713,53 @@ fn helper_timestamps_without_open_clock_or_valid_start_never_open_camera_view() 
         12.0,
     ));
 }
+
+#[test]
+fn camera_turned_off_withdraws_published_picture_even_during_active_ask() {
+    let mut e = camera_view_on();
+    e.mark_companion_feed_read();
+    assert_eq!(
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    let now = std::time::Instant::now();
+    assert_eq!(polled_at(&mut e, now), 200);
+    // Camera stops delivering a frame while the 30 s window is still open: withdraw at once.
+    maybe_publish_companion_view(&mut e, None, now + std::time::Duration::from_secs(1));
+    assert_eq!(view_png_status(&e), 503);
+}
+
+#[test]
+fn companion_view_refusal_reason_reports_exact_no_recent_ask_line() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e
+        .companion_view_refusal_reason(std::time::Instant::now())
+        .is_some());
+    assert!(e.companion_settings(|c| {
+        c.enabled = true;
+        c.vision.enabled = true;
+        c.vision.mode = CompanionViewMode::LiveCamera;
+        c.allow_camera_view = false;
+    }));
+    assert_eq!(
+        e.companion_view_refusal_reason(std::time::Instant::now()),
+        Some("live camera view is turned off")
+    );
+    assert!(e.companion_settings(|c| c.allow_camera_view = true));
+    let before = std::time::Instant::now();
+    assert_eq!(
+        e.companion_view_refusal_reason(before),
+        Some(NO_RECENT_ASK_REASON)
+    );
+    e.mark_companion_feed_read();
+    assert_eq!(
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    let asked = std::time::Instant::now();
+    assert_eq!(e.companion_view_refusal_reason(asked), None);
+    assert_eq!(
+        e.companion_view_refusal_reason(asked + CAMERA_VIEW_AFTER_ASK),
+        Some(NO_RECENT_ASK_REASON)
+    );
+}

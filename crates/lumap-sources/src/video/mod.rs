@@ -262,9 +262,9 @@ pub struct VideoSource {
     retired: Vec<Arc<Frame>>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
-    /// Set when the film ended cleanly well before its probed length; shown to the user while
-    /// the wall keeps its last picture or loops as set.
-    cut_short: Option<String>,
+    /// Set when the film ended cleanly well before its probed length; shown to the user in Design
+    /// and on the phone remote while the wall keeps its last picture or loops as set.
+    cut_short: Option<cut_short::CutShortNotice>,
     /// Non-fatal note for the user (e.g. HDR film when the ffmpeg build lacks tone-mapping).
     warning: Option<String>,
     /// When a film that stopped is tried again.
@@ -381,6 +381,13 @@ impl VideoSource {
     #[must_use]
     pub fn warning(&self) -> Option<&str> {
         self.warning.as_deref()
+    }
+
+    /// Plain notice with icon metadata when the film ended cleanly well before its probed length.
+    /// Never drawn on a live-show wall (`notice.show_on_wall == false`).
+    #[must_use]
+    pub fn cut_short_notice(&self) -> Option<&cut_short::CutShortNotice> {
+        self.cut_short.as_ref()
     }
 
     /// Stream information.
@@ -672,7 +679,10 @@ impl FrameSource for VideoSource {
     fn buffer_error(&self) -> Option<&str> {
         match &self.probe {
             ProbeState::Failed(msg) => Some(msg.as_str()),
-            _ => self.error.as_deref().or(self.cut_short.as_deref()),
+            _ => self
+                .error
+                .as_deref()
+                .or_else(|| self.cut_short.as_ref().map(|n| n.message.as_str())),
         }
     }
 

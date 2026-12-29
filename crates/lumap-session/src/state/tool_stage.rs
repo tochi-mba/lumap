@@ -39,7 +39,7 @@ pub enum ToolKind {
 }
 
 impl ToolKind {
-    /// Its name in a sentence: a card's question, in quotes.
+    /// Its name in a sentence.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -72,6 +72,12 @@ impl ToolUp {
             Some(surface) => format!("{surface}, on projector {}", self.projector),
             None => format!("projector {}", self.projector),
         }
+    }
+
+    /// Exact sentence shown on the computer and phone: `"On the wall: Grid, on projector left."`
+    #[must_use]
+    pub fn line(&self) -> String {
+        format!("On the wall: {}, on {}.", self.kind.label(), self.place())
     }
 }
 
@@ -115,6 +121,25 @@ impl Editor {
     #[must_use]
     pub fn tool_stage_active(&self) -> bool {
         self.tool_up().is_some()
+    }
+
+    /// Exact sentence for the tool currently on the wall, or `None` when none is up or in a live
+    /// show (where tools are already taken down).
+    #[must_use]
+    pub fn tool_up_line(&self) -> Option<String> {
+        (!self.show_mode)
+            .then(|| self.tool_up().map(ToolUp::line))
+            .flatten()
+    }
+
+    /// Takes a test card or tool off the wall without creating an undo step. Returns
+    /// `Some("Taken off.")` when one was up, or `None` otherwise.
+    pub fn take_off_tool(&mut self) -> Option<&'static str> {
+        if !self.exit_tool_stage() {
+            return None;
+        }
+        self.status = "Taken off.".into();
+        Some("Taken off.")
     }
 
     /// Puts `kind` on `projector`, opening its window when it is closed. Refused in show mode
@@ -266,8 +291,8 @@ impl Editor {
             )
         } else if unplaced && floating {
             format!(
-                "{name} is in a window on this screen: projector {projector} has no display yet. \
-                 Pick its Display in Rig."
+                "{name} is on {place}, in a window on this screen: projector {projector} has no \
+                 display yet. Pick its Display in Rig."
             )
         } else if unplaced {
             format!(

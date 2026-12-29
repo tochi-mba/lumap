@@ -239,3 +239,43 @@ fn nothing_grows_once_it_is_running_and_odd_time_is_no_time() {
     small.step(&quiet, DT);
     small.render(&mut out, TINT, &quiet);
 }
+
+#[test]
+fn waterfall_clips_cleanly_inside_solid_unreached_tv_and_merges_broken_rails() {
+    let tv = Gray::from_fn(240, 180, |x, y| {
+        if (90..150).contains(&x) && (95..145).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    // Two adjacent rail segments on the same shelf above the TV should merge into one pool.
+    let left = feature(FeatureKind::Ledge, 0.25, 0.30, 0.48, 0.31);
+    let right = feature(FeatureKind::Ledge, 0.495, 0.305, 0.75, 0.315);
+    // A rail sitting strictly inside the solid unreached TV interior must be ignored.
+    let inside = feature(FeatureKind::Ledge, 0.40, 0.66, 0.60, 0.67);
+    let f = fields((240, 180), None, None, Some(&tv), &[left, right, inside]);
+    let people = Gray::new(240, 180);
+    let drive = Drive::quiet(&f, &people, 1.0);
+    let mut fall = Waterfall::new(&f, 3);
+    assert_eq!(
+        fall.pools(),
+        1,
+        "broken shelf merges into one pool and TV interior rail is ignored"
+    );
+    let mut out = Rgba::default();
+    for _ in 0..90 {
+        fall.step(&drive, DT);
+        fall.render(&mut out, TINT, &drive);
+    }
+    assert!(lit(&out) > 200, "water renders outside the TV");
+    for y in 95..145 {
+        for x in 90..150 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

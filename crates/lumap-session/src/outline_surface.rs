@@ -355,6 +355,24 @@ pub fn cutout_in_surface(parent: &Surface, child_outline_norm: &[Vec2]) -> Optio
     Some(Mask::hole(local))
 }
 
+/// Builds a hard-edged [`Mask::window`] rounding the four corners of a convex quad (in the
+/// quad's pixel coordinate frame) while keeping the four extrapolated crossings as the warp's
+/// corners. Uses an inscribed polyline of circular arcs so no pixel outside the round is lit
+/// and existing project files need no schema change.
+#[must_use]
+pub fn rounded_window_mask(corners: &[Vec2; 4], radii_px: &[f64; 4]) -> Option<Mask> {
+    if radii_px.iter().all(|&r| !r.is_finite() || r <= 0.0) {
+        return None;
+    }
+    let h = Quad { corners: *corners }.homography().ok()?;
+    let outline = lumap_vision::side::crossings_quad::rounded_quad_outline(corners, radii_px, 12);
+    let local: Vec<Vec2> = outline
+        .into_iter()
+        .map(|p| h.unmap(p).filter(|q| q.is_finite()))
+        .collect::<Option<_>>()?;
+    (local.len() >= 3).then(|| Mask::window(local))
+}
+
 /// Cuts an outline out of a surface (a hole where the object is).
 pub fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)) {
     let Some(s) = editor.project.surface(surface).cloned() else {
@@ -649,5 +667,106 @@ mod tests {
         assert_eq!(normalize_top_edge([tr, br, bl, tl]), [tl, tr, br, bl]);
         // Counter-clockwise winding (starts at TL, goes down first) -> flipped clockwise.
         assert_eq!(normalize_top_edge([tl, bl, br, tr]), [tl, tr, br, bl]);
+    }
+
+    #[test]
+    fn rounded_box_mask_roundtrips_toml_and_software_render_lights_nothing_outside_round() {
+        use lumap_core::project::{
+            BlendMode, ColorAdjust, Crop, Fit, Output, Project, Source, SourceKind,
+        };
+        use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
+        use lumap_render::software;
+        use lumap_sources::SourceSet;
+        use lumap_vision::side::crossings_quad::inside_rounded_quad;
+        use std::path::Path;
+
+        let (w, h) = (160u32, 120u32);
+        let corners_px = [
+            Vec2::new(20.0, 20.0),
+            Vec2::new(140.0, 20.0),
+            Vec2::new(140.0, 100.0),
+            Vec2::new(20.0, 100.0),
+        ];
+        let radii = [12.0; 4];
+        let mask = rounded_window_mask(&corners_px, &radii).unwrap();
+        assert!(!mask.subtract);
+        assert_eq!(mask.feather, 0.0);
+
+        let mut project = Project::default();
+        project.outputs.push(Output {
+            id: "wall".into(),
+            width: w,
+            height: h,
+            enabled: true,
+            blend: lumap_core::blend::EdgeBlend::none(),
+            color: ColorAdjust {
+                gamma: 1.0,
+                ..ColorAdjust::default()
+            },
+            placement: None,
+            overlay: None,
+            scan: None,
+            display: None,
+        });
+        project.sources.push(Source {
+            id: "white".into(),
+            kind: SourceKind::Solid {
+                color: [1.0, 1.0, 1.0, 1.0],
+            },
+        });
+        let norm = |p: Vec2| Vec2::new(p.x / f64::from(w), p.y / f64::from(h));
+        project.surfaces.push(Surface {
+            id: "tray".into(),
+            output: "wall".into(),
+            source: "white".into(),
+            z: 0,
+            visible: true,
+            opacity: 1.0,
+            level: 1.0,
+            source_quad: None,
+            blend_mode: BlendMode::Normal,
+            crop: Crop::default(),
+            fit: Fit::default(),
+            warp: WarpKind::Quad(Quad {
+                corners: corners_px.map(norm),
+            }),
+            masks: vec![mask.clone()],
+            locked: false,
+            pins: Vec::new(),
+            face_anchor: None,
+            nicknames: Vec::new(),
+            room_edge: None,
+            made_from: None,
+            guessed: None,
+        });
+
+        // A show saved with a rounded mask opens identically (no schema bump required).
+        let saved = toml::to_string(&project).unwrap();
+        let loaded: Project = toml::from_str(&saved).unwrap();
+        assert_eq!(loaded.surfaces[0].masks, vec![mask]);
+
+        // Rendering with the software oracle lights no pixel outside the rounded boundary.
+        let (mut sources, errs) = SourceSet::open(&loaded, Path::new("."));
+        assert!(errs.is_empty(), "{errs:?}");
+        sources.poll();
+        let scene = Scene::build(&loaded, "wall", &sources, DEFAULT_MESH_DENSITY).unwrap();
+        let img = software::render_at(&scene, w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let px = img.get_pixel(x, y).0;
+                if !inside_rounded_quad(p, &corners_px, &radii) {
+                    assert_eq!(
+                        [px[0], px[1], px[2]],
+                        [0, 0, 0],
+                        "lit outside rounded corner at ({x}, {y}): {px:?}"
+                    );
+                }
+            }
+        }
+        assert!(img.get_pixel(80, 60).0[0] > 200);
+        for (x, y) in [(21, 21), (138, 21), (138, 98), (21, 98)] {
+            assert_eq!(&img.get_pixel(x, y).0[..3], &[0, 0, 0], "({x}, {y})");
+        }
     }
 }

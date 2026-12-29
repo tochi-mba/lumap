@@ -14,7 +14,8 @@ use lumap_session::borrow_ring::WITHOUT_CAMERA;
 use lumap_sources::borrow_colour_src::{self, is_borrow_colour_source};
 use std::time::Instant;
 
-const LOCKED: &str = "Locked while the show is live. The ring and its colours still work.";
+/// Shown on the Borrow a Colour card while a show is live.
+pub const LOCKED: &str = "Locked while the show is live. The colours on the wall stay as they are.";
 const NOTHING_IN_IT: &str = "There is nothing in the ring that can be taken.";
 const NOTHING_YET: &str = "Nothing has been borrowed yet.";
 /// The colour the picker starts at.
@@ -317,5 +318,17 @@ fn settings(ui: &mut egui::Ui, editor: &mut Editor, mut state: BorrowedColourSta
     }
     if done {
         editor.commit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn show_mode_locked_copy_agrees_with_borrow_ring_show_on() {
+        assert!(!LOCKED.contains("still work"));
+        assert!(LOCKED.contains("stay as they are"));
+        assert!(lumap_session::borrow_ring::SHOW_ON.contains("stay as they are"));
     }
 }

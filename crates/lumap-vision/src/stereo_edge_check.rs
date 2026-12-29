@@ -11,7 +11,7 @@ use crate::calib::directions::{
     PhotoLine, ORTHO_TOL_DEG,
 };
 use crate::correspondence::ProjectorMap;
-use crate::depth::{dot3, len3, norm3, sub3};
+use crate::depth::{cross3, dot3, len3, norm3, sub3};
 use crate::image::Gray;
 use crate::lens::LensDistortion;
 use crate::stereo_pose::StereoRoom;
@@ -21,10 +21,12 @@ use lumap_core::geom::Vec2;
 pub const MAX_EDGE_ANGLE_DEG: f64 = ORTHO_TOL_DEG;
 /// Margin (pixels) when matching photo line midpoints to a face polygon.
 const FACE_LINE_MARGIN_PX: f64 = 6.0;
-/// Minimum 3D points on a dominant wall plane before checking it against photo edges.
+/// Minimum 3D points on a fitted wall plane before checking it against photo edges.
 const MIN_PLANE_POINTS: usize = 20;
-/// Minimum inlier fraction for a single dominant plane fit before checking edges.
-const MIN_DOMINANT_INLIERS: f64 = 0.70;
+/// Maximum number of distinct 3D plane faces extracted from a stereo room cloud.
+const MAX_FACES: usize = 6;
+/// Minimum share of valid cloud points a fitted face must hold to be checked.
+const MIN_FACE_SHARE: f64 = 0.05;
 
 /// Plain-English scan message when depth is refused because faces disagree with photo edges.
 pub const EDGES_DISAGREE_COPY: &str = "Depth not sure: the walls did not line up with the edges \
@@ -156,9 +158,10 @@ pub fn check_photo_faces(
 
 /// Validates a solved [`StereoRoom`] against the straight edges in `photo`.
 ///
-/// Fits the dominant flat plane when the cloud is mostly one wall; multi-wall or sparse clouds
-/// without a clear dominant plane return [`FaceEdgeStatus::NotChecked`] rather than falsely
-/// refusing a good room.
+/// Extracts up to [`MAX_FACES`] flat 3D faces from the room cloud, converts each face normal from
+/// world axes (`y` up) into camera axes (`y` down), and checks it against straight photo edges
+/// lying inside that face's convex hull. Faces with no usable long lines report
+/// [`FaceEdgeStatus::NotChecked`] rather than falsely refusing a good room.
 #[must_use]
 pub fn check_stereo_room(
     room: &StereoRoom,
@@ -175,8 +178,7 @@ pub fn check_stereo_room(
             worst_deg: None,
         };
     }
-    let mut cam_pts = Vec::new();
-    let mut world_pts = Vec::new();
+    let mut pairs = Vec::new();
     for y in 0..h {
         for x in 0..w {
             let Some(world) = room.cloud.points[y as usize * w as usize + x as usize] else {
@@ -191,48 +193,176 @@ pub fn check_stereo_room(
             };
             let cam = lens.map_or(raw_cam, |l| l.undistort(raw_cam));
             if cam.is_finite() && world.iter().all(|v| v.is_finite()) {
-                cam_pts.push(cam);
-                world_pts.push(world);
+                pairs.push((cam, world));
             }
         }
     }
-    if world_pts.len() < MIN_PLANE_POINTS {
+    let extracted = extract_face_planes(&pairs);
+    if extracted.is_empty() {
         return EdgeCheck {
             faces: vec![FaceEdgeStatus::NotChecked],
             worst_deg: None,
         };
     }
-    let Some((normal, inlier_share)) = dominant_plane_normal(&world_pts) else {
-        return EdgeCheck {
-            faces: vec![FaceEdgeStatus::NotChecked],
-            worst_deg: None,
-        };
-    };
-    if inlier_share < MIN_DOMINANT_INLIERS {
+    let mut hulls: Vec<([f64; 3], Vec<Vec2>, f64)> = Vec::with_capacity(extracted.len());
+    for (world_normal, cam_pts) in extracted {
+        let hull = convex_hull(&cam_pts);
+        if hull.len() < 3 {
+            continue;
+        }
+        let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+        for p in &hull {
+            min_x = min_x.min(p.x);
+            max_x = max_x.max(p.x);
+        }
+        // StereoRoom uses world axes (x right, y up, z forward); CameraIntrinsics uses y down.
+        let normal_cam = [world_normal[0], -world_normal[1], world_normal[2]];
+        hulls.push((normal_cam, hull, (max_x - min_x).max(1.0)));
+    }
+    if hulls.is_empty() {
         return EdgeCheck {
             faces: vec![FaceEdgeStatus::NotChecked],
             worst_deg: None,
         };
     }
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for p in &cam_pts {
-        min_x = min_x.min(p.x);
-        min_y = min_y.min(p.y);
-        max_x = max_x.max(p.x);
-        max_y = max_y.max(p.y);
+    let faces: Vec<FaceDepth<'_>> = hulls
+        .iter()
+        .map(|(normal, poly, width_px)| FaceDepth {
+            normal: *normal,
+            polygon_cam: poly.as_slice(),
+            width_px: *width_px,
+        })
+        .collect();
+    check_photo_faces(photo, lens, k, &faces)
+}
+
+/// Deterministic LCG matching `stereo_fit::Dice`.
+struct Lcg(u64);
+
+impl Lcg {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        ((self.0 >> 32) as usize) % n
     }
-    let poly = [
-        Vec2::new(min_x, min_y),
-        Vec2::new(max_x, min_y),
-        Vec2::new(max_x, max_y),
-        Vec2::new(min_x, max_y),
-    ];
-    let face = FaceDepth {
-        normal,
-        polygon_cam: &poly,
-        width_px: (max_x - min_x).max(1.0),
-    };
-    check_photo_faces(photo, lens, k, &[face])
+}
+
+/// Iteratively extracts up to [`MAX_FACES`] flat 3D planes from `(cam_pt, world_pt)` pairs.
+fn extract_face_planes(pairs: &[(Vec2, [f64; 3])]) -> Vec<([f64; 3], Vec<Vec2>)> {
+    if pairs.len() < MIN_PLANE_POINTS {
+        return Vec::new();
+    }
+    let mut depths: Vec<f64> = pairs.iter().map(|(_, w)| len3(*w)).collect();
+    depths.sort_by(f64::total_cmp);
+    let tol = (depths[depths.len() / 2] * 0.015).max(1e-5);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let min_keep = MIN_PLANE_POINTS.max((pairs.len() as f64 * MIN_FACE_SHARE) as usize);
+
+    let mut remaining = pairs.to_vec();
+    let mut out = Vec::new();
+    let mut rng = Lcg(0x5EED_CAFE);
+    for _ in 0..MAX_FACES {
+        if remaining.len() < min_keep {
+            break;
+        }
+        let Some((ransac_n, inliers)) = fit_best_plane(&remaining, tol, &mut rng) else {
+            break;
+        };
+        if inliers.len() < min_keep {
+            break;
+        }
+        let mut mask = vec![false; remaining.len()];
+        for idx in inliers {
+            mask[idx] = true;
+        }
+        let mut face_cam = Vec::new();
+        let mut face_world = Vec::new();
+        let mut next = Vec::new();
+        for (i, item) in remaining.into_iter().enumerate() {
+            if mask[i] {
+                face_cam.push(item.0);
+                face_world.push(item.1);
+            } else {
+                next.push(item);
+            }
+        }
+        remaining = next;
+        let refined = dominant_plane_normal(&face_world).map_or(ransac_n, |(n, _)| n);
+        out.push((refined, face_cam));
+    }
+    out
+}
+
+/// Runs deterministic RANSAC to find the plane with the most inliers within `tol`.
+fn fit_best_plane(
+    pts: &[(Vec2, [f64; 3])],
+    tol: f64,
+    rng: &mut Lcg,
+) -> Option<([f64; 3], Vec<usize>)> {
+    if pts.len() < 3 {
+        return None;
+    }
+    let step = pts.len().div_ceil(400);
+    let sample: Vec<[f64; 3]> = pts.iter().step_by(step).map(|(_, w)| *w).collect();
+    if sample.len() < 3 {
+        return None;
+    }
+    let mut best: Option<(usize, [f64; 3], [f64; 3])> = None;
+    for _ in 0..160 {
+        let p = sample[rng.below(sample.len())];
+        let q = sample[rng.below(sample.len())];
+        let r = sample[rng.below(sample.len())];
+        let c = cross3(sub3(q, p), sub3(r, p));
+        if len3(c) <= 1e-9 {
+            continue;
+        }
+        let n = norm3(c);
+        let count = sample
+            .iter()
+            .filter(|s| dot3(n, sub3(**s, p)).abs() <= tol)
+            .count();
+        if best.is_none_or(|(b, _, _)| count > b) {
+            best = Some((count, n, p));
+        }
+    }
+    let (_, n, on) = best?;
+    let inliers: Vec<usize> = pts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (_, w))| (dot3(n, sub3(*w, on)).abs() <= tol).then_some(i))
+        .collect();
+    Some((n, inliers))
+}
+
+fn cross2(o: Vec2, a: Vec2, b: Vec2) -> f64 {
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+}
+
+/// Andrew's monotone chain convex hull in 2D camera pixels.
+fn convex_hull(points: &[Vec2]) -> Vec<Vec2> {
+    let mut pts: Vec<Vec2> = points.iter().copied().filter(|p| p.is_finite()).collect();
+    pts.sort_by(|a, b| a.x.total_cmp(&b.x).then_with(|| a.y.total_cmp(&b.y)));
+    pts.dedup_by(|a, b| (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6);
+    if pts.len() < 3 {
+        return pts;
+    }
+    let mut lower: Vec<Vec2> = Vec::new();
+    for &p in &pts {
+        while lower.len() >= 2 && cross2(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
+            let _ = lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<Vec2> = Vec::new();
+    for &p in pts.iter().rev() {
+        while upper.len() >= 2 && cross2(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
+            let _ = upper.pop();
+        }
+        upper.push(p);
+    }
+    let _ = lower.pop();
+    let _ = upper.pop();
+    lower.extend(upper);
+    lower
 }
 
 fn line_inside(line: &PhotoLine, poly: &[Vec2], margin: f64) -> bool {
@@ -478,5 +608,180 @@ mod tests {
         assert!(!res.refused());
         assert_eq!(res.checked_count(), 0);
         assert_eq!(res.faces, vec![FaceEdgeStatus::NotChecked]);
+    }
+
+    /// Synthesizes a `StereoRoom` on a plane with `normal_world` (y up) mapped onto a flat photo.
+    fn synth_room_for_plane(
+        w: u32,
+        h: u32,
+        normal_world: [f64; 3],
+        k: &CameraIntrinsics,
+    ) -> (StereoRoom, ProjectorMap) {
+        use crate::correspondence::Correspondence;
+        use crate::depth::{CameraPose, StereoRoomCloud};
+        use crate::stereo_pose::StereoPose;
+
+        let n = norm3(normal_world);
+        let on = [0.0, 0.0, 3.0];
+        let mut proj = vec![[f32::NAN; 2]; (w * h) as usize];
+        let mut points = vec![None; (w * h) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                proj[(y * w + x) as usize] = [x as f32, y as f32];
+                let r = k.ray(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+                let r_world = [r[0], -r[1], r[2]];
+                let denom = dot3(n, r_world);
+                if denom.abs() > 1e-6 {
+                    let t = dot3(n, on) / denom;
+                    if t > 0.1 {
+                        points[(y * w + x) as usize] =
+                            Some([r_world[0] * t, r_world[1] * t, r_world[2] * t]);
+                    }
+                }
+            }
+        }
+        let corr = Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj,
+            confidence: vec![200; (w * h) as usize],
+            band: Vec::new(),
+        };
+        let pose = CameraPose {
+            origin: [0.0; 3],
+            right: [1.0, 0.0, 0.0],
+            down: [0.0, -1.0, 0.0],
+            forward: [0.0, 0.0, 1.0],
+            fx: k.focal,
+            fy: k.focal,
+            cx: k.cx,
+            cy: k.cy,
+            lens: None,
+        };
+        let room = StereoRoom {
+            pose: StereoPose {
+                a: pose,
+                b: pose,
+                error_px: 0.1,
+            },
+            cloud: StereoRoomCloud {
+                width: w,
+                height: h,
+                points,
+            },
+            metres: None,
+        };
+        (room, corr.invert())
+    }
+
+    #[test]
+    fn check_stereo_room_respects_world_y_up_and_refuses_five_degree_turn() {
+        let (w, h) = (320u32, 180u32);
+        let k = CameraIntrinsics {
+            focal: 260.0,
+            cx: 160.0,
+            cy: 90.0,
+        };
+        // Crisp striped panel in the photo: vertical and horizontal edges for ADR 0001.
+        let photo = Gray::from_fn(w, h, |x, y| {
+            let inside = (40..280).contains(&x) && (20..160).contains(&y);
+            if !inside {
+                return 20;
+            }
+            if (60..80).contains(&y) || (110..130).contains(&y) {
+                40
+            } else {
+                220
+            }
+        });
+        let (good_room, map) = synth_room_for_plane(w, h, [0.0, 0.0, -1.0], &k);
+        let good = check_stereo_room(&good_room, &map, &photo, None, &k);
+        assert!(!good.refused(), "{good:?}");
+        assert_eq!(good.checked_count(), 1);
+
+        let turn = 5.0_f64.to_radians();
+        let (bad_room, map) = synth_room_for_plane(w, h, [turn.sin(), 0.0, -turn.cos()], &k);
+        let bad = check_stereo_room(&bad_room, &map, &photo, None, &k);
+        assert!(bad.refused(), "5 deg yaw must be refused: {bad:?}");
+
+        // Blank photo gives NotChecked, never refused.
+        let blank = Gray::from_fn(w, h, |_, _| 120);
+        let unchecked = check_stereo_room(&bad_room, &map, &blank, None, &k);
+        assert!(!unchecked.refused());
+        assert_eq!(unchecked.checked_count(), 0);
+    }
+
+    #[test]
+    fn check_stereo_room_handles_rolled_camera_y_sign_and_multi_wall_rooms() {
+        let (w, h) = (320u32, 180u32);
+        let k = CameraIntrinsics {
+            focal: 260.0,
+            cx: 160.0,
+            cy: 90.0,
+        };
+        // Roll 20 deg and yaw 35 deg so normal_cam has a large Y component:
+        // without world-Y->camera-Y flipping, dot(normal_world, level_cam) is ~6.3 deg (> 3 deg).
+        let roll = 20.0_f64.to_radians();
+        let yaw = 35.0_f64.to_radians();
+        let (sr, cr) = (roll.sin(), roll.cos());
+        let (sy, cy) = (yaw.sin(), yaw.cos());
+        let up_cam = [sr, -cr, 0.0];
+        let level_cam = [cy * cr, cy * sr, sy];
+        let normal_cam = [sy * cr, sy * sr, -cy];
+        let center = [0.0, 0.0, 3.0];
+        let photo = Gray::from_fn(w, h, |x, y| {
+            let r = k.ray(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
+            let denom = dot3(normal_cam, r);
+            if denom.abs() < 1e-6 {
+                return 20;
+            }
+            let t = dot3(normal_cam, center) / denom;
+            if t <= 0.1 {
+                return 20;
+            }
+            let rel = [r[0] * t - center[0], r[1] * t - center[1], r[2] * t - center[2]];
+            let u = dot3(rel, level_cam);
+            let v = dot3(rel, up_cam);
+            if u.abs() < 1.1 && v.abs() < 0.7 {
+                if (v + 0.35).abs() < 0.12 || (v - 0.25).abs() < 0.12 {
+                    40
+                } else {
+                    220
+                }
+            } else {
+                20
+            }
+        });
+        let n_world = [normal_cam[0], -normal_cam[1], normal_cam[2]];
+        let (good_room, map) = synth_room_for_plane(w, h, n_world, &k);
+        let rolled = check_stereo_room(&good_room, &map, &photo, None, &k);
+        assert!(!rolled.refused(), "Y-flip must accept rolled+yawed wall: {rolled:?}");
+        assert_eq!(rolled.checked_count(), 1);
+
+        // Multi-wall room: replace right half with a second wall rotated 30 deg from the first
+        // so neither plane holds >= 70% of points.
+        let mut multi_room = good_room;
+        let yaw_r = 30.0_f64.to_radians();
+        let n2_cam = [
+            normal_cam[0] * yaw_r.cos() + normal_cam[2] * yaw_r.sin(),
+            normal_cam[1],
+            -normal_cam[0] * yaw_r.sin() + normal_cam[2] * yaw_r.cos(),
+        ];
+        let n2_world = [n2_cam[0], -n2_cam[1], n2_cam[2]];
+        let (right_room, _) = synth_room_for_plane(w, h, n2_world, &k);
+        for y in 0..h {
+            for x in (w / 2)..w {
+                let idx = (y * w + x) as usize;
+                multi_room.cloud.points[idx] = right_room.cloud.points[idx];
+            }
+        }
+        let multi = check_stereo_room(&multi_room, &map, &photo, None, &k);
+        assert!(multi.checked_count() >= 1, "expected multi-wall check: {multi:?}");
+        assert!(
+            multi.faces.iter().any(|s| matches!(s, FaceEdgeStatus::Agreed { .. })),
+            "expected matching wall face to agree in multi-wall room: {multi:?}"
+        );
     }
 }

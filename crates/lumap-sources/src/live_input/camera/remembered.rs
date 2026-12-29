@@ -401,6 +401,7 @@ fn do_one(scope: u64) -> bool {
                         Err(StoreCallError::Timeout)
                     ) {
                         timed_out = true;
+                        log::warn!("{STORE_TIMEOUT_MSG}");
                     }
                     false
                 }

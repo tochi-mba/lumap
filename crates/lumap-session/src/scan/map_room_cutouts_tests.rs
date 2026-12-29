@@ -274,3 +274,37 @@ fn near_duplicates_grazing_and_guessed_surfaces_are_bounded() {
     assert!(!try_trim_pair(&mut p, "guess", "w0", &HashMap::new()));
     assert_eq!(p.surface("w0").unwrap().masks.len(), 0);
 }
+
+#[test]
+fn dark_obstacle_cutout_ignores_specks_and_fills_tv_reflection_hole() {
+    let mut p = demo_project();
+    p.surfaces.clear();
+    let out = p.outputs[0].id.clone();
+    p.surfaces.push(surface_shaped(
+        "wall",
+        &out,
+        "s",
+        0,
+        quad(0.0, 0.0, 1.0, 1.0),
+        Vec::new(),
+    ));
+    let mut scan = crate::scan::leaning_scan(&out);
+    scan.photo = lumap_vision::Rgba::from_fn(120, 80, |x, y| {
+        if (60..66).contains(&x) && (35..41).contains(&y) {
+            return [220, 220, 220, 255];
+        }
+        if (40..90).contains(&x) && (20..60).contains(&y) {
+            return [8, 8, 8, 255];
+        }
+        if (10..12).contains(&x) && (10..12).contains(&y) {
+            return [5, 5, 5, 255];
+        }
+        [200, 200, 200, 255]
+    });
+    let found = vec![(Arc::new(scan), Vec::new())];
+    apply_dark_obstacle_cutouts(&mut p, &found, &["wall".into()]);
+    let wall = p.surface("wall").unwrap();
+    assert_eq!(wall.masks.len(), 1, "expected one solid TV cutout mask");
+    assert!(wall.masks[0].subtract);
+    assert!(wall.masks[0].contains(Vec2::new(63.0 / 120.0, 38.0 / 80.0)));
+}

@@ -16,24 +16,30 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
   moment at the loudest point. It draws 30 times a second. Both lumap's own player and live
   system audio from other apps (on Windows) drive the spectrum and trace with sixteen frequency
   bands from 40 Hz to 12 kHz; when only a level meter is available, they follow loudness instead.
-- **Habit grid** keeps twelve weeks of check-ins with the days in a row. *Check in
-  today* in the inspector, OSC `/source/<id>/checkin` (`YYYY-MM-DD`; a leading `-` takes a day
-  back), or `POST /api/widget/habit` with `{}` (today where the show is), `{"date": ...}`,
-  `{"undo": true}` or `{"source": id}`.
+- **Habit grid** keeps twelve weeks of check-ins with the days in a row. At most three lines of
+  text sit beside or under the dots (streak, label and optional note), with changes fading smoothly
+  over a second without jumping. *Check in today* in the inspector, OSC `/source/<id>/checkin`
+  (`YYYY-MM-DD`; a leading `-` takes a day back), or `POST /api/widget/habit` with `{}` (today
+  where the show is), `{"date": ...}`, `{"undo": true}` or `{"source": id}`.
 - **Day agenda** shows today's events on a timeline with a glowing needle at now, and what
-  is on now or next. Type `09:00-10:00 Title` lines, or choose a `.ics` file (repeats, all-day events and
-  times in UTC or with a `TZID` are read, a named zone through the file's own `VTIMEZONE`
-  block, winter or summer time as on that date; `EXDATE` removes a cancelled repeat).
+  is on now or next in at most three single-line rows (when, title, then), fading smoothly over a
+  second when the text or past state changes. Type `09:00-10:00 Title` lines, or choose a `.ics`
+  file (repeats, all-day events and times in UTC or with a `TZID` are read, a named zone through
+  the file's own `VTIMEZONE` block, winter or summer time as on that date; `EXDATE` removes a
+  cancelled repeat).
 - **System HUD** shows this computer's CPU, memory, graphics (or the output's frame rate) and
   disk (or temperature) as four arcs with half a minute of history. lumap asks Windows, macOS or
   Linux for the numbers every two seconds. Some computers give no temperature, and macOS never does.
   The readings stay on the computer, and lumap stops asking 20 seconds after the widget was last
   shown.
 - **Status tiles** are up to six badges (`Label: Value`, 3 x 2 or 2 x 3 on a usual wall, in a row
-  on a strip, one under another on a door); a value like *Open*,
-  *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
-  `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
-  `"source"` for a widget other than the first), from Home Assistant or a shortcut.
+  on a strip, one under another on a door), each with a hairline outline and no filled panel. Calm
+  badges show a quiet ring; a value that needs attention (like *Open*, *Offline* or *Low*) shows a
+  steady diamond outline beside its word, never flashing or blinking. Long labels and values stay
+  to one line each and fade smoothly over a second when they change. Set one with OSC
+  `/source/<id>/tile/<0-5>` or `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or
+  `"label"` and `"value"`; `"source"` for a widget other than the first), from Home Assistant or a
+  shortcut.
 - **Breath pacer** opens and closes a flower of light to *Box 4-4-4-4*, *4-7-8* or
   *Coherent 5.5-5.5* (5.5 s in, 5.5 s out) breathing, naming each stage and its seconds. The room lamp's
   *Paced breath* and the breath rumble follow it.

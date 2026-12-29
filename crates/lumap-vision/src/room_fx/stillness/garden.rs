@@ -194,13 +194,18 @@ impl Garden {
                 }
             }
         }
-        let ledges = fields.anchors.ledges.iter().map(|r| {
-            if r.a[0] <= r.b[0] {
-                [r.a, r.b]
-            } else {
-                [r.b, r.a]
-            }
-        });
+        let ledges = fields
+            .anchors
+            .ledges
+            .iter()
+            .filter(|r| r.is_level())
+            .map(|r| {
+                if r.a[0] <= r.b[0] {
+                    [r.a, r.b]
+                } else {
+                    [r.b, r.a]
+                }
+            });
         Self {
             w: w as f32,
             h: h as f32,

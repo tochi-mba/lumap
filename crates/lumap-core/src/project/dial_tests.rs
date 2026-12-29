@@ -52,6 +52,16 @@ fn the_stars_dial_counts_stars_and_starts_where_the_sky_always_was() {
 }
 
 #[test]
+fn the_flame_organ_dial_defaults_to_sixteen_flames() {
+    let dial = GeneratorKind::FlameOrgan.dial().unwrap();
+    assert_eq!(dial.label, "Flames (5 to 24)");
+    assert_eq!(dial.value(None), 16.0);
+    assert_eq!(dial.value(Some(0.0)), 5.0);
+    assert_eq!(dial.value(Some(1.0)), 24.0);
+    assert_eq!(dial.at(16.0), 11.0 / 19.0);
+}
+
+#[test]
 fn a_dial_that_is_not_whole_keeps_its_fraction_and_one_with_no_span_stays_put() {
     let seconds = Dial {
         label: "Seconds to burn",
@@ -78,15 +88,23 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         dials,
         [
             GeneratorKind::ColoursYouMadeUp,
+            GeneratorKind::UnderTheWallpaper,
+            GeneratorKind::Unzipped,
             GeneratorKind::SomebodysInThere,
             GeneratorKind::Stars,
             GeneratorKind::WrittenInTheSteam,
             GeneratorKind::WindowLight,
+            GeneratorKind::TheSleepingDoor,
+            GeneratorKind::HandInTheDoor,
+            GeneratorKind::TheatreCurtain,
             GeneratorKind::TwoBirds,
             GeneratorKind::LoudspeakerDoor,
+            GeneratorKind::FlameOrgan,
+            GeneratorKind::MirrorBallSpots,
             GeneratorKind::WinterWindow,
             GeneratorKind::ChristmasTree,
-            GeneratorKind::ChristmasFireside
+            GeneratorKind::ChristmasFireside,
+            GeneratorKind::TreeThatKnowsTheDate
         ]
     );
     for kind in dials {
@@ -95,9 +113,11 @@ fn only_some_looks_have_a_dial_a_beginning_or_the_hour() {
         assert!(d.label.is_ascii(), "{kind:?}");
     }
     assert!(GeneratorKind::Blocks.has_beginning());
+    assert!(GeneratorKind::TreeThatKnowsTheDate.has_beginning());
     assert!(!GeneratorKind::Plasma.has_beginning());
     assert!(GeneratorKind::SunShafts.knows_the_hour());
     assert!(GeneratorKind::WindowLight.knows_the_hour());
+    assert!(GeneratorKind::TreeThatKnowsTheDate.knows_the_hour());
     assert!(!GeneratorKind::Stars.knows_the_hour());
 }
 
@@ -178,6 +198,26 @@ fn the_light_behind_a_door_spills_from_2_to_25_percent_of_its_width() {
     let at = get(&p, "/source/look/dial");
     assert!(
         matches!(at, Some(ParamValue::Number(v)) if (v - 8.0 / 23.0).abs() < 1e-6),
+        "{at:?}"
+    );
+    set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();
+    assert_eq!(get(&p, "/source/look/dial"), Some(ParamValue::Number(1.0)));
+}
+
+#[test]
+fn mirror_ball_spots_dial_runs_from_40_to_200_with_default_110() {
+    let d = GeneratorKind::MirrorBallSpots.dial().unwrap();
+    assert_eq!(d.label, "Spots (40 to 200)");
+    assert_eq!(d.value(None), 110.0);
+    assert_eq!(d.value(Some(0.0)), 40.0);
+    assert_eq!(d.value(Some(1.0)), 200.0);
+    assert!(d.whole);
+    assert!(!GeneratorKind::MirrorBallSpots.dial_sets_its_length());
+
+    let mut p = with_look("mirror_ball_spots");
+    let at = get(&p, "/source/look/dial");
+    assert!(
+        matches!(at, Some(ParamValue::Number(v)) if (v - 70.0 / 160.0).abs() < 1e-6),
         "{at:?}"
     );
     set(&mut p, "/source/look/dial", ParamValue::Number(1.0)).unwrap();

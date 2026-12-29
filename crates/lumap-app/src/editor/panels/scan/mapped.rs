@@ -23,6 +23,8 @@ pub(crate) const MAX_CHOSEN: usize = 10;
 pub(crate) const EMPTY_TITLE: &str = "lumap found nothing worth lighting here.";
 /// Empty-state guidance line.
 pub(crate) const EMPTY_HINT: &str = "Turn the room light down and scan again.";
+/// Leaves the one-tap choice and opens the found outlines in Design to pick by hand.
+pub(crate) const CHOOSE_MYSELF: &str = "Choose myself";
 /// Empty-state button leaving the scan sheet so the person can draw a surface by hand.
 pub(crate) const DRAW_MYSELF: &str = "Draw a surface myself";
 
@@ -253,6 +255,15 @@ pub(super) fn show(
                     }
                 });
             }
+        }
+        if ui
+            .button(CHOOSE_MYSELF)
+            .on_hover_text(
+                "Opens the room photo in Design so you can choose and shape each surface yourself.",
+            )
+            .clicked()
+        {
+            actions.review_found = true;
         }
         let mut words = Vec::new();
         if tally.in_show > 0 {

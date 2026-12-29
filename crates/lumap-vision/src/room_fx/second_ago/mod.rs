@@ -188,6 +188,7 @@ impl SecondAgo {
             keep_off_people(out, &self.past, wall.fine);
         }
         self.bloom.finish(out, 1.0);
+        super::wonder_kit::cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
         if let Some(backdrop) = backdrop.filter(|b| b.width > 0 && b.is_consistent()) {
             self.backlight(out, backdrop);

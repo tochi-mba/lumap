@@ -445,10 +445,16 @@ fn apply(
             return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);
         }
         Action::Recording { on, name } => {
-            use crate::editor::record::Ask;
-            e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
-            if *on {
-                rig::name_recording(app, name.as_deref());
+            use lumap_core::recording_consent::{RecordingAction, RecordingAsker};
+            let action = if *on {
+                RecordingAction::Start
+            } else {
+                RecordingAction::Stop
+            };
+            let _ = name;
+            let now_s = e.sources.time();
+            if let Err(reason) = e.ask_recording_as(RecordingAsker::Lab, action, now_s) {
+                return Err(reason.to_string());
             }
         }
         Action::SaveMapping {

@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.16.1"
+version = "0.17.0"
 edition = "2021"
 rust-version = "1.95"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -49,7 +49,7 @@ tract-linalg = { version = "=0.23.9", default-features = false }
 # Windowing and UI
 winit = "0.30"
 egui = "0.37"
-eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland"] }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu", "x11", "wayland"] }
 
 # Control
 rosc = "0.11"

@@ -159,6 +159,18 @@ impl ScanSession {
         if leading || !warm || self.phase != Phase::Showing {
             return;
         }
+        if self.colour_probe.is_active() {
+            let lag = self.lag.unwrap_or_default();
+            let dim = self.dimming.level();
+            if self
+                .colour_probe
+                .tick(editor, stream.as_ref(), &id, (w, h), dim, lag, now)
+            {
+                let count = self.code.as_ref().map_or(0, |c| c.frames().len());
+                self.finish_projector(editor, &id, count, now);
+            }
+            return;
+        }
         let Some(code) = &self.code else { return };
         let frames = code.frames().to_vec();
         let pattern = self
@@ -383,6 +395,13 @@ impl ScanSession {
                 self.story.verify.begin_closing_wb();
                 return;
             }
+            if self.kind != Kind::Drift
+                && matches!(self.purpose, Purpose::Room)
+                && self.colour_probe.should_run()
+            {
+                self.colour_probe.begin();
+                return;
+            }
             self.finish_projector(editor, id, count, now);
         }
     }
@@ -398,6 +417,7 @@ impl ScanSession {
         self.note_far(id);
         self.dimming.next_projector();
         self.dispatch(editor, id);
+        self.colour_probe.reset();
         self.current += 1;
         self.code = None;
         self.decoder = None;
@@ -687,6 +707,7 @@ impl ScanSession {
         self.black_gray = None;
         self.watch = None;
         self.detail = None;
+        self.colour_probe.reset();
         editor.scan_pattern = None;
     }
 }

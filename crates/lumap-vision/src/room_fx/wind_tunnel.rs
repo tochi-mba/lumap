@@ -247,6 +247,7 @@ impl WindTunnel {
 
     /// Immediately clears all light and smoke (used for blackout).
     pub fn cut_black(&mut self) {
+        self.active = false;
         self.fade = 0.0;
         self.gust = 0.0;
         self.smoke.fill(0.0);
@@ -340,6 +341,9 @@ impl WindTunnel {
         let people_ok =
             people.width == self.out_w && people.height == self.out_h && people.is_consistent();
 
+        let has_unreached = !fields.unreached_mask.data.is_empty();
+        let has_unreached_dt = !fields.unreached_dt.data.is_empty();
+
         for gy in 0..self.gh {
             for gx in 0..self.gw {
                 let fx = (gx as f32 + 0.5) * sx;
@@ -349,30 +353,44 @@ impl WindTunnel {
                 let mut vx = dx * base_speed;
                 let mut vy = dy * base_speed;
                 let edge_d = fields.edge_dt.sample(fx, fy);
+                let unreached_d = if has_unreached_dt {
+                    fields.unreached_dt.sample(fx, fy)
+                } else {
+                    (self.out_w + self.out_h) as f32
+                };
                 let relief = fields.relief.sample(fx, fy);
                 let person = people_ok && people.get(px, py) > 0;
-                let near_solid = relief >= 0.25 || edge_d < 8.0 || person;
+                let unreached = has_unreached && fields.unreached_mask.sample(fx, fy) >= 0.5;
+                let solid_d = edge_d.min(unreached_d);
+                let near_solid = relief >= 0.25 || solid_d < 8.0 || person || unreached;
                 if near_solid {
-                    let g = fields.edge_grad.sample(fx, fy);
-                    let push = ((8.0 - edge_d).max(0.0) / 8.0).max(if relief >= 0.25 || person {
-                        0.75
+                    let g = if unreached_d < edge_d && !fields.unreached_grad.data.is_empty() {
+                        fields.unreached_grad.sample(fx, fy)
                     } else {
-                        0.0
-                    });
+                        fields.edge_grad.sample(fx, fy)
+                    };
+                    let push = ((8.0 - solid_d).max(0.0) / 8.0).max(
+                        if relief >= 0.25 || person || unreached {
+                            0.75
+                        } else {
+                            0.0
+                        },
+                    );
                     // Deflect smoothly around the surface normal and speed up tangentially.
                     vx += g[0] * base_speed * 0.9 * push + (-g[1]) * base_speed * 0.35 * push;
                     vy += g[1] * base_speed * 0.9 * push + g[0] * base_speed * 0.35 * push;
-                    if person {
+                    if person || unreached {
                         vx *= 0.25;
                         vy *= 0.25;
                     }
                 } else {
-                    // Check slightly upwind for an obstacle casting a curling lee wake eddy.
+                    // Check slightly upwind for an obstacle or cutout casting a curling lee wake.
                     let ux = (fx - dx * 22.0).clamp(0.0, max_x as f32);
                     let uy = (fy - dy * 22.0).clamp(0.0, max_y as f32);
                     let upx = (ux as u32).min(max_x);
                     let upy = (uy as u32).min(max_y);
                     let wake_src = fields.relief.sample(ux, uy) >= 0.25
+                        || (has_unreached && fields.unreached_mask.sample(ux, uy) >= 0.5)
                         || (people_ok && people.get(upx, upy) > 0);
                     if wake_src {
                         let phase = self.time * 2.2 + (gx as f32 * 0.23 + gy as f32 * 0.17);
@@ -469,22 +487,46 @@ fn upsample_rgba(
     }
     let people_ok =
         drive.people.width == w && drive.people.height == h && drive.people.is_consistent();
+    let (wu, hu) = (w as usize, h as usize);
     let clutter_ok = drive.respect_clutter
         && drive.fields.clutter_keep.width == w
-        && drive.fields.clutter_keep.height == h;
-    let (wu, hu) = (w as usize, h as usize);
+        && drive.fields.clutter_keep.height == h
+        && drive.fields.clutter_keep.data.len() == wu * hu;
+    let unreached_ok = drive.fields.unreached_mask.width == w
+        && drive.fields.unreached_mask.height == h
+        && drive.fields.unreached_mask.data.len() == wu * hu;
+    if gw == 0 || gh == 0 || wu == 0 || hu == 0 {
+        return;
+    }
+    let scale_x = gw as f32 / wu as f32;
+    let scale_y = gh as f32 / hu as f32;
+    let max_x = (gw - 1) as f32;
+    let max_y = (gh - 1) as f32;
     for y in 0..hu {
-        let sy = (y * gh / hu).min(gh - 1);
+        let fy = ((y as f32 + 0.5) * scale_y - 0.5).clamp(0.0, max_y);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(gh - 1);
+        let ty = fy - y0 as f32;
+        let r0 = y0 * gw;
+        let r1 = y1 * gw;
         for x in 0..wu {
             let off = (y * wu + x) * 4;
             if x == 0 || y == 0 || x + 1 == wu || y + 1 == hu {
                 out.data[off..off + 4].copy_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
-            let sx = (x * gw / wu).min(gw - 1);
-            let mut val = smoke[sy * gw + sx];
+            let fx = ((x as f32 + 0.5) * scale_x - 0.5).clamp(0.0, max_x);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(gw - 1);
+            let tx = fx - x0 as f32;
+            let top = smoke[r0 + x0] * (1.0 - tx) + smoke[r0 + x1] * tx;
+            let bot = smoke[r1 + x0] * (1.0 - tx) + smoke[r1 + x1] * tx;
+            let mut val = top * (1.0 - ty) + bot * ty;
             if clutter_ok {
                 val *= drive.fields.clutter_keep.data[y * wu + x].clamp(0.0, 1.0);
+            }
+            if unreached_ok {
+                val *= (1.0 - drive.fields.unreached_mask.data[y * wu + x]).clamp(0.0, 1.0);
             }
             if people_ok && drive.people.data[y * wu + x] > 0 {
                 val = 0.0;
@@ -700,6 +742,52 @@ mod tests {
             wake[0] < free[0] * 0.7 || wake[1].abs() > 2.0,
             "expected lee wake slowing/curl: free={free:?}, wake={wake:?}"
         );
+    }
+
+    #[test]
+    fn deflects_and_masks_unreached_cutouts_and_reach_borders() {
+        let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [90, 90, 90, 255]);
+        let unreached = Gray::from_fn(SIZE.0, SIZE.1, |x, y| {
+            if (60..84).contains(&x) && (26..64).contains(&y) {
+                255
+            } else {
+                0
+            }
+        });
+        let fields = RoomFields::compute(&Layers {
+            size: SIZE,
+            edges: &Gray::new(SIZE.0, SIZE.1),
+            off_wall: &Field::new(SIZE.0, SIZE.1),
+            steps: &Gray::new(SIZE.0, SIZE.1),
+            unreached: &unreached,
+            features: &[],
+            photo: &photo,
+            blur: None,
+            projector_per_px: 1.0,
+            reach: Some(&Reach::whole(SIZE.0, SIZE.1)),
+        });
+        let people = Gray::new(SIZE.0, SIZE.1);
+        let drive = Drive::quiet(&fields, &people, 1.0);
+        let mut fx = WindTunnel::new(&fields, 27);
+        let mut out = Rgba::default();
+        for _ in 0..90 {
+            fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        }
+        let free = fx.velocity_at(20.0, 45.0);
+        let wake = fx.velocity_at(96.0, 45.0);
+        assert!(
+            wake[0] < free[0] * 0.7 || wake[1].abs() > 2.0,
+            "expected lee wake behind unreached cutout: free={free:?}, wake={wake:?}"
+        );
+        for y in 26..64 {
+            for x in 60..84 {
+                assert_eq!(out.get(x, y), [0, 0, 0, 0]);
+            }
+        }
+        for x in 0..SIZE.0 {
+            assert_eq!(out.get(x, 0), [0, 0, 0, 0]);
+            assert_eq!(out.get(x, SIZE.1 - 1), [0, 0, 0, 0]);
+        }
     }
 
     #[test]

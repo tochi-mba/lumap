@@ -9,6 +9,7 @@
 
 pub mod beacon;
 pub mod calib;
+pub mod choose;
 pub mod data;
 pub mod detail;
 pub mod extra_cams;
@@ -28,6 +29,7 @@ pub mod preview;
 pub mod rematch;
 pub mod reorient;
 pub mod reveal;
+pub mod rig;
 pub mod room3d;
 mod room_edges;
 pub mod session;
@@ -43,6 +45,7 @@ pub mod text_bands;
 pub mod times;
 pub mod unused;
 mod unused_back;
+pub mod wall_return_io;
 mod unused_names;
 mod unused_removed;
 pub mod walkaround_store;

@@ -14,7 +14,10 @@ pub mod sheet;
 
 use super::super::LumapApp;
 use lumap_core::words::count;
-use lumap_vision::align::{self, Check, Outline, Shift};
+use lumap_vision::align::{self, Check, Measure, Outline, Shift, Why};
+use lumap_vision::proven_score::{
+    score_sides, ProvenReport, SampleReading, SideInput,
+};
 use lumap_vision::Rgba;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -158,9 +161,44 @@ impl Report {
                 .any(|s| s.shifts.iter().any(|x| !x.is_none()))
     }
 
+    /// Honest proven-score report using default scale and non-stale state.
+    #[must_use]
+    pub fn proven(&self) -> ProvenReport {
+        self.proven_with(None, false)
+    }
+
+    /// Honest proven-score report computed via [`lumap_vision::proven_score::score_sides`].
+    #[must_use]
+    pub fn proven_with(
+        &self,
+        scale_mm_per_px: Option<f64>,
+        stale_after_bump: bool,
+    ) -> ProvenReport {
+        let after_correction = !self.applied;
+        let mut inputs = Vec::new();
+        for s in &self.surfaces {
+            if s.skipped.is_some() {
+                inputs.push(SideInput {
+                    surface_name: s.id.clone(),
+                    side_name: "outline".into(),
+                    length_px: 1.0,
+                    samples: Vec::new(),
+                    hidden: false,
+                });
+                continue;
+            }
+            for (i, check) in s.checks.iter().enumerate() {
+                inputs.push(check_to_side_input(s, i, check, after_correction));
+            }
+        }
+        let goal_px = self.tolerance.max(0.5);
+        score_sides(&inputs, goal_px, 1.0, scale_mm_per_px, stale_after_bump)
+    }
+
     /// The report for scripts.
     pub fn to_json(&self) -> Value {
         let t = self.tally();
+        let proven = self.proven();
         let round1 = |v: f64| (v * 100.0).round() / 100.0;
         let surfaces: Vec<Value> = self
             .surfaces
@@ -206,6 +244,14 @@ impl Report {
             "not_measured": t.unmeasured,
             "aligned": self.aligned(),
             "applied": self.applied,
+            "proven": {
+                "score": round1(proven.score),
+                "headline": proven.headline(),
+                "proven_count": proven.proven_count,
+                "close_count": proven.close_count,
+                "unsure_count": proven.unsure_count,
+                "hidden_count": proven.hidden_count,
+            },
             "surfaces": surfaces,
         })
     }
@@ -240,6 +286,10 @@ pub struct Align {
     pub shown: usize,
     /// The tolerance, camera pixels.
     pub tolerance: Option<f64>,
+    /// Optional physical scale (`mm` per camera pixel) when calibrated.
+    pub scale_mm_per_px: Option<f64>,
+    /// True when bump detection found movement after the last check ran.
+    pub stale_after_bump: bool,
 }
 
 impl Align {
@@ -248,9 +298,131 @@ impl Align {
         self.run.is_some()
     }
 
+    /// Marks any displayed proven score stale after projector movement is detected.
+    pub fn mark_stale_after_bump(&mut self) {
+        self.stale_after_bump = true;
+    }
+
     fn tolerance(&self) -> f64 {
         self.tolerance
             .unwrap_or(align::Settings::default().tolerance)
+    }
+}
+
+fn format_side_name(raw: &str) -> String {
+    match raw {
+        "top" | "right" | "bottom" | "left" => format!("{raw} side"),
+        "" => "outline".into(),
+        other => other.to_string(),
+    }
+}
+
+fn side_length_px(outline: Option<&Outline>, idx: usize) -> f64 {
+    let Some(side) = outline.and_then(|o| o.sides.get(idx)) else {
+        return 1.0;
+    };
+    let len: f64 = side
+        .points
+        .windows(2)
+        .map(|w| w[0].distance(w[1]))
+        .sum();
+    len.max(1.0)
+}
+
+fn sample_sigma_px(reading: &align::Reading) -> f64 {
+    if reading.samples.len() < 2 {
+        return 0.35;
+    }
+    let n = reading.samples.len() as f64;
+    let mean = reading.samples.iter().map(|s| s.offset).sum::<f64>() / n;
+    let var = reading
+        .samples
+        .iter()
+        .map(|s| (s.offset - mean).powi(2))
+        .sum::<f64>()
+        / (n - 1.0);
+    var.sqrt().max(0.35)
+}
+
+fn check_to_side_input(
+    surface: &Surface,
+    idx: usize,
+    check: &Check,
+    after_correction: bool,
+) -> SideInput {
+    let names = surface.side_names();
+    let side_name = format_side_name(names.get(idx).map_or("", String::as_str));
+    let length_px = side_length_px(surface.outline.as_ref(), idx);
+    let (samples, hidden) = match &check.result {
+        Measure::Measured(r) => {
+            let sigma = sample_sigma_px(r);
+            let mut obs: Vec<SampleReading> = r
+                .samples
+                .iter()
+                .map(|s| SampleReading {
+                    miss_px: s.offset,
+                    sigma_px: sigma,
+                    after_correction,
+                    has_spill: false,
+                    seen: true,
+                })
+                .collect();
+            if let Some((a, b)) = r.ends {
+                let max_sample = obs
+                    .iter()
+                    .map(|s| s.miss_px.abs())
+                    .fold(0.0_f64, f64::max);
+                if obs.is_empty() || a.abs().max(b.abs()) > max_sample {
+                    for end in [a, b] {
+                        obs.push(SampleReading {
+                            miss_px: end,
+                            sigma_px: sigma,
+                            after_correction,
+                            has_spill: false,
+                            seen: true,
+                        });
+                    }
+                }
+            } else if obs.is_empty() {
+                obs.push(SampleReading {
+                    miss_px: r.worst,
+                    sigma_px: sigma,
+                    after_correction,
+                    has_spill: false,
+                    seen: true,
+                });
+            }
+            (obs, false)
+        }
+        Measure::Not(Why::OnFrame) => (Vec::new(), true),
+        Measure::Not(Why::NotInCamera | Why::TooShort) => (
+            vec![SampleReading {
+                miss_px: 0.0,
+                sigma_px: 0.0,
+                after_correction,
+                has_spill: false,
+                seen: false,
+            }],
+            false,
+        ),
+        Measure::Not(Why::NoEdge | Why::NoLine) => (Vec::new(), false),
+        Measure::Not(Why::OverExposed) => (
+            vec![SampleReading {
+                miss_px: 0.0,
+                sigma_px: 1.0,
+                after_correction,
+                has_spill: true,
+                seen: true,
+            }],
+            false,
+        ),
+    };
+    SideInput {
+        surface_name: surface.id.clone(),
+        side_name,
+        length_px,
+        samples,
+        hidden,
     }
 }
 
@@ -294,6 +466,7 @@ impl LumapApp {
         a.auto_left = if auto { AUTO_ROUNDS } else { a.auto_left };
         a.run = Some(run.with_skipped(skipped, now));
         a.error = None;
+        a.stale_after_bump = false;
         a.open = true;
         Ok(())
     }
@@ -322,14 +495,16 @@ impl LumapApp {
                     revert_worse_surfaces(&mut report, std::mem::take(&mut a.previous));
                 if !revert.is_empty() {
                     a.auto_left = 0;
-                    self.editor.edit(move |project| {
-                        for old in revert {
-                            if let Some(s) = project.surfaces.iter_mut().find(|s| s.id == old.id) {
-                                s.follow(old.warp);
-                                s.masks = old.masks;
+                    self.editor
+                        .edit_named(align::solve::UNDO_LABEL, move |project| {
+                            for old in revert {
+                                if let Some(s) = project.surfaces.iter_mut().find(|s| s.id == old.id)
+                                {
+                                    s.follow(old.warp);
+                                    s.masks = old.masks;
+                                }
                             }
-                        }
-                    });
+                        });
                 }
                 a.history.push(worst);
                 let aligned = report.aligned();
@@ -362,13 +537,16 @@ impl LumapApp {
             }
         }
         if self.live.align.run.is_none() {
-            let tally = self.live.align.report.as_ref().map(Report::tally);
-            self.editor.status = match (&self.live.align.error, tally) {
+            let headline = self.live.align.report.as_ref().map(|r| {
+                r.proven_with(
+                    self.live.align.scale_mm_per_px,
+                    self.live.align.stale_after_bump,
+                )
+                .headline()
+            });
+            self.editor.status = match (&self.live.align.error, headline) {
                 (Some(e), _) => format!("Alignment check: {e}"),
-                (None, Some(t)) => format!(
-                    "Alignment check: {} within, {} off, {} not measured.",
-                    t.within, t.off, t.unmeasured
-                ),
+                (None, Some(line)) => format!("Alignment check: {line}"),
                 (None, None) => "Alignment check ended.".into(),
             };
         }
@@ -424,14 +602,15 @@ impl LumapApp {
         self.live.align.previous.extend(previous);
         let moved = edits.len();
         if moved > 0 {
-            self.editor.edit(move |p| {
-                for (id, warp, masks) in edits {
-                    if let Some(s) = p.surfaces.iter_mut().find(|s| s.id == id) {
-                        s.follow(warp);
-                        s.masks = masks;
+            self.editor
+                .edit_named(align::solve::UNDO_LABEL, move |p| {
+                    for (id, warp, masks) in edits {
+                        if let Some(s) = p.surfaces.iter_mut().find(|s| s.id == id) {
+                            s.follow(warp);
+                            s.masks = masks;
+                        }
                     }
-                }
-            });
+                });
         }
         if let Some(r) = &mut self.live.align.report {
             r.applied = true;
@@ -498,7 +677,7 @@ impl LumapApp {
     pub(crate) fn cancel_align(&mut self) {
         if self.live.align.run.take().is_some() {
             self.editor.scan_pattern = None;
-            self.live.align.error = Some("The check was stopped.".into());
+            self.live.align.error = Some(align::solve::SKIPPED_LINE.into());
         }
         self.live.align.auto_left = 0;
         self.live.align.apply_when_done = false;
@@ -520,7 +699,18 @@ fn revert_worse_surfaces(
                 .iter()
                 .filter_map(|c| c.reading().map(|r| r.worst))
                 .reduce(f64::max);
-            if worst.is_none_or(|now| now > error) {
+            let should_revert = match worst {
+                None => true,
+                Some(now) if now > error => true,
+                Some(now) => {
+                    let (status, _, _) = align::solve::decide_keep(error, error - now, 0);
+                    matches!(
+                        status,
+                        align::solve::KeepStatus::Reverted | align::solve::KeepStatus::LeftAlone
+                    )
+                }
+            };
+            if should_revert {
                 surface.shifts.clear();
                 surface.checks.clear();
                 surface.skipped =
@@ -642,5 +832,38 @@ mod tests {
             .skipped
             .as_deref()
             .is_some_and(|s| s.contains("Restored")));
+    }
+
+    #[test]
+    fn revert_worse_surfaces_reverts_insufficient_gain_and_keeps_real_gain() {
+        let project = lumap_core::project::demo_project();
+        let old_surface = project.surfaces[0].clone();
+        let make_report = |now: f64| Report {
+            surfaces: vec![Surface {
+                id: old_surface.id.clone(),
+                projector: old_surface.output.clone(),
+                size: (1920, 1080),
+                outline: None,
+                checks: vec![measured_check(now)],
+                shifts: vec![Shift::default()],
+                skipped: None,
+            }],
+            tolerance: 1.0,
+            round: 2,
+            applied: false,
+            photos: Vec::new(),
+        };
+
+        // Gain of 0.1 px out of 2.0 px (< 25% of predicted) is reverted.
+        let mut tiny = make_report(1.9);
+        let (rev_tiny, worst_tiny) = revert_worse_surfaces(&mut tiny, vec![(old_surface.clone(), 2.0)]);
+        assert_eq!(rev_tiny.len(), 1);
+        assert!((worst_tiny - 2.0).abs() < 1e-12);
+
+        // Gain of 1.2 px out of 2.0 px (> 25% of predicted) is kept.
+        let mut good = make_report(0.8);
+        let (rev_good, worst_good) = revert_worse_surfaces(&mut good, vec![(old_surface, 2.0)]);
+        assert!(rev_good.is_empty());
+        assert!((worst_good - 0.8).abs() < 1e-12);
     }
 }

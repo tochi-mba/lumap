@@ -121,23 +121,30 @@ pub fn portrait(cfg: &PetConfig, t: f64, width: u32, height: u32) -> Frame {
             &Bearing::of(build.kind, &moment, cfg.mood, t, 0.86 / TALL),
         )
     };
-    // As large as fits with everything it wears, measured once so that it does not breathe in
-    // and out with the pet.
+    // As large as fits with everything it wears (hats, waving gills, and glow halo), measured
+    // once so that it does not breathe in and out with the pet.
     let first = at(0.0);
-    let [left, _, right, top] = first
+    let [left, bottom, right, top] = first
         .parts
         .iter()
         .flat_map(|p| &p.solids)
         .fold([0.0; 4], |b, s| join(b, s.bounds()));
     let (w, h) = (width as f32, height as f32);
-    let unit = (w * 0.92 / (right - left))
-        .min(h * 0.86 / (top + first.lift))
+    let pad_x = 0.34;
+    let pad_top = 0.28;
+    let span_x = (right - left + pad_x * 2.0).max(0.1);
+    let span_y = (top + first.lift - bottom.min(0.0) + pad_top).max(0.1);
+    let unit = (w * 0.9 / span_x)
+        .min(h * 0.84 / span_y)
         .min(w.min(h) * 1.05 / TALL);
     let figure = at(t);
     let sheet = Sheet {
         width,
         height,
-        feet: [w * 0.5 - (left + right) * 0.5 * unit, h * 0.93],
+        feet: [
+            w * 0.5 - (left + right) * 0.5 * unit,
+            h * 0.92 + bottom.min(0.0) * unit,
+        ],
         unit,
         lean: (0.0, 1.0),
     };

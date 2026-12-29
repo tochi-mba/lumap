@@ -212,3 +212,38 @@ While you work, lumap keeps a safety copy beside your show as `<name>.autosave`.
 | lumap's own folder also cannot be written | In memory only | Never claims a safety copy exists; closing warns before you lose them |
 | lumap closed from a live show | Flushed once per waiting show (one read each) | Shows that still fail stay listed and warn before closing |
 | Power cut | In lumap's safety copy folder | Offered for recovery on the next start |
+
+## Pack a show to send
+
+To move a show and its media to another computer from the command line, run:
+
+```
+lumap pack my-show.lumap.toml -o my-show-pack
+```
+
+- Add `--zip` to write one `.zip` file (uncompressed STORE entries) instead of a folder.
+- Add `--with-scan` to include room scan folders (off by default because scans are large).
+- Every copied picture, video, frame folder, song, and scan is rewritten to a relative path
+  (`media/...`, `scans/...`) inside the pack; the open show file is never changed.
+- Existing output names are never overwritten: lumap adds ` (2)`, ` (3)`, and so on.
+- When any referenced file is missing, `lumap pack` prints which files were left out and exits
+  with code 1 unless `--allow-missing` is given.
+
+## Working with git
+
+If you keep a show folder in git:
+
+- Ignore lumap's side files beside the show: `<name>.autosave`, `<name>.history/`, and
+  `.tmp-*` / `.*.tmp` temporary files created during atomic saves.
+- Saving rewrites the TOML file cleanly, so hand-written comments are dropped, and opening an
+  older show format migrates it up to the current schema automatically.
+
+A `.gitignore` for a show folder:
+
+```gitignore
+*.autosave
+*.other.autosave
+*.history/
+.*.tmp
+.tmp-*
+```

@@ -208,6 +208,41 @@ fn recovery_actions_row(
     });
 }
 
+/// Pre-scan warning when the checked camera sees too few pixels on the lit wall.
+pub const WALL_TOO_SMALL: &str = "This camera sees the wall very small. The scan will be \
+    coarse. Move it closer or turn the phone sideways.";
+
+/// Warning box shown before a scan when the camera sees the wall very small, offering to scan
+/// anyway or check again after moving it.
+pub(super) fn wall_too_small_card(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    device: &str,
+    actions: &mut Actions,
+) {
+    if device.is_empty() || !editor.wall_too_small(device) {
+        return;
+    }
+    egui::Frame::new()
+        .fill(RAISED)
+        .stroke(Stroke::new(1.0, WARNING))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(WALL_TOO_SMALL).color(WARNING).small()).wrap());
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.small_button("Scan anyway").clicked() {
+                    actions.scan = Some((super::Kind::Full, None));
+                }
+                if ui.small_button("I moved it, look again").clicked() {
+                    actions.check_sees = Some(device.to_string());
+                }
+            });
+        });
+}
+
 /// How the camera and the projectors are, under the Studio's scan button: a line while all is
 /// well, and a box with what to do for a camera that is in trouble. It opens the cameras, so
 /// that they run by the time the scan starts.
@@ -252,6 +287,10 @@ pub fn preflight_panel(
     if let Some(told) = &trouble {
         ui.add_space(4.0);
         recovery_card(ui, told, &names, &selected, editor, hub, actions);
+        ui.add_space(4.0);
+    } else if health.reason == Reason::Good && editor.wall_too_small(&selected) {
+        ui.add_space(4.0);
+        wall_too_small_card(ui, editor, &selected, actions);
         ui.add_space(4.0);
     }
     extra_cameras_row(ui, editor, hub, now);
@@ -416,5 +455,41 @@ mod tests {
         );
         let told = after_scan(&health(Reason::Good), &why, true).unwrap();
         assert_eq!(told.reason, Some(Reason::PhonePaused));
+    }
+
+    #[test]
+    fn too_small_wall_warning_offers_scan_anyway_and_look_again() {
+        use egui_kittest::kittest::Queryable as _;
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let proj = editor.project.outputs[0].id.clone();
+        editor.set_sighting_light_for_test("cam0", &proj, (1280, 720), 40_000.0);
+        assert!(editor.wall_too_small("cam0"));
+
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(520.0, 200.0))
+            .build_ui_state(
+                |ui, (ed, act): &mut (Editor, Actions)| {
+                    if ui.ctx().cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ui.ctx());
+                    }
+                    wall_too_small_card(ui, ed, "cam0", act);
+                },
+                (editor, Actions::default()),
+            );
+        h.run_steps(2);
+        assert!(h.query_by_label(WALL_TOO_SMALL).is_some());
+        h.get_by_label("Scan anyway").click();
+        h.run_steps(1);
+        assert_eq!(h.state().1.scan, Some((super::Kind::Full, None)));
+        h.get_by_label("I moved it, look again").click();
+        h.run_steps(1);
+        assert_eq!(h.state().1.check_sees.as_deref(), Some("cam0"));
+
+        h.state_mut()
+            .0
+            .set_sighting_light_for_test("cam0", &proj, (1280, 720), 150_000.0);
+        assert!(!h.state().0.wall_too_small("cam0"));
+        h.run_steps(2);
+        assert!(h.query_by_label(WALL_TOO_SMALL).is_none());
     }
 }

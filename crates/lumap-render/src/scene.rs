@@ -117,6 +117,76 @@ impl BeamRaster {
             .unwrap_or(0);
         1.0 - f64::from(v) / 255.0
     }
+
+    /// Combines two rasters by taking the darker byte (lower pass-through) at every pixel.
+    #[must_use]
+    pub fn join_darker(&self, other: &Self) -> Self {
+        let (w, h) = (self.width.max(other.width), self.height.max(other.height));
+        let sample_dim = |r: &Self, x: u32, y: u32| -> u8 {
+            if r.width == 0 || r.height == 0 {
+                return 0;
+            }
+            let fx = (f64::from(x) + 0.5) / f64::from(w);
+            let fy = (f64::from(y) + 0.5) / f64::from(h);
+            let ix = ((fx * f64::from(r.width)).floor() as i64).clamp(0, i64::from(r.width) - 1);
+            let iy = ((fy * f64::from(r.height)).floor() as i64).clamp(0, i64::from(r.height) - 1);
+            r.data
+                .get(iy as usize * r.width as usize + ix as usize)
+                .copied()
+                .unwrap_or(0)
+        };
+        let data = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| sample_dim(self, x, y).max(sample_dim(other, x, y)))
+            .collect();
+        Self {
+            width: w,
+            height: h,
+            data,
+        }
+    }
+
+    /// Rasterizes *People walk here* polygons into a dimming raster that caps light at each
+    /// area's ceiling (`<= 40 %`, rounded conservatively darker with `.ceil()`). Returns `None`
+    /// when `areas` is empty or the size is zero.
+    #[must_use]
+    pub fn from_walk_areas(
+        width: u32,
+        height: u32,
+        areas: &[&lumap_core::mask::WalkArea],
+    ) -> Option<Self> {
+        if width == 0 || height == 0 || areas.is_empty() {
+            return None;
+        }
+        let masks: Vec<(lumap_core::mask::Mask, f64)> = areas
+            .iter()
+            .filter(|a| a.is_valid())
+            .map(|a| (a.as_mask(), a.effective_cap()))
+            .collect();
+        if masks.is_empty() {
+            return None;
+        }
+        let mut data = vec![0_u8; width as usize * height as usize];
+        for y in 0..height {
+            let py = (f64::from(y) + 0.5) / f64::from(height);
+            for x in 0..width {
+                let px = (f64::from(x) + 0.5) / f64::from(width);
+                let pt = lumap_core::geom::Vec2::new(px, py);
+                let mut ceiling = 1.0_f64;
+                for (mask, cap) in &masks {
+                    let cov = mask.coverage(pt).clamp(0.0, 1.0);
+                    ceiling = ceiling.min(1.0 - cov * (1.0 - *cap));
+                }
+                let dim = ((1.0 - ceiling) * 255.0).ceil().clamp(0.0, 255.0) as u8;
+                data[y as usize * width as usize + x as usize] = dim;
+            }
+        }
+        Some(Self {
+            width,
+            height,
+            data,
+        })
+    }
 }
 
 /// Post-processing applied to the composited output.

@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub use super::outputs_paint::paint_scene;
+#[path = "outputs_desk.rs"]
+pub mod desk_behind;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
     draw_countdown, draw_hand_cursor, draw_pad_cursor, draw_wall_calm_dot, draw_wall_toast,
@@ -286,6 +288,10 @@ pub fn show_output_windows(
         // Never dump an AlwaysOnTop borderless window onto the operator's screen when an
         // assigned physical projector is unplugged mid-show; wait to reattach when it returns.
         if waiting_for_monitor(&output, monitors) {
+            if let Some(msg) = desk_behind::unplugged_notice(&desk_behind::load_state(ctx), &id, true)
+            {
+                editor.status = msg;
+            }
             ui_state.remove(&id);
             continue;
         }
@@ -600,7 +606,8 @@ pub fn show_output_windows(
             } else {
                 ui.ctx().pixels_per_point()
             };
-            let ask_open = super::panels::golive::game_show_ask(ui.ctx()).is_some();
+            let ask_open = super::panels::golive::game_show_ask(ui.ctx()).is_some()
+                || super::panels::steps::arcade_banner::end_night_ask(ui.ctx()).is_some();
             ui.input_mut(|i| {
                 child_touched = super::tool::by_hand(&i.raw.events);
                 let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
@@ -688,11 +695,13 @@ pub fn show_output_windows(
         if child_escape {
             if super::panels::golive::game_show_ask(ctx).is_some() {
                 super::panels::golive::cancel_game_show_ask(ctx);
+            } else if super::panels::steps::arcade_banner::end_night_ask(ctx).is_some() {
+                super::panels::steps::arcade_banner::cancel_end_night_ask(ctx);
             } else {
                 // A Set up tool covers the game: it goes first.
                 let game = editor.builtin_game_active() && !editor.tool_stage_active();
                 if !editor.show_mode && game {
-                    editor.stop_builtin_game();
+                    super::panels::steps::arcade_banner::request_escape_game(ctx, editor);
                 } else {
                     editor.press_escape(now, Duration::from_secs(2));
                 }
@@ -746,6 +755,15 @@ pub fn show_output_windows(
         if fill {
             ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Decorations(false));
         }
+        let desk_state = desk_behind::load_state(ctx);
+        let desk_flags = desk_behind::viewport_flags(
+            &desk_state,
+            &id,
+            blackout,
+            editor.cover_screens.cover_all,
+            spec.fullscreen,
+        );
+        desk_behind::apply_viewport_flags(ctx, viewport_id, &id, desk_flags);
         if need_fill_repaint {
             ctx.request_repaint();
         }
@@ -764,6 +782,7 @@ pub fn show_output_windows(
         }
     }
     super::panels::golive::show_game_show_ask(ctx, editor);
+    super::panels::steps::arcade_banner::show_end_night_ask(ctx, editor);
 }
 
 /// Ctrl+Shift+D in a projector window: closes every projector window, as the editor's own key

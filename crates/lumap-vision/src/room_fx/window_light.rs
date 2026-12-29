@@ -19,7 +19,7 @@ mod outside;
 use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    ease, finish, finish_glowing_faded, hash01, lit_at, lit_map, noise, occluders, soften, v2, Due,
+    ease, finish, finish_glowing_faded, hash01, lit_map, mix, noise, occluders, soften, v2, Due,
     Moments, Sun, Wonder,
 };
 use crate::image::Rgba;
@@ -32,14 +32,61 @@ use std::f32::consts::{PI, TAU};
 const DAY: f32 = 600.0;
 /// Pixels of height that relief 1 stands for, as a share of the frame's shorter side.
 const HEIGHT: f32 = 0.12;
-/// The shadow grid's cells, in pixels.
-const CELL: u32 = 3;
+/// The shadow grid's cells, in pixels (fine grid + bilinear sampling eliminates stair-stepping).
+const CELL: u32 = 2;
 /// How many motes of dust drift in the room.
-const MOTES: u32 = 170;
+const MOTES: u32 = 200;
 /// The colour of late sun.
-const SUN: [f32; 3] = [1.0, 0.6, 0.2];
+const SUN: [f32; 3] = [1.0, 0.64, 0.24];
 /// How much light a shadow still has, from the sky.
-const SKY: f32 = 0.07;
+const SKY: f32 = 0.06;
+
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
+/// Smooth bilinear lookup into a coarse shadow grid so diagonal shadow edges never stair-step.
+#[inline]
+fn sample_grid(field: &Field, cell: u32, x: f32, y: f32) -> f32 {
+    let (gw, gh) = (field.width as usize, field.height as usize);
+    if gw == 0 || gh == 0 || field.data.len() != gw * gh {
+        return 1.0;
+    }
+    let s = cell as f32;
+    let fx = (x / s - 0.5).clamp(0.0, (gw - 1) as f32);
+    let fy = (y / s - 0.5).clamp(0.0, (gh - 1) as f32);
+    let x0 = fx.floor() as usize;
+    let y0 = fy.floor() as usize;
+    let x1 = (x0 + 1).min(gw - 1);
+    let y1 = (y0 + 1).min(gh - 1);
+    let tx = fx - x0 as f32;
+    let ty = fy - y0 as f32;
+    let c00 = field.data[y0 * gw + x0];
+    let c10 = field.data[y0 * gw + x1];
+    let c01 = field.data[y1 * gw + x0];
+    let c11 = field.data[y1 * gw + x1];
+    let top = c00 + (c10 - c00) * tx;
+    let bot = c01 + (c11 - c01) * tx;
+    top + (bot - top) * ty
+}
 
 /// Late sun through an unseen window. Made once per scan; the shadows are redrawn only when
 /// the sun has moved.
@@ -129,21 +176,21 @@ impl WindowLight {
     }
 
     /// How much of the window's light falls at `(x, y)`: 1 in a pane, 0 on a glazing bar or
-    /// outside, soft at the rims, softer the further it has come.
+    /// outside, with smooth sub-pixel feathering that softens further across the wall.
     fn pane(&self, patch: &Patch, x: f32, y: f32) -> f32 {
         let short = self.width.min(self.height) as f32;
         let [ww, wh] = patch.size;
         let qy = y - patch.centre[1];
         let qx = x - patch.centre[0] - patch.shear * qy;
-        let soft = short * (0.012 + 0.014 * unit(qy / wh + 0.5));
+        let soft = short * (0.024 + 0.028 * unit(qy / wh + 0.5));
         let rim = |q: f32, size: f32| ease(-soft, soft, size * 0.5 - q.abs());
         let inside = rim(qx, ww) * rim(qy, wh);
         if inside <= 0.0 {
             return 0.0;
         }
-        // The glazing bars: two down, one across a little above the middle.
+        // Glazing bars with soft diffraction penumbra so diagonal bars never alias.
         let half = short * 0.009;
-        let bar = |d: f32| ease(half - soft * 0.6, half + soft * 0.6, d.abs());
+        let bar = |d: f32| ease(half - soft * 0.85, half + soft * 0.85, d.abs());
         let across = bar(qx - ww / 6.0) * bar(qx + ww / 6.0);
         inside * across * bar(qy + wh * 0.12)
     }
@@ -171,6 +218,7 @@ impl WindowLight {
             let right = hash01(self.passed as u32, 4, self.seed) < 0.5;
             shade.pass(who, age / who.takes(), right);
         }
+        soften(&mut self.through, &mut self.spare);
         soften(&mut self.through, &mut self.spare);
     }
 
@@ -209,6 +257,7 @@ impl WindowLight {
         lit_map(&self.occ, sun, CELL, short * 0.8, &mut self.lit);
         soften(&mut self.lit, &mut self.spare);
         soften(&mut self.lit, &mut self.spare);
+        soften(&mut self.lit, &mut self.spare);
         self.shadows_for = Some((dir, elevation));
     }
 
@@ -235,18 +284,20 @@ impl WindowLight {
             if beam.max(stirred) <= 0.05 {
                 continue;
             }
-            let shade = lit_at(&self.lit, CELL, x as u32, y as u32)
-                * lit_at(&self.through, CELL, x as u32, y as u32);
-            // Mostly faint, now and then turning flat to the sun and flashing.
-            let turn = (t * (0.9 + 1.4 * own(5)) + phase * 3.0).sin().max(0.0);
-            let glint = 0.25 + 1.1 * turn.powi(8);
-            let a = unit(a0 * (beam * shade).max(stirred) * glint);
-            if a > 0.03 {
-                let size = f64::from(short * (0.0022 + 0.0028 * own(6)));
-                light::radial_add(out, v2([x, y]), size * 5.0 + 1.0, |d, _| {
-                    let middle = light::disc(d, size.max(0.6));
-                    let lit = middle.max(0.35 * light::glow(d, size * 2.2));
-                    light::tint(rgb, a * lit, 0.65 * middle + 0.2)
+            let shade = sample_grid(&self.lit, CELL, x, y)
+                * sample_grid(&self.through, CELL, x, y);
+            // Gentle atmospheric glint so motes sparkle peacefully in the sun shafts.
+            let turn = (t * (0.85 + 1.3 * own(5)) + phase * 3.0).sin().max(0.0);
+            let glint = 0.28 + 0.85 * turn.powi(6);
+            let a = unit(a0 * (beam * shade).max(stirred) * glint * 0.78);
+            if a > 0.025 {
+                let bokeh = if own(7) > 0.86 { 1.8 } else { 1.0 };
+                let size = f64::from(short * (0.0020 + 0.0024 * own(6)) * bokeh);
+                light::radial_add(out, v2([x, y]), size * 4.5 + 1.0, |d, _| {
+                    let middle = light::disc(d, size.max(0.55));
+                    let lit = middle.max(0.32 * light::glow(d, size * 2.1));
+                    let softness = if bokeh > 1.0 { 0.45 } else { 1.0 };
+                    light::tint(rgb, a * lit * softness, 0.35 * middle)
                 });
             }
         }
@@ -292,36 +343,46 @@ impl Wonder for WindowLight {
         let from = |c: f32, half: f32| (c - half).max(0.0) as u32;
         let to = |c: f32, half: f32, most: u32| ((c + half).max(0.0) as u32).min(most);
         for y in from(patch.centre[1], half[1])..to(patch.centre[1], half[1], h) {
+            let py = y as f32 + 0.5;
+            let vert_falloff = 0.72 + 0.28 * (1.0 - unit((py - patch.centre[1]) / patch.size[1] + 0.5));
             for x in from(patch.centre[0], half[0])..to(patch.centre[0], half[0], w) {
-                let beam = self.pane(&patch, x as f32 + 0.5, y as f32 + 0.5);
+                let px = x as f32 + 0.5;
+                let beam = self.pane(&patch, px, py);
                 if beam <= 0.004 {
                     continue;
                 }
                 let i = (y * w + x) as usize;
-                let shade = lit_at(&self.lit, CELL, x, y) * lit_at(&self.through, CELL, x, y);
+                let shade = sample_grid(&self.lit, CELL, px, py)
+                    * sample_grid(&self.through, CELL, px, py);
+                // Soft volumetric shaft streaks fanning along the sun direction.
+                let shaft_u = (px * -dir[1] + py * dir[0]) / w.min(h).max(1) as f32;
+                let shafts = 0.88 + 0.12 * noise(shaft_u * 6.5, self.clock * 0.04, self.seed ^ 31);
                 // A side that faces the sun catches more of it than the flat wall does.
                 let g = fields.relief_grad.get(x, y);
                 let n = [-g[0] * k, -g[1] * k, 1.0];
                 let len = (n[0] * n[0] + n[1] * n[1] + 1.0).sqrt();
                 let facing = (n[0] * light_v[0] + n[1] * light_v[1] + n[2] * light_v[2]) / len;
-                let facing = (facing / light_v[2].max(0.2)).clamp(0.25, 1.5);
-                let edge = 0.45 * unit(1.5 - fields.edge_dt.data[i]);
-                let sun = shade * (0.78 * facing + edge);
-                let a = unit(1.2 * strength * beam * (SKY + (1.0 - SKY) * sun));
-                // Gold in full sun, deeper toward its rims and in the shadows.
-                let gold = unit(beam * shade * 1.15);
-                let warm = [
+                let facing = (facing / light_v[2].max(0.2)).clamp(0.25, 1.45);
+                let edge = 0.42 * unit(1.5 - fields.edge_dt.data[i]);
+                let sun = shade * vert_falloff * shafts * (0.78 * facing + edge);
+                let a = unit(1.12 * strength * beam * (SKY + (1.0 - SKY) * sun));
+                // Warm golden core fading into rich amber rims and soft cool-slate shade.
+                let gold = unit(beam * shade * vert_falloff * 1.15);
+                let lit_warm = [
                     rgb[0],
-                    rgb[1] * (0.72 + 0.42 * gold),
-                    rgb[2] * (0.4 + 1.1 * gold),
+                    rgb[1] * (0.74 + 0.34 * gold),
+                    rgb[2] * (0.42 + 0.95 * gold),
                 ];
-                let lit = light::tint(warm.map(unit), a, 0.12 * gold + 0.3 * edge * shade);
+                let cool_shadow = [0.46, 0.56, 0.78];
+                let col = mix(cool_shadow, lit_warm.map(unit), 0.25 + 0.75 * shade);
+                let lit = light::tint(col, a, 0.08 * gold + 0.22 * edge * shade);
                 light::blend(out, i64::from(x), i64::from(y), lit);
             }
         }
         let dust = (unit(strength * (1.3 + self.flare)), rgb);
         self.draw_dust(out, drive, &patch, dust);
         finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.6, &self.fade);
+        mask_unreached(out, fields);
     }
 }
 

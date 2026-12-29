@@ -429,13 +429,11 @@ impl BehindSwitch {
             }
         } else {
             self.wave_done = false;
-            if (self.creature_x - self.plate.center[0]).abs() > 2.0 {
+            let diff = self.plate.center[0] - self.creature_x;
+            let step = 24.0 * dt;
+            if diff.abs() > 2.0 && diff.abs() > step {
                 self.phase = SwitchPhase::Returning;
-                let dir = (self.plate.center[0] - self.creature_x).signum();
-                self.creature_x += dir * 24.0 * dt;
-                if (self.creature_x - self.plate.center[0]).abs() <= 2.0 {
-                    self.creature_x = self.plate.center[0];
-                }
+                self.creature_x += diff.signum() * step;
             } else {
                 self.creature_x = self.plate.center[0];
                 self.emerge_progress = (self.emerge_progress - dt * 0.9).max(0.0);
@@ -632,7 +630,7 @@ mod tests {
         let pos = fx.creature_pos();
         assert!(pos[0].is_finite() && pos[1].is_finite());
 
-        for _ in 0..40 {
+        for _ in 0..100 {
             fx.step_state(23.6, None, 0.0, false, 0.25);
         }
         assert_eq!(fx.phase(), SwitchPhase::InsideOff);

@@ -43,7 +43,7 @@ falling back to *Presence: Cannot see*, which also lets the bedside Path light t
 Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
 somebody, even on the less sensitive setting. Point the camera away from them.
 
-A hand the camera follows, a controller in use and a touch on the phone remote count as somebody too.
+A hand the camera follows, a controller in use, a touch on the phone remote, and a real pointer move or key press inside lumap's window count as somebody too. While a pointer or key event at the controls is why the room is lit, the card reads **Somebody at the controls** and eases the room to the level the hour calls for (at night, the night level). Programs such as OSC, MIDI, and rules never wake a dimmed room.
 
 *Presence fine tuning* has the times and levels: *Rest after quiet*, *Dark after quiet*, *Resting brightness*,
 *Greeting pulse* and more.
@@ -52,13 +52,13 @@ A hand the camera follows, a controller in use and a touch on the phone remote c
 
 A gap in the camera's pictures is never somebody coming or going.
 
-- **At first:** the room stays as it was, and the quiet time stands still.
+- **At first:** the room stays as it was, and both the quiet time and night-mode stillness timer stand still. The card reads *Waiting for the camera to come back. The room stays as it is.* (Hover the pill to see how long the gap has lasted.)
 - **After 30 seconds:** the scene is drawn as bright as you set it, so that a lost camera never leaves you in
   the dark.
-- **When the pictures come back:** lumap waits three seconds before it reads them, because a camera that is
-  finding its exposure shows movement nobody made.
+- **After a minute:** the card adds *Still no picture. Check the camera's cable or Wi-Fi.* with a **Camera** button to open the **Camera** card in Rig.
+- **When the pictures come back:** lumap waits three seconds before it reads them (including for zone-only set-ups with presence turned off), because a camera that is finding its exposure shows movement nobody made. After a long gap into an empty dark room, the scene fades down smoothly over the normal fade time rather than dropping in a single frame.
 
-A scan or a position check borrows the camera. Presence waits, and goes on from where it was.
+*Presence: Manual only* is kept for when there is genuinely no camera. A scan or a position check borrows the camera. Presence waits, and goes on from where it was.
 
 ### Empty-room rules
 

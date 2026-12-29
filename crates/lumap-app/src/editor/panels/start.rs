@@ -157,6 +157,17 @@ pub fn start_page(
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
                         }
+                        if !cfg!(test) {
+                            let warns = cached_2s(ui.ctx(), "lumap-unsaved-warns", settings.recent.len(), || {
+                                let shows = crate::autosave::with_autosaves(settings.existing_recent());
+                                lumap_session::scan::home::unsaved_warnings(
+                                    &lumap_session::scan::home::unsaved_dir(),
+                                    &shows,
+                                    std::time::SystemTime::now(),
+                                )
+                            });
+                            crate::editor::room_ask::unsaved_warnings_card(ui, &warns, actions);
+                        }
                         ui.add_space(16.0);
                         recent_card(ui, monitors, editor_monitor, settings, actions);
                         ui.add_space(16.0);
@@ -623,61 +634,74 @@ fn recent_card(
             .cloned()
             .collect::<Vec<_>>();
         let previews = recent_preview::load(ui.ctx(), &visible_paths);
-        for p in settings.recent.iter().take(limit) {
-            let name = p.file_name().map_or_else(
-                || p.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
+        let limited: Vec<std::path::PathBuf> =
+            settings.recent.iter().take(limit).cloned().collect();
+        let groups = cached_2s(ui.ctx(), "lumap-welcome-room-groups", limited.clone(), || {
+            crate::editor::room_ask::group_recent_by_room(&limited, None)
+        });
+        for (group_title, paths) in &groups {
+            ui.label(
+                RichText::new(group_title)
+                    .small()
+                    .strong()
+                    .color(crate::theme::TOKENS.muted),
             );
-            let exists = recent.contains(p);
-            ui.horizontal_wrapped(|ui| {
-                if exists {
-                    recent_preview::paint(ui, previews.get(p));
-                    if ui
-                        .button(&name)
-                        .on_hover_text(p.display().to_string())
-                        .clicked()
-                    {
-                        if super::output_pill::recent_wall_dismissed(ui.ctx(), p) {
-                            actions.open_path = Some(p.clone());
-                        } else {
-                            ui.data_mut(|d| d.insert_temp(pending_key, Some(p.clone())));
+            for p in paths {
+                let name = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                let exists = recent.contains(p);
+                ui.horizontal_wrapped(|ui| {
+                    if exists {
+                        recent_preview::paint(ui, previews.get(p));
+                        if ui
+                            .button(&name)
+                            .on_hover_text(p.display().to_string())
+                            .clicked()
+                        {
+                            if super::output_pill::recent_wall_dismissed(ui.ctx(), p) {
+                                actions.open_path = Some(p.clone());
+                            } else {
+                                ui.data_mut(|d| d.insert_temp(pending_key, Some(p.clone())));
+                            }
+                        }
+                    } else {
+                        ui.label(RichText::new(&name).color(crate::theme::WARNING))
+                            .on_hover_text(p.display().to_string());
+                        if ui
+                            .small_button("Find show")
+                            .on_hover_text("Open the show from its new location")
+                            .clicked()
+                        {
+                            actions.open = true;
                         }
                     }
-                } else {
-                    ui.label(RichText::new(&name).color(crate::theme::WARNING))
-                        .on_hover_text(p.display().to_string());
-                    if ui
-                        .small_button("Find show")
-                        .on_hover_text("Open the show from its new location")
-                        .clicked()
-                    {
-                        actions.open = true;
+                    if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
+                        ui.label(
+                            RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
+                                .small()
+                                .color(crate::theme::TOKENS.muted),
+                        );
                     }
-                }
-                if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
-                    ui.label(
-                        RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
-                            .small()
-                            .color(crate::theme::TOKENS.muted),
-                    );
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let del = ui
-                        .small_button("Hide")
-                        .on_hover_text(format!("Take {name} off this list. The file stays."));
-                    let lbl = format!("Hide {name} from recent shows");
-                    del.widget_info(move || {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let del = ui
+                            .small_button("Hide")
+                            .on_hover_text(format!("Take {name} off this list. The file stays."));
+                        let lbl = format!("Hide {name} from recent shows");
+                        del.widget_info(move || {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                        });
+                        if del.clicked() {
+                            actions.remove_recent = Some(p.clone());
+                        }
                     });
-                    if del.clicked() {
-                        actions.remove_recent = Some(p.clone());
-                    }
                 });
-            });
-            if let Some(dir) = p.parent() {
-                let location = dir.display().to_string();
-                ui.add(egui::Label::new(RichText::new(&location).weak().small()).truncate())
-                    .on_hover_text(location);
+                if let Some(dir) = p.parent() {
+                    let location = dir.display().to_string();
+                    ui.add(egui::Label::new(RichText::new(&location).weak().small()).truncate())
+                        .on_hover_text(location);
+                }
             }
         }
         if settings.recent.len() > 6

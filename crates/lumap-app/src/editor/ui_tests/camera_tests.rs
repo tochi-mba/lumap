@@ -189,6 +189,11 @@ fn a_scan_started_before_its_camera_is_ready_waits_for_it() {
     let name = "Slow phone to scan with (ui test)";
     let (slow, open, hub) = Slow::hub(FakeCamera::solid(name, 64, 36, [30, 30, 30, 255]));
     let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     h.state_mut().camera = hub;
     h.state_mut()
         .start_scan(Kind::Full, Some("left"), Instant::now())
@@ -228,6 +233,11 @@ fn a_careful_scan_is_chosen_beside_scan_the_room_and_goes_with_the_next_scan() {
     let _settings = settings_guard();
     let camera = camera("Camera for a careful scan (ui test)");
     let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
     workspace(&mut h, "Rig");
     assert!(h.query_by_label("Scan the room").is_some());

@@ -4,6 +4,7 @@
 use super::super::super::{Editor, Selection};
 use super::surface_values::{parse_percent, percent_text, FEATHER_HINT};
 use eframe::egui::{self, RichText};
+use lumap_core::lock_guard::LOCKED_HOVER_HINT;
 use lumap_core::mask::Mask;
 use lumap_core::project::{CutWhenHidden, Surface};
 use lumap_session::scan::map_room;
@@ -62,7 +63,11 @@ pub(super) fn cut_outs(
             .small(),
         );
     }
-    if ui.small_button("+ cut-out").clicked() {
+    if ui
+        .add_enabled(!surface.locked, egui::Button::new("+ cut-out").small())
+        .on_disabled_hover_text(LOCKED_HOVER_HINT)
+        .clicked()
+    {
         editor.add_mask(id);
     }
     for (i, m) in surface.masks.iter().enumerate() {
@@ -96,7 +101,7 @@ fn linked_cuts_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         let blocked_msg = if editor.show_mode {
             "Stop the live show to edit cuts."
         } else {
-            "Locked. Press L to unlock."
+            LOCKED_HOVER_HINT
         };
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("Cut out for: {}", entry.child));
@@ -164,7 +169,7 @@ fn child_cut_when_hidden_row(
         let blocked_msg = if editor.show_mode {
             "Stop the live show to edit cuts."
         } else {
-            "Locked. Press L to unlock."
+            LOCKED_HOVER_HINT
         };
         ui.horizontal_wrapped(|ui| {
             ui.label("When this is hidden:");
@@ -234,36 +239,42 @@ fn selected_shape(
     let mut edited = mask.clone();
     let mut live_changed = false;
     let mut commit_now = false;
-    if kind_switch(ui, &mut edited.subtract) {
-        live_changed = true;
-        commit_now = true;
-    }
-    // Stored as a fraction of the surface, up to 0.3; shown as a percentage.
-    let rf = ui
-        .add(
-            egui::Slider::new(&mut edited.feather, 0.0..=0.3)
-                .text("Feather")
-                .custom_formatter(|v, _| percent_text(v))
-                .custom_parser(parse_percent),
-        )
-        .on_hover_text(FEATHER_HINT);
-    live_changed |= rf.changed();
-    ui.horizontal(|ui| {
-        if ui.button("Add point").clicked() {
-            let last = edited.points.last().copied().unwrap_or_default();
-            let first = edited.points.first().copied().unwrap_or_default();
-            edited.points.push(last.lerp(first, 0.5));
+    let mut feather_resp = None;
+    ui.add_enabled_ui(!surface.locked, |ui| {
+        if kind_switch(ui, &mut edited.subtract) {
             live_changed = true;
             commit_now = true;
         }
-        if crate::theme::danger_button(ui, "Delete cut-out").clicked() {
-            editor.selection = Selection::Surface {
-                id: id.to_string(),
-                mask: Some(index),
-            };
-            editor.delete_selection();
-        }
-    });
+        // Stored as a fraction of the surface, up to 0.3; shown as a percentage.
+        let rf = ui
+            .add(
+                egui::Slider::new(&mut edited.feather, 0.0..=0.3)
+                    .text("Feather")
+                    .custom_formatter(|v, _| percent_text(v))
+                    .custom_parser(parse_percent),
+            )
+            .on_hover_text(FEATHER_HINT);
+        live_changed |= rf.changed();
+        feather_resp = Some(rf);
+        ui.horizontal(|ui| {
+            if ui.button("Add point").clicked() {
+                let last = edited.points.last().copied().unwrap_or_default();
+                let first = edited.points.first().copied().unwrap_or_default();
+                edited.points.push(last.lerp(first, 0.5));
+                live_changed = true;
+                commit_now = true;
+            }
+            if crate::theme::danger_button(ui, "Delete cut-out").clicked() {
+                editor.selection = Selection::Surface {
+                    id: id.to_string(),
+                    mask: Some(index),
+                };
+                editor.delete_selection();
+            }
+        });
+    })
+    .response
+    .on_disabled_hover_text(LOCKED_HOVER_HINT);
     ui.label(RichText::new(ADD_POINT_TIP).weak().small());
     if live_changed && edited != *mask {
         let mut masks = surface.masks.clone();
@@ -272,7 +283,7 @@ fn selected_shape(
     }
     if commit_now {
         editor.commit();
-    } else {
+    } else if let Some(rf) = feather_resp {
         super::super::finish_drag(editor, &rf);
     }
 }

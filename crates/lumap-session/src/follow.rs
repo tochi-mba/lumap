@@ -11,6 +11,7 @@
 use super::scan::text_bands::measure_face;
 use super::scan::ScanData;
 use super::Editor;
+use lumap_core::bumped_pieces::{BumpChoice, BumpHideState, PieceVisibilitySnapshot};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
@@ -86,6 +87,10 @@ pub struct FollowWatch {
     /// Per projector, the scan whose light was said to stay as it is now: not checked by itself
     /// until it is scanned again.
     left: HashMap<String, usize>,
+    /// Transient piece hiding while a bumped-projector alert waits for a choice.
+    pub bump_hide: BumpHideState,
+    /// Instant of the last soft fade step for recently released pieces.
+    bump_fade_last: Option<Instant>,
 }
 
 impl FollowWatch {
@@ -159,6 +164,34 @@ impl FollowWatch {
     pub fn followed_now(&mut self, projector: &str, scan_id: usize, total: (f64, f64)) {
         self.followed
             .insert(projector.to_string(), (scan_id, total));
+    }
+
+    /// Begins transient piece hiding for a bumped-projector alert on `projector`.
+    /// Only pieces whose saved `visible` flag is `true` are paused.
+    pub fn begin_bump_alert(&mut self, projector: &str, pieces: &[PieceVisibilitySnapshot]) {
+        self.bump_hide.begin_alert(projector, pieces);
+        self.bump_fade_last = None;
+    }
+
+    /// Answers an active bump alert and starts softly restoring the pieces it hid.
+    pub fn answer_bump_alert(&mut self, choice: BumpChoice) {
+        let _ = self.bump_hide.answer(choice);
+        self.bump_fade_last = None;
+    }
+
+    /// Advances the soft fade-in for pieces released after answering a bump alert.
+    pub fn step_bump_fade(&mut self, now: Instant, blackout: bool) {
+        let dt = self
+            .bump_fade_last
+            .map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f64());
+        self.bump_fade_last = Some(now);
+        self.bump_hide.step_fade(dt, blackout);
+    }
+
+    /// Drops any transient bump hiding when closing lumap or opening another show.
+    pub fn reset_bump_for_show_change(&mut self) {
+        self.bump_hide.reset_for_show_change();
+        self.bump_fade_last = None;
     }
 }
 
@@ -403,18 +436,31 @@ pub fn evaluate_slide(
             px,
             missing_faces,
         } => {
+            let snapshots: Vec<PieceVisibilitySnapshot> = editor
+                .project
+                .ambient
+                .pieces
+                .iter()
+                .filter_map(|piece| {
+                    let s = editor.project.surface(&piece.surface)?;
+                    Some(PieceVisibilitySnapshot {
+                        id: piece.id.clone(),
+                        projector: s.output.clone(),
+                        saved_visible: piece.visible,
+                    })
+                })
+                .collect();
+            let mut hide = BumpHideState::new();
+            hide.begin_alert(projector, &snapshots);
             let mut affected_pieces = Vec::new();
             let mut piece_specs = Vec::new();
             for piece in &editor.project.ambient.pieces {
-                if !piece.visible {
+                if !hide.hidden_ids().contains(&piece.id) {
                     continue;
                 }
                 let Some(s) = editor.project.surface(&piece.surface) else {
                     continue;
                 };
-                if s.output != projector {
-                    continue;
-                }
                 let q = match &s.warp {
                     WarpKind::Quad(q) => q.corners,
                     WarpKind::Bezier(b) => b.outer_quad().corners,

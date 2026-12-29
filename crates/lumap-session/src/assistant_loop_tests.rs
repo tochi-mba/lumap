@@ -352,3 +352,65 @@ fn eval_suite_passes_offline_with_fake_client() {
         assert!(res.is_ok(), "eval case {name} failed: {res:?}");
     }
 }
+
+#[test]
+fn max_tokens_cutoff_is_reported_as_error_not_done() {
+    let mut client = FakeModelClient::new(vec![ModelTurn {
+        text: "Partial answer".into(),
+        stop_reason: StopReason::MaxTokens,
+        input_tokens: 100,
+        output_tokens: 64_000,
+        ..ModelTurn::default()
+    }]);
+    let mut exec = FakeToolExecutor::default();
+    let outcome = AgentLoop::new(LoopConfig::default()).run(
+        "Write a long answer",
+        PromptMode::Chat,
+        &mut client,
+        &mut exec,
+        |_, _, _| true,
+    );
+    assert!(outcome
+        .events
+        .iter()
+        .any(|e| matches!(e, AssistantEvent::Error(msg) if msg.contains("stopped early"))));
+    assert!(!outcome
+        .events
+        .iter()
+        .any(|e| matches!(e, AssistantEvent::Done { .. })));
+}
+
+#[test]
+fn query_results_are_fenced_as_tool_data() {
+    let prompt = build_system_prompt(SKILL_MD, PromptMode::Chat);
+    assert!(prompt.contains("<tool-data>"));
+    let mut client = FakeModelClient::new(vec![
+        tool_turn(
+            "Checking show",
+            vec![call(
+                "q1",
+                "lumap_query",
+                serde_json::json!({"query": {"query": "summary"}}),
+            )],
+            50,
+            20,
+        ),
+        end_turn("All good.", 50, 10),
+    ]);
+    let mut exec = FakeToolExecutor::default();
+    let _ = AgentLoop::new(LoopConfig::default()).run(
+        "Check",
+        PromptMode::Chat,
+        &mut client,
+        &mut exec,
+        |_, _, _| true,
+    );
+    let reply = client.requests[1]
+        .1
+        .iter()
+        .find(|m| m.tool_use_id.as_deref() == Some("q1"))
+        .map(|m| m.content.as_str())
+        .unwrap_or("");
+    assert!(reply.contains("<tool-data>\n"));
+    assert!(reply.contains("\n</tool-data>"));
+}

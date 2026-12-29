@@ -4,7 +4,7 @@
 
 use super::auth::{handle_pair, RemoteAuth};
 use super::crowd::{handle_crowd_route, CrowdRouteAction};
-use super::phones::{handle_phones_http, KnownPhoneSummary, PhoneStore};
+use super::phones::{handle_phones_http, KnownPhoneSummary, PhoneStore, PinRedeemError, PHONES_FULL};
 use super::roles::RemoteRole;
 use super::room_walk::{handle_room_walk_route, RoomWalkAction};
 use super::routes::ParsedWebRequest;
@@ -34,7 +34,13 @@ pub(super) fn handle_pair_with_phones(
     if allowed {
         if let Ok(parsed) = serde_json::from_str::<PinNameBody>(body) {
             if let Some(pin) = parsed.pin.as_deref() {
-                match phones.redeem_pin(pin, parsed.name.as_deref(), now, secure_cookie) {
+                match phones.redeem_pin_from(
+                    Some(phone_ip),
+                    pin,
+                    parsed.name.as_deref(),
+                    now,
+                    secure_cookie,
+                ) {
                     Ok((phone, _tok, set_cookie)) => {
                         let reply = serde_json::json!({
                             "ok": true,
@@ -44,13 +50,24 @@ pub(super) fn handle_pair_with_phones(
                         .to_string();
                         return (200, "application/json", reply, Some(set_cookie));
                     }
+                    Err(PinRedeemError::Locked {
+                        retry_after_secs,
+                        message,
+                    }) => {
+                        let reply = serde_json::json!({
+                            "error": message,
+                            "retry_after_secs": retry_after_secs,
+                        })
+                        .to_string();
+                        return (429, "application/json", reply, None);
+                    }
                     // A right PIN that would remember one phone too many: say so, rather
                     // than the session PIN's "invalid pin" the page would show otherwise.
-                    Err(why) if why == super::phones::PHONES_FULL => {
-                        let reply = serde_json::json!({ "error": why }).to_string();
+                    Err(PinRedeemError::PhonesFull) => {
+                        let reply = serde_json::json!({ "error": PHONES_FULL }).to_string();
                         return (503, "application/json", reply, None);
                     }
-                    Err(_) => {}
+                    Err(PinRedeemError::Invalid) => {}
                 }
             }
         }
@@ -160,5 +177,103 @@ fn wrap_tk_result(
             .map(super::RemoteCommand::TrackpadKeyboard)
             .into_iter()
             .collect(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::web::phones::{InviteLifetime, MAX_KNOWN_PHONES, MAX_PHONES_PER_INVITE};
+    use serde_json::Value;
+    use std::net::{IpAddr, Ipv4Addr};
+
+    fn ip(last: u8) -> IpAddr {
+        IpAddr::V4(Ipv4Addr::new(192, 168, 1, last))
+    }
+
+    fn pair(
+        addr: IpAddr,
+        auth: &RemoteAuth,
+        phones: &PhoneStore,
+        pin: &str,
+        now: u64,
+    ) -> (u16, Value, Option<String>) {
+        let body = serde_json::json!({ "pin": pin }).to_string();
+        let (status, mime, text, cookie) =
+            handle_pair_with_phones(addr, auth, phones, true, &body, false, now);
+        assert_eq!(mime, "application/json");
+        (status, serde_json::from_str(&text).unwrap(), cookie)
+    }
+
+    #[test]
+    fn five_wrong_pins_lock_only_that_ip_with_429_and_countdown() {
+        let auth = RemoteAuth::new();
+        let phones = PhoneStore::new_in_memory();
+        let pin = phones.issue_role_pin(RemoteRole::Guest, 1_000);
+        for _ in 0..5 {
+            let (status, _, cookie) = pair(ip(10), &auth, &phones, "000000", 1_000);
+            assert_eq!((status, cookie.is_some()), (401, false));
+        }
+
+        let (status, body, cookie) = pair(ip(10), &auth, &phones, &pin.pin, 1_001);
+        assert_eq!((status, cookie.is_some()), (429, false));
+        assert_eq!(body["retry_after_secs"], 29);
+        assert_eq!(
+            body["error"],
+            "Too many wrong PINs. Try again in 29 seconds."
+        );
+
+        let (status, body, cookie) = pair(ip(11), &auth, &phones, &pin.pin, 1_001);
+        assert_eq!((status, cookie.is_some()), (200, true));
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["role"], "guest");
+    }
+
+    #[test]
+    fn shared_limit_returns_429_for_fresh_ip_then_allows_after_lockout() {
+        let auth = RemoteAuth::new();
+        let phones = PhoneStore::new_in_memory();
+        let pin = phones.issue_role_pin(RemoteRole::Room, 2_000);
+        for i in 0..30u8 {
+            let (status, _, _) = pair(ip(50 + i), &auth, &phones, "111111", 2_000 + u64::from(i));
+            assert_eq!(status, 401);
+        }
+
+        let (status, body, cookie) = pair(ip(200), &auth, &phones, &pin.pin, 2_029);
+        assert_eq!((status, cookie.is_some()), (429, false));
+        assert_eq!(body["retry_after_secs"], 30);
+        assert_eq!(
+            body["error"],
+            "Too many wrong PINs. Try again in 30 seconds."
+        );
+
+        let (status, body, cookie) = pair(ip(200), &auth, &phones, &pin.pin, 2_059);
+        assert_eq!((status, cookie.is_some()), (200, true));
+        assert_eq!(body["role"], "room");
+    }
+
+    #[test]
+    fn phones_full_returns_503_and_session_pin_still_falls_back() {
+        let auth = RemoteAuth::new();
+        let phones = PhoneStore::new_in_memory();
+        let session_pin = auth.pin();
+        let (status, body, cookie) = pair(ip(12), &auth, &phones, &session_pin, 3_000);
+        assert_eq!((status, cookie.is_some()), (200, true));
+        assert_eq!(body["role"], "full");
+
+        let mut invite = phones.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 10);
+        for i in 0..MAX_KNOWN_PHONES {
+            if i % MAX_PHONES_PER_INVITE == 0 {
+                invite = phones.create_invite(RemoteRole::Guest, InviteLifetime::UntilClosed, 10);
+            }
+            assert!(phones
+                .redeem_invite(&invite.code, None, 11 + i as u64, false)
+                .is_ok());
+        }
+        let pin = phones.issue_role_pin(RemoteRole::Guest, 3_001);
+        let (status, body, cookie) = pair(ip(13), &auth, &phones, &pin.pin, 3_002);
+        assert_eq!((status, cookie.is_some()), (503, false));
+        assert_eq!(body["error"], PHONES_FULL);
     }
 }

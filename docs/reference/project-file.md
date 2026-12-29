@@ -6,6 +6,8 @@ related: [cli.md, ../get-started/files.md]
 
 What is in a .lumap.toml file, and the smallest one that works.
 
+lumap rewrites this file when you save. Comments are lost.
+
 A show is one text file in **TOML**, a plain way to write settings, one to a line, that a person can
 read. You can read it, keep it under version control and write it with a
 script. Media paths are stored relative to the file when possible, so a folder with the show and its

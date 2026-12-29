@@ -3,6 +3,9 @@
 
 use super::Editor;
 use crate::room;
+use lumap_core::game_port_consent::{
+    GamePortConsent, GamePortTarget, SendDecision, SendRequest, ShowOrigin,
+};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{PaintInput, SourceKind};
 use std::collections::HashMap;
@@ -30,6 +33,11 @@ pub struct Hands {
     pub wiping: Option<f64>,
     /// How far the sign the hand holds has come towards counting, `0..=1`, until it does.
     pub signing: Option<f64>,
+    /// In-memory ledger of explicit per-show approvals for sending hands to a game port.
+    /// Never serialized into a show file.
+    pub game_port_consent: GamePortConsent,
+    /// Where the open show came from (`None` fails closed as [`ShowOrigin::External`]).
+    pub game_show_origin: Option<ShowOrigin>,
     /// The last wipe, while it can be undone.
     wiped: Option<Wiped>,
 }
@@ -44,6 +52,11 @@ struct Wiped {
 
 /// What Undo calls a wipe.
 pub const WIPE: &str = "Wipe the paint";
+/// Status line shown when hand signs are turned off.
+pub const HANDS_OFF_STATUS: &str =
+    "Hands off: hand signs are paused. Zones and Blackout still work.";
+/// Note appended when a blackout stays on after hands go off or the camera stops.
+pub const BLACKOUT_KEPT_NOTE: &str = " The wall is still dark; press B to light it.";
 
 impl Hands {
     /// Creates [`Hands`] initialized with `off` (from the saved show's `camera.hands_off`).
@@ -62,6 +75,63 @@ impl Editor {
         !self.project.camera.hands_off && !self.hands.off
     }
 
+    /// Records whether the open show was created on this computer or received from elsewhere.
+    pub fn set_game_show_origin(&mut self, origin: ShowOrigin) {
+        self.hands.game_show_origin = Some(origin);
+    }
+
+    fn game_show_id(&self) -> String {
+        self.path
+            .as_ref()
+            .map_or_else(|| self.project.name.clone(), |p| p.display().to_string())
+    }
+
+    /// Evaluates whether the open show may follow hands and send them to its configured game port.
+    ///
+    /// External (or unknown-origin) shows ask first even for localhost/loopback ports; shows made
+    /// here may send to loopback without a per-show prompt, while still asking for LAN/remote hosts.
+    #[must_use]
+    pub fn game_port_decision(&self) -> SendDecision {
+        let show_id = self.game_show_id();
+        let game = &self.project.game;
+        let req = SendRequest {
+            show_id: &show_id,
+            show_name: &self.project.name,
+            origin: self.hands.game_show_origin.unwrap_or(ShowOrigin::External),
+            game_mode_on: game.enabled,
+            send_hands_enabled: game.stream_vision,
+            host: &game.osc_host,
+            port: game.osc_port,
+        };
+        self.hands.game_port_consent.check_send(&req)
+    }
+
+    /// True only when hands may be followed and sent to the configured game port right now.
+    #[must_use]
+    pub fn hands_may_follow_for_game(&self) -> bool {
+        matches!(self.game_port_decision(), SendDecision::Allow)
+    }
+
+    /// Approves sending followed hands for the open show to its current `(osc_host, osc_port)`.
+    ///
+    /// Returns `false` when the host or port is invalid.
+    pub fn approve_game_port(&mut self) -> bool {
+        let Some(target) =
+            GamePortTarget::new(&self.project.game.osc_host, self.project.game.osc_port)
+        else {
+            return false;
+        };
+        let show_id = self.game_show_id();
+        self.hands.game_port_consent.approve(&show_id, &target);
+        true
+    }
+
+    /// Revokes any game-port hand-sending approvals granted to the open show.
+    pub fn revoke_game_port(&mut self) {
+        let show_id = self.game_show_id();
+        self.hands.game_port_consent.revoke_show(&show_id);
+    }
+
     /// Switches hand signs on or off, persisting the choice on `project.camera.hands_off` (and
     /// autosaving immediately when live). Also flags `live_camera_safety` so blackout holders
     /// stay safe and held signs are disarmed on return.
@@ -72,7 +142,11 @@ impl Editor {
         if was_on && !on {
             self.hands.just_turned_off = true;
             self.hands.just_turned_on = false;
-            self.status = "Hands off: hand signs are paused. Zones and Blackout still work.".into();
+            let mut msg = HANDS_OFF_STATUS.to_string();
+            if self.project.blackout {
+                msg.push_str(BLACKOUT_KEPT_NOTE);
+            }
+            self.status = msg;
         } else if !was_on && on {
             self.hands.just_turned_on = true;
             self.hands.just_turned_off = false;

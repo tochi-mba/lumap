@@ -316,6 +316,9 @@ pub struct Project {
         skip_serializing_if = "crate::memory_pins::MemoryPinsConfig::is_empty"
     )]
     pub memory_pins: crate::memory_pins::MemoryPinsConfig,
+    /// Output-space *People walk here* areas capping projector light at 40 % with no camera.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub walk_areas: Vec<crate::mask::WalkArea>,
     /// Preserved top-level fields unknown to this build so load -> save never drops data.
     #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
     pub extra: toml::Table,
@@ -355,6 +358,7 @@ impl Default for Project {
             night_mode: crate::night::NightModeConfig::default(),
             smart_home: crate::smart_home::SmartHomeConfig::default(),
             memory_pins: crate::memory_pins::MemoryPinsConfig::default(),
+            walk_areas: Vec::new(),
             extra: toml::Table::new(),
         }
     }
@@ -485,6 +489,15 @@ impl Project {
     /// Renames a surface and every cross-reference to it. Fails when invalid or taken.
     pub fn rename_surface(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
         self.rewrite_id(IdKind::Surface, old, new)
+    }
+
+    /// All valid *People walk here* areas belonging to projector `output`.
+    #[must_use]
+    pub fn walk_areas_for(&self, output: &str) -> Vec<&crate::mask::WalkArea> {
+        self.walk_areas
+            .iter()
+            .filter(|a| a.output == output && a.is_valid())
+            .collect()
     }
 
     /// Renames an output and every surface, source, companion, or parameter referencing it.

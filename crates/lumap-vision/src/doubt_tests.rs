@@ -377,6 +377,21 @@ fn glare_dims_the_stripes_darkness_brightens_them_and_edges_get_finer_ones() {
     for r in Reason::ALL {
         assert!(!r.code().is_empty() && !r.say().is_empty());
     }
+    let plane_unsure = choose(
+        Reason::PlaneNotSure,
+        &stats(
+            Shares {
+                plane_not_sure: 1.0,
+                ..Shares::default()
+            },
+            150,
+            10,
+        ),
+    );
+    assert_eq!(plane_unsure.finest, crate::closeup::FINEST - 1);
+    assert!(plane_unsure.frames >= 5 && plane_unsure.surround == DIM);
+    assert_eq!(Reason::PlaneNotSure.code(), "plane_not_sure");
+    assert_eq!(Reason::PlaneNotSure.say(), "plane not sure");
 }
 
 #[test]
@@ -501,10 +516,14 @@ fn glare_multiplies_normalised_white_back_by_sensor_gain() {
         clipped_tile.shares.glare > 0.9,
         "gain 2.0 * 128 should clip: {clipped_tile:?}"
     );
+    assert_eq!(clipped_tile.white, 255);
+    assert_eq!(clipped_tile.bright, 255);
     assert_eq!(
         bright_tile.shares.glare, 0.0,
         "gain 2.0 * 100 = 200 should not be glare: {bright_tile:?}"
     );
+    assert_eq!(bright_tile.white, 200);
+    assert_eq!(bright_tile.bright, 200);
 
     // At gain 1.0, normalised 128 is only 128 (never glare).
     let with_gain_1 = Input {
@@ -513,6 +532,41 @@ fn glare_multiplies_normalised_white_back_by_sensor_gain() {
         ..room.input(&[])
     };
     assert_eq!(with_gain_1.tiles().at(0, 1).unwrap().shares.glare, 0.0);
+
+    // Brightened normalised white (250) from a dark sensor (gain 0.5 -> 125) is not glare.
+    for v in &mut room.white.data {
+        *v = 250;
+    }
+    let with_gain_half = Input {
+        white_gain: 0.5,
+        black_gain: 1.0,
+        ..room.input(&[])
+    };
+    let dim_tiles = with_gain_half.tiles();
+    let dim_tile = dim_tiles.at(0, 1).unwrap();
+    assert_eq!(dim_tile.white, 125);
+    assert_eq!(dim_tile.shares.glare, 0.0);
+
+    // Invalid gains fall back safely to 1.0 instead of producing NaN or panicking.
+    for bad in [0.0, -2.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(sensor_level(128, bad), 128, "bad gain {bad}");
+    }
+    // Raised black gain recovers the true sensor black floor before checking GLARE_GAIN.
+    for v in &mut room.white.data {
+        *v = 120;
+    }
+    for v in &mut room.black.data {
+        *v = 50;
+    }
+    let raised_black = Input {
+        white_gain: 2.0,
+        black_gain: 2.0,
+        ..room.input(&[])
+    };
+    let rb_tiles = raised_black.tiles();
+    let rb_tile = rb_tiles.at(0, 1).unwrap();
+    assert_eq!((rb_tile.white, rb_tile.black), (240, 100));
+    assert_eq!(rb_tile.shares.glare, 0.0);
 }
 
 #[test]

@@ -761,7 +761,7 @@ mod tests {
 
         let clutter_res = check_clutter_keep(&frame, &clutter, 0.0);
         assert!(!clutter_res.passed);
-        assert!(clutter_res.detail.contains("leaked"));
+        assert!(clutter_res.detail.contains("leaking"));
 
         let people_res = check_people_mask(&frame, &people, 0.02);
         assert!(!people_res.passed);

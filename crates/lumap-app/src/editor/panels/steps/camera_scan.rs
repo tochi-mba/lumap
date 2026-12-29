@@ -132,7 +132,7 @@ pub(crate) fn time_each(editor: &Editor, device: &str) -> String {
     let outputs = &editor.project.outputs;
     let largest = outputs.iter().map(|o| (o.width, o.height));
     let size = largest.max_by_key(|(w, h)| u64::from(*w) * u64::from(*h));
-    how_long::say(size.unwrap_or((1920, 1080)), editor.seen_delay(device))
+    how_long::say_honest(size.unwrap_or((1920, 1080)), editor.seen_delay(device))
 }
 
 /// The way into the Calibration Studio.

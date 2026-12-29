@@ -371,6 +371,13 @@ impl Editor {
             && !env.dry_run
             && !asker.is_guest()
             && self.bus.consume_approval(meta_id);
+        let creates_thing = matches!(
+            env.command,
+            Command::AddSurface { .. } | Command::StoreCue { .. } | Command::MapRoom { .. }
+        );
+        if creates_thing && !approved && !self.project.companion.allow_make_things {
+            return Err("Turn on Make things in Meet your companion before I create new things.".into());
+        }
         match self.companion_verdict(
             asker,
             env.batch_id.as_deref(),

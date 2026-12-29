@@ -234,8 +234,15 @@ pub use types::{
 /// Default daily USD spend limit for the companion's small-talk Claude runs.
 pub const DEFAULT_COMPANION_DAY_LIMIT_USD: f64 = 0.25;
 
+/// Default daily USD spend limit for direct Co-Pilot runs.
+pub const DEFAULT_COPILOT_DAY_LIMIT_USD: f64 = 2.00;
+
 fn default_companion_day_limit() -> f64 {
     DEFAULT_COMPANION_DAY_LIMIT_USD
+}
+
+fn default_copilot_day_limit() -> f64 {
+    DEFAULT_COPILOT_DAY_LIMIT_USD
 }
 
 /// User preferences for the Claude room assistant sidecar and scan-review panel.
@@ -261,6 +268,9 @@ pub struct AssistantSettings {
     /// Daily USD spending limit for companion small-talk Claude runs (`0.25` default).
     #[serde(default = "default_companion_day_limit")]
     pub companion_day_limit_usd: f64,
+    /// Daily USD spending limit for direct Co-Pilot runs (`2.00` default).
+    #[serde(default = "default_copilot_day_limit")]
+    pub copilot_day_limit_usd: f64,
     /// Use the full Co-Pilot model instead of the fast Haiku small-talk model for the companion.
     #[serde(default)]
     pub companion_use_full_model: bool,
@@ -270,6 +280,9 @@ pub struct AssistantSettings {
     /// Accumulated USD spent by companion/assistant runs on [`Self::today_day`].
     #[serde(default)]
     pub today_cost_usd: f64,
+    /// Accumulated USD spent by direct Co-Pilot runs on [`Self::today_day`].
+    #[serde(default)]
+    pub copilot_today_cost_usd: f64,
 }
 
 impl Default for AssistantSettings {
@@ -282,9 +295,11 @@ impl Default for AssistantSettings {
             allow_photos: false,
             auto_approve_read_only: true,
             companion_day_limit_usd: DEFAULT_COMPANION_DAY_LIMIT_USD,
+            copilot_day_limit_usd: DEFAULT_COPILOT_DAY_LIMIT_USD,
             companion_use_full_model: false,
             today_day: 0,
             today_cost_usd: 0.0,
+            copilot_today_cost_usd: 0.0,
         }
     }
 }
@@ -805,6 +820,43 @@ impl Settings {
         settings_path()
             .and_then(|p| Self::load_from(&p).ok())
             .is_none_or(|s| s.keep_scan_photos)
+    }
+
+    /// Snapshot of persisted camera-off state backed by `lumap_core::camera_off_restart`.
+    #[must_use]
+    pub const fn camera_off_state(&self) -> lumap_core::camera_off_restart::CameraOffState {
+        if self.camera_off {
+            lumap_core::camera_off_restart::CameraOffState::off()
+        } else {
+            lumap_core::camera_off_restart::CameraOffState::allowed()
+        }
+    }
+
+    /// Startup or autostart-room camera open decision governed by [`Self::camera_off`].
+    #[must_use]
+    pub const fn camera_start_decision(
+        &self,
+        autostart_room: bool,
+    ) -> lumap_core::camera_off_restart::CameraStartDecision {
+        self.camera_off_state().start_decision(autostart_room)
+    }
+
+    /// Turns every camera off (permitted for any actor, including emergency or rule stops).
+    pub fn turn_camera_off(&mut self, actor: lumap_core::camera_off_restart::CameraSwitchActor) {
+        let mut state = self.camera_off_state();
+        state.turn_off(actor);
+        self.camera_off = state.is_off();
+    }
+
+    /// Turns cameras back on; permitted only for `CameraSwitchActor::OwnerAtEditor`.
+    pub fn turn_camera_on(
+        &mut self,
+        actor: lumap_core::camera_off_restart::CameraSwitchActor,
+    ) -> Result<(), &'static str> {
+        let mut state = self.camera_off_state();
+        state.turn_on(actor)?;
+        self.camera_off = state.is_off();
+        Ok(())
     }
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.

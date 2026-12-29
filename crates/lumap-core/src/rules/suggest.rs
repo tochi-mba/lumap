@@ -258,6 +258,22 @@ impl SuggestionCard {
         targets: &RuleTargets,
     ) -> Rule {
         let picks = self.normalized_selected(selected);
+        if self.id == crate::bedside_dock::NIGHT_STANDUP_PRESET_ID {
+            let zone = self
+                .blanks
+                .first()
+                .and_then(|b| b.options.get(picks[0]))
+                .and_then(|opt| match &opt.payload {
+                    BlankPayload::Trigger {
+                        trigger: RuleTrigger::CameraZone { zone },
+                        ..
+                    } => Some(zone.as_str()),
+                    _ => None,
+                });
+            let mut rule = crate::bedside_dock::night_standup_path_light_preset(zone).rule;
+            let _ = rule.fit_to(targets);
+            return rule;
+        }
         let (mut trigger, mut cooldown) = self
             .base_trigger
             .clone()
@@ -593,5 +609,49 @@ mod tests {
             }),
         );
         assert!(after.contains("tomorrow at 17:30"), "{after}");
+    }
+
+    #[test]
+    fn night_standup_card_needs_camera_and_uses_single_builder() {
+        use crate::bedside_dock::NIGHT_STANDUP_PRESET_ID;
+        let project = demo_project();
+        let no_cam = suggest_for_room(&project, &RoomCapabilities::from_project(&project));
+        let idea = no_cam
+            .more_ideas
+            .iter()
+            .find(|c| c.id == NIGHT_STANDUP_PRESET_ID)
+            .unwrap();
+        assert_eq!(idea.missing_reason().as_deref(), Some("Needs a camera"));
+        assert_eq!(
+            idea.sentence(&[0]),
+            "When someone gets up at night, light the way softly"
+        );
+        assert!(!idea.sentence(&[0]).to_ascii_lowercase().contains("blueprint"));
+        assert!(!idea.sentence(&[0]).to_ascii_lowercase().contains("preset"));
+
+        let mut with_cam_project = demo_project();
+        with_cam_project.camera.zones.push(crate::project::Zone {
+            id: "bedside".into(),
+            points: vec![],
+            sensitivity: 0.5,
+        });
+        let caps = RoomCapabilities::from_project(&with_cam_project);
+        let sug = suggest_for_room(&with_cam_project, &caps);
+        let idx = sug
+            .featured
+            .iter()
+            .position(|c| c.id == NIGHT_STANDUP_PRESET_ID)
+            .unwrap();
+        let sched_idx = sug
+            .featured
+            .iter()
+            .position(|c| c.id == "night_schedule")
+            .unwrap();
+        assert_eq!(idx, sched_idx + 1, "card sits beside night schedule");
+        let built = sug.featured[idx].build_rule(&[1], 0, &RuleTargets::of(&with_cam_project));
+        assert_eq!(
+            built,
+            crate::bedside_dock::night_standup_path_light_preset(Some("bedside")).rule
+        );
     }
 }

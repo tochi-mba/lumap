@@ -160,7 +160,13 @@ fn two_cameras(small: &str, large: &str) -> (Harness<'static, LumapApp>, Wall) {
     let wall = Wall::default();
     let cameras = vec![sees_wall(small, 0.5, &wall), sees_wall(large, 0.85, &wall)];
     let size = [1400.0, LAPTOP];
-    let mut h = on_rig(Editor::new(demo_project(), None), cameras, size);
+    let mut ed = Editor::new(demo_project(), None);
+    ed.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
+    let mut h = on_rig(ed, cameras, size);
     h.state_mut().settings.prove_camera = true;
     h.run_steps(2);
     (h, wall)

@@ -51,14 +51,17 @@ pub(super) fn friends(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.horizontal_wrapped(|ui| {
         let mut on = editor.friends_here();
         let switch = theme::toggle(ui, &mut on, FRIENDS);
-        let more = "It ends by itself the next morning. OSC: /ambient/friends 1";
+        let more = "It ends by itself the next morning. Only this computer or a paired phone can end it. OSC: /ambient/friends 1";
         if with_term_extra(switch, FRIENDS, more).changed()
             && (on || !refuse_all_but_a_person(ui.ctx()))
         {
             editor.set_friends_here(on);
         }
         if let Some(until) = editor.friends_until_words() {
-            small(ui, &format!("Only names on the wall, {until}."));
+            small(
+                ui,
+                &format!("Only names on the wall, {until}. End it here or from a paired phone."),
+            );
         }
     });
 }

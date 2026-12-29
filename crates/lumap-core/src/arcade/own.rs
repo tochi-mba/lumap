@@ -255,17 +255,20 @@ impl OwnGame {
         } else {
             format!(" It is always a {}.", self.role)
         };
+        let lit = if self.goal == Goal::InOrder {
+            String::new()
+        } else {
+            format!(" A new one lights {}.", self.every.label())
+        };
         let cost = if self.hurts == Hurts::Nothing && self.goal != Goal::StayOff {
             String::new()
         } else {
             format!(" It costs {}.", self.cost.label())
         };
         format!(
-            "Everyone must {} {} A new one lights {}.{role} What hurts: {}.{cost} The winner is \
-             {}.",
+            "Everyone must {} {}{lit}{role} What hurts: {}.{cost} The winner is {}.",
             self.goal.label(),
             self.goal.object(),
-            self.every.label(),
             self.hurts.label(),
             self.ends.label(),
         )
@@ -274,6 +277,11 @@ impl OwnGame {
     /// Why nobody could ever win it, if so.
     #[must_use]
     pub fn problem(&self) -> Option<&'static str> {
+        if self.goal == Goal::StayOff && self.ends == Ends::TenPoints {
+            return Some(
+                "Everyone ties by standing still: end by last standing, or choose another goal.",
+            );
+        }
         if self.ends != Ends::LastStanding {
             return None;
         }
@@ -502,7 +510,7 @@ impl OwnPlay {
         self.scores[p] += points;
         self.best = self.best.max(self.scores[p]);
         if let Some(zone) = place.and_then(|i| self.table.zones.get_mut(i)) {
-            zone.flash = 1.0;
+            zone.flash = 0.45;
         }
         self.table.buzz(p, RumblePulse::BRICK);
         let at = self.table.hands[p];
@@ -655,9 +663,9 @@ impl OwnPlay {
         }
         let crowd = self.table.crowd();
         let over = match self.winner() {
-            Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None if crowd > 1 => "TIE - PRESS R".to_string(),
-            None => format!("{} POINTS - PRESS R", self.scores[0]),
+            Some(p) => format!("P{} WINS - PRESS SPACE", p + 1),
+            None if crowd > 1 => "TIE - PRESS SPACE".to_string(),
+            None => format!("{} POINTS - PRESS SPACE", self.scores[0]),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),

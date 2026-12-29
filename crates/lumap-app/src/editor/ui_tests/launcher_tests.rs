@@ -181,3 +181,37 @@ fn while_a_game_runs_the_card_has_scores_pause_next_and_who_is_away() {
     );
     assert!(says(&h, "2 are in"), "they came along");
 }
+
+#[test]
+fn keyboard_arrows_move_between_tiles_and_enter_plays_chosen() {
+    let _settings = settings_guard();
+    let mut h = room(1400.0, 900.0);
+    let first = tile(&h, GameKind::ALL[0]);
+    click(&mut h, &first);
+    assert_eq!(
+        h.state().panels.films.chosen,
+        Some(Tile::Game(GameKind::ALL[0]))
+    );
+    h.get_by_label(&first).focus();
+    settle(&mut h);
+    h.key_press(Key::ArrowRight);
+    settle(&mut h);
+    assert_eq!(
+        h.state().panels.films.chosen,
+        Some(Tile::Game(GameKind::ALL[1]))
+    );
+    h.key_press(Key::ArrowLeft);
+    settle(&mut h);
+    assert_eq!(
+        h.state().panels.films.chosen,
+        Some(Tile::Game(GameKind::ALL[0]))
+    );
+    h.key_press(Key::ArrowRight);
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.builtin_game_kind(),
+        Some(GameKind::ALL[1])
+    );
+}

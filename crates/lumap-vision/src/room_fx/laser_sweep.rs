@@ -422,6 +422,7 @@ impl Wonder for LaserSweep {
         }
         self.hits = hits;
         finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.9, &self.fade);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 }
 

@@ -402,3 +402,75 @@ fn a_light_is_read_at_the_pixel_it_is_on_whichever_way_the_picture_is_turned() {
     let at = share(f64::from(w) - 80.6, f64::from(h) - 45.7);
     assert_eq!(lookup_corr(&turned.corr, at), Some(there));
 }
+
+#[test]
+fn a_controller_is_found_through_a_camera_3s_late_skipping_stale_frames() {
+    let mut room = Room::with(&[Some([20, 18])]);
+    let mut scan = room.locate_all();
+    let lag = Duration::from_secs(3);
+    let mut history: VecDeque<(Instant, Rgba)> = VecDeque::new();
+    let mut reads = 0usize;
+    let mut found = false;
+    for tick_idx in 0..400u32 {
+        room.now += Duration::from_millis(50);
+        // Send a new frame only on even ticks to verify unchanged frames are not re-read.
+        if tick_idx % 2 == 0 {
+            room.seen += 1;
+        }
+        room.editor.set_pads_at(&room.pads, room.now);
+        for (link, light) in room.editor.pad_lights(&scan.lighting(), true, room.now) {
+            room.lit.insert(link, light);
+        }
+        history.push_back((room.now, room.picture()));
+        let delayed = history
+            .iter()
+            .rev()
+            .find(|(t, _)| room.now.saturating_duration_since(*t) >= lag)
+            .map_or_else(|| history[0].1.clone(), |(_, img)| img.clone());
+        let step = scan.look(
+            &mut room.editor,
+            room.seen,
+            || {
+                reads += 1;
+                Some(delayed.clone())
+            },
+            lag,
+            room.now,
+        );
+        match step {
+            Step::Going => {}
+            Step::Next(res) => {
+                assert!(res.is_ok(), "{res:?}");
+                assert!(!scan.turn_to_next(&mut room.editor, res, room.now));
+                scan.sum_up(&mut room.editor);
+                found = true;
+                break;
+            }
+            Step::Over(why) => panic!("{why}"),
+        }
+    }
+    assert!(found, "3 s late camera should locate the controller");
+    let [u, v] = room.place(1).unwrap();
+    assert!((u * 80.0 - 21.5).abs() < 0.2 && (v * 60.0 - 19.5).abs() < 0.2);
+    assert!(
+        reads < 100,
+        "expected duplicate unchanged frames to be skipped, got {reads} reads"
+    );
+}
+
+#[test]
+fn map_hit_to_location_for_camera_ignores_another_cameras_scan() {
+    let project = demo_project();
+    let mut scan = crate::scan::leaning_scan("left");
+    scan.stats.camera = "cam-a".into();
+    let scans = [Arc::new(scan)];
+    let hit = BeaconHit {
+        camera_pos: Vec2::new(0.5, 0.5),
+        camera_px: [80, 45],
+        confidence: 1.0,
+    };
+    let wrong = map_hit_to_location_for_camera(&project, &scans, Some("cam-b"), hit);
+    assert!(wrong.projector.is_none());
+    let right = map_hit_to_location_for_camera(&project, &scans, Some("cam-a"), hit);
+    assert_eq!(right.projector.as_deref(), Some("left"));
+}

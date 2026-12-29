@@ -245,18 +245,112 @@ fn with_friends_here_only_names_go_up_but_what_was_just_typed_on_the_phone() {
 
 #[test]
 fn anything_may_say_friends_are_here_and_only_a_person_that_they_left() {
+    use lumap_core::companion::rights::CompanionAsker;
+    use lumap_core::friends_guard::{ONE_TAP_CANNOT_END_MSG, PROGRAM_CANNOT_END_MSG};
     let mut r = Room::new();
     let set = |on: bool| ParamPatch {
         address: ParamAddress::parse("/ambient/friends").unwrap(),
         value: ParamValue::Bool(on),
     };
+    let asked = |asker: CompanionAsker, who: Option<&str>, on: bool| RemoteCommand::Asked {
+        asker,
+        who: who.map(str::to_string),
+        command: Box::new(RemoteCommand::Param(set(on))),
+    };
     assert!(r.e.handle_control(&set(true), 1.0));
     assert!(r.e.friends_here());
     assert!(!r.e.handle_control(&set(false), 2.0), "OSC, a rule, MIDI");
+    assert_eq!(r.e.status, PROGRAM_CANNOT_END_MSG);
     assert!(r.e.friends_here());
-    r.e.run_remote_command(RemoteCommand::Param(set(false)), 3.0)
+
+    // Bare or unpaired one-tap link cannot end Friends are here (D12).
+    let err = r
+        .e
+        .run_remote_command(RemoteCommand::Param(set(false)), 3.0)
+        .unwrap_err();
+    assert_eq!(err, ONE_TAP_CANNOT_END_MSG);
+    assert!(r.e.friends_here());
+    assert!(r
+        .e
+        .run_remote_command(asked(CompanionAsker::OutsideAi, Some("spoof"), false), 3.1)
+        .is_err());
+    assert!(r.e.friends_here());
+    assert!(r
+        .e
+        .run_remote_command(asked(CompanionAsker::GuestPhone, Some("g1"), false), 3.2)
+        .is_err());
+    assert!(r.e.friends_here());
+    // One-tap link may still turn it ON.
+    assert!(r
+        .e
+        .run_remote_command(RemoteCommand::Param(set(true)), 3.3)
+        .is_ok());
+
+    // Paired Full or Room phone may end it.
+    r.e.run_remote_command(asked(CompanionAsker::Phone, Some("phone-1"), false), 4.0)
         .unwrap();
-    assert!(!r.e.friends_here(), "a person on the phone");
+    assert!(!r.e.friends_here(), "a paired phone");
+}
+
+#[test]
+fn written_notify_only_bypasses_friends_here_from_a_paired_phone() {
+    use lumap_core::companion::rights::CompanionAsker;
+    let mut r = Room::new();
+    let app = "NoteApp D12";
+    r.pick(app, Shows::Words);
+    assert!(r.e.set_friends_here(true));
+
+    let send_and_collect = |r: &mut Room, cmd: RemoteCommand, at: f64| {
+        let before = notices::newest();
+        r.e.run_remote_command(cmd, at).unwrap();
+        let mut up = notices::since(before);
+        up.retain(|n| n.app == app);
+        up
+    };
+    let notify = |title: &str| RemoteCommand::Notify {
+        topic: app.into(),
+        title: title.into(),
+        body: String::new(),
+        color: None,
+        written: true,
+    };
+    // Bare (no paired proof) and OutsideAi with written: true must NOT bypass Friends are here.
+    let up = send_and_collect(&mut r, notify("Sneaky bare"), 20.0);
+    assert_eq!(words(&up[0]), (app, "", ""));
+
+    let up = send_and_collect(
+        &mut r,
+        RemoteCommand::Asked {
+            asker: CompanionAsker::OutsideAi,
+            who: None,
+            command: Box::new(notify("Sneaky token")),
+        },
+        40.0,
+    );
+    assert_eq!(words(&up[0]), (app, "", ""));
+
+    let up = send_and_collect(
+        &mut r,
+        RemoteCommand::Asked {
+            asker: CompanionAsker::GuestPhone,
+            who: Some("g1".into()),
+            command: Box::new(notify("Sneaky guest")),
+        },
+        60.0,
+    );
+    assert_eq!(words(&up[0]), (app, "", ""));
+
+    // A paired phone typing written: true still shows its words to the room.
+    let up = send_and_collect(
+        &mut r,
+        RemoteCommand::Asked {
+            asker: CompanionAsker::Phone,
+            who: Some("phone-1".into()),
+            command: Box::new(notify("Dinner is ready")),
+        },
+        80.0,
+    );
+    assert_eq!(up[0].title, "Dinner is ready");
 }
 
 #[test]

@@ -260,7 +260,7 @@ impl WindowRemote {
     /// Ends every yes but the kept ones, what was being asked, what a phone had opening and
     /// every press that waits.
     fn end_every_yes(&mut self, why: &str) {
-        let mut told: Vec<Who> = self.grants.keys().cloned().collect();
+        let mut told: BTreeSet<Who> = self.grants.keys().cloned().collect();
         told.extend(self.question.take().map(|q| q.who));
         self.grants.clear();
         self.held.clear();

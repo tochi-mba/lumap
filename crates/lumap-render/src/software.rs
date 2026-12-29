@@ -512,6 +512,42 @@ mod tests {
     }
 
     #[test]
+    fn walk_area_caps_light_at_40_percent_and_joins_darker_with_beam_dimming() {
+        use crate::scene::BeamRaster;
+        let area = lumap_core::mask::WalkArea::new(
+            "path",
+            "Path to the sofa",
+            "out",
+            vec![
+                Vec2::new(0.25, 0.25),
+                Vec2::new(0.75, 0.25),
+                Vec2::new(0.75, 0.75),
+                Vec2::new(0.25, 0.75),
+            ],
+        );
+        let walk = BeamRaster::from_walk_areas(16, 8, &[&area]).unwrap();
+        assert!(walk.pass(0.5, 0.5) <= 0.40 + 1e-12);
+        assert!((walk.pass(0.05, 0.05) - 1.0).abs() < 1e-12);
+        let cam = BeamRaster::new(2, 1, vec![255, 0]).unwrap();
+        let joined = cam.join_darker(&walk);
+        assert!(joined.pass(0.25, 0.5).abs() < 1e-12, "camera dark wins");
+        assert!(joined.pass(0.65, 0.5) <= 0.40 + 1e-12, "walk cap wins");
+        assert!((joined.pass(0.95, 0.5) - 1.0).abs() < 1e-12, "outside clear");
+
+        let white = draw(
+            Frame::solid(1, 1, [255, 255, 255, 255]),
+            Quad::full_frame(),
+            BlendMode::Normal,
+            1.0,
+        );
+        let mut scene = scene_with(vec![white]);
+        scene.beam = Some(Arc::new(walk));
+        let img = render(&scene);
+        assert!(img.get_pixel(8, 4).0[0] <= 102);
+        assert_eq!(img.get_pixel(1, 1).0[0], 255);
+    }
+
+    #[test]
     fn linear_light_adds_up_as_light_does() {
         for v in [0.0, 0.02, 0.2, 0.5, 1.0] {
             assert!((from_light(to_light(v)) - v).abs() < 1e-9, "{v}");
@@ -794,6 +830,48 @@ mod tests {
                 crate::compare::Thresholds::GPU.accepts(&diff),
                 "GPU/software mipmap mismatch: {diff:?}"
             );
+        }
+    }
+
+    #[test]
+    fn shared_edge_additive_white_surfaces_have_no_gap_or_double_light() {
+        let half_white = Frame::solid(8, 8, [128, 128, 128, 255]);
+        // Test both an exact vertical seam (x = 0.5) and a tilted diagonal seam.
+        for (top_x, bot_x) in [(0.5_f64, 0.5_f64), (0.48_f64, 0.52_f64)] {
+            let shared_top = Vec2::new(top_x, 0.0);
+            let shared_bot = Vec2::new(bot_x, 1.0);
+            let left = Quad {
+                corners: [
+                    Vec2::new(0.0, 0.0),
+                    shared_top,
+                    shared_bot,
+                    Vec2::new(0.0, 1.0),
+                ],
+            };
+            let right = Quad {
+                corners: [
+                    shared_top,
+                    Vec2::new(1.0, 0.0),
+                    Vec2::new(1.0, 1.0),
+                    shared_bot,
+                ],
+            };
+            let mut scene = scene_with(vec![
+                draw(half_white.clone(), left, BlendMode::Add, 1.0),
+                draw(half_white.clone(), right, BlendMode::Add, 1.0),
+            ]);
+            scene.width = 64;
+            scene.height = 64;
+            let img = render(&scene);
+            for y in 1..63u32 {
+                for x in 1..63u32 {
+                    let px = img.get_pixel(x, y).0;
+                    assert_eq!(
+                        px[0], 128,
+                        "seam ({top_x}, {bot_x}) gap or double-light at ({x}, {y}): {px:?}"
+                    );
+                }
+            }
         }
     }
 }

@@ -194,6 +194,12 @@ impl ScanSession {
         self.story.verify.closing_check
     }
 
+    /// Sets the closing-check result directly for headless UI tests.
+    #[doc(hidden)]
+    pub fn set_closing_check_for_test(&mut self, reason: Option<RepeatReason>) {
+        self.story.verify.closing_check = reason;
+    }
+
     /// Records any frozen-stream finding from the closing check or suspect pairs onto `scan`
     /// so it persists in `scan.toml` and displays on the finished scan sheet.
     pub fn record_stream_troubles(&self, scan: &mut ScanData) {

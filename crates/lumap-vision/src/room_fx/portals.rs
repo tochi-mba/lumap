@@ -171,6 +171,28 @@ pub struct ShadowPortals {
     strikes: u32,
 }
 
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out.data.chunks_exact_mut(4).zip(&fields.unreached_mask.data) {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
 /// Where the rims are and what they were found from: the marks, and how far each pixel is.
 fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     let (w, h) = (fields.width, fields.height);
@@ -180,7 +202,7 @@ fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     if n == 0 || !fits(fields, w, h) {
         return (Rims::Nothing, band, rim);
     }
-    let mut put = |i: usize, d: f32, leak: f32, on: bool| {
+    let mut put = |i: usize, d: f32, leak: f32, on: bool, rim: &mut Vec<u32>| {
         if d < reach {
             let fall = d / (reach * 0.42);
             // To nothing at the reach, with no rim of its own.
@@ -195,9 +217,14 @@ fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     if fields.unreached_edges.data.iter().any(|v| *v > 0.5) {
         for i in 0..n {
             let within = fields.unreached_mask.data[i] > 0.5;
-            let leak = if within { 1.0 } else { 0.5 };
             let on = fields.unreached_edges.data[i] > 0.5;
-            put(i, fields.unreached_dt.data[i], leak, on);
+            if within {
+                if on {
+                    rim.push(i as u32);
+                }
+            } else {
+                put(i, fields.unreached_dt.data[i], 1.0, on, &mut rim);
+            }
         }
         return (Rims::Shadows, band, rim);
     }
@@ -220,7 +247,7 @@ fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     }
     let dt = distance(&mark).dt;
     for i in 0..n {
-        put(i, dt.data[i], 0.8, mark.data[i] > 0);
+        put(i, dt.data[i], 0.8, mark.data[i] > 0, &mut rim);
     }
     (if steps { Rims::Steps } else { Rims::Edges }, band, rim)
 }
@@ -413,7 +440,12 @@ impl ShadowPortals {
                 .flatten()
                 .map(|g| (g.at[0] - p[0]).hypot(g.at[1] - p[1]) - g.size - r)
                 .fold(r, f32::min);
-            let score = clear + 2.0 * apart + r * fields.light_allowed(p, true);
+            let keep = if fields.unreached_mask.data.is_empty() {
+                1.0
+            } else {
+                (1.0 - fields.unreached_mask.sample(p[0], p[1])).clamp(0.0, 1.0)
+            };
+            let score = clear + 2.0 * apart + r * fields.light_allowed(p, true) * keep;
             if score > best.0 {
                 best = (score, p);
             }
@@ -580,6 +612,8 @@ impl ShadowPortals {
         self.draw_gates(out, drive, t);
         self.draw_embers(out, drive);
         self.bloom.finish(out, 0.9);
+        mask_unreached(out, fields);
+        super::wonder_kit::cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 

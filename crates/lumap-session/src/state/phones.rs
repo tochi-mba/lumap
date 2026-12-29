@@ -64,6 +64,20 @@ fn upsert_saved_speaker(path: &Path, mut setup: SpeakerSetup) {
             && p.topology == setup.topology
     }) {
         *slot = setup;
+    } else if setup.device_names.is_empty() {
+        let same_topo: Vec<usize> = book
+            .profiles
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.topology == setup.topology)
+            .map(|(i, _)| i)
+            .collect();
+        if let [only] = same_topo.as_slice() {
+            setup.device_names = book.profiles[*only].device_names.clone();
+            book.profiles[*only] = setup;
+        } else {
+            book.profiles.push(setup);
+        }
     } else {
         book.profiles.push(setup);
     }
@@ -394,11 +408,21 @@ impl Editor {
     }
 
     /// Step 3b/3c of Walk the Room: undoably applies calibrated speaker azimuth angles to the
-    /// active `room_sound::SpeakerSetup` and returns the resulting directional `Layout`.
+    /// active `room_sound::SpeakerSetup`, saves them to `speakers.toml`, and returns the resulting
+    /// directional `Layout`.
     pub fn apply_walk_speaker_angles(
         &mut self,
         updates: &[WalkSpeakerAngle],
         bell_walk: bool,
+    ) -> Result<Layout, String> {
+        self.apply_walk_speaker_angles_in(updates, bell_walk, speakers_path())
+    }
+
+    fn apply_walk_speaker_angles_in(
+        &mut self,
+        updates: &[WalkSpeakerAngle],
+        bell_walk: bool,
+        path: Option<std::path::PathBuf>,
     ) -> Result<Layout, String> {
         let before = active_speaker_setup();
         let mut after = before.clone().unwrap_or_default();
@@ -435,7 +459,6 @@ impl Editor {
         } else {
             directional
         };
-        let path = speakers_path();
         let before_file = path
             .as_deref()
             .and_then(|p| std::fs::read_to_string(p).ok());
@@ -815,6 +838,37 @@ mod tests {
         // Undo first write removes the newly created speakers.toml.
         cmd1.revert(&mut p);
         assert!(!path.exists());
+
+        // Real Editor::apply_walk_speaker_angles_in writes speakers.toml and preserves saved
+        // device names when the incoming walk setup has empty device_names.
+        let mut saved_dev = first.clone();
+        saved_dev.device_names = vec!["HDMI AVR".into()];
+        upsert_saved_speaker(&path, saved_dev.clone());
+        set_active_speaker_setup(Some(first.clone()));
+        let mut ed = Editor::new(demo_project(), None);
+        ed.apply_walk_speaker_angles_in(
+            &[WalkSpeakerAngle {
+                id: "FL".into(),
+                label: "Front left".into(),
+                channel_index: 0,
+                is_lfe: false,
+                angle_deg: -52.0,
+                omitted: false,
+                heard: Some(true),
+            }],
+            false,
+            Some(path.clone()),
+        )
+        .unwrap();
+        let after_walk: SavedSpeakerProfiles =
+            toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(after_walk.profiles.len(), 1);
+        assert_eq!(after_walk.profiles[0].device_names, vec!["HDMI AVR"]);
+        assert_eq!(after_walk.profiles[0].speakers[0].angle_deg, -52.0);
+        assert!(ed.undo());
+        let after_undo: SavedSpeakerProfiles =
+            toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(after_undo.profiles[0].speakers[0].angle_deg, -30.0);
         set_active_speaker_setup(None);
     }
 }

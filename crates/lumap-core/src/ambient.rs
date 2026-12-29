@@ -19,6 +19,7 @@
 //! - It can be shown now ([`Flow::show`]), sent away ([`Flow::dismiss`], it comes back after
 //!   the wait) or held off until released ([`Flow::hold`]).
 
+pub mod design;
 pub mod zones;
 
 /// What the app knows this frame.

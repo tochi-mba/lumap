@@ -569,12 +569,28 @@ impl RoomGame for Night {
         }
         self.game.render_rgba(width, height, out);
         if let Some((winner, left)) = self.flash {
-            // Light on light, strongest at first.
+            // Soft eased winner glow around the frame edge (never floods the whole wall).
             let rgb = colour(winner);
-            let gain = 0.5 * left / FLASH;
-            for px in out.chunks_exact_mut(4) {
-                for (c, add) in px.iter_mut().zip(rgb) {
-                    *c = (f32::from(*c) + gain * f32::from(add)).min(255.0) as u8;
+            let t = (left / FLASH).clamp(0.0, 1.0);
+            let ease = t * t * (3.0 - 2.0 * t);
+            let gain = 0.35 * ease;
+            let rim_x = (width as f32 * 0.08).max(4.0);
+            let rim_y = (height as f32 * 0.08).max(4.0);
+            for y in 0..height {
+                let dy = y.min(height.saturating_sub(1).saturating_sub(y)) as f32 / rim_y;
+                for x in 0..width {
+                    let dx = x.min(width.saturating_sub(1).saturating_sub(x)) as f32 / rim_x;
+                    let edge = (1.0 - dx.min(dy)).clamp(0.0, 1.0);
+                    if edge <= 0.0 {
+                        continue;
+                    }
+                    let w = gain * edge * edge;
+                    let i = ((y * width + x) * 4) as usize;
+                    if let Some(px) = out.get_mut(i..i + 3) {
+                        for (c, add) in px.iter_mut().zip(rgb) {
+                            *c = (f32::from(*c) + w * f32::from(add)).min(255.0) as u8;
+                        }
+                    }
                 }
             }
         }

@@ -109,6 +109,28 @@ impl ClockFace {
     pub fn shows_seconds(self) -> bool {
         self != Self::Word
     }
+
+    /// Maps legacy `Digits` ([`Self::Digital`]) onto [`Self::Pulse`] with
+    /// [`crate::clock_hour_moment::PulseStyle::DigitsOnly`], leaving every other face untouched.
+    #[must_use]
+    pub fn canonical_with_style(self) -> (Self, crate::clock_hour_moment::PulseStyle) {
+        crate::clock_hour_moment::resolve_face_and_style(self.name())
+            .unwrap_or((self, crate::clock_hour_moment::PulseStyle::Full))
+    }
+
+    /// Parses a saved face name or menu label and maps legacy `"digital"` / `"Digits"` into
+    /// [`Self::Pulse`] with [`crate::clock_hour_moment::PulseStyle::DigitsOnly`].
+    #[must_use]
+    pub fn resolve_legacy(raw: &str) -> Option<(Self, crate::clock_hour_moment::PulseStyle)> {
+        crate::clock_hour_moment::resolve_face_and_style(raw)
+    }
+
+    /// Returns `true` if `query` matches this face in Library search or Ctrl+K, keeping
+    /// `"Digits"` discoverable inside [`Self::Pulse`].
+    #[must_use]
+    pub fn matches_search(self, query: &str) -> bool {
+        crate::clock_hour_moment::matches_clock_search(query, self)
+    }
 }
 
 /// For serde: a glow of nothing is left out of the file.
@@ -371,5 +393,53 @@ mod tests {
             .apply_patch(&patch("/source/c/hands", ParamValue::Number(1.0)))
             .is_err());
         assert_eq!(p.get_param(&at("/source/c/hands")), None);
+    }
+
+    #[test]
+    fn literal_old_digital_file_loads_and_maps_into_pulse() {
+        use crate::clock_hour_moment::PulseStyle;
+        let old_toml = r#"
+schema_version = 2
+
+[[sources]]
+id = "hall_clock"
+kind = "clock"
+face = "digital"
+seconds = true
+hours24 = false
+color = [1.0, 0.8, 0.6, 1.0]
+wide = true
+"#;
+        let project = super::super::Project::from_toml(old_toml).unwrap();
+        let src = project.sources.iter().find(|s| s.id == "hall_clock").unwrap();
+        let SourceKind::Clock {
+            face,
+            seconds,
+            hours24,
+            wide,
+            ..
+        } = &src.kind
+        else {
+            panic!("expected clock source");
+        };
+        assert_eq!(*face, ClockFace::Digital);
+        assert!(*seconds);
+        assert!(!*hours24);
+        assert!(*wide);
+        assert_eq!(
+            face.canonical_with_style(),
+            (ClockFace::Pulse, PulseStyle::DigitsOnly)
+        );
+        assert_eq!(
+            ClockFace::resolve_legacy("digital"),
+            Some((ClockFace::Pulse, PulseStyle::DigitsOnly))
+        );
+        assert_eq!(
+            ClockFace::resolve_legacy("Digits"),
+            Some((ClockFace::Pulse, PulseStyle::DigitsOnly))
+        );
+        assert!(ClockFace::Pulse.matches_search("digits"));
+        assert!(ClockFace::Pulse.matches_search("Digits"));
+        assert!(!ClockFace::Analog.matches_search("digits"));
     }
 }

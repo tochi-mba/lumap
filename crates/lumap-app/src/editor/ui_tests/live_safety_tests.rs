@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use egui_kittest::kittest::NodeT as _;
 use lumap_core::project::Placement;
 
 fn display(name: &str, x: i32) -> MonitorInfo {
@@ -39,9 +40,11 @@ fn an_unplugged_projector_is_said_on_the_live_console_and_so_is_its_return() {
     assert!(h.query_by_label("Projector left is unplugged.").is_some());
     assert!(h.query_by_label("Monitor right").is_some());
     assert!(h.query_by_label_contains("0 projector windows").is_some());
-    assert!(h
-        .query_by_label_contains("Plug it back in: the picture returns by itself")
-        .is_some());
+    assert!(h.query_by_label("Projector: unplugged").is_some_and(|n| {
+        n.accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains("Plug it back in: the picture returns by itself"))
+    }));
     // Back again: its window moves there, and the status says so.
     h.state_mut().take_displays(both);
     assert_eq!(

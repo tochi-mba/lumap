@@ -14,7 +14,10 @@ pub const LONGEST_HOLD: Duration = Duration::from_mins(30);
 
 /// What the rig had before a show was opened or made.
 struct Rig {
-    device: String,
+    /// The show's main camera key (from a `Main` slot in `views`, else legacy `device`).
+    main: String,
+    /// The `Main` slot when the main camera was chosen by role in `views`.
+    main_slot: Option<lumap_core::project::CameraSlot>,
     /// How the camera's picture was set upright: the rig's phone is still on its side.
     view: lumap_core::camview::CameraView,
     windows: Vec<String>,
@@ -22,9 +25,24 @@ struct Rig {
 
 impl Rig {
     fn of(app: &LumapApp) -> Self {
+        let camera = &app.editor.project.camera;
+        let main = camera
+            .camera_for(lumap_core::project::CameraRole::Main)
+            .unwrap_or_default();
+        let main_slot = camera
+            .views
+            .iter()
+            .find(|v| v.role == lumap_core::project::CameraRole::Main)
+            .cloned();
+        let view = if main.is_empty() {
+            camera.view
+        } else {
+            camera.view_of(&main)
+        };
         Self {
-            device: app.editor.project.camera.device.clone(),
-            view: app.editor.project.camera.view,
+            main,
+            main_slot,
+            view,
             windows: app.editor.open_outputs.clone(),
         }
     }
@@ -32,11 +50,15 @@ impl Rig {
     /// Gives the new show the camera (when it names none), set upright the same way, and the
     /// windows of its projectors that were open.
     fn restore(self, app: &mut LumapApp) {
-        if !self.device.is_empty() {
-            app.camera.keep(&self.device);
+        if !self.main.is_empty() {
+            app.camera.keep(&self.main);
         }
         let camera = &mut app.editor.project.camera;
-        if camera.device.is_empty() && camera.view.is_plain() {
+        if camera
+            .camera_for(lumap_core::project::CameraRole::Main)
+            .is_none()
+            && camera.view.is_plain()
+        {
             camera.view = self.view;
             app.editor.scans.follow_cameras(&app.editor.project.camera);
         }
@@ -101,7 +123,11 @@ pub fn new(app: &mut LumapApp, keep: Option<Keep>) -> Value {
             o.scan = Some(at.to_string_lossy().into_owned());
         }
     }
-    project.camera.device.clone_from(&rig.device);
+    if let Some(slot) = &rig.main_slot {
+        project.camera.views.push(slot.clone());
+    } else {
+        project.camera.device.clone_from(&rig.main);
+    }
     project
         .camera
         .draw_device
@@ -203,7 +229,7 @@ pub fn camera(
                 }
             });
         } else {
-            app.editor.edit(move |p| p.camera.device = d);
+            app.editor.edit(move |p| p.camera.choose_main_camera(d));
         }
         app.camera.refresh();
     }
@@ -400,10 +426,11 @@ mod tests {
         assert_eq!(app.camera.status(), CameraStatus::Off);
         assert_eq!(app.camera_device(), None);
         assert_eq!(app.no_camera(), crate::editor::live::BUSY);
-        assert!(app
-            .start_scan(crate::editor::scan::Kind::Full, None, now)
-            .unwrap_err()
-            .contains("busy"));
+        assert_eq!(
+            app.start_scan(crate::editor::scan::Kind::Full, None, now)
+                .unwrap_err(),
+            crate::editor::live::BUSY
+        );
         assert!(camera(&mut app, None, None, Some(Hold::On(true)), None, now).is_err());
         // Released, it is the camera it was.
         camera(&mut app, None, None, None, Some(false), now).unwrap();
@@ -692,5 +719,81 @@ mod tests {
         camera(&mut app, None, Some("sofa"), None, Some(false), now).unwrap();
         app.camera.ensure(&key, Instant::now());
         assert_ne!(app.camera.status_for(&key), CameraStatus::Off);
+    }
+
+    #[test]
+    fn main_role_slot_only_is_kept_updated_and_named_by_the_lab_rig() {
+        use lumap_core::project::{CameraKind, CameraRole, CameraSlot, NightVisionMode};
+
+        let now = Instant::now();
+        let mut app = app();
+        app.editor.edit(|p| {
+            p.camera.device.clear();
+            p.camera.views.push(CameraSlot {
+                id: "main-role".into(),
+                name: "Wall Main".into(),
+                kind: CameraKind::Device {
+                    device: "Test camera".into(),
+                },
+                role: CameraRole::Main,
+                view: lumap_core::camview::CameraView {
+                    turn: 90,
+                    ..lumap_core::camview::CameraView::default()
+                },
+                beam_dimming: false,
+                looks_at: None,
+                night_vision: NightVisionMode::default(),
+            });
+        });
+
+        let rig_json = super::super::images::rig_status(&mut app, now);
+        assert_eq!(rig_json["camera"]["configured"], true);
+        let cam_json = super::super::images::camera_info(&mut app);
+        assert_eq!(cam_json["chosen"], "Test camera");
+
+        // `new` with `keep: outputs` retains the `Main` role slot without populating legacy `device`.
+        new(&mut app, Some(Keep::Outputs));
+        assert!(app.editor.project.camera.device.is_empty());
+        assert_eq!(
+            app.editor
+                .project
+                .camera
+                .camera_for(CameraRole::Main)
+                .as_deref(),
+            Some("Test camera")
+        );
+        assert_eq!(app.editor.project.camera.view_of("Test camera").turn, 90);
+
+        // `new` without `keep` still remembers the `Main` role camera and its rotation.
+        new(&mut app, None);
+        assert!(app.editor.project.camera.device.is_empty());
+        assert_eq!(app.camera_device().as_deref(), Some("Test camera"));
+        assert_eq!(app.editor.project.camera.view.turn, 90);
+
+        // Choosing a camera without a slot target updates the `Main` role slot when one exists.
+        app.editor.edit(|p| {
+            p.camera.views.push(CameraSlot {
+                id: "main-role".into(),
+                name: "Wall Main".into(),
+                kind: CameraKind::Device {
+                    device: "Old role cam".into(),
+                },
+                role: CameraRole::Main,
+                view: lumap_core::camview::CameraView::default(),
+                beam_dimming: false,
+                looks_at: None,
+                night_vision: NightVisionMode::default(),
+            });
+        });
+        camera(&mut app, Some("New role cam"), None, None, None, now).unwrap();
+        assert!(app.editor.project.camera.device.is_empty());
+        assert_eq!(
+            app.editor
+                .project
+                .camera
+                .camera_for(CameraRole::Main)
+                .as_deref(),
+            Some("New role cam")
+        );
     }
 }

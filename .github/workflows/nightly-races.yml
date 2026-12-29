@@ -1,0 +1,224 @@
+# Nightly stress run on main to catch intermittent test races before people meet them.
+# Runs the suite repeatedly under varied thread counts with retries disabled, records every
+# test that fails at least once (with count, OS, and first panic line), and creates or updates
+# ONE GitHub issue. Never blocks pull requests or releases.
+name: Nightly race finder
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  RUST_BACKTRACE: 1
+  NEXTEST_PROFILE: ci
+  LINUX_GPU_PACKAGES: "mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg"
+
+jobs:
+  stress:
+    name: Stress (${{ matrix.os }}, -j ${{ matrix.threads }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            threads: 4
+          - os: windows-latest
+            threads: 2
+          - os: macos-latest
+            threads: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test-${{ matrix.os }}
+          save-if: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: nextest
+      - name: ffmpeg for video tests (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ffmpeg
+          echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
+      - name: ffmpeg for video tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          ./installer/fetch-ffmpeg.ps1 -Destination $dir
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_FFMPEG=1"
+      - name: Install lavapipe and media libs (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends $LINUX_GPU_PACKAGES
+          echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
+          echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
+          echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+      - name: Run 5 stress passes (no retries)
+        id: run_stress
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg_a="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit-1.toml"
+          junit_cfg_b="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit-2.toml"
+          mkdir -p "$ws/target/nightly"
+          rm -f "$ws/target/nightly/junit-"*.xml "$ws/target/nightly/nextest.log"
+          printf '[profile.ci.junit]\npath = "%s/target/nightly/junit-1.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg_a"
+          printf '[profile.ci.junit]\npath = "%s/target/nightly/junit-2.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg_b"
+          # First 3 runs at the matrix thread count, then 2 under default parallelism.
+          cargo nextest run --workspace --all-features --no-fail-fast --retries 0 \
+            --stress-count 3 --test-threads "${{ matrix.threads }}" \
+            --tool-config-file "ci-junit:$junit_cfg_a" 2>&1 | tee "$ws/target/nightly/nextest.log"
+          status_a="${PIPESTATUS[0]}"
+          cargo nextest run --workspace --all-features --no-fail-fast --retries 0 \
+            --stress-count 2 \
+            --tool-config-file "ci-junit:$junit_cfg_b" 2>&1 | tee -a "$ws/target/nightly/nextest.log"
+          status_b="${PIPESTATUS[0]}"
+          if [ "$status_a" -ne 0 ] || [ "$status_b" -ne 0 ]; then
+            exit 1
+          fi
+      - name: Collect failures and Windows leaky tests
+        if: always()
+        shell: bash
+        env:
+          RUNNER_LABEL: ${{ matrix.os }}
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found"; exit 0; fi
+          "$py" -c '
+          import glob, json, os, re, sys, xml.etree.ElementTree as ET
+          os_name = os.environ["RUNNER_LABEL"]
+          out_dir = "target/nightly"
+          counts = {}
+          for junit in sorted(glob.glob(os.path.join(out_dir, "junit-*.xml"))):
+              root = ET.parse(junit).getroot()
+              for suite in root.iter("testsuite"):
+                  sname = suite.attrib.get("name", "")
+                  for case in suite.findall("testcase"):
+                      fail = case.find("failure")
+                      if fail is None:
+                          fail = case.find("error")
+                      if fail is None:
+                          continue
+                      cname = case.attrib.get("name", "")
+                      key = f"{sname} :: {cname}" if sname else cname
+                      text = (fail.attrib.get("message", "") + "\n" + (fail.text or "")).strip()
+                      non_empty = [l.strip() for l in text.splitlines() if l.strip()]
+                      panic = next((l for l in non_empty if "panicked at" in l), non_empty[0] if non_empty else "failed")
+                      entry = counts.setdefault(key, {"os": os_name, "test": key, "count": 0, "panic": panic})
+                      entry["count"] += 1
+          leaks = []
+          log_path = os.path.join(out_dir, "nextest.log")
+          if os.path.exists(log_path):
+              for line in open(log_path, encoding="utf-8", errors="replace"):
+                  if "LEAK" in line:
+                      m = re.search(r"LEAK\s+\[[^\]]*\]\s+(\S+\s+\S+)", line)
+                      if m:
+                          leaks.append(m.group(1))
+          leaks = sorted(set(leaks))
+          with open(os.path.join(out_dir, f"races-{os_name}.json"), "w", encoding="utf-8") as fh:
+              json.dump({"os": os_name, "failures": sorted(counts.values(), key=lambda x: (-x["count"], x["test"])), "leaks": leaks}, fh, indent=2)
+          if leaks:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
+                  s.write(f"### Leaky tests ({os_name}: {len(leaks)})\n\n")
+                  for name in leaks:
+                      s.write(f"- `{name}`\n")
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nightly-races-${{ matrix.os }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: target/nightly/races-*.json
+
+  report:
+    name: Update nightly races issue
+    needs: stress
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: nightly-races-*
+          path: reports
+          merge-multiple: true
+      - name: Open or update the single nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import glob, json, os
+          rows = []
+          leaks_by_os = {}
+          for path in sorted(glob.glob("reports/races-*.json")):
+              data = json.load(open(path, encoding="utf-8"))
+              rows.extend(data.get("failures", []))
+              if data.get("leaks"):
+                  leaks_by_os[data["os"]] = data["leaks"]
+          run_url = os.environ["RUN_URL"]
+          lines = [
+              "Automated summary from the nightly stress run (5 passes per OS, retries disabled).",
+              f"Latest run: {run_url}",
+              "",
+          ]
+          if rows:
+              lines.append("## Flaky or failing tests")
+              lines.append("")
+              lines.append("| OS | Test | Failures | Panic line |")
+              lines.append("| --- | --- | --- | --- |")
+              for r in sorted(rows, key=lambda x: (-x["count"], x["os"], x["test"])):
+                  panic = r["panic"].replace("|", "\\|")[:180]
+                  r_os = r["os"]
+                  r_test = r["test"]
+                  r_count = r["count"]
+                  lines.append(f"| {r_os} | `{r_test}` | {r_count} | `{panic}` |")
+          else:
+              lines.append("No test failed in the latest nightly run.")
+          if leaks_by_os:
+              lines.append("")
+              lines.append("## Leaky tests")
+              for os_name, names in sorted(leaks_by_os.items()):
+                  lines.append("")
+                  lines.append(f"### {os_name} ({len(names)})")
+                  for n in names:
+                      lines.append(f"- `{n}`")
+          open("issue-body.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          '
+          TITLE="Nightly flaky tests"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --body-file issue-body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file issue-body.md
+          fi

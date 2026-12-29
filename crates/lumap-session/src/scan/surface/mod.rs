@@ -32,6 +32,10 @@ pub struct Seen {
     pub lift: Option<u8>,
     /// The areas the scan read badly that it overlaps (see [`super::Trouble`]).
     pub troubles: Vec<super::Trouble>,
+    /// Honest three-number plane doubt when `scan.relief` exists (photo-only / few / collinear).
+    pub plane_doubt: Option<lumap_vision::planes::fit::PlaneDoubt>,
+    /// Worst quoted corner error across the surface's four corners, when a plane fit ran.
+    pub corner_error_px: Option<f64>,
 }
 
 impl Seen {
@@ -51,13 +55,25 @@ impl Seen {
         if self.soft() {
             return Some(format!("{name} is out of focus: no text or thin lines"));
         }
-        self.troubles.first().map(|t| match t.kind.as_str() {
-            "clipped" => format!("{name} looked clipped white to the scan: its edges may be off"),
-            "washed" => {
-                format!("{name} is washed out by the room's light: dark looks will not show")
-            }
-            _ => format!("{name} read soft in the scan: its edges may be a few pixels out"),
-        })
+        self.troubles
+            .first()
+            .map(|t| match t.kind.as_str() {
+                "clipped" => {
+                    format!("{name} looked clipped white to the scan: its edges may be off")
+                }
+                "washed" => {
+                    format!("{name} is washed out by the room's light: dark looks will not show")
+                }
+                _ => format!("{name} read soft in the scan: its edges may be a few pixels out"),
+            })
+            .or_else(|| self.plane_doubt.map(|d| d.plain().to_string()))
+    }
+
+    /// Expert hover text reporting the worst quoted corner error in pixels, when known.
+    #[must_use]
+    pub fn plane_error_hover(&self) -> Option<String> {
+        let err = self.corner_error_px.filter(|e| e.is_finite())?;
+        Some(format!("Corner error up to about {err:.1} px"))
     }
 
     /// The plain words for a soft surface, `None` when it is sharp or not known.
@@ -122,12 +138,73 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         })
         .cloned()
         .collect();
+    let (plane_doubt, corner_error_px) = surface_plane_check(scan, &to_camera);
     Some(Seen {
         troubles,
         focus: focus::of(&scan.sharp, at.iter().copied()),
         black: median(&|x, y| scan.black.get(x, y)),
         lift: median(&|x, y| scan.white.get(x, y).saturating_sub(scan.black.get(x, y))),
+        plane_doubt,
+        corner_error_px,
     })
+}
+
+/// Fits a three-number plane over a surface's valid relief readings when `scan.relief` is
+/// present. Keeps non-flat or rejected-parent results quiet so today's result stands silently.
+fn surface_plane_check(
+    scan: &ScanData,
+    to_camera: &impl Fn(Vec2) -> Option<Vec2>,
+) -> (Option<lumap_vision::planes::fit::PlaneDoubt>, Option<f64>) {
+    use lumap_vision::planes::fit::{fit_plane_three_numbers, PlaneDoubt, PlaneReading};
+    let Some(relief) = scan.relief.as_ref() else {
+        return (None, None);
+    };
+    let mut readings = Vec::new();
+    for j in (0..GRID).step_by(2) {
+        for i in (0..GRID).step_by(2) {
+            let at = |k: u32| 0.05 + 0.9 * (f64::from(k) + 0.5) / f64::from(GRID);
+            let uv = Vec2::new(at(i), at(j));
+            let Some(cam) = to_camera(uv) else {
+                continue;
+            };
+            let (cx, cy) = (cam.x.floor() as i64, cam.y.floor() as i64);
+            if cx < 0 || cy < 0 {
+                continue;
+            }
+            if let Some(rr) = relief.get(cx as u32, cy as u32) {
+                if !rr.misread && rr.k.is_finite() {
+                    let sigma = if rr.error.is_finite() && rr.error > 0.0 {
+                        rr.error
+                    } else {
+                        0.05
+                    };
+                    readings.push(PlaneReading {
+                        u: uv.x,
+                        v: uv.y,
+                        k: rr.k,
+                        sigma,
+                    });
+                }
+            }
+        }
+    }
+    if readings.is_empty() {
+        return (Some(PlaneDoubt::PhotoOnly), None);
+    }
+    let Some(fit) = fit_plane_three_numbers(&readings, None) else {
+        return (Some(PlaneDoubt::TooFewReadings), None);
+    };
+    let corner_err = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        .into_iter()
+        .map(|(u, v)| fit.quoted_error_at(u, v))
+        .fold(0.0_f64, f64::max);
+    let doubt = match fit.doubt {
+        Some(
+            d @ (PlaneDoubt::PhotoOnly | PlaneDoubt::TooFewReadings | PlaneDoubt::IllConditioned),
+        ) => Some(d),
+        _ => None,
+    };
+    (doubt, corner_err.is_finite().then_some(corner_err))
 }
 
 /// Where `surface`'s point `uv` (0 to 1 each way) is in the camera's picture, through

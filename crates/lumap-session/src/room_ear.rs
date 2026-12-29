@@ -209,7 +209,16 @@ mod tests {
 
     #[test]
     fn only_the_tick_box_turns_the_microphone_on() {
-        let mut e = sung_to();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("show.lumap.toml");
+        let base = sung_to();
+        base.project.save(&path).unwrap();
+        let mut e = Editor::open_in(
+            &path,
+            lumap_sources::live_input::camera::backend(),
+            Some(dir.path().to_path_buf()),
+        )
+        .unwrap();
         // Not on the wall, so no microphone is opened here.
         e.project.surfaces[0].visible = false;
         e.edit(|p| p.room_ear = true);

@@ -226,3 +226,48 @@ fn a_small_portrait_shows_the_whole_pet() {
         "never too small to draw"
     );
 }
+
+#[test]
+fn hats_and_axolotl_gills_stay_inside_portraits() {
+    for hat in [PetHat::Party, PetHat::Wizard, PetHat::Top, PetHat::Crown] {
+        for kind in [PetKind::Mote, PetKind::Ghost, PetKind::Axolotl, PetKind::Cat] {
+            let mut cfg = PetConfig::of_kind(kind);
+            if let Some(look) = &mut cfg.look {
+                look.hat = hat;
+            }
+            let f = portrait(&cfg, 4.0, 96, 96);
+            let [l, t, r, _] = extent(&f, 120);
+            assert!(t > 0, "{kind:?} with {hat:?} clipped at top");
+            assert!(l > 0 && r + 1 < f.width, "{kind:?} with {hat:?} clipped sideways");
+        }
+    }
+    let ax = portrait(&PetConfig::of_kind(PetKind::Axolotl), 4.0, 96, 96);
+    let [l, t, r, b] = extent(&ax, 120);
+    assert!(
+        l > 0 && r + 1 < ax.width && t > 0 && b + 1 < ax.height,
+        "axolotl gills clipped: {l},{t},{r},{b}"
+    );
+}
+
+#[test]
+fn star_pattern_shows_clearly_on_dog_bunny_and_axolotl() {
+    use lumap_core::pet::PetPattern;
+    for kind in [PetKind::Dog, PetKind::Bunny, PetKind::Axolotl] {
+        let mut plain_cfg = pet(kind, PetPose::Idle);
+        plain_cfg.look.as_mut().unwrap().pattern = Some(PetPattern::Plain);
+        let mut star_cfg = plain_cfg.clone();
+        star_cfg.look.as_mut().unwrap().pattern = Some(PetPattern::Stars);
+        let a = shot(&plain_cfg, 4.0, (320, 180));
+        let b = shot(&star_cfg, 4.0, (320, 180));
+        let changed = a
+            .rgba
+            .chunks_exact(4)
+            .zip(b.rgba.chunks_exact(4))
+            .filter(|(p, q)| {
+                p[0].abs_diff(q[0]) as u32 + p[1].abs_diff(q[1]) as u32 + p[2].abs_diff(q[2]) as u32
+                    > 60
+            })
+            .count();
+        assert!(changed > 30, "{kind:?} stars barely visible: {changed} px");
+    }
+}

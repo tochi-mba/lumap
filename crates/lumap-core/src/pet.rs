@@ -7,10 +7,15 @@
 //! (`look.rs`), a life of its own (`roam.rs`) and a whole random one at a press
 //! (`surprise.rs`). One without is the first Mote, which stays exactly as it was.
 
+mod character;
 mod look;
 mod roam;
 mod surprise;
 
+pub use character::{
+    NightWindow, PetCharacter, PetContext, PetInteraction, PetLife, PetPeer, PetState, PetStep,
+    DEFAULT_NIGHT_END, DEFAULT_NIGHT_START,
+};
 pub use look::{
     PetBuild, PetEars, PetEyes, PetHat, PetKind, PetLook, PetMade, PetNeck, PetPattern, PetTail,
     CLASSIC, NAME_MAX, NEW_PATROL, NEW_SCALE, OWN, SIZES,
@@ -202,6 +207,9 @@ pub struct PetConfig {
     /// What it looks like. Left out, it is the first Mote, drawn as it always was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<PetLook>,
+    /// Personality sliders that shape what it chooses to do. Optional for older shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character: Option<PetCharacter>,
 }
 
 impl Default for PetConfig {
@@ -216,6 +224,7 @@ impl Default for PetConfig {
             patrol: 0.06,
             gaps: Vec::new(),
             look: None,
+            character: None,
         }
     }
 }
@@ -464,6 +473,7 @@ impl PetConfig {
             ["patrol"] => Some(ParamValue::Number(self.patrol)),
             ["pose"] => Some(ParamValue::Text(self.pose.label().to_ascii_lowercase())),
             ["mood"] => Some(ParamValue::Text(self.mood.label().to_ascii_lowercase())),
+            ["character", name] => self.character.unwrap_or_default().param(name),
             _ => self.look_param(rest),
         }
     }
@@ -487,6 +497,14 @@ impl PetConfig {
                 ParamValue::Text(t) => Some(PetMood::parse(t).map(|m| self.mood = m).is_some()),
                 _ => Some(false),
             },
+            ["character", name] => {
+                let mut ch = self.character.unwrap_or_default();
+                let res = ch.apply(name, value)?;
+                if res {
+                    self.character = Some(ch);
+                }
+                Some(res)
+            }
             _ => self.apply_look(rest, value),
         }
     }
@@ -554,6 +572,9 @@ pub fn path_along_ledge(
     (path.len() >= 2 && length >= MIN_LEDGE_RUN).then_some(path)
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod character_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod look_tests;

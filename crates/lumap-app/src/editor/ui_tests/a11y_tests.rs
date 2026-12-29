@@ -384,6 +384,11 @@ fn every_dialog_names_its_controls() {
     h.state_mut().live.moved_alert = None;
     settle(&mut h);
     // Scanning the room, last: it keeps running until the harness is dropped.
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     assert!(h
         .state_mut()
         .start_scan(

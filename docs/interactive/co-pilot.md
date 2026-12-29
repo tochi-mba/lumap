@@ -17,6 +17,10 @@ Co-Pilot uses is charged to the account the key belongs to. Enter it under *Menu
 Companion / AI* in *Claude key* (saved in your computer's password store, with *Test* and *Forget*),
 or put it in the `ANTHROPIC_API_KEY` environment variable before you start lumap, and never in a show file.
 
+When no Claude key is saved yet, the Co-Pilot drawer explains what it costs and shows three setup steps with a link to the Anthropic API keys page and a button to open Settings. Wrong-key, offline, rate-limit, and busy errors are shown in plain English with a next step and a **Try again** button (never raw API error codes or `curl` lines). If a reply stops early at the output token ceiling, lumap reports it as cut off instead of finished.
+
+Follow-up questions keep the active conversation in memory until you press **New chat**. At most 3 questions wait in the queue while a run is active. Query results sent back to Claude are wrapped inside an escaped `<tool-data>` block as show data, never as instructions.
+
 The answer streams in as it is written.
 Every change is tried first without touching the show: its card lists what would change
 (`surfaces[logo].opacity: 1 -> 0.25`) and draws the touched surfaces as a translucent ghost
@@ -30,16 +34,21 @@ loop runs from a terminal: `lumap assistant chat "dim the logo" --project show.l
 looks, `--model` picks the model), then saves the show.
 *Design from prompt* picks looks from the words of the prompt (themes such as ocean, ember,
 winter, neon, night sky, romance and rain, any look named outright, or the look whose
-description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues you have.
+description fits best) and adds an *Intro*, *Peak* and *Calm* cue after the cues you have. It first
+opens an approval card (**Apply design** / **Cancel**), then shows a **Keep** / **Undo** card, and
+is included in **Undo Co-Pilot changes**.
 
 ## What it may cost and what it may do
 
 Under *Menu ▸ Settings… > Companion / AI*, *Enable assistant* turns the Co-Pilot on or off,
-*Assistant budget* is the per-run dollar cap, *Companion day limit* caps daily companion small-talk
-spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)* and *Full Co-Pilot
-model*. The dollar figures lumap shows are its own estimate (they say *about*); what you pay is on
+*Assistant budget* is the per-run dollar cap, *Co-Pilot day limit* caps daily direct Co-Pilot spend
+(shown separately from companion spend in both Settings and the drawer), *Companion day limit* caps
+daily companion small-talk spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)*
+and *Full Co-Pilot model*. *Test* checks the key before saving it to your password store and reports
+any save failure. The CLI (`lumap assistant chat` / `fix-scan`) checks your saved password-store key
+before falling back to `ANTHROPIC_API_KEY`. The dollar figures lumap shows are its own estimate (they say *about*); what you pay is on
 your Anthropic account. Re-read cached input is billed at its cached tier price, and new questions sent from the
-phone's Ask tab while a run is active wait in a visible queue instead of dropping the run in flight.
+phone's Ask tab while a run is active wait in a visible queue (up to 3) instead of dropping the run in flight.
 
 The budget and the day limit are checked before each question goes to Claude, never after: an
 answer Claude has already written (and that has been paid for) is always shown, and it is the next

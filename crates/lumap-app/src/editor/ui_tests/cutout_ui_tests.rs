@@ -84,6 +84,24 @@ fn child_surface_toggles_wall_fills_in_or_stays_dark() {
         .find(|e| e.child == "panel")
         .unwrap();
     assert_eq!(link.when_hidden, CutWhenHidden::StayDark);
+
+    // Hiding the child with StayDark keeps the wall cutout dark.
+    click(&mut h, "Show panel");
+    assert!(!h.state().editor.project.surface("panel").unwrap().visible);
+    assert_eq!(wall_holes(&h).len(), 2);
+
+    // Switching to FillWall while hidden immediately removes the cutout so the wall fills in.
+    click(&mut h, "the wall fills in");
+    assert_eq!(wall_holes(&h).len(), 1);
+    let link = h
+        .state()
+        .editor
+        .project
+        .cut_by_of("wall")
+        .into_iter()
+        .find(|e| e.child == "panel")
+        .unwrap();
+    assert_eq!(link.when_hidden, CutWhenHidden::FillWall);
 }
 
 #[test]

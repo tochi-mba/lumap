@@ -634,11 +634,15 @@ impl Editor {
     /// an opened one and the app's start do. Returns whether the show changed.
     /// Synchronises in-memory Focus, contextual wall menu, and wall buttons from `self.project`.
     pub(super) fn hydrate_room_extras_from_project(&mut self) {
-        let focus_cfg = read_focus_config(&self.project);
-        let enable_focus = focus_cfg.enabled && !self.is_focus_active();
-        super::notify::with_focus_mut(self.session_id, |st| st.config = focus_cfg);
-        if enable_focus {
-            let _ = self.set_focus_enabled(true);
+        if let Some(now_epoch) = self.local_epoch_secs() {
+            let _ = self.hydrate_focus_at(now_epoch);
+        } else {
+            let focus_cfg = read_focus_config(&self.project);
+            let enable_focus = focus_cfg.enabled && !self.is_focus_active();
+            super::notify::with_focus_mut(self.session_id, |st| st.config = focus_cfg);
+            if enable_focus {
+                let _ = self.set_focus_enabled(true);
+            }
         }
         super::spatial_menu::set_persisted_configs(
             self.session_id,
@@ -685,7 +689,17 @@ impl Editor {
         let (kept, free) = self.read_room_file(&path);
         self.room_file = free.then_some(path);
         if let Some(room) = &kept {
-            self.offer_safety_sources(&room.focus.safety_sources);
+            if !room.focus.safety_sources.is_empty()
+                && !self.offer_safety_sources(&room.focus.safety_sources)
+            {
+                self.presence
+                    .room_safety_sources
+                    .clone_from(&room.focus.safety_sources);
+            } else {
+                self.presence.room_safety_sources.clear();
+            }
+        } else {
+            self.presence.room_safety_sources.clear();
         }
         kept.is_some_and(|room| self.take_room_ambient(&room))
     }
@@ -708,15 +722,20 @@ impl Editor {
             return;
         };
         // An older lumap's safety alert sources are kept on this computer before they leave it.
-        let listed = RoomAmbient::load_from_path(&path).map(|r| r.focus.safety_sources);
-        if !self.offer_safety_sources(&listed.unwrap_or_default()) {
-            return;
+        if !self.presence.room_safety_sources.is_empty() {
+            let listed = std::mem::take(&mut self.presence.room_safety_sources);
+            if !self.offer_safety_sources(&listed) {
+                self.presence.room_safety_sources = listed;
+                return;
+            }
         }
         let room = RoomAmbient::capture(&self.project).unwrap_or_default();
-        if let Err(e) = room.save_to_path(&path) {
-            log::warn!("ambient room: {e}");
-            self.status = format!("The room's ambient scene could not be kept: {e}");
-        }
+        self.disk_writer.enqueue(crate::disk_writer::WriteJob::Room(
+            crate::disk_writer::RoomJob {
+                path,
+                room: Box::new(room),
+            },
+        ));
     }
 }
 

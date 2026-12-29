@@ -958,3 +958,28 @@ fn a_phones_yes_never_opens_lumaps_own_controls_and_the_computers_does() {
     assert!(!done.is_error, "{}", done.content);
     assert!((logo_opacity(&e) - 0.2).abs() < 1e-6);
 }
+
+#[test]
+fn speak_to_guests_gates_spoken_replies_to_guest_questions() {
+    let mut e = room();
+    e.project.companion.allow_speak_to_guests = false;
+    e.companion.speech = None;
+    let _ = e.tell_companion_as(
+        "what time is it",
+        TellFrom::Phone,
+        CompanionAsker::GuestPhone,
+        Some("g1"),
+        1.0,
+    );
+    assert!(e.companion.speech.is_none(), "silent while switch is off");
+
+    e.project.companion.allow_speak_to_guests = true;
+    let _ = e.tell_companion_as(
+        "what time is it",
+        TellFrom::Phone,
+        CompanionAsker::GuestPhone,
+        Some("g1"),
+        2.0,
+    );
+    assert!(e.companion.speech.is_some(), "speaks once switch is on");
+}

@@ -168,15 +168,32 @@ fn decode_entities(text: &str) -> String {
 }
 
 /// Every count in `text` that disagrees with a rule, as `file:line: ...`. Up to two words may
-/// sit between the number and the noun ("seven view-independent optical illusions").
+/// sit between the number and the noun ("seven view-independent optical illusions"), including
+/// across a single line wrap inside the same paragraph.
 #[must_use]
 pub fn stale_counts(file: &str, text: &str, rules: &[CountRule]) -> Vec<String> {
+    let lines: Vec<String> = text.lines().map(|raw| plain(file, raw)).collect();
     let mut problems = Vec::new();
-    for (idx, raw) in text.lines().enumerate() {
-        let line = plain(file, raw);
-        let lower = line.to_ascii_lowercase();
-        let tokens = words(&line);
-        for (i, token) in tokens.iter().enumerate() {
+    for (idx, line) in lines.iter().enumerate() {
+        let mut lower = line.to_ascii_lowercase();
+        let mut tokens = words(line);
+        let cur_len = tokens.len();
+        if let Some(next) = lines.get(idx + 1) {
+            let trimmed = next.trim();
+            let same_para = !trimmed.is_empty()
+                && !trimmed.starts_with('#')
+                && !trimmed.starts_with('|')
+                && !trimmed.starts_with("```");
+            if same_para {
+                let extra: Vec<String> = words(next).into_iter().take(4).collect();
+                if !extra.is_empty() {
+                    lower.push(' ');
+                    lower.push_str(&extra.join(" "));
+                    tokens.extend(extra);
+                }
+            }
+        }
+        for (i, token) in tokens.iter().enumerate().take(cur_len) {
             // "03" numbers a section; it counts nothing.
             if token.len() > 1 && token.starts_with('0') {
                 continue;
@@ -735,27 +752,6 @@ fn snippet_problems(file: &str, text: &str) -> Vec<String> {
 /// The writing guide: it quotes the forms the others may not use, and example labels.
 const STYLE_GUIDE: &str = "docs/STYLE.md";
 
-/// The part of the README whose names are not looked up yet: it still has labels that are gone
-/// (to-do `docs-dead-labels-and-the-list-that-excuses-them`). Delete this once they are put right.
-const README_UNREAD: &str = "## Two-minute start";
-
-/// `text` with the lines of the section under `heading` emptied, so that the others keep their
-/// numbers.
-fn without_section(text: &str, heading: &str) -> String {
-    let mut inside = false;
-    let mut out = String::with_capacity(text.len());
-    for line in text.lines() {
-        if line.starts_with("## ") {
-            inside = line == heading;
-        }
-        if !inside {
-            out.push_str(line);
-        }
-        out.push('\n');
-    }
-    out
-}
-
 /// Every `.rs` file under `dir`, read, and the phone remote's page and scripts (`.html`, `.js`),
 /// whose labels are in their text rather than in Rust string literals. Tests are left out: a name
 /// that only a test still says is on no screen.
@@ -813,10 +809,7 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
     for file in docs {
         let guide = file.starts_with("docs/") && file != STYLE_GUIDE;
         if is_ext(file, "md") && (guide || file == "README.md") {
-            let mut text = read(root, file)?;
-            if !guide {
-                text = without_section(&text, README_UNREAD);
-            }
+            let text = read(root, file)?;
             problems.extend(labels::missing_labels(file, &text, &strings));
             run_in.extend(labels::run_in_headings(&text));
         }
@@ -921,6 +914,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     problems.extend(label_problems(root, &docs)?);
     problems.extend(screen::check(&root.join("crates"))?);
     problems.extend(screen::screen_reader(&read(root, "Cargo.lock")?));
+    problems.extend(screen::clipboard_feature(&read(root, "Cargo.toml")?));
     problems.extend(troubleshooting_anchors(root)?);
     for file in docs {
         let text = read(root, &file)?;

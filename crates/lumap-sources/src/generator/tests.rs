@@ -392,15 +392,25 @@ fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_keeps_its_own(
     assert_eq!(size_for(GeneratorKind::Hearts, Some(0.5)), (181, 362));
     assert_eq!(size_for(GeneratorKind::Radar, Some(1.0)), (256, 256));
     assert_eq!(size_for(GeneratorKind::Radar, Some(f64::NAN)), (256, 256));
-    // A photograph is not reshaped by the place it is shown in.
-    for aspect in [None, Some(16.0 / 9.0), Some(0.3)] {
-        assert_eq!(size_for(GeneratorKind::NeonSubway, aspect), (256, 456));
-        assert_eq!(size_for(GeneratorKind::KyotoWindow, aspect), (256, 384));
-        assert_eq!(
-            size_for(GeneratorKind::CathedralCorridor, aspect),
-            (224, 456)
-        );
-        assert_eq!(size_for(GeneratorKind::EscherStairwell, aspect), (288, 384));
+    // A photograph keeps its own shape inside a fitted canvas matching the place (never stretched).
+    assert_eq!(size_for(GeneratorKind::NeonSubway, None), (256, 456));
+    assert_eq!(size_for(GeneratorKind::KyotoWindow, None), (256, 384));
+    assert_eq!(size_for(GeneratorKind::CathedralCorridor, None), (224, 456));
+    assert_eq!(size_for(GeneratorKind::EscherStairwell, None), (288, 384));
+    for kind in [
+        GeneratorKind::NeonSubway,
+        GeneratorKind::KyotoWindow,
+        GeneratorKind::CathedralCorridor,
+        GeneratorKind::EscherStairwell,
+    ] {
+        let native = native_size(kind);
+        for aspect in [16.0 / 9.0, 0.3] {
+            assert_eq!(
+                size_for(kind, Some(aspect)),
+                fitted::size(native, aspect, None),
+                "{kind:?} at {aspect}"
+            );
+        }
     }
 
     let mut g = GeneratorSource::new(GeneratorKind::Radar, 1.0, [1.0; 4]);
@@ -434,12 +444,14 @@ fn a_generator_takes_the_shape_of_its_place_and_a_tall_photograph_keeps_its_own(
     FrameSource::configure(&mut g, &pattern(GeneratorKind::Bricks));
     assert_eq!(g.size(), (341, 192));
     FrameSource::configure(&mut g, &pattern(GeneratorKind::PaperForest));
-    assert_eq!(g.size(), (256, 456));
+    let expected_wide = fitted::size(native_size(GeneratorKind::PaperForest), 16.0 / 9.0, None);
+    assert_eq!(g.size(), expected_wide);
     let tall = g.frame(1.0).unwrap();
-    assert_eq!((tall.width, tall.height), (256, 456));
-    assert!(
-        !g.set_shown_aspect(Some(2.0)),
-        "a photograph keeps its shape"
+    assert_eq!((tall.width, tall.height), expected_wide);
+    assert!(g.set_shown_aspect(Some(2.0)), "wider place widens the fitted canvas");
+    assert_eq!(
+        g.size(),
+        fitted::size(native_size(GeneratorKind::PaperForest), 2.0, None)
     );
     FrameSource::configure(&mut g, &pattern(GeneratorKind::Stars));
     assert_eq!(g.size(), (362, 181));

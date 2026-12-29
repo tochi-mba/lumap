@@ -185,6 +185,7 @@ fn the_full_view_is_slim() {
             "soundboard",
             "style_packs",
             "surface_names",
+            "tool_on_wall",
             "transport",
             "wall",
             "wall_items",
@@ -576,6 +577,55 @@ fn last_night_note_is_visible_only_to_show_roles_and_clears_when_noted() {
     state.last_night.clear();
     assert_eq!(wire_state(&state, RemoteRole::Full)["last_night"], "");
     assert_eq!(wire_state(&state, RemoteRole::Show)["last_night"], "");
+}
+
+#[test]
+fn tool_on_wall_is_visible_to_show_and_room_and_refused_for_guest_and_game() {
+    let line = "On the wall: Grid, on projector left.";
+    let mut state = RemoteState {
+        name: "Studio".into(),
+        tool_on_wall: Some(line.into()),
+        ..RemoteState::default()
+    };
+    for role in [RemoteRole::Full, RemoteRole::Show, RemoteRole::Room] {
+        assert_eq!(
+            wire_state(&state, role)["tool_on_wall"],
+            line,
+            "{role:?}"
+        );
+        let r = super::super::routes::parse_request_with_seat(
+            role,
+            None,
+            None,
+            "POST",
+            "/api/tool/take-off",
+            "{}",
+            &state,
+        );
+        assert_eq!(r.status, 200, "{role:?}");
+    }
+    for role in [RemoteRole::Guest, RemoteRole::Game] {
+        assert_eq!(
+            wire_state(&state, role)["tool_on_wall"],
+            Value::Null,
+            "{role:?}"
+        );
+        let r = super::super::routes::parse_request_with_seat(
+            role,
+            None,
+            None,
+            "POST",
+            "/api/tool/take-off",
+            "{}",
+            &state,
+        );
+        assert_eq!(r.status, 403, "{role:?}");
+    }
+    state.tool_on_wall = None;
+    assert_eq!(
+        wire_state(&state, RemoteRole::Full)["tool_on_wall"],
+        Value::Null
+    );
 }
 
 #[test]

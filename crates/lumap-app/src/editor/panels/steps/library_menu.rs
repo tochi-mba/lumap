@@ -64,6 +64,8 @@ pub enum Pick {
     Room,
     /// [`ADD_AMBIENT`].
     Ambient,
+    /// Opens the "Change this" step-1 remix panel for this tile.
+    ChangeThis,
     /// [`INSPECT`].
     Inspect,
     /// [`MAKE_UNIQUE`].
@@ -163,6 +165,9 @@ pub(super) fn source_to_tile(project: &Project, surface_id: &str, source_id: &st
     }
     if is_borrow_colour_source(project, source_id) {
         return Some(Tile::BorrowColour);
+    }
+    if source_id == "light-white" {
+        return Some(Tile::White);
     }
     if let Some(shape) = super::lights_ui::shape_on(project, source_id) {
         return Some(Tile::Light(shape));
@@ -522,6 +527,17 @@ impl LibraryMenu {
             pick = Some(Pick::Ambient);
         }
         ui.separator();
+        if super::content::remix_ui::tile_to_remix(editor, tile).is_some()
+            && entry(
+                ui,
+                true,
+                super::content::remix_ui::CHANGE_THIS,
+                "Change colour, speed, how much and what it reacts to, and keep it as yours",
+                "",
+            )
+        {
+            pick = Some(Pick::ChangeThis);
+        }
         if entry(
             ui,
             settings_source(editor, tile, projector).is_some(),
@@ -618,6 +634,15 @@ impl LibraryMenu {
         pick
     }
 
+    /// Takes a pending `"Change this"` pick so the Library opens the remix panel without
+    /// changing [`Self::apply`]'s signature.
+    pub fn take_change_this(&mut self) -> Option<Tile> {
+        if matches!(self.picked, Some((_, Pick::ChangeThis))) {
+            return self.picked.take().map(|(tile, _)| tile);
+        }
+        None
+    }
+
     /// Does what a menu asked for this frame.
     pub fn apply(self, editor: &mut Editor, canvas: &CanvasState, actions: &mut Actions) {
         let Some((tile, pick)) = self.picked else {
@@ -629,6 +654,7 @@ impl LibraryMenu {
             return;
         }
         match pick {
+            Pick::ChangeThis => {}
             Pick::Selected => {
                 let surfaces = editor.selected_surfaces();
                 apply_tile_to_surfaces(editor, &tile, &surfaces);

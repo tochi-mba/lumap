@@ -307,23 +307,8 @@ impl ScanData {
             }
         }
         let known = lens_outcome.estimate_for(&main_key);
-        if let Ok(room) = &said {
-            let k = CameraIntrinsics::with_lens(
-                self.corr.cam_w,
-                self.corr.cam_h,
-                known.map(|e| e.focal_px),
-                main.lens.as_ref(),
-            );
-            let check = stereo_pose::edge_check::check_stereo_room(
-                room,
-                &self.map,
-                &self.white,
-                main.lens.as_ref(),
-                &k,
-            );
-            if check.refused() {
-                said = Err(NotKnown::EdgesDisagree);
-            }
+        if let Ok(room) = said {
+            said = self.check_room_edges(room, known);
         }
         let _ = self.room3d_job.lens.set(lens_outcome);
         if said.is_err() {
@@ -340,6 +325,37 @@ impl ScanData {
             .trust
             .get_or_init(|| judge_trust_with_lens(self, known));
         said
+    }
+
+    /// Checks a solved stereo room against straight edges in `self.white`, refusing it when any
+    /// checked face disagrees by more than 3 degrees.
+    fn check_room_edges(
+        &self,
+        room: StereoRoom,
+        known: Option<FocalEstimate>,
+    ) -> Result<StereoRoom, NotKnown> {
+        let lens = self.lens();
+        let focal_px = known.map(|e| e.focal_px).or_else(|| {
+            (room.pose.a.fx.is_finite() && room.pose.a.fx > 1.0).then_some(room.pose.a.fx)
+        });
+        let k = CameraIntrinsics::with_lens(
+            self.corr.cam_w,
+            self.corr.cam_h,
+            focal_px,
+            lens.as_ref(),
+        );
+        let check = stereo_pose::edge_check::check_stereo_room(
+            &room,
+            &self.map,
+            &self.white,
+            lens.as_ref(),
+            &k,
+        );
+        if check.refused() {
+            Err(NotKnown::EdgesDisagree)
+        } else {
+            Ok(room)
+        }
     }
 }
 
@@ -744,6 +760,112 @@ mod tests {
                 },
             ),
             Err(FocalRefused::DifferentSize)
+        );
+    }
+
+    #[test]
+    fn refused_edge_check_drops_room_and_reports_exact_plain_copy() {
+        use lumap_vision::depth::{CameraPose, StereoRoomCloud};
+        use lumap_vision::stereo_pose::StereoPose;
+
+        let (w, h) = (320u32, 180u32);
+        let k = CameraIntrinsics {
+            focal: 260.0,
+            cx: 160.0,
+            cy: 90.0,
+        };
+        let mut proj = vec![[f32::NAN; 2]; (w * h) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                proj[(y * w + x) as usize] = [x as f32, y as f32];
+            }
+        }
+        let corr = Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj,
+            confidence: vec![200; (w * h) as usize],
+            band: Vec::new(),
+        };
+        let white = Gray::from_fn(w, h, |x, y| {
+            let inside = (40..280).contains(&x) && (20..160).contains(&y);
+            if !inside {
+                20
+            } else if (60..80).contains(&y) || (110..130).contains(&y) {
+                40
+            } else {
+                220
+            }
+        });
+        let scan_data = ScanData::build(
+            "p-edges",
+            std::env::temp_dir().join("lumap-room3d-edge-check-test"),
+            "Cam",
+            corr,
+            white,
+            Gray::from_fn(w, h, |_, _| 20),
+            &Rgba::new(w, h),
+            &lumap_vision::graycode::ScanStats::default(),
+        );
+        let make_room = |yaw_deg: f64| {
+            let yaw = yaw_deg.to_radians();
+            let n = [yaw.sin(), 0.0, -yaw.cos()];
+            let on = [0.0, 0.0, 3.0];
+            let mut points = vec![None; (w * h) as usize];
+            for y in 0..h {
+                for x in 0..w {
+                    let r = k.ray(lumap_core::geom::Vec2::new(
+                        f64::from(x) + 0.5,
+                        f64::from(y) + 0.5,
+                    ));
+                    let rw = [r[0], -r[1], r[2]];
+                    let d = dot3(n, rw);
+                    if d.abs() > 1e-6 {
+                        let t = dot3(n, on) / d;
+                        if t > 0.1 {
+                            points[(y * w + x) as usize] =
+                                Some([rw[0] * t, rw[1] * t, rw[2] * t]);
+                        }
+                    }
+                }
+            }
+            let pose = CameraPose {
+                origin: [0.0; 3],
+                right: [1.0, 0.0, 0.0],
+                down: [0.0, -1.0, 0.0],
+                forward: [0.0, 0.0, 1.0],
+                fx: k.focal,
+                fy: k.focal,
+                cx: k.cx,
+                cy: k.cy,
+                lens: None,
+            };
+            StereoRoom {
+                pose: StereoPose {
+                    a: pose,
+                    b: pose,
+                    error_px: 0.1,
+                },
+                cloud: StereoRoomCloud {
+                    width: w,
+                    height: h,
+                    points,
+                },
+                metres: None,
+            }
+        };
+
+        assert!(scan_data.check_room_edges(make_room(0.0), None).is_ok());
+        assert_eq!(
+            scan_data.check_room_edges(make_room(5.0), None),
+            Err(NotKnown::EdgesDisagree)
+        );
+        assert_eq!(
+            Room3d::NotKnown(NotKnown::EdgesDisagree).says(),
+            "Depth not sure: the walls did not line up with the edges in the photo. \
+             Shapes are kept flat. Scan again from another spot for depth."
         );
     }
 }

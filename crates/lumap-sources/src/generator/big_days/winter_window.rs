@@ -633,10 +633,12 @@ pub(super) fn draw(s: &Scene) -> Frame {
         + 0.05 * swing(t, 11.7, 0.0)
         + 0.25 * s.pulse.bass
         + 0.15 * s.pulse.beat_hit;
+    // Wide soft candle halos go on a quarter-size sheet (16x fewer writes); flames stay full-res.
+    let mut glow = Sheet::small(&s.c);
     let mut near = Sheet::dark(&s.c);
     for (i, (foot, tall)) in plan.candles.iter().enumerate() {
         let top = foot.1 - tall;
-        near.light(
+        glow.light(
             (foot.0, top - 0.03),
             0.22,
             times([0.30, 0.15, 0.035], flicker),
@@ -648,11 +650,17 @@ pub(super) fn draw(s: &Scene) -> Frame {
     let fallen = 0.72 - 0.28 * swing(t, std::f64::consts::TAU / 420.0, FRAC_PI_2);
     let amount = LEAST_SNOW + (MOST_SNOW - LEAST_SNOW) * s.dial;
     let lamps = 0.93 + 0.05 * swing(t, 3.1, 0.0);
-    let (air, near) = (Arc::new(air), Arc::new(near));
+    let (air, glow, near) = (Arc::new(air), Arc::new(glow), Arc::new(near));
     let drawn = {
-        let (kept, air, near) = (Arc::clone(&kept), Arc::clone(&air), Arc::clone(&near));
-        let wide = s.c.w as usize;
-        s.c.paint(s.color, move |x, y| {
+        let (kept, air, glow, near) = (
+            Arc::clone(&kept),
+            Arc::clone(&air),
+            Arc::clone(&glow),
+            Arc::clone(&near),
+        );
+        let c = s.c;
+        let wide = c.w as usize;
+        c.paint(s.color, move |x, y| {
             let i = y as usize * wide + x as usize;
             let still = &kept.still.at[i];
             let candle = part(still.candle, 2.0) * flicker;
@@ -685,11 +693,15 @@ pub(super) fn draw(s: &Scene) -> Frame {
                 let l = (0.20 + 0.85 * part(still.through, 1.2) * flicker) * part(still.round, 1.0);
                 lay(&mut out, [l, l * 0.70, l * 0.42], part(still.wax, 1.0));
             }
+            add(&mut out, glow.soft(x, y), 1.0);
             add(&mut out, near.at[i], 1.0);
-            shown(out)
+            let (u, v) = c.uv(x, y);
+            let ends = step(c.px as f32 * 0.5, 0.03, c.border(u, v) as f32);
+            shown(out.map(|ch| ch * ends))
         })
     };
     Sheet::done(air);
+    Sheet::done(glow);
     Sheet::done(near);
     drawn
 }

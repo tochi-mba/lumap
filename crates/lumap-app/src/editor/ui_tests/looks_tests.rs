@@ -88,6 +88,31 @@ fn the_wheels_that_turn_go_on_the_chosen_surface_and_one_undo_takes_them_off() {
 }
 
 #[test]
+fn hand_in_the_door_applies_shows_dial_and_undoes() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Hand in the door");
+    let p = &h.state().editor.project;
+    assert_eq!(
+        p.surface("wall-left").unwrap().source,
+        "look-hand-in-the-door"
+    );
+    assert_eq!(
+        p.source("look-hand-in-the-door").unwrap().kind,
+        find("Hand in the door").unwrap().source_kind()
+    );
+    assert!(
+        h.query_by_label_contains("Who is there (hand, two hands, cat's paws)")
+            .is_some()
+    );
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+}
+
+#[test]
 fn mirror_ball_spots_go_on_the_chosen_surface_and_one_undo_takes_them_away() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);
@@ -460,4 +485,77 @@ fn colours_you_made_up_goes_on_a_surface_and_can_be_started_again() {
             ..
         }
     ));
+}
+
+#[test]
+fn flame_organ_goes_on_a_surface_and_shows_its_dial_and_music_warning() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Flame organ");
+    let id = "look-flame-organ";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    let own = find("Flame organ").unwrap().source_kind();
+    assert_eq!(p.source(id).unwrap().kind, own);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("Flames (5 to 24)").next().is_some());
+    assert!(h
+        .query_by_label("This look needs the music to do anything.")
+        .is_none());
+    click(&mut h, "Move with the music");
+    assert!(h
+        .query_by_label("This look needs the music to do anything.")
+        .is_some());
+}
+
+#[test]
+fn theatre_curtain_is_in_the_library_and_exposes_its_opening_dial() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "Theatre curtain");
+    let id = "look-theatre-curtain";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    let own = find("Theatre curtain").unwrap().source_kind();
+    assert_eq!(p.source(id).unwrap().kind, own);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("How far it opens").next().is_some());
+}
+
+#[test]
+fn the_sleeping_door_goes_on_a_surface_with_its_dial() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    let before = h.state().editor.project.surfaces.clone();
+    design_library(&mut h);
+    click(&mut h, "The sleeping door");
+    let id = "look-the-sleeping-door";
+    let p = &h.state().editor.project;
+    assert_eq!(p.surface("wall-left").unwrap().source, id);
+    let own = find("The sleeping door").unwrap().source_kind();
+    assert_eq!(p.source(id).unwrap().kind, own);
+    click(&mut h, "Undo");
+    assert_eq!(h.state().editor.project.surfaces, before);
+    click(&mut h, "Redo");
+    h.state_mut().editor.selection = Selection::Source(id.into());
+    settle(&mut h);
+    assert!(h
+        .query_all_by_label("How lightly it sleeps")
+        .next()
+        .is_some());
 }

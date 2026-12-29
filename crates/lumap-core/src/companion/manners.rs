@@ -425,6 +425,25 @@ impl CompanionManners {
         self.nod_until_secs = None;
     }
 
+    /// Applies persisted per-computer [`crate::companion_hush::CompanionHushState`] onto a
+    /// session at `(now_secs, now_unix_secs)`. A hush whose end passed while closed is cleared.
+    pub fn apply_hush_state(
+        &mut self,
+        saved: &crate::companion_hush::CompanionHushState,
+        now_secs: f64,
+        now_unix_secs: i64,
+    ) {
+        self.talk_policy = saved.talk_policy;
+        self.hidden_until_called = saved.hidden_until_called;
+        let rem = saved.remaining_hush_secs(now_unix_secs);
+        if rem > 0 {
+            self.hush_until_secs = Some(now_secs + rem as f64);
+        } else {
+            self.hush_until_secs = None;
+            self.hush_until_wall_mins = None;
+        }
+    }
+
     /// Resets the consecutive-hush streak after an invited user conversation.
     pub fn record_invited_conversation(&mut self) {
         self.consecutive_hushes = 0;

@@ -237,6 +237,45 @@ impl Ipv4Subnet {
     }
 }
 
+/// Evaluates a `3xx` `Location` header so credentials never cross origins or downgrade
+/// encrypted camera schemes, returning the clean same-origin URL or a redacted refusal message.
+pub fn check_camera_redirect(
+    current_url: &str,
+    location: &str,
+    hop_index: usize,
+) -> Result<String, String> {
+    let current = parse_camera_url(current_url).map_err(str::to_string)?;
+    match evaluate_redirect(&current, location, hop_index, false) {
+        RedirectDecision::AllowSameOrigin { clean_url, .. }
+        | RedirectDecision::FollowWithoutCredentials { clean_url, .. } => Ok(clean_url),
+        RedirectDecision::Refuse {
+            message,
+            next_step,
+            clean_target,
+        } => match clean_target {
+            Some(t) => Err(format!("{message} ({t}) {next_step}")),
+            None => Err(format!("{message} {next_step}")),
+        },
+    }
+}
+
+/// Filters HTTP headers for a camera redirect, stripping `Authorization`, `Proxy-Authorization`,
+/// and `Cookie` whenever `location` leaves the current origin or downgrades the scheme.
+#[must_use]
+pub fn safe_redirect_headers(
+    current_url: &str,
+    location: &str,
+    headers: &[(String, String)],
+) -> Vec<(String, String)> {
+    let same_origin = parse_camera_url(current_url).is_ok_and(|cur| {
+        matches!(
+            evaluate_redirect(&cur, location, 0, false),
+            RedirectDecision::AllowSameOrigin { .. }
+        )
+    });
+    filter_redirect_headers(headers, same_origin)
+}
+
 /// Returns `true` only when `ip` belongs to one of this computer's actual subnets.
 #[must_use]
 pub fn is_ip_on_local_networks(ip: [u8; 4], subnets: &[Ipv4Subnet]) -> bool {

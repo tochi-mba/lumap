@@ -7,6 +7,9 @@
 //! ambient sounds' cache folder; from there it is placed in the room like any other sound.
 //! Each loop folds its last second over its first, so it repeats without a click.
 
+#[path = "soundscape_live.rs"]
+pub mod live;
+
 use std::path::{Path, PathBuf};
 
 /// Samples a second. Room tone has nothing above what this carries.

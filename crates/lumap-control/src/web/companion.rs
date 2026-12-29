@@ -291,8 +291,45 @@ pub(crate) fn parse_companion_command(
     }
 }
 
+/// Plain refusal reason when a program requests the live camera view without a recent person ask.
+pub(crate) const NO_RECENT_ASK_REASON: &str = "no one has asked in the last 30 s";
+
+/// Plain reason `/api/companion/view.png` or the MCP `companion_view` tool has no image.
+pub(crate) fn companion_view_unavailable_reason(state: &super::RemoteState) -> &'static str {
+    let Some(c) = state.companion.as_ref() else {
+        return "the AI companion is turned off";
+    };
+    if c.get("enabled").and_then(serde_json::Value::as_bool) == Some(false) {
+        return "the AI companion is turned off";
+    }
+    if c.get("vision")
+        .and_then(|v| v.get("enabled"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(false)
+    {
+        return "the AI companion vision feed is disabled";
+    }
+    let live_cam = c
+        .get("vision")
+        .and_then(|v| v.get("mode"))
+        .and_then(serde_json::Value::as_str)
+        == Some("live_camera");
+    if live_cam {
+        if c.get("permissions")
+            .and_then(|p| p.get("allow_camera_view"))
+            .and_then(serde_json::Value::as_bool)
+            == Some(false)
+        {
+            return "live camera view is turned off";
+        }
+        return NO_RECENT_ASK_REASON;
+    }
+    "companion vision image not ready or disabled"
+}
+
 pub(super) fn companion_view_response(
     view: &Mutex<Option<Vec<u8>>>,
+    state: &super::RemoteState,
 ) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
     let png = view.lock().ok().and_then(|g| g.clone());
     let mut response = if let Some(bytes) = png {
@@ -302,10 +339,11 @@ pub(super) fn companion_view_response(
         }
         r
     } else {
-        let mut r = tiny_http::Response::from_string(
-            r#"{"error":"companion vision image not ready or disabled"}"#,
-        )
-        .with_status_code(503);
+        let body = serde_json::json!({
+            "error": companion_view_unavailable_reason(state),
+        })
+        .to_string();
+        let mut r = tiny_http::Response::from_string(body).with_status_code(503);
         if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "application/json") {
             r = r.with_header(h);
         }
@@ -397,6 +435,73 @@ mod tests {
         assert_eq!(
             parse_companion_tell(&body),
             Ok(RemoteCommand::CompanionTell(expected))
+        );
+    }
+
+    #[test]
+    fn companion_view_response_reports_no_recent_ask_and_refusal_reasons() {
+        use super::{companion_view_response, companion_view_unavailable_reason, NO_RECENT_ASK_REASON};
+        use crate::web::RemoteState;
+        use std::io::Read;
+        use std::sync::Mutex;
+
+        let off = RemoteState::default();
+        assert_eq!(
+            companion_view_unavailable_reason(&off),
+            "the AI companion is turned off"
+        );
+        let vision_off = RemoteState {
+            companion: Some(serde_json::json!({
+                "enabled": true,
+                "vision": { "enabled": false, "mode": "live_camera" },
+                "permissions": { "allow_camera_view": true }
+            })),
+            ..RemoteState::default()
+        };
+        assert_eq!(
+            companion_view_unavailable_reason(&vision_off),
+            "the AI companion vision feed is disabled"
+        );
+        let cam_off = RemoteState {
+            companion: Some(serde_json::json!({
+                "enabled": true,
+                "vision": { "enabled": true, "mode": "live_camera" },
+                "permissions": { "allow_camera_view": false }
+            })),
+            ..RemoteState::default()
+        };
+        assert_eq!(
+            companion_view_unavailable_reason(&cam_off),
+            "live camera view is turned off"
+        );
+        let live_no_ask = RemoteState {
+            companion: Some(serde_json::json!({
+                "enabled": true,
+                "vision": { "enabled": true, "mode": "live_camera" },
+                "permissions": { "allow_camera_view": true }
+            })),
+            ..RemoteState::default()
+        };
+        assert_eq!(
+            companion_view_unavailable_reason(&live_no_ask),
+            NO_RECENT_ASK_REASON
+        );
+        let mut resp = companion_view_response(&Mutex::new(None), &live_no_ask);
+        assert_eq!(resp.status_code().0, 503);
+        let mut body = String::new();
+        let _ = resp.as_reader().read_to_string(&mut body);
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        assert_eq!(parsed["error"], NO_RECENT_ASK_REASON);
+        let sim = RemoteState {
+            companion: Some(serde_json::json!({
+                "enabled": true,
+                "vision": { "enabled": true, "mode": "simulated_wall" }
+            })),
+            ..RemoteState::default()
+        };
+        assert_eq!(
+            companion_view_unavailable_reason(&sim),
+            "companion vision image not ready or disabled"
         );
     }
 }

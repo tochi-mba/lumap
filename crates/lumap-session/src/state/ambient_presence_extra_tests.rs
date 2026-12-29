@@ -264,3 +264,214 @@ fn beside_user_stays_beside_retired_toward_user_and_dims_face_in_front() {
     e.tick_companion(t0, 2.5, None);
     assert!(e.active_pointing_ray(2.5).is_none());
 }
+
+#[test]
+fn empty_repaints_and_program_origins_never_wake_dimmed_room_while_controls_do() {
+    use lumap_core::wake_dimmed::{ControlOrigin, AT_CONTROLS_LINE};
+
+    let mut p = demo_project();
+    let surf = p.surfaces[0].id.clone();
+    let src = p.sources[0].id.clone();
+    p.ambient.pieces.push(Piece::new("art", &surf, &src));
+    p.ambient.enabled = true;
+    p.ambient.level = 0.7;
+    p.ambient.presence = PresenceConfig {
+        enabled: true,
+        rest_after_secs: 10.0,
+        dark_after_secs: 40.0,
+        rest_level: 0.2,
+        fade_secs: 4.0,
+        wake_secs: 0.4,
+        ..PresenceConfig::default()
+    };
+    p.night_mode.enabled = true;
+    p.night_mode.sleep_after_minutes = 1;
+    let mut e = Editor::new(p, None);
+    e.fixed_clock_secs = Some(22.0 * 3600.0);
+
+    let nobody = Some(PresenceReading::default());
+    e.feed_presence(0.0, nobody);
+    e.feed_presence(15.0, nobody);
+    assert_eq!(e.presence_state(), PresenceState::Resting);
+    assert_eq!(e.at_controls_line(), None);
+
+    // Programmatic origins (D12) never wake a dimmed room.
+    for origin in [
+        ControlOrigin::Osc,
+        ControlOrigin::Midi,
+        ControlOrigin::Rule,
+        ControlOrigin::Program,
+    ] {
+        assert!(!e.record_control_event(origin, 16.0));
+        e.feed_presence(16.5, nobody);
+        assert_eq!(e.presence_state(), PresenceState::Resting);
+        assert_eq!(e.at_controls_line(), None);
+    }
+
+    // Empty ticks without any control touch stay dimmed.
+    e.feed_presence(17.0, nobody);
+    e.feed_presence(18.0, nobody);
+    assert_eq!(e.presence_state(), PresenceState::Resting);
+    assert_eq!(e.at_controls_line(), None);
+
+    // A bare pointer move wakes the absence-dimmed room smoothly to the hour's level...
+    e.window_pointer_moved();
+    e.feed_presence(18.5, nobody);
+    assert_eq!(e.at_controls_line(), Some(AT_CONTROLS_LINE));
+    assert_eq!(e.presence_state(), PresenceState::Greeting);
+    let mid = e.presence_look().level_scale;
+    assert!(mid > 0.2 && mid < 1.0, "expected smooth ease, got {mid}");
+
+    // ...without waking a room that fell asleep at night.
+    // Feed one still camera frame so `seeing_someone` returns to false before night sleep runs.
+    e.feed_presence(19.0, nobody);
+    let _ = e.tick_night_mode(0.0, Some(22.0));
+    let _ = e.tick_night_mode(100.0, Some(22.0));
+    assert!(e.night_status().asleep);
+    e.window_pointer_moved();
+    assert!(e.tick_night_mode(101.0, Some(22.0)).asleep);
+
+    // A real key/click (`window_touched`) wakes the sleeping room too.
+    e.window_touched();
+    assert!(!e.tick_night_mode(102.0, Some(22.0)).asleep);
+}
+
+#[test]
+fn twenty_minute_camera_gap_holds_night_stillness_timer_and_resumes() {
+    let mut p = demo_project();
+    let surf = p.surfaces[0].id.clone();
+    let src = p.sources[0].id.clone();
+    p.ambient.pieces.push(Piece::new("art", &surf, &src));
+    p.ambient.enabled = true;
+    p.ambient.presence = PresenceConfig {
+        enabled: true,
+        rest_after_secs: 600.0,
+        dark_after_secs: 1800.0,
+        ..PresenceConfig::default()
+    };
+    p.night_mode.enabled = true;
+    p.night_mode.sleep_after_minutes = 5;
+    let mut e = Editor::new(p, None);
+    e.fixed_clock_secs = Some(22.0 * 3600.0);
+
+    // Establish live camera with someone seen, then 120 s of stillness.
+    e.feed_presence(
+        0.0,
+        Some(PresenceReading {
+            motion: 0.4,
+            at: None,
+        }),
+    );
+    let _ = e.tick_night_mode(0.0, Some(22.0));
+    for step in 1..=120 {
+        let t = f64::from(step);
+        e.feed_presence(t, Some(PresenceReading::default()));
+        assert!(!e.tick_night_mode(t, Some(22.0)).asleep);
+    }
+
+    // 20-minute camera gap in 30 s steps: never sleeps!
+    for step in 1..=40 {
+        let t = 120.0 + f64::from(step) * 30.0;
+        e.feed_presence(t, None);
+        assert!(
+            !e.tick_night_mode(t, Some(22.0)).asleep,
+            "room slept during camera gap at t={t}"
+        );
+    }
+
+    // Camera returns and settles for 3 s.
+    for step in 0..=6 {
+        let t = 1320.0 + f64::from(step) * 0.5;
+        e.feed_presence(t, Some(PresenceReading::default()));
+        assert!(!e.tick_night_mode(t, Some(22.0)).asleep);
+    }
+
+    // Stillness resumes from 120 s: 170 s later (~290 s total) still awake.
+    let mut t = 1323.5;
+    while t < 1493.0 {
+        e.feed_presence(t, Some(PresenceReading::default()));
+        assert!(!e.tick_night_mode(t, Some(22.0)).asleep);
+        t += 1.0;
+    }
+
+    // Crossing 300 s of real observed stillness puts the room to sleep.
+    while t <= 1520.0 {
+        e.feed_presence(t, Some(PresenceReading::default()));
+        let _ = e.tick_night_mode(t, Some(22.0));
+        t += 1.0;
+    }
+    assert!(e.night_status().asleep);
+}
+
+#[test]
+fn camera_returning_after_forty_seconds_into_empty_dark_room_fades_over_multiple_frames() {
+    let mut p = demo_project();
+    let surf = p.surfaces[0].id.clone();
+    let src = p.sources[0].id.clone();
+    p.ambient.pieces.push(Piece::new("art", &surf, &src));
+    p.ambient.enabled = true;
+    p.ambient.presence = PresenceConfig {
+        enabled: true,
+        rest_after_secs: 10.0,
+        dark_after_secs: 20.0,
+        fade_secs: 4.0,
+        ..PresenceConfig::default()
+    };
+    let mut e = Editor::new(p, None);
+    let nobody = Some(PresenceReading::default());
+
+    e.feed_presence(0.0, nobody);
+    e.feed_presence(30.0, nobody);
+    assert_eq!(e.presence_state(), PresenceState::Dark);
+    assert_eq!(e.presence_look().shown_level(), 0.0);
+
+    // Camera disappears for 40 s: room is lit as manual fallback.
+    e.feed_presence(31.0, None);
+    e.feed_presence(71.0, None);
+    assert!(e.presence_camera_gone());
+    assert_eq!(e.presence_look().shown_level(), 1.0);
+
+    // Camera comes back into empty dark room: first frame MUST NOT drop straight to 0.
+    e.feed_presence(71.2, nobody);
+    let first = e.presence_look().shown_level();
+    assert!(first > 0.8, "first return frame snapped dark: {first}");
+
+    let mut frames = 1;
+    let mut t = 71.2;
+    while e.presence_look().shown_level() > 0.0 && frames < 100 {
+        t += 0.25;
+        e.feed_presence(t, nobody);
+        frames += 1;
+    }
+    assert!(frames >= 8, "expected multi-frame fade, got {frames}");
+    assert_eq!(e.presence_look().shown_level(), 0.0);
+}
+
+#[test]
+fn zone_only_setup_waits_for_settle_time_after_reconnect() {
+    use lumap_core::camera_gap_night::ZoneFrameGate;
+
+    let mut p = demo_project();
+    p.ambient.presence.enabled = false;
+    let mut e = Editor::new(p, None);
+
+    assert_eq!(e.feed_zone_frame(0.0, true, true), ZoneFrameGate::Read);
+    assert!(!e.zone_gap_held());
+
+    // Camera disconnects.
+    assert_eq!(
+        e.feed_zone_frame(1.0, true, false),
+        ZoneFrameGate::IgnoreGap
+    );
+    assert!(e.zone_gap_held());
+
+    // First frame back triggers nothing while settling.
+    let first = e.feed_zone_frame(10.0, true, true);
+    assert!(!first.allows_trigger());
+    assert!(e.zone_gap_held());
+    assert!(!e.feed_zone_frame(12.9, true, true).allows_trigger());
+
+    // Once settle window completes, zone frames may trigger again.
+    assert_eq!(e.feed_zone_frame(13.0, true, true), ZoneFrameGate::Read);
+    assert!(!e.zone_gap_held());
+}

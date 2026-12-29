@@ -455,24 +455,46 @@ pub(super) fn collapsible_diagnostics(
                 .weak()
                 .small(),
         );
-        if let Some(took) = took {
-            ui.label(
-                RichText::new(format!("Scanned in {}", super::spoken(took)))
-                    .weak()
-                    .small(),
-            );
-        }
-        if let Some(lag) = session.lag().filter(|l| l.as_millis() >= 250) {
-            ui.label(
+        extra_scan_diagnostics(ui, session, scan, took);
+    });
+}
+
+fn extra_scan_diagnostics(
+    ui: &mut egui::Ui,
+    session: &ScanSession,
+    scan: &crate::editor::scan::ScanData,
+    took: Option<f64>,
+) {
+    if let Some(line) = super::relief_view::unsure_summary(scan) {
+        ui.add(
+            egui::Label::new(
                 RichText::new(format!(
-                    "The camera ran {:.1} s behind; lumap waited for it.",
-                    lag.as_secs_f64()
+                    "Error map: {line} Toggle \"Show where the scan is unsure\" above to see \
+                     diagonal hatching on the picture."
                 ))
                 .weak()
                 .small(),
-            );
-        }
-    });
+            )
+            .wrap(),
+        );
+    }
+    if let Some(took) = took {
+        ui.label(
+            RichText::new(format!("Scanned in {}", super::spoken(took)))
+                .weak()
+                .small(),
+        );
+    }
+    if let Some(lag) = session.lag().filter(|l| l.as_millis() >= 250) {
+        ui.label(
+            RichText::new(format!(
+                "The camera ran {:.1} s behind; lumap waited for it.",
+                lag.as_secs_f64()
+            ))
+            .weak()
+            .small(),
+        );
+    }
 }
 
 fn plane_diagnostics(ui: &mut egui::Ui, planes: Option<&lumap_session::scan::planes_job::Summary>) {

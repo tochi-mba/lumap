@@ -138,9 +138,10 @@ the Library's tile is magenta and black, and the canvas says why over the surfac
    inspector) and pick it again. If its drive was unplugged, plug it in: lumap shows the picture
    again by itself.
 4. If it is a video, see the next entry.
-5. If a film says *This film ends at ... of ...: the file looks cut off. Copy it again.*, the copy
-   or download stopped before the end. Copy the whole film back: lumap keeps the last picture up
-   (or loops as set) and plays the full film once the file is replaced.
+5. If a film says *This film ends at ... of ...: the file looks cut off. Copy it again.* (with a
+   warning icon in Design and on the phone remote's trouble line), the copy or download stopped
+   before the end. Copy the whole film back: in a live show the wall shows no words and keeps the
+   last picture up (or loops as set), and lumap plays the full film once the file is replaced.
 
 ### A video will not play
 
@@ -721,6 +722,18 @@ leaves your content alone when **Keep my surface content** is ticked on **Show m
 surface moved after making the show, **Beat & energy** (or **Show maker** without songs) marks it
 *Out of date* and says *The show was made before you moved `<surface>`. Make it again to follow it.*
 with **Make it again**.
+
+## Copy or paste does not reach another program
+
+If pressing a **Copy** button shows *Copied* in lumap but pasting in another program gives nothing
+(or pasting into a lumap text box does nothing):
+
+1. Check that you are running a build with clipboard support enabled (`eframe`'s `clipboard`
+   feature in `Cargo.toml`; `cargo xtask check-docs` fails if it is missing).
+2. On Linux, check whether another program or clipboard manager is holding the selection, and note
+   whether the session is Wayland or X11 (`echo $XDG_SESSION_TYPE`).
+3. If an invite link needs to reach a phone quickly, lumap never copies links by itself: press
+   **Copy link** on that row and paste it where you want to send it.
 
 ## Get help
 

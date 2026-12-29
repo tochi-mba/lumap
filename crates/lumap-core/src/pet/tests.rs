@@ -16,6 +16,7 @@ fn pet_path_interpolation_params_and_toml_round_trip() {
         patrol: 0.1,
         gaps: Vec::new(),
         look: None,
+        character: None,
     };
     let mid = cfg.point_along_path();
     assert!((mid[0] - 0.3).abs() < 1e-9 && (mid[1] - 0.6).abs() < 1e-9);

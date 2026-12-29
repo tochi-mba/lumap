@@ -35,6 +35,7 @@ fn manual_override_survives_restart_and_expires_at_evening_or_on_relaunch() {
     e1.tick_show(0.0);
     assert!(e1.ambient_settings(|a| a.level = 0.35));
     assert_eq!(e1.takeover_view().unwrap().yours, "Yours until Evening");
+    e1.flush_disk_writer();
 
     // Relaunch at 15:00: override is kept, level is still 0.35.
     let mut p2 = demo_project();

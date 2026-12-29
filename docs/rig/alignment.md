@@ -20,14 +20,18 @@ running.
 
 **Apply and check until aligned** does the last two for you, three times at most.
 
-**You should see:** *Every side is within 1.0 px.*
+**You should see:** a plain first line such as *96 % proven within 3 mm. Not sure: the right side of the tall panel (too dark).* When the wall's scale is not known yet, it says *within a hair*. When nothing could be proved, it says *Could not prove this map. It may still look fine.*
 
-| In the list | What it means |
+If a projector may have moved since the check ran, the score is greyed out with *The projector may have moved since. Check again to prove this map.* and **Check again**.
+
+| In the list or on the photo | What it means |
 | --- | --- |
-| A number with + | The line landed outside the object, by that many camera pixels |
-| A number with - | The line landed inside it |
-| Two numbers | The two ends of a side that is slanted |
-| *not measured*, with a reason | lumap could not tell. It never counts as aligned |
+| **Proven** (solid line) | At least 95% likely within the goal after the last correction, with no spill |
+| **Close** (dashed line) | Seen and measured, below 95% but likely within the goal |
+| **Unsure** (dotted line), with a reason | Could not be proven (too dark, not seen, too noisy, light spilled, off edge, moved since, or not re-checked after move) |
+| **Hidden** (no line) | Runs along the projector's frame or is hidden from the camera |
+
+Open **Details** for the expert counts (`within, off, not measured`), the goal in camera pixels, round history, and per-side figures. The **Alignment check** sheet is never shown during a live show.
 
 **If it goes wrong:**
 
@@ -128,7 +132,9 @@ After a bigger move lumap hides the visible ambient pieces on that projector (le
 | --- | --- | --- |
 | **Put it back** | The projector was knocked | Two photos, every picture is back where it belongs, and the pieces the bar hid come back |
 | **Choose new places** | The projector stays in its new place, and pieces no longer land on their own part of the wall | You see a new place for each visible piece on the sheet **Redesign ambient layout**, and nothing moves yet; **Apply redesign** brings back the pieces the bar hid |
-| **Leave it where it is** | You like it as it is | No surface moves, the pieces the bar hid come back, and the bar goes |
+| **Leave it where it is** | You like it as it is | No surface moves, no Undo step is added, the pieces the bar hid fade back softly (never under Blackout), and the bar goes |
+
+Pieces you had hidden by hand stay hidden after all three choices. Closing lumap or opening another show while the bar stands never leaves paused pieces hidden in the saved show or room file.
 
 On the sheet, **Apply redesign** takes the new places and **Cancel** goes back to the bar. **Hand to lab** changes nothing on the wall. It
 closes the sheet, and the status line says how far the projector moved. It is meant for somebody who drives lumap with a program,

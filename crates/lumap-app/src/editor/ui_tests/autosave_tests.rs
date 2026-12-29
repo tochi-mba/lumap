@@ -81,6 +81,7 @@ fn opening_touching_nothing_and_closing_leaves_nothing_to_recover() {
         .editor
         .set_param("/show/master", ParamValue::Number(0.4));
     settle(&mut h);
+    h.state_mut().editor.flush_disk_writer();
     assert!(draft.exists());
     drop(h);
     let mut h = started(Duration::from_hours(1));
@@ -152,8 +153,9 @@ fn unwritable_folder_backs_off_over_ten_minutes_falls_back_and_recovers() {
     for s in 0..=600_u64 {
         let now = t0 + Duration::from_secs(s);
         let was_due = h.state().editor.autosave.due(h.state().editor.dirty, now);
-        assert!(!h.state_mut().editor.maybe_autosave(now));
+        let _ = h.state_mut().editor.maybe_autosave(now);
         if was_due {
+            h.state_mut().editor.flush_disk_writer();
             attempt_seconds.push(s);
         }
         if h.state_mut().editor.problem.take().is_some() {
@@ -188,10 +190,11 @@ fn unwritable_folder_backs_off_over_ten_minutes_falls_back_and_recovers() {
     assert!(h.state().editor.autosave_notice().is_some());
 
     // *Try again* triggers immediately without losing notice while still failing.
-    assert!(!h
+    let _ = h
         .state_mut()
         .editor
-        .retry_autosave_now(t0 + Duration::from_secs(320)));
+        .retry_autosave_now(t0 + Duration::from_secs(320));
+    h.state_mut().editor.flush_disk_writer();
     assert!(h.state().editor.autosave_notice().is_some());
 
     // *Save somewhere else...* clears the notice, deletes the fallback, and reports "Safety copy saved".
@@ -201,4 +204,74 @@ fn unwritable_folder_backs_off_over_ten_minutes_falls_back_and_recovers() {
     assert!(h.state().editor.autosave_notice().is_none());
     assert_eq!(h.state().editor.status, crate::autosave::SAVED_STATUS);
     assert!(!fb.exists(), "fallback cleaned up after saving elsewhere");
+}
+
+#[test]
+fn writer_error_shows_next_step_in_status_line() {
+    use lumap_core::params::ParamValue;
+    use lumap_session::disk_writer::{safety_copy_failed_status, WriteHooks};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show_path = dir.path().join("full.lumap.toml");
+    demo_project().save(&show_path).unwrap();
+
+    let mut h = harness(Editor::open(&show_path).unwrap());
+    h.state_mut().editor.autosave = crate::autosave::Autosave::new(Duration::ZERO);
+    h.state_mut().editor.disk_writer.set_hooks(WriteHooks {
+        write_autosave: Some(Arc::new(|_project, _target, _by| Err("disk full".into()))),
+        ..WriteHooks::default()
+    });
+    h.state_mut()
+        .editor
+        .set_param("/show/master", ParamValue::Number(0.22));
+    h.step();
+    h.state_mut().editor.flush_disk_writer();
+    h.step();
+
+    let expected = safety_copy_failed_status("disk full");
+    assert_eq!(h.state().editor.status, expected);
+    assert!(h.query_by_label_contains(&expected).is_some());
+}
+
+#[test]
+fn closing_with_slow_writer_shows_saving_and_leaves_whole_file() {
+    use lumap_core::params::ParamValue;
+    use lumap_session::disk_writer::{WriteHooks, SAVING_STATUS};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let show_path = dir.path().join("closing.lumap.toml");
+    demo_project().save(&show_path).unwrap();
+
+    let mut h = harness(Editor::open(&show_path).unwrap());
+    h.state_mut().editor.autosave = crate::autosave::Autosave::new(Duration::ZERO);
+    h.state_mut().editor.disk_writer.set_hooks(WriteHooks {
+        write_autosave: Some(Arc::new(|project, target, by| {
+            std::thread::sleep(Duration::from_millis(750));
+            crate::autosave::write(project, target, by).map_err(|err| err.to_string())
+        })),
+        ..WriteHooks::default()
+    });
+    h.state_mut()
+        .editor
+        .set_param("/show/master", ParamValue::Number(0.61));
+    h.step();
+    assert!(h.state().editor.disk_writer_busy());
+
+    h.state_mut().close_confirmed = true;
+    h.step();
+    std::thread::sleep(Duration::from_millis(550));
+    h.step();
+    assert_eq!(h.state().editor.status, SAVING_STATUS);
+
+    h.state_mut().editor.flush_disk_writer();
+    let auto = crate::autosave::autosave_path(&show_path);
+    assert!(auto.is_file());
+    let loaded = lumap_core::project::Project::load(&auto).unwrap();
+    assert!((loaded.master - 0.61).abs() < 1e-6);
 }

@@ -655,3 +655,24 @@ fn a_yes_at_the_computer_opens_one_local_control_once_and_the_live_rules_still_h
     assert!(err.contains("stays open during the show"), "{err}");
     assert_eq!(e.open_outputs, windows);
 }
+
+#[test]
+fn make_things_off_refuses_unapproved_creation_commands() {
+    let mut e = comp_editor();
+    e.project.companion.allow_make_things = false;
+    let store = Command::StoreCue {
+        name: "companion cue".into(),
+        fade_seconds: 1.0,
+    };
+    let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), store.clone());
+    let err = e.dispatch(env, 1.0).unwrap_err();
+    assert!(err.contains("Turn on Make things"), "{err}");
+
+    e.project.companion.allow_make_things = true;
+    let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), store.clone());
+    let err = e.dispatch(env, 2.0).unwrap_err();
+    assert!(err.contains("Needs your OK first"), "{err}");
+
+    let env = CommandEnvelope::new(Actor::Companion(CompanionAsker::Owner), store);
+    assert!(e.dispatch_approved(env, 3.0, YesFrom::Computer).is_ok());
+}

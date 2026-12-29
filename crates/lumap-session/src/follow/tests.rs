@@ -365,9 +365,40 @@ fn rig_fixture() -> (Editor, String, Vec<GuardSpot>, Gray, Gray, Homography) {
     (e, out.id, spots, render(&pp), render(&mp), true_p)
 }
 
+fn assert_carried_matches_bump(old_scan: &ScanData, carried: &ScanData, true_p: &Homography) {
+    let (cw, ch) = (old_scan.corr.cam_w, old_scan.corr.cam_h);
+    let mut checked = 0usize;
+    for gy in 0..8u32 {
+        let cy = 10 + gy * (ch - 20) / 7;
+        for gx in 0..10u32 {
+            let cx = 10 + gx * (cw - 20) / 9;
+            let Some(old_p) = old_scan.corr.get(cx, cy) else {
+                continue;
+            };
+            let want = true_p.map(old_p).unwrap();
+            let got = carried.corr.get(cx, cy).unwrap();
+            assert!(
+                got.distance(want) < 2.0,
+                "corr ({cx}, {cy}): got {got:?}, expected {want:?} (d={:.2})",
+                got.distance(want)
+            );
+            let cam_px = Vec2::new(f64::from(cx) + 0.5, f64::from(cy) + 0.5);
+            let back = carried.map.sample(want).unwrap();
+            assert!(
+                back.distance(cam_px) < 1.5,
+                "map ({cx}, {cy}): got {back:?}, expected {cam_px:?} (d={:.2})",
+                back.distance(cam_px)
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 40, "only checked {checked} grid points");
+}
+
 #[test]
 fn realign_after_bump_refits_quad_and_bezier_once_and_restores_cleanly() {
     let (mut e, out_id, spots, pn, mn, true_p) = rig_fixture();
+    let old_scan = e.scans.get(&out_id).unwrap();
     let orig_surf = e.project.surfaces.clone();
     let report = realign_after_bump(
         &mut e,
@@ -392,18 +423,50 @@ fn realign_after_bump_refits_quad_and_bezier_once_and_restores_cleanly() {
         f64::from(e.project.output(&out_id).unwrap().width),
         f64::from(e.project.output(&out_id).unwrap().height),
     );
-    let orig_c0 = match &orig_surf[0].warp {
-        WarpKind::Quad(q) => q.corners[0],
-        WarpKind::Bezier(b) => b.outer_quad().corners[0],
-    };
-    let expected_c0 = true_p
-        .map(Vec2::new(orig_c0.x * pw, orig_c0.y * ph))
-        .unwrap();
-    let got_c0 = match &e.project.surfaces[0].warp {
-        WarpKind::Quad(q) => Vec2::new(q.corners[0].x * pw, q.corners[0].y * ph),
-        WarpKind::Bezier(_) => panic!("expected Quad"),
-    };
-    assert!(got_c0.distance(expected_c0) < 2.0);
+    let mut checked_surfaces = 0usize;
+    let mut checked_points = 0usize;
+    for (orig, now) in orig_surf.iter().zip(&e.project.surfaces) {
+        if orig.output == out_id {
+            let (orig_pts, now_pts) = (orig.warp.points(), now.warp.points());
+            assert_eq!(orig_pts.len(), now_pts.len(), "{}", orig.id);
+            for (i, (op, np)) in orig_pts.iter().zip(&now_pts).enumerate() {
+                let expected = true_p.map(Vec2::new(op.x * pw, op.y * ph)).unwrap();
+                let got = Vec2::new(np.x * pw, np.y * ph);
+                assert!(
+                    got.distance(expected) < 2.0,
+                    "{} point {i}: got {got:?}, expected {expected:?} (d={:.2})",
+                    orig.id,
+                    got.distance(expected)
+                );
+                checked_points += 1;
+            }
+            checked_surfaces += 1;
+        } else {
+            assert_eq!(
+                now.warp, orig.warp,
+                "{} on another projector stayed put",
+                orig.id
+            );
+        }
+    }
+    assert_eq!(checked_surfaces, 2);
+    assert_eq!(checked_points, 20, "4 quad corners + 16 Bezier points");
+    let carried = e.scans.get(&out_id).unwrap();
+    assert_carried_matches_bump(&old_scan, &carried, &true_p);
+    let (again_spots, _) = guard_spots_for_put_back(&e, &out_id).unwrap();
+    let (pn2, mn2) = rig_dot_photos(&e, &out_id, &again_spots, &true_p);
+    let second = solve_put_back(
+        &carried,
+        &again_spots,
+        &pn2,
+        &mn2,
+        &RealignSettings::default(),
+    );
+    assert!(
+        matches!(second.verdict, RealignVerdict::Unchanged(_)),
+        "second check after put-back: {:?}",
+        second.verdict
+    );
     assert!(restore_bumped_realign(&mut e, report.backup.unwrap()));
     assert_eq!(e.project.surfaces, orig_surf);
 }
@@ -761,4 +824,101 @@ fn a_put_back_through_a_turned_and_cut_picture_carries_the_whole_scan() {
     whole(&backup_scan(report.backup.as_ref().unwrap()));
     settle(&mut e);
     assert_eq!(e.scans.get(&out_id).unwrap().stats.view, view);
+}
+
+#[test]
+fn bump_alert_only_pauses_visible_pieces_and_reset_clears_transient_hides() {
+    use lumap_core::bumped_pieces::{BumpChoice, PieceVisibilitySnapshot};
+
+    let mut p = demo_project();
+    let out_id = p.outputs[0].id.clone();
+    let src_id = p.sources[0].id.clone();
+    p.ambient.put(Piece::new("shown", "wall-left", &src_id));
+    let mut hidden = Piece::new("manual-hidden", "wall-left", &src_id);
+    hidden.visible = false;
+    p.ambient.put(hidden);
+    let mut e = Editor::new(p, None);
+    let steps = e.history.undo_len();
+
+    let outcome = evaluate_slide(&mut e, &out_id, 40.0, 0.0, Vec::new(), &[]);
+    let FollowOutcome::Alerted(alert) = outcome else {
+        panic!("expected alert");
+    };
+    assert_eq!(alert.stopped_pieces, vec!["shown".to_string()]);
+    assert_eq!(e.history.undo_len(), steps, "alert records no undo step");
+    assert!(e.project.ambient.piece("shown").unwrap().visible);
+    assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
+
+    // Ignoring adds no undo step and leaves saved flags untouched.
+    ignore_alert(&mut e, &alert);
+    assert_eq!(e.history.undo_len(), steps);
+    assert!(e.project.ambient.piece("shown").unwrap().visible);
+    assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
+
+    // FollowWatch transient hiding lifecycle (including show-change reset).
+    let mut watch = FollowWatch::default();
+    let snaps = vec![
+        PieceVisibilitySnapshot {
+            id: "shown".into(),
+            projector: out_id.clone(),
+            saved_visible: true,
+        },
+        PieceVisibilitySnapshot {
+            id: "manual-hidden".into(),
+            projector: out_id.clone(),
+            saved_visible: false,
+        },
+    ];
+    watch.begin_bump_alert(&out_id, &snaps);
+    assert!(watch.bump_hide.is_waiting());
+    assert!(!watch.bump_hide.render_state("shown", true, false).draw);
+    assert!(
+        !watch
+            .bump_hide
+            .render_state("manual-hidden", false, false)
+            .draw
+    );
+    watch.reset_bump_for_show_change();
+    assert!(!watch.bump_hide.is_waiting());
+    assert!(watch.bump_hide.render_state("shown", true, false).draw);
+    assert!(
+        !watch
+            .bump_hide
+            .render_state("manual-hidden", false, false)
+            .draw
+    );
+
+    // Answering LeaveIt keeps manual-hidden off and fades shown back softly.
+    watch.begin_bump_alert(&out_id, &snaps);
+    watch.answer_bump_alert(BumpChoice::LeaveIt);
+    let t0 = Instant::now();
+    watch.step_bump_fade(t0, false);
+    watch.step_bump_fade(t0 + Duration::from_millis(750), false);
+    let mid = watch.bump_hide.render_state("shown", true, false);
+    assert!(mid.draw && mid.gain > 0.0 && mid.gain < 1.0);
+    assert!(
+        !watch
+            .bump_hide
+            .render_state("manual-hidden", false, false)
+            .draw
+    );
+}
+
+#[test]
+fn apply_put_back_reviving_never_shows_a_manually_hidden_piece() {
+    let (mut e, out_id, spots, pn, mn, _) = rig_fixture();
+    let src_id = e.project.sources[0].id.clone();
+    let mut hidden = Piece::new("manual-hidden", "wall-left", &src_id);
+    hidden.visible = false;
+    e.project.ambient.put(hidden);
+    let scan = e.scans.get(&out_id).unwrap();
+    let solved = solve_put_back(&scan, &spots, &pn, &mn, &RealignSettings::default());
+    let _ = apply_put_back_reviving(
+        &mut e,
+        &out_id,
+        &scan,
+        solved,
+        &["manual-hidden".to_string()],
+    );
+    assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
 }

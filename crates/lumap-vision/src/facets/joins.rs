@@ -415,6 +415,110 @@ fn snap_outline(outline: &mut [Vec2], p0: Vec2, p1: Vec2) {
     outline[i1] = p1;
 }
 
+/// Computes shared joins directly from a solved [`Planes`] result by collecting touching plane
+/// borders from `planes.read`, converting uncertainties to camera pixels before applying
+/// [`MAX_GEOM_CREASE_PX`], and mapping solved endpoints back to raw camera-photo coordinates.
+///
+/// Passing `sigma_k <= 0.0` estimates relief noise from each pair's fitted `error_px`.
+/// `nearer_sign` (`+1.0` or `-1.0`) specifies whether larger `k` stands closer to the projector.
+#[must_use]
+pub fn extract_joins(planes: &Planes, sigma_k: f64, nearer_sign: f64) -> Vec<SharedEdge> {
+    let r = &planes.readings;
+    let (w, h) = (r.width, r.height);
+    let n_flat = planes.flat.len();
+    if w == 0 || h == 0 || n_flat < 2 {
+        return Vec::new();
+    }
+    let borders = collect_plane_borders(planes, w, h, n_flat);
+    let unit = r.eyes.unit().max(1e-9);
+    let mut out = Vec::new();
+    for ((a_face, b_face), border) in borders {
+        if border.len() < 6 {
+            continue;
+        }
+        let (Some(pa), Some(pb)) = (planes.flat.get(a_face), planes.flat.get(b_face)) else {
+            continue;
+        };
+        let mid = border.iter().fold(Vec2::ZERO, |acc, &p| acc + p) * (1.0 / border.len() as f64);
+        let Some(step) = r.eyes.step(mid, pa.plane).filter(|s| s.is_finite() && *s > 1e-12) else {
+            continue;
+        };
+        let eff_sigma_k = if sigma_k.is_finite() && sigma_k > 0.0 {
+            sigma_k
+        } else {
+            pa.error_px.hypot(pb.error_px).max(0.5) * step
+        };
+        let input = PlaneJoinInput {
+            a_face,
+            b_face,
+            a_plane: pa.plane,
+            a_cov: pa.doubt.as_ref(),
+            b_plane: pb.plane,
+            b_cov: pb.doubt.as_ref(),
+            border: &border,
+            g_px_per_k: 1.0 / step,
+            sigma_k: eff_sigma_k,
+            nearer_sign,
+            photo_edge: None,
+        };
+        let Some(mut edge) = classify_join(&input) else {
+            continue;
+        };
+        if edge.kind == JoinKind::Crease {
+            edge.uncertainty_px *= unit;
+            if edge.uncertainty_px > MAX_GEOM_CREASE_PX {
+                edge.kind = JoinKind::Unknown;
+                edge.note = Some(EDGE_GUESSED_LABEL);
+            }
+        }
+        edge.p0 = r.eyes.photo(edge.p0);
+        edge.p1 = r.eyes.photo(edge.p1);
+        out.push(edge);
+    }
+    out
+}
+
+fn collect_plane_borders(
+    planes: &Planes,
+    w: usize,
+    h: usize,
+    n_flat: usize,
+) -> std::collections::BTreeMap<(usize, usize), Vec<Vec2>> {
+    let r = &planes.readings;
+    let mut borders: std::collections::BTreeMap<(usize, usize), Vec<Vec2>> =
+        std::collections::BTreeMap::new();
+    for y in 0..h {
+        for x in 0..w {
+            let a = planes.read[y * w + x] as usize;
+            if a >= n_flat {
+                continue;
+            }
+            // Walk right and down up to 4 pixels to catch both creases and thin step shadows.
+            for (dx, dy) in [(1usize, 0usize), (0usize, 1usize)] {
+                for step in 1..=4usize {
+                    let (nx, ny) = (x + dx * step, y + dy * step);
+                    if nx >= w || ny >= h {
+                        break;
+                    }
+                    let b = planes.read[ny * w + nx] as usize;
+                    if b == u32::MAX as usize {
+                        continue;
+                    }
+                    if b < n_flat && b != a {
+                        let at = r.eyes.spot(Vec2::new(
+                            x as f64 + 0.5 + 0.5 * (dx * step) as f64,
+                            y as f64 + 0.5 + 0.5 * (dy * step) as f64,
+                        ));
+                        borders.entry((a.min(b), a.max(b))).or_default().push(at);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    borders
+}
+
 /// Computes shared joins from reading-based [`Planes`] and pre-collected border samples between
 /// face indices `(a_face, b_face)`.
 #[must_use]
@@ -609,5 +713,67 @@ mod tests {
         assert_eq!(a[1].y.to_bits(), b[0].y.to_bits());
         assert_eq!(a[2].x.to_bits(), b[3].x.to_bits());
         assert_eq!(a[2].y.to_bits(), b[3].y.to_bits());
+    }
+
+    #[test]
+    fn extract_joins_finds_cabinet_crease_and_step_in_drawn_room() {
+        use crate::correspondence::Correspondence;
+        use crate::facets::Planes;
+        use crate::scan_bench::room::{Oddity, Rng};
+        use crate::scan_bench::{Eye, Room, Thing};
+
+        let (cw, ch) = (480u32, 270u32);
+        let target = [0.0, 1.3, 0.0];
+        let odd = Oddity {
+            lean: 0.02,
+            shift: [0.03, 0.0],
+            ..Oddity::default()
+        };
+        let projector = Eye::new([-0.1, 1.35, 3.0], target, 2.4, (960, 540), odd);
+        let camera = Eye::new([0.45, 1.55, 3.0], target, 3.1, (cw, ch), Oddity::default());
+        let mut room = Room::new([0.8; 3], projector, camera);
+        room.put(Thing::Box {
+            at: [-0.45, 0.9],
+            size: [0.5, 0.6, 0.35],
+            turn: 0.12,
+            paint: [0.6; 3],
+        });
+        let n = (cw * ch) as usize;
+        let mut rng = Rng::new(5);
+        let mut map = Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: 960,
+            proj_h: 540,
+            proj: vec![[f32::NAN; 2]; n],
+            confidence: vec![0; n],
+            band: Vec::new(),
+        };
+        for i in 0..n {
+            let c = Vec2::new(f64::from(i as u32 % cw) + 0.5, f64::from(i as u32 / cw) + 0.5);
+            if let Some(p) = room.seen(c).and_then(|hit| room.lit(&hit)) {
+                let p = p + Vec2::new(rng.bell(), rng.bell()) * 0.25;
+                map.proj[i] = [p.x as f32, p.y as f32];
+                map.confidence[i] = 255;
+            }
+        }
+        let planes = Planes::find(&map, None, None).expect("planes");
+        assert_eq!(planes.flat.len(), 3);
+        let joins = extract_joins(&planes, 0.0, 1.0);
+        assert!(
+            joins.iter().any(|j| j.kind == JoinKind::Crease),
+            "expected crease between cabinet front and side: {joins:?}"
+        );
+        assert!(
+            joins
+                .iter()
+                .any(|j| matches!(j.kind, JoinKind::Step { .. })),
+            "expected step between cabinet and wall: {joins:?}"
+        );
+        // Verify bit-identical shared edge endpoints and valid camera-photo bounds.
+        for j in &joins {
+            assert!(j.p0.x >= 0.0 && j.p0.x <= f64::from(cw) && j.p0.y >= 0.0 && j.p0.y <= f64::from(ch));
+            assert!(j.p1.x >= 0.0 && j.p1.x <= f64::from(cw) && j.p1.y >= 0.0 && j.p1.y <= f64::from(ch));
+        }
     }
 }

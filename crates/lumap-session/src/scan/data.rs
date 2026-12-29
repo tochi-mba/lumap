@@ -80,6 +80,8 @@ pub struct ScanData {
     pub unreached: unreached::UnreachedReport,
     /// Auxiliary (`SecondView` and `AudienceView`) decodes saved under `<projector>/views/`.
     pub views: HashMap<String, super::multicam::AuxScanView>,
+    /// Compact 3x3 colour return measured at the end of the scan (`wall_return.bin`); `None` on older scans.
+    pub gives_back: Option<lumap_vision::room_fields::wall_return::PackedWallReturn>,
     /// Downscaled RGB camera photo (`<= 960 px` wide) captured during the scan, for real-wall simulation.
     pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
@@ -162,6 +164,9 @@ pub struct ScanInfo {
     /// Summary of per-pair camera slide correction performed during decode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steady: Option<SteadyInfo>,
+    /// Honest proven-score summary from the last alignment check (see `lumap_vision::proven_score`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proven: Option<lumap_vision::proven_score::ProvenRecord>,
 }
 
 /// Per-pair camera slide-correction summary stored inside `scan.toml`.
@@ -215,6 +220,18 @@ pub struct ResponseInfo {
     pub usable_edges: usize,
     /// True when lumap fell back to gamma `2.2` because too few clear edges existed.
     pub used_fallback: bool,
+}
+
+impl ResponseInfo {
+    /// Plain-English notice shown in scan details when the fallback gamma curve was used.
+    #[must_use]
+    pub const fn notice(&self) -> Option<&'static str> {
+        if self.used_fallback {
+            Some(lumap_vision::exposure::response::FALLBACK_NOTICE)
+        } else {
+            None
+        }
+    }
 }
 
 impl From<&lumap_vision::exposure::response::CameraResponse> for ResponseInfo {
@@ -418,6 +435,7 @@ impl ScanData {
             guards: super::guard_spots::choose(&corr, &white, &black),
             response: None,
             steady: None,
+            proven: None,
         };
         Self::derive(RawScan {
             projector,
@@ -509,6 +527,7 @@ impl ScanData {
             features: Vec::new(),
             unreached,
             views: HashMap::new(),
+            gives_back: None,
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
             shared_eyes: super::eyes::SharedEyes::default(),
@@ -678,9 +697,12 @@ impl ScanData {
         std::fs::create_dir_all(&self.folder).map_err(|e| e.to_string())?;
         save_rgba(&self.folder.join("photo.png"), &self.photo)?;
         let keep = crate::settings::Settings::keep_scan_photos_now();
-        if keep {
+        let mut truth = lumap_core::camera_recording_truth::CameraTruthTracker::new(keep);
+        truth.start_scan();
+        if truth.may_write_scan_photo() {
             save_rgba(&self.folder.join("camera.png"), color)?;
         }
+        truth.finish_scan();
         save_gray(&self.folder.join("white.png"), &self.white)?;
         save_gray(&self.folder.join("black.png"), &self.black)?;
         if self.sharp.width > 0 {
@@ -697,6 +719,9 @@ impl ScanData {
         std::fs::write(self.folder.join("scan.toml"), text).map_err(|e| e.to_string())?;
         if !self.views.is_empty() {
             super::multicam::save_aux_views(&self.folder, &self.views)?;
+        }
+        if let Some(gb) = &self.gives_back {
+            super::wall_return_io::save(&self.folder, gb)?;
         }
         room_model_io::save_for_scan(self, keep.then_some(color))?;
         Ok(())
@@ -729,7 +754,14 @@ impl ScanData {
                 log::warn!(target: "lumap::scan", "{projector}: camera.png is {}x{}, unlike the map's {}x{}; the scan loads without it", c.width, c.height, size.0, size.1);
                 (Rgba::from_gray(&white), true)
             }
-            Err(_) => (Rgba::from_gray(&white), true),
+            Err(_) => {
+                log::info!(
+                    target: "lumap::scan",
+                    "{projector}: {}",
+                    lumap_core::camera_recording_truth::MISSING_PHOTO_LATER_MSG
+                );
+                (Rgba::from_gray(&white), true)
+            }
         };
         let map = corr.invert();
         // Older scans have no light/error files: empty pictures keep today's wall and brightness.
@@ -758,6 +790,7 @@ impl ScanData {
         }
         data.set_light(light);
         data.views = super::multicam::load_aux_views(folder);
+        data.gives_back = super::wall_return_io::load(folder);
         room_model_io::load_into_scan(&data, Some(&color));
         Ok(data)
     }
@@ -799,6 +832,7 @@ impl ScanData {
             ..raw
         });
         data.views.clone_from(&self.views);
+        data.gives_back.clone_from(&self.gives_back);
         data.set_sharp(sharp);
         data.set_light(light);
         // What a person named keeps its name, whatever order it is found in now.

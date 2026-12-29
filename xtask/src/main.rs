@@ -156,7 +156,7 @@ fn ci() -> anyhow::Result<()> {
     if has_subcommand("deny") {
         run("deny", cargo(&["deny", "check"]))?;
     } else {
-        println!("==> deny skipped (cargo-deny not installed)");
+        println!("==> deny skipped (cargo-deny not installed; install with: cargo install cargo-deny --locked)");
     }
     if has_subcommand("nextest") {
         run(
@@ -173,7 +173,7 @@ fn ci() -> anyhow::Result<()> {
     if has_subcommand("llvm-cov") {
         coverage()?;
     } else {
-        println!("==> coverage skipped (cargo-llvm-cov not installed)");
+        println!("==> coverage skipped (cargo-llvm-cov not installed; install with: cargo install cargo-llvm-cov --locked)");
     }
     println!("==> all green");
     Ok(())
@@ -254,7 +254,7 @@ fn site() -> anyhow::Result<()> {
         run("site script tests", script)?;
         scripts::remote_page(&node)?;
     } else {
-        println!("==> site script and remote page tests skipped (node not installed)");
+        println!("==> site script and remote page tests skipped (node not installed; install from https://nodejs.org/)");
     }
     Ok(())
 }
@@ -411,19 +411,29 @@ pub fn test_fn_in_source(source: &str, name: &str) -> bool {
             continue;
         }
         let mut back = idx;
+        let mut attr_depth: usize = 0;
         while back > 0 {
             back -= 1;
             let trimmed = lines[back].trim();
             if trimmed.is_empty() || trimmed.starts_with("//") {
                 continue;
             }
-            if trimmed.starts_with("#[") {
-                if trimmed == "#[test]"
-                    || trimmed.starts_with("#[test(")
-                    || trimmed.contains("::test]")
-                    || trimmed.contains("::test(")
-                {
-                    return true;
+            if attr_depth > 0 || trimmed.ends_with(']') {
+                for ch in trimmed.chars().rev() {
+                    match ch {
+                        ']' | ')' => attr_depth += 1,
+                        '[' | '(' => attr_depth = attr_depth.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+                if trimmed.starts_with("#[") && attr_depth == 0 {
+                    if trimmed == "#[test]"
+                        || trimmed.starts_with("#[test(")
+                        || trimmed.contains("::test]")
+                        || trimmed.contains("::test(")
+                    {
+                        return true;
+                    }
                 }
                 continue;
             }
@@ -754,5 +764,8 @@ mod tests {
         assert!(test_fn_in_source(test, "my_test"));
         let spaced = "#[test]\n// why\n\npub async fn asyncish_test() {}\n";
         assert!(test_fn_in_source(spaced, "asyncish_test"));
+        let multiline_attr =
+            "#[test]\n#[allow(\n    clippy::unwrap_used,\n    reason = \"fixture [ok]\"\n)]\nfn attr_test() {}\n";
+        assert!(test_fn_in_source(multiline_attr, "attr_test"));
     }
 }

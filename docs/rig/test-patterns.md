@@ -37,7 +37,8 @@ The grid checks alignment, the checker checks focus, the grey ramp checks bright
 bars help compare colours across projectors.
 
 **Note:** the patterns under **Set up** in the [Library](../design/library.md#light-and-set-up) are another
-way to put one up for a moment. They are not saved, and `Esc` or **Take it off** takes them off. Choosing a
+way to put one up for a moment. They are not saved, and `Esc` or **Take it off** takes them off
+(from the phone remote too, on *Full*, *Show operator* and *Room* links). Choosing a
 pattern here takes a Set up pattern off first, and a scan takes one off before it starts.
 
 After a scan, **Fine grid from the scan** under **Set up** draws thin lines every 20 projector pixels through

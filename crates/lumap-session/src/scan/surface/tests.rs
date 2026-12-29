@@ -412,3 +412,39 @@ fn square_and_level_surface_on_wall_use_photo_edges_and_reject_insufficient_line
     let lvl_shape = face.measure_quad(&k, cam_lvl).unwrap();
     assert!(lvl_shape.max_angle_err_deg < 1.0, "{lvl_shape:?}");
 }
+
+#[test]
+fn seen_plane_doubt_reports_plain_sentence_and_corner_error_hover() {
+    use lumap_vision::planes::fit::PlaneDoubt;
+
+    let scan = crate::scan::leaning_scan("wall");
+    let s = surface("wall", 0.2, 0.8);
+    let base = seen(&scan, &s).unwrap();
+    assert!(base.plane_doubt.is_none());
+    assert!(base.corner_error_px.is_none());
+    assert!(base.plane_error_hover().is_none());
+
+    let mut photo_only = base.clone();
+    photo_only.troubles.clear();
+    photo_only.focus = focus::Focus {
+        sharpest_px: None,
+        kept: [None; 4],
+    };
+    photo_only.plane_doubt = Some(PlaneDoubt::PhotoOnly);
+    assert_eq!(
+        photo_only.warning("Switch").as_deref(),
+        Some("Placed by the photo only")
+    );
+
+    let mut few = photo_only;
+    few.plane_doubt = Some(PlaneDoubt::TooFewReadings);
+    few.corner_error_px = Some(1.4);
+    assert_eq!(
+        few.warning("Plate").as_deref(),
+        Some("Not sure of this one (few readings): look closer")
+    );
+    assert_eq!(
+        few.plane_error_hover().as_deref(),
+        Some("Corner error up to about 1.4 px")
+    );
+}

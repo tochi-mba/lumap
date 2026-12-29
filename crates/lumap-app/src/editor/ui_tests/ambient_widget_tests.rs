@@ -454,3 +454,67 @@ fn timer_done_and_countdown_past_render_distinct_ending_frames() {
     );
     assert_ne!(fm1.rgba, fm2.rgba);
 }
+
+#[test]
+fn ambient_piece_steps_aside_switch_greys_without_camera_and_turns_off_with_one() {
+    use lumap_core::project::PeoplePolicy;
+    use lumap_session::state::step_aside::NEEDS_CAMERA_MSG;
+
+    let mut editor = Editor::new(demo_project(), None);
+    let out_id = editor.project.outputs[0].id.clone();
+    let surf_id = editor.project.surfaces[0].id.clone();
+    let src_id = add_widget_to_surface(
+        &mut editor,
+        &surf_id,
+        WidgetConfig::preset(WidgetKind::TimerPomodoro),
+    )
+    .expect("widget piece added");
+    editor.selection = Selection::Source(src_id.clone());
+
+    // Without camera/scan, switch is visible but greyed with the reason and Open Rig button.
+    let mut h = harness(editor);
+    settle(&mut h);
+    assert!(h.query_by_label(PeoplePolicy::StepAside.label()).is_some());
+    assert!(h.query_by_label(NEEDS_CAMERA_MSG).is_some());
+    assert!(h.query_by_label("Open Rig").is_some());
+
+    // Add a scan + camera name so the switch enables, then click it off.
+    let corr = Correspondence {
+        cam_w: 16,
+        cam_h: 16,
+        proj_w: 1920,
+        proj_h: 1080,
+        proj: vec![[500.0, 400.0]; 256],
+        confidence: vec![200; 256],
+        band: vec![5; 256],
+    };
+    let scan = ScanData::build(
+        &out_id,
+        std::env::temp_dir().join("lumap-step-aside-ui-test"),
+        "cam",
+        corr,
+        Gray::from_fn(16, 16, |_, _| 200),
+        Gray::from_fn(16, 16, |_, _| 20),
+        &Rgba::new(16, 16),
+        &ScanStats::default(),
+    );
+    h.state_mut().editor.scans.put(scan);
+    h.state_mut()
+        .editor
+        .project
+        .camera
+        .choose_main_camera("cam-1".into());
+    settle(&mut h);
+    click(&mut h, PeoplePolicy::StepAside.label());
+    settle(&mut h);
+    let piece = h
+        .state()
+        .editor
+        .project
+        .ambient
+        .pieces
+        .iter()
+        .find(|p| p.source == src_id)
+        .expect("piece exists");
+    assert_eq!(piece.people_policy, Some(PeoplePolicy::Stay));
+}

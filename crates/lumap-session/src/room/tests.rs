@@ -470,11 +470,13 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     // A speed that is not a number stops the clock instead of poisoning it.
     render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
     assert!((state.light.clock - 1.2).abs() < 1e-9);
-    // No scan: nothing to run along, and a clear frame.
+    // No scan: falls back to its own circuit tracks so a bare wall still traces lines.
     let mut bare = State::default();
-    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
-    assert_eq!(bare.light.trace.as_ref().unwrap().chains(), 0);
-    assert!(empty.rgba.iter().all(|&v| v == 0));
+    let fallback_frame = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    let fallback = bare.light.trace.as_ref().unwrap();
+    assert!(fallback.on_its_own());
+    assert!(fallback.chains() > 0);
+    assert_eq!((fallback_frame.width, fallback_frame.height), (106, 60));
 }
 
 #[test]
@@ -763,4 +765,68 @@ fn a_light_painted_canvas_is_handed_to_the_spot_tracker_through_the_scan() {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+#[test]
+fn calm_propagates_through_runtime_and_slows_room_effects() {
+    let mut editor = show_with(&[("fx", RoomEffect::Fireflies)]);
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    assert!(!handed(&runtime, "fx").calm, "off by default");
+
+    runtime.set_calm(true);
+    runtime.sync(&mut editor, None);
+    assert!(handed(&runtime, "fx").calm, "reaches live source on sync");
+
+    let mean_diff = |a: &Frame, b: &Frame| -> f64 {
+        let sum: u64 = a
+            .rgba
+            .iter()
+            .zip(&b.rgba)
+            .map(|(&x, &y)| u64::from(x.abs_diff(y)))
+            .sum();
+        sum as f64 / a.rgba.len().max(1) as f64
+    };
+    let step_pair = |effect: RoomEffect, calm: bool| -> f64 {
+        let kind = room_kind(effect);
+        let inputs = Inputs {
+            calm,
+            ..Inputs::default()
+        };
+        let mut state = State::default();
+        let dt = 1.0 / 30.0;
+        let warm_dt = if calm { 0.1 / CALM_TIME_SCALE } else { 0.1 };
+        let mut t = 0.0;
+        // Warm both runs to the same 3.0 s effect clock (past the 2 s fade-in).
+        for _ in 0..30 {
+            let _ = render(&kind, &inputs, &mut state, warm_dt, t, 0);
+            t += 0.1;
+        }
+        let first = render(&kind, &inputs, &mut state, dt, t, 0);
+        for _ in 0..30 {
+            t += dt;
+            let _ = render(&kind, &inputs, &mut state, dt, t, 0);
+        }
+        let second = render(&kind, &inputs, &mut state, dt, t, 0);
+        mean_diff(&first, &second)
+    };
+    let mut slowed = 0usize;
+    for effect in [
+        RoomEffect::Fireflies,
+        RoomEffect::Waterfall,
+        RoomEffect::LaserSweep,
+        RoomEffect::Lanterns,
+        RoomEffect::Tide,
+    ] {
+        let normal = step_pair(effect, false);
+        let calm = step_pair(effect, true);
+        assert!(
+            calm <= normal + 1e-6,
+            "{effect:?}: calm diff {calm} exceeded normal {normal}"
+        );
+        if normal > 0.01 && calm < normal {
+            slowed += 1;
+        }
+    }
+    assert!(slowed > 0, "expected calm mode to slow moving room effects");
 }

@@ -4,8 +4,8 @@
 //! The kind of a thing is said here and nowhere else ([`Item::kind`]). A person's own media and
 //! the things they made are not in it: they belong to a show, not to lumap.
 //!
-//! The Library panel still keeps its own rows (`todo/wall-apps-a-third-kind.md` is the change
-//! that has it read this list); until then a name changed there is changed here too.
+//! The Library panel (`wall_apps_ui.rs`, `bundled_library.rs`) and the game launcher
+//! (`steps/game.rs`) read directly from this list.
 
 use crate::arcade::GameKind;
 use crate::illusion::IllusionShape;

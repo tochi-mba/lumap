@@ -155,12 +155,17 @@ while mapping was the last thing you did.
 
 ### The reveal
 
-When a scan is done, the projectors play it **on the real wall** for a few seconds. This is the **reveal**: a line of
-light crosses the wall and leaves the room's edges glowing on the real edges, then the found outlines draw on, and the
-show comes back.
+When a scan is done, the projectors play it **on the real wall** for nine seconds. This is the
+**reveal**: the wall starts dark and wakes from a located controller (or the middle of the light),
+a pulse spreads through the room bending over what stands in it and lighting the real edges, each
+found surface locks on in order with corner brackets and its name, one breath and flash run across
+the room with the lamps firing in time, and the picture melts back into the show.
 
-It is an honest check. Outlines that sit beside the real edges mean that the camera or the projector moved, so scan
-again. **Play the room on the wall** plays it again, and **Stop playing the room** ends it. It never plays during a show.
+It is an honest check. Outlines that sit beside the real edges mean that the camera or the
+projector moved, so scan again. **Play the room on the wall** (**Play it again** after it has
+played) runs it again, and **Stop playing the room**, any key, a click, **Go live**, or blackout
+ends it at once. With reduced motion on, the pulse and flash are skipped for a gentle fade. It
+never plays during a show.
 
 ### Try an effect
 
@@ -178,7 +183,7 @@ The result says where it could not read the wall, as numbered spots. Point at on
 |---|---|---|
 | "Too-bright" | The camera saw pure white | Lower the exposure in the camera's own app if it has one, then scan again. For one glossy thing, press **Sharpen unsure spots** |
 | "Washed-out" | The room's light was stronger than the projector | Close the curtains or dim the lights, then scan again |
-| "Blurry" | The finest stripes were too soft to read | Focus the projector or the camera, or press **Sharpen unsure spots**. If pointing at the spot says "lit by bounced light", aim the projector more straight on or cover the wall that throws the light back |
+| "Blurry" | The finest stripes were too soft to read | Focus the projector or the camera, or press **Sharpen unsure spots**. If pointing at the spot says "light reaches here off a mirror or a shiny thing", aim the projector more straight on or cover the shiny surface that throws the light back |
 
 **Fix it with Claude** asks the [Co-Pilot](../interactive/co-pilot.md) to look at the scan, say what went wrong and propose
 changes. It needs an API key, and nothing changes before you say yes.
@@ -190,7 +195,7 @@ At the end of a scan lumap says whether a photo from another place is worth taki
 | It says | What to do |
 | --- | --- |
 | *One look was enough.* | Nothing |
-| Where to stand, and what that brings into view | Press **Take that look**. It opens [the walk around the room](several-cameras.md#walkaround) with this scan as its first look |
+| Where to stand, and what that brings into view | Press **Take one more look**. It opens [the walk around the room](several-cameras.md#walkaround) with this scan as its first look. If ignored for 20 seconds, the offer goes away and the scan stays kept |
 | That the camera only has to be turned | Turn it, then press **Scan once more** |
 | That corners are not sure, and no photo would help | Press **Set the corners by hand** |
 
@@ -280,7 +285,7 @@ When a scan finishes, the top of its card gives one of three words (with a short
 - **Usable** (`!`): the scan works, but part of the wall was missed, soft, washed out, or needed extra tries. Surfaces there may sit slightly off.
 - **Scan again** (`X`): under 15 % of the lit wall was read, contrast was too low (under 12 levels), or the closing check saw the camera or light change during the scan.
 
-Open **Scan details** under the verdict for the decoded share, contrast, lens residual, precision, suspect stripe pairs, and closing check.
+Open **Scan details** under the verdict for the decoded share, contrast, lens residual, precision, suspect stripe pairs, closing check, and error-map summary. Before a scan, if the checked camera sees fewer than 70,000 pixels on the lit wall, lumap warns that the scan will be coarse and offers **Scan anyway** or **I moved it, look again**; cameras running 2 s or more behind add *(longer than usual: this camera is slow)* to the time estimate.
 
 ## Automatic wall cut-outs
 

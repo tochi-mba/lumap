@@ -58,6 +58,17 @@ impl GivenUp {
             autosave::remove(file);
         }
     }
+
+    /// Queues deletion of them on `writer`, keeping FIFO order against earlier writes.
+    pub fn remove_unless_on_offer_with(
+        self,
+        on_offer: Option<&PathBuf>,
+        writer: &crate::disk_writer::DiskWriter,
+    ) {
+        for file in self.files.into_iter().filter(|f| Some(f) != on_offer) {
+            writer.remove(file);
+        }
+    }
 }
 
 impl Editor {
@@ -134,6 +145,9 @@ impl Editor {
         if !settled.safe {
             return Err(super::private_here::NOT_SAFE_YET.into());
         }
+        // Finish any queued background autosave before writing the real show file, so nothing
+        // older races with the save or the autosave cleanup that follows.
+        self.flush_disk_writer();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         // Another file's autosave is not this window's to delete: it is checked against that
@@ -195,8 +209,10 @@ impl Editor {
         let old_fb = self.autosave.fallback_path().map(Path::to_path_buf);
         let recovered = self.autosave.mark_recovered(Instant::now());
         if let Some(fb) = old_fb.filter(|p| p.is_file() && self.wrote_autosave(p)) {
-            autosave::remove(&fb);
+            self.disk_writer.remove(fb);
         }
+        // Ensure autosave removals finish before announcing "saved" so disk matches the status.
+        self.flush_disk_writer();
         self.kept.mark_folder_alive(path);
         self.status = if self.show_mode {
             SAVED_LIVE_NOTICE.into()
@@ -282,7 +298,7 @@ impl Editor {
             .chain(autosave::other_paths(path))
         {
             if auto.is_file() && self.wrote_autosave(&auto) {
-                autosave::remove(&auto);
+                self.disk_writer.remove(auto);
             }
         }
         if beside.is_file() {
@@ -295,14 +311,14 @@ impl Editor {
     /// autosave or save it has just written holds all of it, so only one is ever offered.
     fn drop_own_asides(&self, path: &Path) {
         for aside in self.own_asides(path) {
-            autosave::remove(&aside);
+            self.disk_writer.remove(aside);
         }
         for fb in autosave::fallback_autosave_path(path)
             .into_iter()
             .chain(autosave::fallback_session_paths(path))
         {
             if fb.is_file() && self.wrote_autosave(&fb) {
-                autosave::remove(&fb);
+                self.disk_writer.remove(fb);
             }
         }
     }
@@ -353,15 +369,11 @@ impl Editor {
         self.maybe_autosave(now)
     }
 
-    /// Attempts to write a fallback safety copy inside lumap's own settings folder when the
-    /// show's own folder cannot be written. Never overwrites another editor's safety copy.
-    fn write_fallback_autosave(&self) -> Result<PathBuf, String> {
-        let Some(path) = self.path.as_deref() else {
-            return Err("no settings folder fallback for an untitled draft".into());
-        };
-        let Some(mut fb) = autosave::fallback_autosave_path(path) else {
-            return Err("lumap's settings folder is not available".into());
-        };
+    /// Computes the fallback safety-copy path inside lumap's settings folder without overwriting
+    /// another editor's safety copy.
+    fn fallback_target(&self) -> Option<PathBuf> {
+        let path = self.path.as_deref()?;
+        let mut fb = autosave::fallback_autosave_path(path)?;
         if fb.is_file() && !self.wrote_autosave(&fb) {
             let name = fb
                 .file_name()
@@ -369,17 +381,15 @@ impl Editor {
                 .unwrap_or_default();
             fb = fb.with_file_name(format!("{name}.session-{}.autosave", self.autosave_id));
         }
-        let mut to_write = self.project.clone();
-        session_save::sanitize_for_save(self, &mut to_write);
-        autosave::write(&self.for_the_file(&to_write), &fb, &self.autosave_id)
-            .map_err(|e| e.to_string())?;
-        Ok(fb)
+        Some(fb)
     }
 
-    /// Writes the autosave file if one is due. Never retries every frame: a failing folder backs
-    /// off from 5 s doubling to 5 min and falls back to lumap's own settings folder.
-    /// Returns true when the primary autosave wrote.
+    /// Queues an autosave write if one is due, and drains finished writer outcomes every frame.
+    /// Never blocks the draw thread or retries every frame: a failing folder backs off from 5 s
+    /// doubling to 5 min and falls back to lumap's own settings folder.
+    /// Returns true when an autosave write was queued.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
+        self.poll_disk_writer(now);
         self.say_versions();
         // Nor while a rule is tried: what is only tried is not brought back as the show.
         let tried = self.rules.tried.is_some();
@@ -388,55 +398,21 @@ impl Editor {
             return false;
         }
         match self.write_autosave(now) {
-            Ok(wrote) => wrote,
+            Ok(queued) => queued,
             Err(e) => {
-                let opened_safety_copy = self
-                    .path
-                    .as_deref()
-                    .is_some_and(autosave::is_in_fallback_dir);
-                let (using_fallback, fb_path) = if opened_safety_copy {
-                    // Already in lumap's safety-copies folder: it could not be written either.
-                    (false, None)
-                } else {
-                    match self.write_fallback_autosave() {
-                        Ok(fb) => (true, Some(fb)),
-                        Err(fb_err) => {
-                            log::warn!("fallback autosave also failed: {fb_err}");
-                            (false, None)
-                        }
-                    }
-                };
-                if let Some(path) = self.path.clone() {
-                    self.kept.mark_folder_dead(&path);
+                let notice = autosave::BOTH_FAILED_NOTICE;
+                if matches!(
+                    self.autosave.record_failure(now, notice.into(), false, None),
+                    autosave::FailureEvent::Started
+                ) {
+                    log::warn!(
+                        event = lumap_core::flight::AUTOSAVE_FAILED,
+                        why = e.as_str();
+                        "autosave failed before queueing: {e}"
+                    );
+                    self.problem(notice);
                 }
-                let notice = if using_fallback {
-                    autosave::FALLBACK_NOTICE
-                } else {
-                    autosave::BOTH_FAILED_NOTICE
-                };
-                match self
-                    .autosave
-                    .record_failure(now, notice.into(), using_fallback, fb_path)
-                {
-                    autosave::FailureEvent::Started => {
-                        log::warn!(
-                            event = lumap_core::flight::AUTOSAVE_FAILED,
-                            why = e.as_str(),
-                            fallback = using_fallback;
-                            "autosave failed, backing off: {e}"
-                        );
-                        self.problem(notice);
-                    }
-                    autosave::FailureEvent::ReachedMax => {
-                        log::warn!(
-                            event = lumap_core::flight::AUTOSAVE_FAILED,
-                            wait_secs = autosave::MAX_BACKOFF.as_secs();
-                            "autosave wait reached maximum (5 min): {e}"
-                        );
-                    }
-                    autosave::FailureEvent::Waiting => {}
-                }
-                self.status = format!("autosave failed: {notice}");
+                self.status = crate::disk_writer::safety_copy_failed_status(&e);
                 false
             }
         }
@@ -510,66 +486,46 @@ impl Editor {
         }
         let mut to_write = self.project.clone();
         session_save::sanitize_for_save(self, &mut to_write);
-        autosave::write(&self.for_the_file(&to_write), &auto, &self.autosave_id)
-            .map_err(|e| e.to_string())?;
-        if in_fallback {
-            let folder_name = auto
-                .parent()
-                .and_then(Path::file_name)
-                .map_or(autosave::FALLBACK_DIR_NAME, |n| {
-                    n.to_str().unwrap_or(autosave::FALLBACK_DIR_NAME)
-                });
-            let recovered = self.autosave.mark_recovered(now);
-            if recovered {
-                log::info!(
-                    event = lumap_core::flight::AUTOSAVE_SAVED,
-                    draft = false;
-                    "autosave recovered in {folder_name}"
-                );
-            }
-            self.status = autosave::safety_copy_autosaved_notice(folder_name);
-            self.autosaved = Some(auto);
-            crate::scan::takes::written(self);
-            return Ok(true);
-        }
-        if let Some(path) = self.path.clone() {
-            self.drop_own_asides(&path);
-            self.kept.mark_folder_alive(&path);
-            for fb in autosave::fallback_autosave_path(&path)
+        let file = self.for_the_file(&to_write);
+        let cleanup = if in_fallback {
+            Vec::new()
+        } else if let Some(path) = self.path.as_deref() {
+            let mut old = self.own_asides(path);
+            for fb in autosave::fallback_autosave_path(path)
                 .into_iter()
-                .chain(autosave::fallback_session_paths(&path))
+                .chain(autosave::fallback_session_paths(path))
             {
                 if fb.is_file() && self.wrote_autosave(&fb) {
-                    autosave::remove(&fb);
+                    old.push(fb);
                 }
             }
-        }
-        let recovered = self.autosave.mark_recovered(now);
-        if recovered {
-            log::info!(
-                event = lumap_core::flight::AUTOSAVE_SAVED,
-                draft = self.path.is_none();
-                "autosave recovered"
-            );
-            self.status = autosave::SAVED_STATUS.into();
+            old
         } else {
-            log::info!(
-                event = lumap_core::flight::AUTOSAVE_SAVED,
-                draft = self.path.is_none();
-                "the show was saved by itself"
-            );
+            Vec::new()
+        };
+        let fallback = (!in_fallback)
+            .then(|| self.fallback_target())
+            .flatten();
+        // Record the target immediately so a subsequent `drop_autosave` before the writer finishes
+        // queues an ordered `RemoveOwned` behind this write instead of missing it.
+        if self.autosaved.is_none() {
+            self.autosaved = Some(auto.clone());
         }
-        // A set-aside autosave that was brought back lives on in this one now.
-        if let Some(before) = self.autosaved.replace(auto) {
-            let aside = self.path.as_deref().is_some_and(|p| {
-                autosave::is_replaced(p, &before) || autosave::is_other(p, &before)
-            });
-            if aside && self.autosaved.as_ref() != Some(&before) && self.wrote_autosave(&before) {
-                autosave::remove(&before);
-            }
-        }
-        // The draft may be brought back: the scans it names are never removed.
-        crate::scan::takes::written(self);
+        self.autosave.mark_queued(now);
+        self.disk_writer
+            .enqueue(crate::disk_writer::WriteJob::Autosave(
+                crate::disk_writer::AutosaveJob {
+                    project: Box::new(file),
+                    target: auto,
+                    writer_id: self.autosave_id.clone(),
+                    show_path: self.path.clone(),
+                    in_fallback,
+                    fallback,
+                    cleanup,
+                    queued_at: now,
+                    immediate: false,
+                },
+            ));
         Ok(true)
     }
 
@@ -810,13 +766,14 @@ impl Editor {
         }
     }
 
-    /// Declines the autosave on offer and deletes it.
+    /// Declines the autosave on offer and queues its deletion on the writer thread.
     pub fn discard_recovery(&mut self) {
         // The file itself, not the one beside the open show: a show never saved has its draft
         // in the settings folder.
         if let Some(auto) = self.recovery.take() {
-            autosave::remove(&auto);
-            if autosave::draft_autosave_path().as_ref() == Some(&auto) {
+            let is_draft = autosave::draft_autosave_path().as_ref() == Some(&auto);
+            self.disk_writer.remove(auto);
+            if is_draft {
                 self.here_draft_gone();
             }
         }
@@ -824,11 +781,17 @@ impl Editor {
 
     /// Deletes the autosave holding this editor's edits, now that they are saved or were given
     /// up on purpose. One that is on offer again stays, and so does one another window or lumap
-    /// has written over since (see [`Self::wrote_autosave`]).
+    /// has written over since (see [`Self::wrote_autosave`]). Queued on the FIFO writer so a
+    /// delete never overtakes a write before it.
     pub fn drop_autosave(&mut self) {
         if let Some(auto) = self.autosaved.take() {
-            if self.recovery.as_ref() != Some(&auto) && self.wrote_autosave(&auto) {
-                autosave::remove(&auto);
+            if self.recovery.as_ref() != Some(&auto) {
+                let expected = self
+                    .autosave_adopted
+                    .as_ref()
+                    .filter(|(adopted, _)| *adopted == auto)
+                    .map_or_else(|| Some(self.autosave_id.clone()), |(_, m)| m.clone());
+                self.disk_writer.remove_owned(auto, expected);
                 if self.path.is_none() {
                     self.here_draft_gone();
                 }
@@ -841,7 +804,7 @@ impl Editor {
                 .chain(autosave::fallback_session_paths(&path))
             {
                 if fb.is_file() && self.wrote_autosave(&fb) {
-                    autosave::remove(&fb);
+                    self.disk_writer.remove(fb);
                 }
             }
         }

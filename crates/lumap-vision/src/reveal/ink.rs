@@ -235,7 +235,7 @@ impl Pen<'_> {
             stroke(
                 out,
                 &at,
-                3.2 * self.scale,
+                (3.2 * self.scale).max(1.8),
                 SIGNAL,
                 there * k.max(finish),
                 hot,

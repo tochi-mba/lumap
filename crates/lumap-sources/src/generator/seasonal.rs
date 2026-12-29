@@ -10,8 +10,10 @@ use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
-/// How many petals drift across the picture.
-const PETALS: usize = 40;
+/// How many petals drift down from the branch.
+const PETALS: usize = 30;
+/// Largest unscaled petal radius (in square measure).
+const PETAL_MAX_SIZE: f64 = 0.048;
 /// How far past each edge (in `0..1` of the picture) a petal or a lantern goes before it comes
 /// round again: further than either ever reaches, so none is seen to jump.
 const WRAP: f64 = 0.12;
@@ -59,36 +61,44 @@ fn drift(start: f64, speed: f64, t: f64) -> f64 {
     (start + t * speed).rem_euclid(1.0 + 2.0 * WRAP) - WRAP
 }
 
-/// Cherry blossom petals tumbling down and across the picture: each a small pink oval with a
-/// notch at its tip, turning and flipping as it falls, nearer ones bigger and brighter. A beat
-/// is a gust that swells them for a moment.
+/// Cherry branch curving from the upper-left with side twigs and open five-petal blossoms,
+/// plus bigger notched petals tumbling down and right from the branch. A beat is a gust that
+/// swells the petals and brightens the blossoms for a moment.
 fn petals(t: f64, c: &Canvas, hit: f64) -> Vec<[f64; 3]> {
     let mut dots = c.dots();
+    draw_cherry_branch(&mut dots, t, c, hit);
     for k in 0..PETALS as i64 {
-        let near = 0.55 + 0.45 * hash(k, 83, 6);
-        let size = (0.016 + 0.01 * hash(k, 79, 5)) * near * (1.0 + 0.25 * hit);
+        let near = 0.58 + 0.42 * hash(k, 83, 6);
+        let size = (0.030 + (PETAL_MAX_SIZE - 0.030) * hash(k, 79, 5)) * near * (1.0 + 0.25 * hit);
+        // Spawn petals along the branch curve and drift smoothly downward and right.
+        let spawn_u = 0.08 + 0.50 * hash(k, 61, 1);
+        let branch_v = 0.17 + 0.12 * (spawn_u * 2.2).sin();
+        let speed_y = 0.038 + 0.026 * hash(k, 73, 4);
+        let speed_x = 0.022 + 0.020 * hash(k, 71, 3);
+        let life = (hash(k, 67, 2) + t * speed_y / 0.90).fract();
         let at = (
-            drift(hash(k, 61, 1), 0.025 + 0.02 * hash(k, 71, 3), t),
-            drift(hash(k, 67, 2), 0.035 + 0.025 * hash(k, 73, 4), t),
+            spawn_u + life * (speed_x / speed_y) * 0.52 + 0.022 * (life * TAU + k as f64).sin(),
+            branch_v + life * 0.86,
         );
-        let spin = t * (0.6 + 0.8 * hash(k, 89, 7)) + hash(k, 97, 8) * TAU;
+        let fade = smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.84, life);
+        let spin = t * (0.55 + 0.75 * hash(k, 89, 7)) + hash(k, 97, 8) * TAU;
         let (s, co) = spin.sin_cos();
-        let flip = 0.3
-            + 0.7
-                * (t * (0.9 + hash(k, 101, 9)) + hash(k, 103, 10) * TAU)
+        let flip = 0.34
+            + 0.66
+                * (t * (0.85 + hash(k, 101, 9)) + hash(k, 103, 10) * TAU)
                     .cos()
                     .abs();
-        let (long, short) = (size, size * 0.62 * flip);
-        let bright = near * (0.85 + 0.15 * (t * 1.3 + k as f64).sin());
+        let (long, short) = (size, size * 0.78 * flip);
+        let bright = near * fade * (0.86 + 0.14 * (t * 1.2 + k as f64).sin());
         let px = c.px;
-        c.around(at, (1.1 * size, 1.1 * size), |i, dx, dy| {
+        c.around(at, (1.15 * size, 1.15 * size), |i, dx, dy| {
             let (lx, ly) = (dx * co + dy * s, dy * co - dx * s);
             let e = (lx / long).powi(2) + (ly / short).powi(2);
             if e >= 1.5 {
                 return;
             }
             let body = cover((1.0 - e.sqrt()) * short, px);
-            let notch = cover(0.18 * long - (lx - long).hypot(ly), px);
+            let notch = cover(0.20 * long - (lx - long).hypot(ly), px);
             let lit = body * (1.0 - notch) * bright;
             if lit <= 0.0 {
                 return;
@@ -96,11 +106,72 @@ fn petals(t: f64, c: &Canvas, hit: f64) -> Vec<[f64; 3]> {
             let heart = (1.0 - e).max(0.0);
             let d = &mut dots[i];
             d[0] += lit;
-            d[1] += lit * (0.62 + 0.25 * heart);
-            d[2] += lit * (0.74 + 0.15 * heart);
+            d[1] += lit * (0.64 + 0.24 * heart);
+            d[2] += lit * (0.76 + 0.16 * heart);
         });
     }
     dots
+}
+
+/// Draws the cherry branch (entering softly from the upper-left) and swaying five-petal
+/// blossoms along its boughs.
+fn draw_cherry_branch(dots: &mut [[f64; 3]], t: f64, c: &Canvas, hit: f64) {
+    let sway = 0.008 * (t * 0.65).sin();
+    let pt = |u: f64, v: f64| ((u - 0.5) * c.ax, (v - 0.5) * c.ay);
+    let segments = [
+        (pt(0.03, 0.22), pt(0.24, 0.21 + sway * 0.4), 0.013),
+        (pt(0.24, 0.21 + sway * 0.4), pt(0.46, 0.27 + sway), 0.010),
+        (pt(0.46, 0.27 + sway), pt(0.62, 0.22 + sway * 1.3), 0.0065),
+        (pt(0.26, 0.22 + sway * 0.5), pt(0.36, 0.35 + sway * 1.1), 0.006),
+        (pt(0.39, 0.25 + sway * 0.8), pt(0.50, 0.14 + sway * 1.2), 0.0055),
+    ];
+    for (a, b, rad) in segments {
+        let lo_u = ((a.0.min(b.0) - rad) / c.ax + 0.5).clamp(0.0, 1.0);
+        let hi_u = ((a.0.max(b.0) + rad) / c.ax + 0.5).clamp(0.0, 1.0);
+        let lo_v = ((a.1.min(b.1) - rad) / c.ay + 0.5).clamp(0.0, 1.0);
+        let hi_v = ((a.1.max(b.1) + rad) / c.ay + 0.5).clamp(0.0, 1.0);
+        let pad = 2.0 * c.px;
+        let mid = ((lo_u + hi_u) * 0.5, (lo_v + hi_v) * 0.5);
+        let reach = ((hi_u - lo_u) * 0.5 * c.ax + pad, (hi_v - lo_v) * 0.5 * c.ay + pad);
+        let px = c.px;
+        c.around(mid, reach, |i, dx, dy| {
+            let (wx, wy) = (dx + (mid.0 - 0.5) * c.ax, dy + (mid.1 - 0.5) * c.ay);
+            let d = off_line(wx, wy, a, b);
+            let w = cover(rad - d, px);
+            if w > 0.0 {
+                let p = &mut dots[i];
+                p[0] = p[0].max(0.28 * w);
+                p[1] = p[1].max(0.18 * w);
+                p[2] = p[2].max(0.17 * w);
+            }
+        });
+    }
+    let blooms = [
+        (0.17, 0.21 + sway * 0.3, 0.036),
+        (0.32, 0.24 + sway * 0.6, 0.032),
+        (0.35, 0.34 + sway * 1.1, 0.030),
+        (0.49, 0.15 + sway * 1.2, 0.028),
+        (0.57, 0.23 + sway * 1.3, 0.034),
+    ];
+    let gain = 0.88 + 0.18 * hit;
+    for (u, v, rad) in blooms {
+        let px = c.px;
+        c.around((u, v), (rad * 1.2, rad * 1.2), |i, dx, dy| {
+            let r = dx.hypot(dy);
+            if r > rad * 1.15 {
+                return;
+            }
+            let lobe = 0.58 + 0.42 * (5.0 * dy.atan2(dx) + t * 0.15).cos().abs();
+            let cov = cover(rad * lobe - r, px);
+            if cov > 0.0 {
+                let core = smoothstep(rad * 0.32, 0.0, r);
+                let d = &mut dots[i];
+                d[0] = (d[0] + cov * gain).min(1.0);
+                d[1] = (d[1] + cov * gain * (0.64 + 0.28 * core)).min(1.0);
+                d[2] = (d[2] + cov * gain * (0.78 + 0.10 * core)).min(1.0);
+            }
+        });
+    }
 }
 
 /// Sky lanterns rising at three depths, far ones small, dim and slow: each a glowing paper
@@ -244,9 +315,30 @@ mod tests {
                 }
             }
         }
-        let biggest_petal = 1.1 * 0.026 * 1.25;
+        let biggest_petal = 1.15 * PETAL_MAX_SIZE * 1.25;
         let biggest_lantern = 3.2 * LANTERNS[2].1;
         assert!(biggest_petal < WRAP && biggest_lantern < WRAP);
+    }
+
+    #[test]
+    fn cherry_blossoms_have_a_branch_and_bigger_petals() {
+        let f = render_sized(GeneratorKind::CherryDrift, 2.0, WHITE, 256, 256);
+        // The branch and blossoms light the upper-left area inside the border.
+        let branch_lit = (24..104)
+            .flat_map(|y| (24..160).map(move |x| (x, y)))
+            .map(|(x, y)| f.pixel(x, y)[0])
+            .filter(|&r| r > 40)
+            .count();
+        assert!(branch_lit > 200, "expected blossoming branch: {branch_lit}");
+        // Single petals below the branch are visibly larger than rice grains (at least 6 px wide).
+        let petal_px = (120..240)
+            .map(|y| {
+                let f = &f;
+                (0..256).filter(move |&x| f.pixel(x, y)[0] > 80).count()
+            })
+            .max()
+            .unwrap_or(0);
+        assert!(petal_px >= 6, "petals too small: {petal_px} px across");
     }
 
     #[test]

@@ -32,7 +32,8 @@ fn pet_controls(
     ui.separator();
     let mut next = cfg.clone();
     let look = super::pet_look_ui::look_controls(ui, editor, &mut next);
-    let (mut changed, mut discrete) = (look.changed, look.discrete);
+    let ch = super::pet_character_ui::controls(ui, editor, id, &mut next);
+    let (mut changed, mut discrete) = (look.changed || ch.changed, look.discrete);
     egui::ComboBox::from_label("Pose")
         .selected_text(next.pose.label())
         .show_ui(ui, |ui| {
@@ -105,10 +106,10 @@ fn pet_controls(
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
     }
-    if look.named {
+    if look.named || ch.named {
         editor.commit();
     }
-    for r in look.dragged.iter().chain([&patrol_r]) {
+    for r in look.dragged.iter().chain(ch.dragged.iter()).chain([&patrol_r]) {
         finish_drag(editor, r);
     }
     finish_drag(editor, &pos_r);

@@ -36,8 +36,11 @@ Settings turns it off.
 
 ## How long an answer counts
 
-An answer counts while the camera stands where it stood. Move it and the card says **Sees the wall: not checked**
-after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.
+An answer counts while the camera stands where it stood and the same physical display stands in the projector's place.
+A renamed display with the same hardware identity keeps its answer. If another display of the same size takes its place,
+the answer is dropped. Legacy answers saved without a display identity are never trusted for beam masks or dimming
+around people until you check again. Move the camera and the card says **Sees the wall: not checked** after two seconds;
+put it back and the answer returns. Answers are kept beside the show's scans.
 
 ## What a camera is for
 

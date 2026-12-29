@@ -5,6 +5,7 @@
 //! and soft parallelism/squareness wishes that saturate so genuinely skewed perspective shapes
 //! are never overridden. Keeps the runner-up rival whenever the margin is close.
 
+use super::corner::{intersect_lines_with_cov, CornerOutcome, LineSpec};
 use super::fit::FittedLine;
 use super::FittedSide;
 use lumap_core::geom::Vec2;
@@ -45,8 +46,19 @@ fn unit(v: Vec2) -> Vec2 {
     }
 }
 
+fn fitted_line_spec(line: &FittedLine) -> LineSpec {
+    let normal = Vec2::new(-line.dir.y, line.dir.x);
+    let sigma = line.sigma_px.max(0.0);
+    LineSpec {
+        angle: normal.y.atan2(normal.x),
+        offset: normal.dot(line.point),
+        var_angle: 0.0,
+        var_offset: sigma * sigma,
+    }
+}
+
 /// Resolves the 4 corner crossings for a candidate selection, returning `None` if lines do not
-/// form a valid convex-consistent quad matching the input winding.
+/// form a valid convex-consistent quad matching the input winding or meet under 15 degrees.
 fn resolve_corners(
     lines: &[FittedLine; 4],
     picked: [Option<usize>; 4],
@@ -60,11 +72,15 @@ fn resolve_corners(
             out[i] = input_corners[i];
             continue;
         }
-        let hit = lines[prev].intersect(&lines[i])?;
-        if hit.distance(input_corners[i]) > max_move {
+        let a = fitted_line_spec(&lines[prev]);
+        let b = fitted_line_spec(&lines[i]);
+        let CornerOutcome::Crossed(est) = intersect_lines_with_cov(&a, &b) else {
+            return None;
+        };
+        if est.point.distance(input_corners[i]) > max_move {
             return None;
         }
-        out[i] = hit;
+        out[i] = est.point;
     }
     let turn = |c: &[Vec2; 4], i: usize| {
         let (p, q, r) = (c[(i + 3) % 4], c[i], c[(i + 1) % 4]);

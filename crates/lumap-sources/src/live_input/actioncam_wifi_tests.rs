@@ -702,3 +702,21 @@ User profiles
         vec!["HomeWifi".to_string(), "ZC_M11_0123456789ab".to_string()]
     );
 }
+
+#[test]
+fn wait_for_join_recognises_localized_connected_state() {
+    let german = "\
+    Name                   : Wi-Fi 2
+    Status                 : verbunden
+    SSID                   : ZC_M11_0123456789ab
+";
+    let res = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_secs(1),
+        std::time::Duration::from_millis(400),
+        || Ok(adapters_from_netsh(german, ADDR_ZC)),
+        |_| {},
+    );
+    assert!(res.is_ok(), "localized connected state must match: {res:?}");
+}

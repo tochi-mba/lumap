@@ -16,6 +16,7 @@ mod lattice;
 mod library;
 mod looks;
 mod nature;
+mod plasma_radar;
 mod scenes;
 mod scenes_odyssey;
 mod scratch;
@@ -40,7 +41,6 @@ use lattice::Lattice;
 use lumap_core::project::{
     FitMode, GeneratorKind, Playback, SourceKind, STROBE_FLASHES_PER_SECOND,
 };
-use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Side length of a generated frame that is square.
@@ -175,6 +175,7 @@ fn uses_shared_glow(kind: GeneratorKind) -> bool {
     matches!(
         kind,
         GeneratorKind::Fire
+            | GeneratorKind::FlameOrgan
             | GeneratorKind::Candle
             | GeneratorKind::HearthEmbers
             | GeneratorKind::SolarNebula
@@ -227,18 +228,13 @@ pub fn render_sized(
     if let Some(frame) = moving(kind, t, c, color, AudioPulse::QUIET) {
         return finish_frame(kind, frame);
     }
-    if let Some(frame) = fitted::scene(kind, c, |art| looks::render(kind, t, art, color)) {
-        return finish_frame(kind, frame);
+    if let Some(frame) =
+        fitted::scene(kind, c, |art| looks::render(kind, t, art, color).map(|f| finish_frame(kind, f)))
+    {
+        return frame;
     }
     let frame = match kind {
-        GeneratorKind::Plasma => c.shade(color, move |x, y| {
-            let (u, v) = c.uv(x, y);
-            let s = (u * 8.0 + t).sin()
-                + (v * 6.0 - t * 1.3).sin()
-                + ((u + v) * 5.0 + t * 0.7).sin()
-                + ((u * u + v * v).sqrt() * 9.0 - t * 2.0).sin();
-            s.mul_add(0.125, 0.5)
-        }),
+        GeneratorKind::Plasma => plasma_radar::plasma(t, c, color),
         GeneratorKind::Noise => c.shade(color, move |x, y| {
             let (u, v) = c.uv(x, y);
             value_noise(u * 6.0, v * 6.0, t * 0.8)
@@ -251,28 +247,7 @@ pub fn render_sized(
             let on = (t * f64::from(STROBE_FLASHES_PER_SECOND)).rem_euclid(1.0) < 0.5;
             Frame::solid(2, 2, tint_px(if on { 1.0 } else { 0.0 }, color))
         }
-        GeneratorKind::Radar => {
-            let sweep = (t * 1.5).rem_euclid(TAU);
-            // A range ring every tenth of the dish, never thinner than the pixels can show.
-            let ring_half = 0.004_f64.max(0.75 * c.px);
-            c.shade(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let (dx, dy) = c.sq(u, v);
-                let r = dx.hypot(dy);
-                let dish = cover(0.5 - r, c.px);
-                if dish <= 0.0 {
-                    return 0.0;
-                }
-                let angle = dy.atan2(dx).rem_euclid(TAU);
-                let behind = (sweep - angle).rem_euclid(TAU) / TAU;
-                // The beam's leading edge, a pixel wide along its arc instead of a staircase.
-                let ahead = TAU * (1.0 - behind) * r;
-                let lead = (1.0 - ahead / c.px).clamp(0.0, 1.0);
-                let from_ring = ((r * 10.0 + 0.5).rem_euclid(1.0) - 0.5).abs() / 10.0;
-                let ring = 0.25 * cover(ring_half - from_ring, c.px);
-                (((1.0 - behind).powi(3) + lead) * 0.9 + ring) * dish
-            })
-        }
+        GeneratorKind::Radar => plasma_radar::radar(t, c, color),
         GeneratorKind::GridPulse => {
             let pulse = (t * 2.0).sin().mul_add(0.5, 0.5);
             c.shade(color, move |x, y| {
@@ -303,7 +278,6 @@ fn moving(
         .or_else(|| seasonal::render(kind, t, c, color, pulse))
         .or_else(|| big_days::render(kind, t, c, color, pulse, big_days::Told::default()))
         .or_else(|| library::render(kind, t, c, color, pulse))
-        .map(|frame| finish_frame(kind, frame))
 }
 
 /// Renders a pattern as [`render_sized`] does, moving with the music as `pulse` says. Given
@@ -425,6 +399,8 @@ pub struct GeneratorSource {
     hour: Option<ShowHour>,
     /// What only *Sing to the door* needs: what it hears, and its grains.
     singer: sing::Singer,
+    /// Smoothed 16-band loudness kept by *Flame organ* so its draw call stays pure.
+    organ: library::OrganState,
 }
 
 impl GeneratorSource {
@@ -455,6 +431,7 @@ impl GeneratorSource {
             audio_reactive: false,
             pulse: AudioPulse::QUIET,
             singer: sing::Singer::default(),
+            organ: library::OrganState::default(),
         }
     }
 
@@ -601,6 +578,28 @@ impl FrameSource for GeneratorSource {
             let next = Arc::new(if self.kind == GeneratorKind::SingToTheDoor {
                 let speed = self.kind.safe_speed(self.speed);
                 self.singer.frame(phase, speed, pulse, (w, h), self.color)
+            } else if self.kind == GeneratorKind::FlameOrgan {
+                let bands = if self.audio_reactive {
+                    let smoothed = self.organ.advance(t, pulse);
+                    self.organ.has_energy().then_some(smoothed)
+                } else {
+                    None
+                };
+                finish_frame(
+                    self.kind,
+                    library::draw_flame_organ(
+                        phase,
+                        Canvas::new(w, h),
+                        self.color,
+                        if self.audio_reactive {
+                            pulse
+                        } else {
+                            AudioPulse::QUIET
+                        },
+                        bands,
+                        self.dial,
+                    ),
+                )
             } else if let Some(frame) =
                 big_days::render(self.kind, phase, Canvas::new(w, h), self.color, pulse, told)
             {
@@ -687,6 +686,10 @@ impl FrameSource for GeneratorSource {
     }
     fn set_audio_bands(&mut self, bands: Option<Bands>) {
         self.singer.bands = bands;
+        self.organ.set_bands(bands);
+        if self.kind == GeneratorKind::FlameOrgan {
+            self.last_t = None;
+        }
     }
     fn set_place(&mut self, id: &str, round: bool) {
         self.singer.set_place(id, round);

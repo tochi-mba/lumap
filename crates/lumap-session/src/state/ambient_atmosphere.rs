@@ -62,11 +62,27 @@ pub fn lay_atmosphere_when(
     sharp: &dyn Fn(&str) -> Sharpness,
     when: When,
 ) -> usize {
-    let surfaces: Vec<String> = p.surfaces.iter().map(|s| s.id.clone()).collect();
-    let Some(primary) = surfaces.first().cloned() else {
+    let cards = lumap_core::autoshow::surface_cards(p);
+    let parts = lumap_core::autoshow::cast_surfaces(&cards);
+    lay_atmosphere_with_parts(p, preset, sharp, when, &parts)
+}
+
+/// Like [`lay_atmosphere_when`], assigning backdrop and widgets from scan-informed
+/// [`lumap_core::autoshow::SurfacePart`]s so hidden and `KeepDark` surfaces stay unused.
+pub fn lay_atmosphere_with_parts(
+    p: &mut Project,
+    preset: AmbientPreset,
+    sharp: &dyn Fn(&str) -> Sharpness,
+    when: When,
+    parts: &std::collections::BTreeMap<String, lumap_core::autoshow::SurfacePart>,
+) -> usize {
+    let cards = lumap_core::autoshow::surface_cards(p);
+    let recipe = preset.recipe();
+    let plan = lumap_core::ambient::design::assign_atmosphere(&cards, parts, recipe.widgets.len());
+    let Some(primary) = plan.backdrop else {
         return 0;
     };
-    let recipe = preset.recipe();
+    let surfaces: Vec<String> = p.surfaces.iter().map(|s| s.id.clone()).collect();
     p.ambient.pieces.clear();
     p.ambient.enabled = true;
     p.ambient.adapt_to_room_light = true;
@@ -91,11 +107,9 @@ pub fn lay_atmosphere_when(
         when,
     );
 
-    // The widgets: on the other surfaces in turn, or all on the one there is.
-    let others = &surfaces[1..];
+    // Deal widgets to the planned surfaces (reading places first, never KeepDark/hidden).
     let mut on: HashMap<&str, Vec<Placed>> = HashMap::new();
-    for (i, w) in recipe.widgets.iter().enumerate() {
-        let target = others.get(i % others.len().max(1)).unwrap_or(&primary);
+    for (w, target) in recipe.widgets.iter().zip(&plan.widgets) {
         on.entry(target.as_str()).or_default().push(*w);
     }
     for surface in &surfaces {
@@ -303,6 +317,7 @@ impl Editor {
     pub fn apply_ambient_preset_by(&mut self, preset: AmbientPreset, by_hand: bool) -> bool {
         let sharp = self.surface_sharpness();
         let sharp = move |s: &str| sharp.get(s).cloned().unwrap_or_else(Sharpness::flat);
+        let parts = self.surface_parts();
         let when = self.atmosphere_when();
         let label = format!("Apply {} atmosphere", preset.label());
         self.commit();
@@ -321,7 +336,7 @@ impl Editor {
             done
         } else {
             self.edit_ambient_named(&label, |p| {
-                lay_atmosphere_when(p, preset, &sharp, when);
+                lay_atmosphere_with_parts(p, preset, &sharp, when, &parts);
             });
             true
         };
@@ -525,37 +540,61 @@ impl Editor {
         }
     }
 
-    pub(super) fn save_takeover(&self) {
+    /// Seconds to wait after the last override fader update before queueing `ambient-override.toml`.
+    const TAKEOVER_SETTLE_SECS: f64 = 1.0;
+
+    /// Schedules a debounced override save so moving a fader writes once after settling.
+    pub(super) fn schedule_takeover_save(&mut self, now: f64) {
+        self.presence.takeover_save_due = Some(now + Self::TAKEOVER_SETTLE_SECS);
+    }
+
+    /// Immediately queues any pending debounced override save (called on close/flush).
+    pub(super) fn flush_takeover_save(&mut self) {
+        if self.presence.takeover_save_due.is_some() {
+            self.queue_takeover_save();
+        }
+    }
+
+    /// Queues writing or removing `ambient-override.toml` on the background writer thread.
+    pub(super) fn queue_takeover_save(&mut self) {
+        self.presence.takeover_save_due = None;
         let Some(path) = self.override_file_path() else {
             return;
         };
-        let Some(t) = &self.presence.takeover else {
-            let _ = std::fs::remove_file(&path);
-            return;
-        };
-        let override_level = match &t.kind {
-            TakeoverKind::Brightness { .. } => Some(self.project.ambient.level),
-            _ if t.previous_level.is_some() => Some(self.project.ambient.level),
-            _ => None,
-        };
-        let persisted = PersistedTakeover {
-            why: t.why.clone(),
-            kind: t.kind.clone(),
-            previous_level: t.previous_level,
-            override_level,
-            end: t.end,
-            until_part: t.until_part.clone(),
-            until_unix_secs: t.until_unix_secs,
-            started_unix_secs: t.started_unix_secs,
-        };
-        match toml::to_string_pretty(&persisted) {
-            Ok(raw) => {
-                if let Err(e) = crate::settings::write_whole(&path, &raw) {
-                    log::warn!("ambient override save: {e}");
+        let contents = match &self.presence.takeover {
+            None => None,
+            Some(t) => {
+                let override_level = match &t.kind {
+                    TakeoverKind::Brightness { .. } => Some(self.project.ambient.level),
+                    _ if t.previous_level.is_some() => Some(self.project.ambient.level),
+                    _ => None,
+                };
+                let persisted = PersistedTakeover {
+                    why: t.why.clone(),
+                    kind: t.kind.clone(),
+                    previous_level: t.previous_level,
+                    override_level,
+                    end: t.end,
+                    until_part: t.until_part.clone(),
+                    until_unix_secs: t.until_unix_secs,
+                    started_unix_secs: t.started_unix_secs,
+                };
+                match toml::to_string_pretty(&persisted) {
+                    Ok(raw) => Some(raw),
+                    Err(e) => {
+                        if !self.presence.takeover_save_warned {
+                            self.presence.takeover_save_warned = true;
+                            log::warn!("ambient override encode: {e}");
+                        }
+                        return;
+                    }
                 }
             }
-            Err(e) => log::warn!("ambient override encode: {e}"),
-        }
+        };
+        self.disk_writer
+            .enqueue(crate::disk_writer::WriteJob::Override(
+                crate::disk_writer::OverrideJob { path, contents },
+            ));
     }
 
     /// Loads any persisted manual override from `ambient-override.toml` beside the room file.
@@ -635,7 +674,7 @@ impl Editor {
             }
             _ => {}
         }
-        self.save_takeover();
+        self.queue_takeover_save();
         self.keep_room_ambient();
         if self.show_mode {
             self.keep_ambient_live();
@@ -645,6 +684,13 @@ impl Editor {
 
     pub(super) fn tick_takeover(&mut self, now: f64) {
         self.hydrate_takeover();
+        if self
+            .presence
+            .takeover_save_due
+            .is_some_and(|due| now >= due)
+        {
+            self.queue_takeover_save();
+        }
         if self.presence.takeover.is_none() {
             self.presence.last_level = Some(self.project.ambient.level);
             return;
@@ -745,10 +791,12 @@ impl Editor {
                 started_unix_secs: wall,
             });
         }
-        self.save_takeover();
         if fresh {
+            self.queue_takeover_save();
             self.send_override_feedback(true);
             self.invalidate_frame_scenes();
+        } else {
+            self.schedule_takeover_save(now);
         }
         true
     }
@@ -773,7 +821,7 @@ impl Editor {
             }
             TakeoverEnd::UntilISay => None,
         };
-        self.save_takeover();
+        self.queue_takeover_save();
         true
     }
 

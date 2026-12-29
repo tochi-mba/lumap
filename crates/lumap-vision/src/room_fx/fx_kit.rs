@@ -56,9 +56,19 @@ impl RoomEdges {
             return out;
         }
         let steps = (fields.steps_proj.data.len() == n).then_some(&fields.steps_proj);
+        let unreached = (fields.unreached_mask.data.len() == n).then_some(&fields.unreached_mask);
+        let unreached_edges =
+            (fields.unreached_edges.data.len() == n).then_some(&fields.unreached_edges);
+        let reach = (fields.reach.fade.data.len() == n).then_some(&fields.reach.fade);
         out.starts.push(0);
         for y in 0..h {
             for x in 0..w {
+                let inside_unreached = unreached.is_some_and(|m| m.get(x, y) >= 0.5)
+                    && unreached_edges.is_none_or(|e| e.get(x, y) < 0.5);
+                let outside_reach = reach.is_some_and(|r| r.get(x, y) <= 0.25);
+                if inside_unreached || outside_reach {
+                    continue;
+                }
                 let step = steps.map_or(0.0, |s| s.get(x, y));
                 let edge = share(1.6 - fields.edge_dt.get(x, y)).max(share(step));
                 if edge > 0.0 {
@@ -76,6 +86,40 @@ impl RoomEdges {
         let first = row.partition_point(|(x, _)| (*x as f32) < from);
         let last = row.partition_point(|(x, _)| *x as f32 <= to);
         &row[first..last.max(first)]
+    }
+}
+
+/// Clips rendered light against solid unreached occluder interiors (TV screens, curtains,
+/// cabinets) via [`RoomFields::projectable_at`], so glows and bloom never bleed inside them.
+/// Performs zero heap allocations.
+pub fn clip_unreached(out: &mut Rgba, fields: &RoomFields, respect_clutter: bool) {
+    let (w, h) = (out.width, out.height);
+    let n = w as usize * h as usize;
+    if n == 0
+        || fields.width != w
+        || fields.height != h
+        || out.data.len() != n * 4
+        || fields.unreached_mask.data.len() != n
+    {
+        return;
+    }
+    for y in 0..h {
+        let fy = y as f32 + 0.5;
+        for x in 0..w {
+            let i = y as usize * w as usize + x as usize;
+            let px = &mut out.data[i * 4..i * 4 + 4];
+            if px[3] == 0 || fields.unreached_mask.data[i] < 0.5 {
+                continue;
+            }
+            let keep = fields.projectable_at(x as f32 + 0.5, fy, respect_clutter);
+            if keep <= 1e-4 {
+                px.fill(0);
+            } else if keep < 1.0 {
+                for c in px.iter_mut() {
+                    *c = (f32::from(*c) * keep).round() as u8;
+                }
+            }
+        }
     }
 }
 
@@ -631,3 +675,7 @@ mod tests;
 #[cfg(test)]
 #[path = "kit_safety_tests.rs"]
 mod kit_safety_tests;
+
+#[cfg(test)]
+#[path = "kit_safety_more_tests.rs"]
+mod kit_safety_more_tests;

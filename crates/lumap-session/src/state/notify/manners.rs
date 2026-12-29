@@ -289,21 +289,120 @@ impl Editor {
     }
 
     /// `/ambient/friends` from a rule, a fader or a program: 1 turns it on. Only a person at
-    /// this computer or on the phone's Room page turns it off, so nothing automatic puts words
-    /// back on a wall with people in front of it.
+    /// this computer or on a paired Full/Room phone turns it off (D12), so nothing automatic
+    /// puts words back on a wall with people in front of it.
     pub(in crate::state) fn friends_control(&mut self, value: &ParamValue) -> bool {
+        use lumap_core::command::Actor;
+        use lumap_core::friends_guard::{
+            check_friends_param, CallerContext, GuardDecision, HumanCheckPolicy,
+        };
         match value.as_bool() {
             Some(true) => {
                 let _ = self.set_friends_here(true);
                 true
             }
-            // A button that is let go says 0 as well, so this is said, not logged.
+            // A button that is let go says 0 as well, so only refuse while it is on.
             Some(false) if self.friends_here() => {
-                self.status = "Friends are here stays on: turn it off here or on the phone.".into();
+                let caller = CallerContext::program(Actor::Osc, false);
+                if let GuardDecision::Deny { message, .. } =
+                    check_friends_param(0.0, &caller, HumanCheckPolicy::PairedPhoneOrLocal)
+                {
+                    self.status = message.into();
+                }
                 false
             }
             Some(false) => true,
             None => false,
+        }
+    }
+
+    /// Handles `/ambient/friends` from the phone remote under D12: any Full or Room link may
+    /// turn it on, while ending it requires a paired Full or Room phone.
+    pub(in crate::state) fn friends_from_remote(
+        &mut self,
+        value: &ParamValue,
+        asker: lumap_core::companion::rights::CompanionAsker,
+        who: Option<&str>,
+    ) -> Result<bool, String> {
+        use lumap_core::companion::rights::CompanionAsker;
+        use lumap_core::friends_guard::{
+            check_friends_param, CallerContext, GuardDecision, HumanCheckPolicy, PhoneProof,
+        };
+        use lumap_core::recording_consent::PhoneLinkRole;
+
+        let (role, proof) = if matches!(asker, CompanionAsker::Phone) && who.is_some() {
+            (PhoneLinkRole::Full, PhoneProof::PairedPhone)
+        } else if matches!(asker, CompanionAsker::GuestPhone) {
+            (PhoneLinkRole::Guest, PhoneProof::OneTapLink)
+        } else {
+            (PhoneLinkRole::Full, PhoneProof::OneTapLink)
+        };
+        let numeric = if value.as_bool() == Some(true) {
+            1.0
+        } else {
+            0.0
+        };
+        let caller = CallerContext::phone(role, proof);
+        match check_friends_param(numeric, &caller, HumanCheckPolicy::PairedPhoneOrLocal) {
+            GuardDecision::Allow => {
+                let here = value.as_bool().unwrap_or(true);
+                if proof == PhoneProof::PairedPhone {
+                    self.person_touched();
+                }
+                Ok(self.set_friends_here(here))
+            }
+            GuardDecision::Deny { message, .. } => {
+                self.status = message.into();
+                Err(message.into())
+            }
+            GuardDecision::AskAtComputer { prompt } => {
+                self.status = prompt.into();
+                Err(prompt.into())
+            }
+        }
+    }
+
+    /// Handles `POST /api/notify` under D12: `written: true` is trusted as a person's words
+    /// for the wall only when it arrived from a paired Full or Room phone without a custom color.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::state) fn notify_from_remote(
+        &mut self,
+        topic: String,
+        title: String,
+        body: String,
+        color: Option<[u8; 3]>,
+        written: bool,
+        asker: lumap_core::companion::rights::CompanionAsker,
+        who: Option<&str>,
+        now: f64,
+    ) -> Result<bool, String> {
+        use lumap_core::companion::rights::CompanionAsker;
+        use lumap_core::friends_guard::{is_paired_host_phone, CallerContext, PhoneProof};
+        use lumap_core::recording_consent::PhoneLinkRole;
+
+        let (role, proof) = if matches!(asker, CompanionAsker::Phone) && who.is_some() {
+            (PhoneLinkRole::Full, PhoneProof::PairedPhone)
+        } else if matches!(asker, CompanionAsker::GuestPhone) {
+            (PhoneLinkRole::Guest, PhoneProof::OneTapLink)
+        } else {
+            (PhoneLinkRole::Full, PhoneProof::OneTapLink)
+        };
+        let caller = CallerContext::phone(role, proof);
+        if color.is_some() || !written || !is_paired_host_phone(&caller) {
+            // A program or unpaired link: never trusted as words typed for the room.
+            let mut n = Notification::new(&topic, &title, &body);
+            n.color = color;
+            self.receive_notice(NoticeOrigin::Web, n, None, now);
+            Ok(true)
+        } else {
+            self.dispatch(
+                lumap_core::command::CommandEnvelope::new(
+                    lumap_core::command::Actor::PhoneRemote,
+                    lumap_core::command::Command::DispatchNotification { topic, title, body },
+                ),
+                now,
+            )
+            .map(|o| o.changed)
         }
     }
 
@@ -436,7 +535,309 @@ impl Missed {
     }
 }
 
+/// File in the settings folder holding per-computer companion hush, go-away, and talk policy.
+pub const COMPANION_MANNERS_FILE: &str = "companion-manners.toml";
+
+struct MannersEntry {
+    manners: lumap_core::companion::manners::CompanionManners,
+    saved: lumap_core::companion_hush::CompanionHushState,
+    path: Option<std::path::PathBuf>,
+    loaded: bool,
+}
+
+impl Default for MannersEntry {
+    fn default() -> Self {
+        Self {
+            manners: lumap_core::companion::manners::CompanionManners::default(),
+            saved: lumap_core::companion_hush::CompanionHushState::default_open(),
+            path: None,
+            loaded: false,
+        }
+    }
+}
+
+fn companion_manners_store(
+) -> &'static std::sync::Mutex<std::collections::HashMap<u64, MannersEntry>> {
+    static STORE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u64, MannersEntry>>,
+    > = std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn default_manners_path() -> Option<std::path::PathBuf> {
+    if crate::folders::TEST_SANDBOX {
+        return None;
+    }
+    let dir = crate::state::ambient_room::RoomAmbient::settings_dir();
+    (!dir.as_os_str().is_empty()).then(|| dir.join(COMPANION_MANNERS_FILE))
+}
+
+pub(super) fn now_unix_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().min(i64::MAX as u64) as i64)
+        .unwrap_or(0)
+}
+
+fn load_entry(entry: &mut MannersEntry, now_secs: f64, now_unix: i64, local_secs: Option<u32>) {
+    if entry.loaded {
+        return;
+    }
+    entry.loaded = true;
+    let path = entry.path.clone().or_else(default_manners_path);
+    entry.path.clone_from(&path);
+    let Some(path) = path else {
+        return;
+    };
+    let saved = match std::fs::read_to_string(&path) {
+        Ok(text) => lumap_core::companion_hush::CompanionHushState::load_optional(
+            Some(Ok(&text)),
+            now_unix,
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            lumap_core::companion_hush::CompanionHushState::load_optional(None, now_unix)
+        }
+        Err(e) => {
+            let msg = e.to_string();
+            log::warn!("companion manners file could not be read: {msg}");
+            lumap_core::companion_hush::CompanionHushState::load_optional(Some(Err(&msg)), now_unix)
+        }
+    };
+    if saved.failed_quiet_on_read {
+        log::warn!("{}", lumap_core::companion_hush::CORRUPT_QUIET_NOTE);
+    }
+    entry.saved = saved;
+    entry.manners.apply_hush_state(&entry.saved, now_secs, now_unix);
+    let rem = entry.saved.remaining_hush_secs(now_unix);
+    entry.manners.hush_until_wall_mins = if rem > 0 {
+        local_secs.map(|ls| (((u64::from(ls) + rem) / 60) % 1440) as u16)
+    } else {
+        None
+    };
+}
+
+fn save_entry(entry: &MannersEntry) {
+    let Some(path) = &entry.path else {
+        return;
+    };
+    match entry.saved.to_toml() {
+        Ok(text) => {
+            if let Err(why) = crate::settings::write_whole(path, &text) {
+                log::warn!("companion manners were not saved: {why}");
+            }
+        }
+        Err(why) => {
+            log::warn!("companion manners could not be serialized: {why}");
+        }
+    }
+}
+
+pub(in crate::state) fn with_manners<R>(
+    session_id: u64,
+    f: impl FnOnce(&lumap_core::companion::manners::CompanionManners) -> R,
+) -> R {
+    let Ok(mut guard) = companion_manners_store().lock() else {
+        return f(&lumap_core::companion::manners::CompanionManners::default());
+    };
+    let entry = guard.entry(session_id).or_default();
+    load_entry(entry, 0.0, now_unix_secs(), None);
+    f(&entry.manners)
+}
+
+pub(in crate::state) fn with_manners_mut<R>(
+    session_id: u64,
+    f: impl FnOnce(&mut lumap_core::companion::manners::CompanionManners) -> R,
+) -> R {
+    let Ok(mut guard) = companion_manners_store().lock() else {
+        let mut fallback = lumap_core::companion::manners::CompanionManners::default();
+        return f(&mut fallback);
+    };
+    let entry = guard.entry(session_id).or_default();
+    load_entry(entry, 0.0, now_unix_secs(), None);
+    f(&mut entry.manners)
+}
+
+pub(super) fn with_manners_saved<R>(
+    session_id: u64,
+    now_secs: f64,
+    local_secs: Option<u32>,
+    f: impl FnOnce(
+        &mut lumap_core::companion::manners::CompanionManners,
+        &mut lumap_core::companion_hush::CompanionHushState,
+    ) -> R,
+) -> R {
+    let Ok(mut guard) = companion_manners_store().lock() else {
+        let mut fallback = lumap_core::companion::manners::CompanionManners::default();
+        let mut saved = lumap_core::companion_hush::CompanionHushState::default_open();
+        return f(&mut fallback, &mut saved);
+    };
+    let entry = guard.entry(session_id).or_default();
+    load_entry(entry, now_secs, now_unix_secs(), local_secs);
+    let out = f(&mut entry.manners, &mut entry.saved);
+    save_entry(entry);
+    out
+}
+
+impl Editor {
+    /// Loads this session's saved per-computer companion manners at its current clock.
+    pub(super) fn ensure_manners_loaded(&self) {
+        let Ok(mut guard) = companion_manners_store().lock() else {
+            return;
+        };
+        let entry = guard.entry(self.session_id).or_default();
+        load_entry(
+            entry,
+            self.companion.turn_clock,
+            now_unix_secs(),
+            self.local_secs_since_midnight(),
+        );
+    }
+
+    /// Points this session's companion manners file at `dir/companion-manners.toml` and loads it.
+    pub fn use_companion_manners_in(&mut self, dir: &std::path::Path) {
+        self.use_companion_manners_in_at(dir, self.companion.turn_clock, now_unix_secs());
+    }
+
+    /// [`Self::use_companion_manners_in`] with explicit `(now_secs, now_unix)` for clock tests.
+    pub fn use_companion_manners_in_at(
+        &mut self,
+        dir: &std::path::Path,
+        now_secs: f64,
+        now_unix: i64,
+    ) {
+        let local_secs = self.local_secs_since_midnight();
+        let Ok(mut guard) = companion_manners_store().lock() else {
+            return;
+        };
+        let entry = guard.entry(self.session_id).or_default();
+        entry.path = Some(dir.join(COMPANION_MANNERS_FILE));
+        entry.loaded = false;
+        load_entry(entry, now_secs, now_unix, local_secs);
+    }
+
+    /// Hushes the companion at `(now_secs, now_unix)` and persists the wall-clock expiry.
+    pub fn hush_companion_at_unix(
+        &mut self,
+        duration_secs: f64,
+        now_secs: f64,
+        local_secs_since_midnight: Option<u32>,
+        source: lumap_core::companion::manners::HushSource,
+        now_unix: i64,
+    ) -> bool {
+        let dur = if duration_secs.is_finite() {
+            duration_secs.max(1.0)
+        } else {
+            lumap_core::companion::manners::DEFAULT_HUSH_SECS
+        };
+        let dur_u64 = dur.round() as u64;
+        with_manners_saved(self.session_id, now_secs, local_secs_since_midnight, |m, saved| {
+            m.hush_with_source(duration_secs, now_secs, local_secs_since_midnight, source);
+            saved.hush_for_secs(now_unix, dur_u64);
+        });
+        self.silence_companion_now(now_secs);
+        true
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "manners_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod restart_tests {
+    use super::*;
+    use lumap_core::companion::manners::{HushSource, TalkPolicy, UnpromptedReason};
+
+    fn fresh_editor() -> Editor {
+        Editor::new(lumap_core::project::demo_project(), None)
+    }
+
+    #[test]
+    fn hush_holds_across_restart_and_ends_on_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_766_800_000_i64;
+        // 23:30 local time; 1-hour hush ends at 00:30 the next day.
+        let local_2330 = 23 * 3600 + 30 * 60;
+        let mut first = fresh_editor();
+        first.use_companion_manners_in_at(dir.path(), 50.0, t0);
+        first.hush_companion_at_unix(3600.0, 50.0, Some(local_2330), HushSource::CardButton, t0);
+        assert!(first.companion_manners().is_hushed(50.0));
+
+        // Restart 20 minutes later: session clock is back at 0.0, hush still holds for 2400 s.
+        let mut restarted = fresh_editor();
+        restarted.use_companion_manners_in_at(dir.path(), 0.0, t0 + 1200);
+        let m = restarted.companion_manners();
+        assert!(m.is_hushed(0.0));
+        assert!(m.is_hushed(2399.0));
+        assert!(!m.is_hushed(2400.0));
+        assert!(!restarted
+            .companion_can_speak_first(UnpromptedReason::OwnerTimer, 100.0)
+            .may_speak());
+    }
+
+    #[test]
+    fn hush_that_ended_while_closed_does_not_come_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_766_800_000_i64;
+        let mut first = fresh_editor();
+        first.use_companion_manners_in_at(dir.path(), 10.0, t0);
+        first.hush_companion_at_unix(600.0, 10.0, None, HushSource::TypedText, t0);
+
+        // Restart two hours later (next day / well past expiry): hush is gone.
+        let mut restarted = fresh_editor();
+        restarted.use_companion_manners_in_at(dir.path(), 0.0, t0 + 7200);
+        assert!(!restarted.companion_manners().is_hushed(0.0));
+        assert!(restarted.companion_quiet_status().is_none());
+    }
+
+    #[test]
+    fn go_away_persists_across_restart_and_fresh_show_until_called_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_766_800_000_i64;
+        let mut first = fresh_editor();
+        first.use_companion_manners_in_at(dir.path(), 0.0, t0);
+        first.companion_go_away();
+        assert!(first.companion_manners().is_hidden());
+
+        // Fresh show after a month: project.companion.hidden_until_called is false, yet
+        // the computer-level go-away still keeps the companion hidden until called back.
+        let mut restarted = fresh_editor();
+        assert!(!restarted.project.companion.hidden_until_called);
+        restarted.use_companion_manners_in_at(dir.path(), 0.0, t0 + 86_400 * 30);
+        assert!(restarted.companion_manners().is_hidden());
+        assert!(!restarted
+            .companion_can_speak_first(UnpromptedReason::OwnerDoorbell, 0.0)
+            .may_speak());
+
+        restarted.call_companion_back();
+        assert!(!restarted.companion_manners().is_hidden());
+        let mut third = fresh_editor();
+        third.use_companion_manners_in_at(dir.path(), 0.0, t0 + 86_400 * 31);
+        assert!(!third.companion_manners().is_hidden());
+    }
+
+    #[test]
+    fn talk_policy_and_corrupt_file_fail_quiet_share_same_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_766_800_000_i64;
+        let mut first = fresh_editor();
+        first.use_companion_manners_in_at(dir.path(), 0.0, t0);
+        first.set_companion_talk_policy(TalkPolicy::NowAndThen);
+
+        let mut second = fresh_editor();
+        second.use_companion_manners_in_at(dir.path(), 0.0, t0);
+        assert_eq!(second.companion_manners().talk_policy, TalkPolicy::NowAndThen);
+
+        // Corrupt file fails quiet instead of unexpectedly talking.
+        std::fs::write(dir.path().join(COMPANION_MANNERS_FILE), "talk_policy = [bad").unwrap();
+        let mut third = fresh_editor();
+        third.use_companion_manners_in_at(dir.path(), 0.0, t0);
+        assert!(third.companion_manners().is_hidden());
+        assert_eq!(third.companion_manners().talk_policy, TalkPolicy::NeverSpeaks);
+        third.call_companion_back();
+        assert!(!third.companion_manners().is_hidden());
+        assert_eq!(third.companion_manners().talk_policy, TalkPolicy::OnlyWhenAsked);
+    }
+}

@@ -18,7 +18,12 @@ use std::time::{Duration, Instant};
 
 #[path = "companion_mic_io.rs"]
 mod companion_mic_io;
-pub use companion_mic_io::{SystemMicStt, CLOSING_MIC_MESSAGE};
+pub use companion_mic_io::SystemMicStt;
+pub use lumap_core::mic_status::{
+    classify_helper_state, looks_like_wrapper_command, report_mic_status, MicHelperState,
+    MicListener, MicStatusKind, MicStatusReport, CLOSING_GRACE_MS, CLOSING_MIC_MESSAGE,
+    LINGERING_HELPER_MESSAGE, LINGER_TIMEOUT_MS, MUTED_MESSAGE, WRAPPER_WARNING_MESSAGE,
+};
 
 /// Platform filename for the separate ear helper executable.
 #[must_use]
@@ -226,14 +231,26 @@ fn verify_and_install_voice_models(
     }
 }
 
-#[derive(Default)]
 struct EarsSessionEntry {
     snapshot: EarsSnapshot,
-    mic_closing: bool,
+    mic_status: MicStatusReport,
     ui_ptt_active: bool,
     models_override: Option<VoiceModelStage>,
     download_cancel: Option<Arc<AtomicBool>>,
     download_done_at: Option<VoiceModelStage>,
+}
+
+impl Default for EarsSessionEntry {
+    fn default() -> Self {
+        Self {
+            snapshot: EarsSnapshot::default(),
+            mic_status: report_mic_status(&[]),
+            ui_ptt_active: false,
+            models_override: None,
+            download_cancel: None,
+            download_done_at: None,
+        }
+    }
 }
 
 fn with_ears<R>(sid: u64, f: impl FnOnce(&mut EarsSessionEntry) -> R) -> R {
@@ -419,6 +436,19 @@ impl CompanionMicHub {
         self.s.test_clock_s = Some(secs);
     }
 
+    /// Simulates a terminated microphone helper that has been closing for `elapsed_ms`.
+    #[doc(hidden)]
+    pub fn set_closing_for_test(&mut self, elapsed_ms: Option<u64>) {
+        let mut guard = self
+            .sys_closing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *guard = elapsed_ms.and_then(|ms| {
+            let since = Instant::now().checked_sub(Duration::from_millis(ms))?;
+            Some((since, Arc::new(AtomicBool::new(true))))
+        });
+    }
+
     /// Returns the hub's current monotonic seconds.
     #[must_use]
     pub fn now_secs(&self) -> f64 {
@@ -462,6 +492,7 @@ impl CompanionMicHub {
             .unwrap_or_else(inspect_voice_models_any)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn store_snapshot(
         &self,
         sid: u64,
@@ -470,27 +501,26 @@ impl CompanionMicHub {
         listening_now: bool,
         now_s: f64,
         ptt_active: bool,
+        mic_muted: bool,
     ) {
-        let mic_closing = {
-            let mut guard = self
-                .sys_closing
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            match guard.as_ref() {
-                Some((since, alive)) if alive.load(Ordering::Acquire) => {
-                    since.elapsed() >= companion_mic_io::CLOSING_GRACE
-                }
-                Some(_) => {
-                    *guard = None;
-                    false
-                }
-                None => false,
-            }
-        };
+        let closing_ms = companion_mic_io::closing_elapsed_ms(&self.sys_closing);
+        let helper_running = self.bridge.is_running();
+        let effectively_muted = mic_muted || !gate.allows_helper_process();
+        let helper_state = classify_helper_state(
+            effectively_muted,
+            helper_running || closing_ms.is_some(),
+            closing_ms,
+        );
+        let mic_status = report_mic_status(&[MicListener {
+            name: "AI Companion".to_string(),
+            muted: effectively_muted,
+            state: helper_state,
+            command_is_wrapper: companion_mic_io::env_stt_cmd_is_wrapper(),
+        }]);
         let snap = EarsSnapshot {
             gate,
             helper_available: self.bridge.is_available(),
-            helper_running: self.bridge.is_running(),
+            helper_running,
             mic_open: self.s.mic_open,
             device_name: self.s.device_name.clone(),
             listening_now,
@@ -507,22 +537,41 @@ impl CompanionMicHub {
         };
         with_ears(sid, |e| {
             e.snapshot = snap;
-            e.mic_closing = mic_closing;
+            e.mic_status = mic_status;
         });
     }
 }
 
 impl Editor {
+    /// Honest microphone mute/closing/lingering status report across the companion ear helper.
+    #[must_use]
+    pub fn ears_mic_status(&self) -> MicStatusReport {
+        with_ears(self.session_id, |e| e.mic_status.clone())
+    }
+
     /// True while an ended microphone helper has not exited after the brief closing grace window.
     #[must_use]
     pub fn ears_mic_closing(&self) -> bool {
-        with_ears(self.session_id, |e| e.mic_closing)
+        with_ears(self.session_id, |e| e.mic_status.show_closing_indicator)
     }
 
     /// Test helper: sets the closing-helper flag reported by [`Self::ears_mic_closing`].
     #[doc(hidden)]
     pub fn set_ears_mic_closing_for_test(&self, closing: bool) {
-        with_ears(self.session_id, |e| e.mic_closing = closing);
+        let state = if closing {
+            MicHelperState::Closing {
+                elapsed_ms: CLOSING_GRACE_MS,
+            }
+        } else {
+            MicHelperState::Stopped
+        };
+        let status = report_mic_status(&[MicListener {
+            name: "AI Companion".to_string(),
+            muted: true,
+            state,
+            command_is_wrapper: false,
+        }]);
+        with_ears(self.session_id, |e| e.mic_status = status);
     }
 
     /// Reads the latest non-blocking ear status snapshot for the UI panel.
@@ -786,6 +835,7 @@ impl Editor {
             listening_now,
             now_s,
             ptt_held,
+            cfg.mic.muted,
         );
         emitted
     }

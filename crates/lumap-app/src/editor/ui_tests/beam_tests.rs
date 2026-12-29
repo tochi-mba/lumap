@@ -610,3 +610,226 @@ fn party_now_warns_when_no_beam_dimming_camera_is_configured() {
         .query_by_label_contains("Nobody watches the beam: light can reach people's eyes.")
         .is_some());
 }
+
+/// Builds a room with a single projector whose main camera (`ScanData` itself, no `AuxScanView`)
+/// watches a full-white wall. Optional `side_person` also attaches a `SecondView` fake camera.
+fn main_camera_room(
+    main_person: &Arc<AtomicBool>,
+    side_person: Option<&Arc<AtomicBool>>,
+) -> (
+    Harness<'static, LumapApp>,
+    String,
+    Arc<AtomicU8>,
+    Option<Arc<AtomicU8>>,
+) {
+    use lumap_sources::live_input::camera::FakeRig;
+    const MAIN_DEV: &str = "Main Cam (beam test)";
+    let mut editor = Editor::new(demo_project(), None);
+    let projector = editor.project.outputs[0].id.clone();
+    editor.project.outputs.truncate(1);
+    let white_src = editor.add_source(SourceKind::Solid { color: [1.0; 4] });
+    editor.project.surfaces.truncate(1);
+    if let Some(s) = editor.project.surfaces.first_mut() {
+        s.output = projector.clone();
+        s.source = white_src;
+        s.warp = WarpKind::default();
+        s.masks.clear();
+        s.visible = true;
+        s.opacity = 1.0;
+        s.level = 1.0;
+    }
+    editor.project.outputs[0].blend = lumap_core::blend::EdgeBlend::default();
+    editor.project.master = 1.0;
+    editor.project.blackout = false;
+    editor.project.camera.device = MAIN_DEV.into();
+    let (w, h) = CAM;
+    let folder = std::env::temp_dir().join("lumap-beam-main-test");
+    let lit = || Gray::from_fn(w, h, |_, _| 200);
+    let unlit = || Gray::from_fn(w, h, |_, _| 20);
+    let mut scan = ScanData::build(
+        &projector,
+        folder.clone(),
+        MAIN_DEV,
+        square_on(),
+        lit(),
+        unlit(),
+        &Rgba::new(w, h),
+        &lumap_vision::graycode::ScanStats::default(),
+    );
+    if side_person.is_some() {
+        scan.views.insert(
+            "side".into(),
+            AuxScanView {
+                camera_id: "side".into(),
+                camera_name: "Side".into(),
+                role: CameraRole::SecondView,
+                map: square_on().invert(),
+                corr: square_on(),
+                white: lit(),
+                black: unlit(),
+                stats: ScanInfo {
+                    camera: DEVICE.into(),
+                    ..scan.stats.clone()
+                },
+                lag_ms: 50,
+            },
+        );
+        editor.project.camera.views.push(CameraSlot {
+            id: "side".into(),
+            name: "Side".into(),
+            kind: CameraKind::Device {
+                device: DEVICE.into(),
+            },
+            role: CameraRole::SecondView,
+            view: CameraView::default(),
+            beam_dimming: true,
+            looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
+        });
+    }
+    editor.project.outputs[0].scan = Some(folder.display().to_string());
+    editor.scans.put(scan);
+    editor.scans.note_lag(
+        MAIN_DEV,
+        Duration::from_millis(50),
+        lumap_session::scan::times::How::Scan,
+    );
+    let main_bg = Arc::new(AtomicU8::new(20));
+    let mp = Arc::clone(main_person);
+    let mbg = Arc::clone(&main_bg);
+    let main_fake = FakeCamera::new(
+        vec![CameraInfo::new(MAIN_DEV, MAIN_DEV)],
+        30,
+        Arc::new(move |n| {
+            let v = mbg.load(Ordering::SeqCst).saturating_add((n % 2) as u8);
+            let mut f = Frame::solid(w, h, [v, v, v, 255]);
+            if mp.load(Ordering::SeqCst) {
+                for y in 12..24u32 {
+                    for x in 16..28u32 {
+                        let i = ((y * w + x) * 4) as usize;
+                        f.rgba[i..i + 3].copy_from_slice(&[60, 60, 60]);
+                    }
+                }
+            }
+            f
+        }),
+    );
+    let mut cams = vec![main_fake];
+    let side_bg = side_person.map(|sp| {
+        let sbg = Arc::new(AtomicU8::new(20));
+        let sp = Arc::clone(sp);
+        let sbg_c = Arc::clone(&sbg);
+        cams.push(FakeCamera::new(
+            vec![CameraInfo::new(DEVICE, DEVICE)],
+            30,
+            Arc::new(move |n| {
+                let v = sbg_c.load(Ordering::SeqCst).saturating_add((n % 2) as u8);
+                let mut f = Frame::solid(w, h, [v, v, v, 255]);
+                if sp.load(Ordering::SeqCst) {
+                    for y in 12..24u32 {
+                        for x in 40..52u32 {
+                            let i = ((y * w + x) * 4) as usize;
+                            f.rgba[i..i + 3].copy_from_slice(&[60, 60, 60]);
+                        }
+                    }
+                }
+                f
+            }),
+        ));
+        sbg
+    });
+    let rig = Arc::new(FakeRig::new(cams));
+    let mut h = harness(editor);
+    h.state_mut().camera = listed(CameraHub::new(rig as Arc<_>));
+    workspace(&mut h, "Rig");
+    h.run_steps(2);
+    (h, projector, main_bg, side_bg)
+}
+
+#[test]
+fn main_camera_alone_scanned_dims_somebody_and_shows_notes() {
+    let _settings = settings_guard();
+    let person = Arc::new(AtomicBool::new(false));
+    let (mut h, projector, main_bg, _) = main_camera_room(&person, None);
+    assert!(beam(&mut h, &projector).is_none());
+    assert!(h
+        .query_by_label_contains(lumap_session::beam::BESIDE_PROJECTOR_NOTE)
+        .is_some());
+    assert!(h
+        .query_by_label_contains(lumap_session::beam::MAIN_CAMERA_HELD_NOTE)
+        .is_some());
+
+    click(&mut h, "Beam dimming with main");
+    click(&mut h, "I understand");
+    assert!(h.state().editor.project.camera.beam_dimming);
+    until_synced(&mut h, &projector, Some(&main_bg), "main clear", |b| {
+        b.data.iter().all(|v| *v == 0)
+    });
+
+    // Somebody steps into the left-center of the beam: main camera dims them.
+    person.store(true, Ordering::SeqCst);
+    let dimmed = until_synced(&mut h, &projector, Some(&main_bg), "main dimmed left", |b| {
+        b.pass(0.34, 0.5) < 0.01 && b.pass(0.90, 0.5) > 0.99
+    });
+    assert!(dimmed.pass(0.90, 0.5) > 0.99);
+
+    // Held by a scan/check after judging -> dims wall safely to <= 30 %.
+    h.state_mut().set_camera_busy(Some("Main Cam (beam test)"), true);
+    h.step();
+    assert!(beam(&mut h, &projector).unwrap().pass(0.90, 0.5) <= 0.30);
+}
+
+#[test]
+fn two_cameras_main_and_second_view_show_the_darker_answer() {
+    let _settings = settings_guard();
+    let main_person = Arc::new(AtomicBool::new(false));
+    let side_person = Arc::new(AtomicBool::new(false));
+    let (mut h, projector, main_bg, side_bg) = main_camera_room(&main_person, Some(&side_person));
+    let side_bg = side_bg.unwrap();
+    h.state_mut().editor.project.camera.beam_dimming = true;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        h.step();
+        if beam(&mut h, &projector).is_some_and(|b| b.data.iter().all(|v| *v == 0)) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "two cameras never cleared");
+        std::thread::sleep(Duration::from_millis(12));
+        sync_wall(&mut h, &projector, &main_bg);
+        sync_wall(&mut h, &projector, &side_bg);
+    }
+
+    // Main sees a person on the left-center; side sees a person on the right. Darker answer wins!
+    main_person.store(true, Ordering::SeqCst);
+    side_person.store(true, Ordering::SeqCst);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let dimmed = loop {
+        h.step();
+        if let Some(b) = beam(&mut h, &projector)
+            .filter(|b| b.pass(0.34, 0.5) < 0.01 && b.pass(0.72, 0.5) < 0.01)
+        {
+            break b;
+        }
+        assert!(Instant::now() < deadline, "darker union never dimmed both");
+        std::thread::sleep(Duration::from_millis(12));
+        sync_wall(&mut h, &projector, &main_bg);
+        sync_wall(&mut h, &projector, &side_bg);
+    };
+    assert!(dimmed.pass(0.05, 0.05) > 0.99);
+    assert!(dimmed.pass(0.95, 0.95) > 0.99);
+}
+
+#[test]
+fn main_beam_dimming_defaults_false_in_old_show_files() {
+    let setup: lumap_core::project::CameraSetup = toml::from_str("device = \"Webcam\"").unwrap();
+    assert!(!setup.beam_dimming);
+    let with_on = lumap_core::project::CameraSetup {
+        device: "Webcam".into(),
+        beam_dimming: true,
+        ..lumap_core::project::CameraSetup::default()
+    };
+    let text = toml::to_string(&with_on).unwrap();
+    assert!(text.contains("beam_dimming = true"), "{text}");
+    let back: lumap_core::project::CameraSetup = toml::from_str(&text).unwrap();
+    assert!(back.beam_dimming);
+}

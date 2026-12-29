@@ -76,5 +76,10 @@ required-features = ["test-sandbox"]
 name = "reveal_sheets"
 required-features = ["test-sandbox"]
 
+# Live room FX and normal/occluder audit overlay on real scans.
+[[example]]
+name = "real_scan_room_fx"
+required-features = ["test-sandbox"]
+
 [lints]
 workspace = true

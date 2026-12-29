@@ -1,10 +1,14 @@
-//! Stall detection for show mode.
+//! Stall detection for show mode and editing.
 //!
 //! The render loop beats a heartbeat every frame. A watchdog thread checks it; if the loop has
-//! not beaten for longer than the stall limit it writes that to the log. During a live show a
-//! second one ([`Watchdog::guard`]) starts lumap again when a frame is stuck (see
-//! `crate::recover`). This cannot fix a hung GPU driver, but it does turn a silent frozen
-//! projector into a logged event and a show that comes back.
+//! not beaten for longer than the stall limit it writes that to the log, also when it stood still
+//! between the event loop's callbacks while a frame was expected ([`BETWEEN_FRAMES`]).
+//!
+//! During a live show a second watchdog ([`Watchdog::guard`]) starts lumap again when a frame is
+//! stuck (see `crate::recover`). Outside a live show, lumap logs every hang loudly and never
+//! restarts by itself, because an open edit session may hold unsaved work it cannot keep.
+//! This cannot fix a hung GPU driver, but it turns a silent frozen projector into a logged event
+//! and a show that comes back.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -59,11 +63,53 @@ fn for_a_person(after: Duration) -> bool {
     waiting.0 > 0 || waiting.1.is_some_and(|closed| closed.elapsed() < after)
 }
 
+/// Part name reported when the event loop stalls between callbacks while a frame was expected.
+pub const BETWEEN_FRAMES: &str = "between frames";
+
+/// Formats a plain-English [`Hang::Began`] log line, calling out stalls between frames explicitly.
+#[must_use]
+pub fn hang_began_line(part: &str, since: Duration, threads: &str) -> String {
+    let others = if threads.is_empty() {
+        "none said"
+    } else {
+        threads
+    };
+    if part == BETWEEN_FRAMES {
+        format!(
+            "lumap stood still between frames for {:.1} s; the other threads: {others}",
+            since.as_secs_f32()
+        )
+    } else {
+        format!(
+            "lumap has stood still for {:.1} s in {part}; the other threads: {others}",
+            since.as_secs_f32()
+        )
+    }
+}
+
+/// Formats a plain-English [`Hang::Ended`] log line.
+#[must_use]
+pub fn hang_ended_line(part: &str, lasted: Duration) -> String {
+    if part == BETWEEN_FRAMES {
+        format!(
+            "lumap is back after standing still between frames for about {:.1} s",
+            lasted.as_secs_f32()
+        )
+    } else {
+        format!(
+            "lumap is back after standing still for about {:.1} s in {part}",
+            lasted.as_secs_f32()
+        )
+    }
+}
+
 /// Shared "last frame" timestamp in milliseconds since the heartbeat was created.
 #[derive(Debug, Clone)]
 pub struct Heartbeat {
     start: Instant,
     last_ms: Arc<AtomicU64>,
+    /// True when the app asked for another frame, so silence with an empty part is a hang.
+    expected: Arc<AtomicBool>,
     /// The part of the frame under way, and since when.
     doing: Arc<Mutex<(&'static str, Instant)>>,
     /// The last parts begun, oldest first (at most [`TRAIL`]).
@@ -85,6 +131,7 @@ impl Heartbeat {
         Self {
             start: Instant::now(),
             last_ms: Arc::new(AtomicU64::new(0)),
+            expected: Arc::new(AtomicBool::new(false)),
             doing: Arc::new(Mutex::new(("", Instant::now()))),
             trail: Arc::new(Mutex::new(VecDeque::with_capacity(TRAIL))),
         }
@@ -126,14 +173,29 @@ impl Heartbeat {
         (ended, now.saturating_duration_since(since))
     }
 
+    /// Marks whether the app expects another frame callback soon. While true, an empty part
+    /// longer than the stall limit reports [`BETWEEN_FRAMES`].
+    pub fn expect_frame(&self, yes: bool) {
+        self.expected.store(yes, Ordering::Relaxed);
+    }
+
     /// What a frame that has gone on for longer than `limit` is stuck in.
     #[must_use]
     pub fn stuck_in(&self, limit: Duration) -> Option<&'static str> {
+        if !stalled(self.since_last(), limit) {
+            return None;
+        }
         let (what, _) = *self
             .doing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        (!what.is_empty() && stalled(self.since_last(), limit)).then_some(what)
+        if !what.is_empty() {
+            Some(what)
+        } else if self.expected.load(Ordering::Relaxed) {
+            Some(BETWEEN_FRAMES)
+        } else {
+            None
+        }
     }
 
     /// Records a frame.
@@ -573,5 +635,91 @@ mod tests {
             "watchdog drop took {:?}",
             start.elapsed()
         );
+    }
+
+    #[test]
+    fn a_frame_loop_stalled_between_callbacks_reports_between_frames() {
+        let limit = Duration::from_millis(80);
+        let hb = Heartbeat::new();
+        hb.beat();
+        hb.doing("showing the picture");
+        hb.expect_frame(true);
+        hb.doing("");
+
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&told);
+        let _dog = Watchdog::hang_unless(hb.clone(), limit, |_| false, move |hang| {
+            sink.lock().unwrap().push(hang);
+        });
+
+        assert!(
+            until(Duration::from_secs(5), || !told.lock().unwrap().is_empty()),
+            "hang between frames was never reported"
+        );
+        let first = told.lock().unwrap()[0];
+        assert!(
+            matches!(first, Hang::Began { part: BETWEEN_FRAMES, since } if since > limit),
+            "unexpected hang: {first:?}"
+        );
+        let line = hang_began_line(BETWEEN_FRAMES, Duration::from_secs(3), "");
+        assert!(line.contains("lumap stood still between frames"), "{line}");
+
+        hb.beat();
+        assert!(
+            until(Duration::from_secs(5), || told.lock().unwrap().len() >= 2),
+            "recovery from hang between frames was never reported"
+        );
+        let ended = told.lock().unwrap()[1];
+        assert!(matches!(
+            ended,
+            Hang::Ended {
+                part: BETWEEN_FRAMES,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_fake_helper_thread_that_stalls_is_named_in_hang_report() {
+        let limit = Duration::from_millis(80);
+        let hb = Heartbeat::new();
+        hb.beat();
+        hb.doing("the panels");
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = Arc::clone(&stop);
+        let ready = Arc::new(AtomicBool::new(false));
+        let ready_bg = Arc::clone(&ready);
+        let helper = std::thread::spawn(move || {
+            let _doing = lumap_core::flight::thread("fake-helper-test", "waiting on helper");
+            ready_bg.store(true, Ordering::Release);
+            while !stop_bg.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        assert!(until(Duration::from_secs(2), || ready.load(Ordering::Acquire)));
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let sink = Arc::clone(&captured);
+        let _dog = Watchdog::hang_unless(hb.clone(), limit, |_| false, move |hang| {
+            if let Hang::Began { part, since } = hang {
+                let threads = lumap_core::flight::threads_line(&lumap_core::flight::threads(
+                    Instant::now(),
+                ));
+                *sink.lock().unwrap() = hang_began_line(part, since, &threads);
+            }
+        });
+
+        assert!(
+            until(Duration::from_secs(5), || !captured.lock().unwrap().is_empty()),
+            "hang line was never captured"
+        );
+        let line = captured.lock().unwrap().clone();
+        assert!(
+            line.contains("fake-helper-test: waiting on helper"),
+            "helper thread missing from hang line: {line}"
+        );
+        stop.store(true, Ordering::Relaxed);
+        let _ = helper.join();
     }
 }

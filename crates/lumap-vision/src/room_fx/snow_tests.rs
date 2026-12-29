@@ -317,3 +317,55 @@ fn snow_full_drive_is_photosafe_no_pure_white_and_fades_smoothly() {
     );
     assert!(out.data.iter().all(|&b| b == 0), "cut_black");
 }
+
+#[test]
+fn snow_clips_inside_solid_unreached_tv_and_ignores_stairstep_unreached_steps() {
+    let tv = Gray::from_fn(240, 180, |x, y| {
+        if (90..150).contains(&x) && (80..135).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let blank = Gray::new(240, 180);
+    let flat = crate::room_fields::Field::new(240, 180);
+    // Blocky depth-step rows inside the TV must not spawn snow ledges.
+    let steps = Gray::from_fn(240, 180, |x, y| {
+        if (95..145).contains(&x) && (y == 90 || y == 106 || y == 122) {
+            255
+        } else {
+            0
+        }
+    });
+    let f = RoomFields::compute(&crate::room_fields::Layers {
+        size: (240, 180),
+        edges: &blank,
+        off_wall: &flat,
+        steps: &steps,
+        unreached: &tv,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    let people = Gray::new(240, 180);
+    let drive = Drive::quiet(&f, &people, 1.0);
+    let mut snow = Snowfall::new(&f, 11);
+    assert_eq!(snow.ledges.len(), 1, "only ground fallback, no TV stair-steps");
+    let mut out = Rgba::default();
+    for _ in 0..45 {
+        snow.step(&drive, DT);
+        snow.render(&mut out, TINT, &drive);
+    }
+    assert!(lit(&out) > 200, "snow renders outside the TV");
+    for y in 80..135 {
+        for x in 90..150 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

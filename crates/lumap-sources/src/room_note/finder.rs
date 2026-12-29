@@ -20,17 +20,19 @@ const HOP: usize = 128;
 const LOWEST: f32 = 72.0;
 const HIGHEST: f32 = 1_600.0;
 /// How much like itself the sound must be for a note to start, and to go on.
-const CLEAR: f32 = 0.80;
+const CLEAR: f32 = 0.82;
+/// Average clarity required across the confirming window before locking a new note.
+const CLEAR_MEAN: f32 = 0.85;
 const GOES_ON: f32 = 0.62;
 /// The first delay this close to the best one is the note; a later one is an octave under it.
 const FIRST_ENOUGH: f32 = 0.90;
 /// How many comparisons in a row must agree on a new note, and on one that is an octave or a
 /// twelfth from the note that holds, which is most often a slip and not a leap.
-const AGREE: u32 = 5;
-const AGREE_LEAP: u32 = 9;
-/// How far, in semitones, a new note may stray while it is being agreed on. Speech slides
-/// further than this; a sung vibrato sways inside it.
-const STEADY: f32 = 0.42;
+const AGREE: u32 = 8;
+const AGREE_LEAP: u32 = 11;
+/// Maximum total pitch span (in semitones) allowed across a candidate run while a new note is
+/// being confirmed. Holds a sung vibrato (`+/- 0.33` semitones) while rejecting gliding speech.
+const STEADY_SPAN: f32 = 0.72;
 /// How far from the middle of a held note, in semitones, a voice may waver.
 const WAVER: f32 = 0.85;
 /// How many comparisons a note outlives its sound: a breath, a consonant.
@@ -83,6 +85,50 @@ struct Held {
     middle: f32,
 }
 
+/// A candidate note being confirmed without drifting its anchor across gliding speech.
+#[derive(Debug, Clone, Copy)]
+struct Candidate {
+    min_key: f32,
+    max_key: f32,
+    sum_key: f32,
+    sum_clear: f32,
+    times: u32,
+}
+
+impl Candidate {
+    const fn start(key: f32, clear: f32) -> Self {
+        Self {
+            min_key: key,
+            max_key: key,
+            sum_key: key,
+            sum_clear: clear,
+            times: 1,
+        }
+    }
+
+    fn push(&mut self, key: f32, clear: f32) -> bool {
+        let next_min = self.min_key.min(key);
+        let next_max = self.max_key.max(key);
+        if next_max - next_min > STEADY_SPAN {
+            return false;
+        }
+        self.min_key = next_min;
+        self.max_key = next_max;
+        self.sum_key += key;
+        self.sum_clear += clear;
+        self.times += 1;
+        true
+    }
+
+    fn mean_key(self) -> f32 {
+        self.sum_key / self.times.max(1) as f32
+    }
+
+    fn mean_clear(self) -> f32 {
+        self.sum_clear / self.times.max(1) as f32
+    }
+}
+
 /// Listens to samples and says which note is held.
 #[derive(Debug, Clone)]
 pub struct NoteFinder {
@@ -102,8 +148,8 @@ pub struct NoteFinder {
     /// Comparisons made, up to the first second.
     settled: u32,
     held: Option<Held>,
-    /// A new note that is being agreed on, and how often it was.
-    new: Option<(f32, u32)>,
+    /// A new note that is being agreed on, bounded by total pitch span (never drifting).
+    new: Option<Candidate>,
     /// Comparisons since the held note was last heard.
     missing: u32,
     loud: f32,
@@ -267,24 +313,24 @@ impl NoteFinder {
                 return;
             }
         }
-        let (near, times) = match self.new {
-            Some((near, times)) if (key - near).abs() < STEADY => {
-                (near + 0.2 * (key - near), times + 1)
-            }
-            _ => (key, 1),
+        let cand = match self.new {
+            Some(mut c) if c.push(key, clear) => c,
+            _ => Candidate::start(key, clear),
         };
-        self.new = Some((near, times));
+        let near = cand.mean_key();
         let leap = self.held.is_some_and(|h| {
             let far = (near - h.middle).abs();
             [12.0, 19.0, 24.0].iter().any(|l| (far - l).abs() < 0.6)
         });
         let enough = if leap { AGREE_LEAP } else { AGREE };
-        if times >= enough && clear > CLEAR {
+        if cand.times >= enough && clear > CLEAR && cand.mean_clear() >= CLEAR_MEAN {
             self.held = Some(Held {
                 key: near.round() as i32,
                 middle: near,
             });
             (self.missing, self.new) = (0, None);
+        } else {
+            self.new = Some(cand);
         }
     }
 }

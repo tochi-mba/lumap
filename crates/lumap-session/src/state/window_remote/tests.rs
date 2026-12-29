@@ -972,9 +972,14 @@ fn stopping_phones_tells_an_always_allowed_phone_once_and_leaves_others_quiet() 
     assert_eq!(r.said(&a), Some(Err(ERR_STOPPED.into())));
     assert_eq!(r.e.window_remote.said_count, before + 1, "told once");
     assert_eq!(r.said(&b), None, "never allowed: told nothing");
-    assert_eq!(r.told(&a)["may_open"], false);
+    let told_a = r.told(&a);
+    assert_eq!(told_a["may_open"], false);
+    assert_eq!(told_a["said"]["ok"], false);
+    assert_eq!(told_a["said"]["text"], ERR_STOPPED);
+    assert!(r.told(&b).get("said").is_none());
 
-    // An always-allowed phone that also holds a live grant is still told only once.
+    // An always-allowed phone with a live grant and pending question is still told once.
+    r.open(&a);
     r.e.window_remote.always.insert(a.clone().unwrap());
     r.e.window_remote.grants.insert(
         a.clone(),

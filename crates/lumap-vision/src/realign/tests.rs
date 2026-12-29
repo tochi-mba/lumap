@@ -152,6 +152,9 @@ fn a_bent_lens_does_not_change_the_drift() {
         }
     };
     let old = scan(0.0).invert();
+    // Commit 6211064c moved these from 1.0 / 0.6 to 1.8 / 1.5 beside the half-pixel fix in
+    // `realign_point`: under k1 = -0.25 inversion rounding, still stays under what the Go live
+    // check calls moved (about one camera pixel) and a 6 px shift stays within 1.5 projector px.
     assert!(drift(&old, &scan(0.0)).mean < 1.8 && (drift(&old, &scan(6.0)).mean - 6.0).abs() < 1.5);
 }
 

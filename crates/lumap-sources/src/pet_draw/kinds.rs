@@ -350,26 +350,25 @@ fn ghost(build: &PetBuild, hold: &Bearing) -> Figure {
         r: [wide, wide * 0.94, wide * 0.88],
     };
     let mut skin = vec![head.egg()];
-    // The sheet falls straight and ends in a hem that ripples.
+    // A smooth flared bell sheet ending in shallow ripples along the bottom hem only.
     let hem = 0.24;
-    let mid = [trail * 0.45, tall * 0.55, 0.0];
-    skin.push(rod([0.0, tall * 0.95, 0.0], mid, wide * 0.9, wide * 0.94));
-    skin.push(rod(
-        mid,
-        [trail * 0.8, hem + 0.62, 0.0],
-        wide * 0.94,
-        wide * 0.84,
-    ));
-    for i in 0..7 {
-        let a = i as f32 / 7.0 * TAU + yaw;
+    let bell = Solid::Chain(vec![
+        ([0.0, tall * 0.95, 0.0], wide * 0.9),
+        ([trail * 0.28, tall * 0.68, 0.0], wide * 0.9),
+        ([trail * 0.55, tall * 0.44, 0.0], wide * 0.89),
+        ([trail * 0.78, hem + 0.34, 0.0], wide * 0.86),
+    ]);
+    skin.push(bell);
+    for i in 0..5 {
+        let a = i as f32 / 5.0 * TAU + yaw;
         let (s, c) = a.sin_cos();
-        let wave = 0.1 * (hold.t * 2.4 - i as f32 * 1.7).sin();
-        // Flush with the sheet in front, so that they show only below it.
-        let r = wide * 0.7;
+        let wave = 0.07 * (hold.t * 2.4 - i as f32 * 1.7).sin();
+        // Seated inside the bell's rim so the sides stay smooth and only the hem ripples.
+        let r = wide * 0.54;
         skin.push(rod(
-            [s * r + trail * 0.75, hem + 0.5, c * r * 0.5],
-            [s * r * 1.12 + trail * 1.05, hem - 0.06 + wave, c * r * 0.5],
-            0.29,
+            [s * r + trail * 0.76, hem + 0.3, c * r * 0.42],
+            [s * r * 1.04 + trail * 0.94, hem - 0.04 + wave, c * r * 0.42],
+            0.22,
             0.16,
         ));
     }

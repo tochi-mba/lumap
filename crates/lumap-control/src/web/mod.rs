@@ -91,7 +91,7 @@ pub mod window_remote;
 pub mod wire;
 pub use auth::RemoteAuth;
 use companion::companion_view_response;
-pub(crate) use companion::{companion_ambient_change, parse_companion_command};
+pub(crate) use companion::{companion_ambient_change, companion_view_unavailable_reason, parse_companion_command, NO_RECENT_ASK_REASON};
 pub use intake::RemoteContact;
 pub use mcp_route::{mcp_profile_may_do, McpAssistantInfo};
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
@@ -546,7 +546,7 @@ fn serve_special_get(
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let response = companion_view_response(served.view);
+        let response = companion_view_response(served.view, &served.hub.snapshot());
         if served.view_responses.fetch_add(1, Ordering::SeqCst) >= MAX_VIEW_RESPONSES {
             served.view_responses.fetch_sub(1, Ordering::SeqCst);
             send_http_text_opt(

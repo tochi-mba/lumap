@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: lumap-release-${{ github.ref }}
@@ -21,12 +21,20 @@ defaults:
     shell: bash
 
 jobs:
-  release:
-    name: Build, install, publish
+  build:
+    name: Build and smoke-test
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
@@ -57,12 +65,39 @@ jobs:
       - name: Fixed-name copy of the installer
         run: cp "dist/lumap-Setup-${{ steps.version.outputs.name }}.exe" dist/lumap-Setup.exe
 
+      - name: Upload built artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-dist
+          path: |
+            dist/lumap-Setup-*.exe
+            dist/lumap-Setup-*.exe.sha256
+            dist/lumap-Setup.exe
+            dist/lumap-*-windows-x64.zip
+            dist/lumap-*-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish pre-release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-dist
+          path: dist
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: lumap ${{ steps.version.outputs.name }}
-          prerelease: ${{ steps.version.outputs.prerelease }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: lumap ${{ needs.build.outputs.name }}
+          prerelease: ${{ needs.build.outputs.prerelease }}
           body: "What is new, in plain words: https://tochi-mba.github.io/lumap/docs.html"
           generate_release_notes: true
           files: |
@@ -75,8 +110,8 @@ jobs:
 
       - name: Summary
         env:
-          NAME: ${{ steps.version.outputs.name }}
-          TAG: ${{ steps.version.outputs.tag }}
+          NAME: ${{ needs.build.outputs.name }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           {
             echo "### Published lumap $NAME"

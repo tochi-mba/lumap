@@ -390,6 +390,7 @@ pub fn show(
     if state.view == CanvasView::WholeRoom {
         let avail = ui.available_rect_before_wrap();
         if super::room_canvas::show(ui, editor, state, avail, actions) {
+            paint_room_trouble_marks(ui, editor, state, avail, actions);
             return;
         }
         // The room is drawn from a scan and there is none (any more). Say so, and put the view
@@ -507,6 +508,7 @@ pub fn show(
         state.reset_view();
     }
     super::trouble_marks::on_canvas(&painter, &Mapping { rect }, editor, &output_id);
+    attach_projector_trouble_marks(ui, &painter, &Mapping { rect }, editor, actions, &output_id, avail);
     if !editor.show_mode && !editor.builtin_game_active() && !companion_consumed {
         let map = Mapping { rect };
         super::canvas_menu::projector(
@@ -791,6 +793,109 @@ fn handle_canvas_pan_zoom(
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
     pan_drag || (space_down && (response.dragged() || response.clicked()))
+}
+
+fn attach_projector_trouble_marks(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    map: &Mapping,
+    editor: &mut Editor,
+    actions: &mut super::panels::Actions,
+    output_id: &str,
+    clip: Rect,
+) {
+    let troubled: Vec<_> = editor
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| s.output == output_id && s.visible)
+        .filter_map(|s| Some((s.id.clone(), s.warp.clone(), editor.trouble_with(&s.source)?)))
+        .collect();
+    for (surface, warp, trouble) in troubled {
+        let mut bounds = Rect::NOTHING;
+        for p in warp.points() {
+            bounds.extend_with(map.to_screen(p));
+        }
+        if bounds.is_finite() {
+            let place = super::stage::TroublePlace {
+                scope: "projector",
+                surface: &surface,
+                bounds,
+                clip,
+                draw: false,
+            };
+            super::stage::paint_trouble_mark(ui, painter, editor, actions, &trouble, place);
+        }
+    }
+}
+
+fn paint_room_trouble_marks(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &CanvasState,
+    avail: Rect,
+    actions: &mut super::panels::Actions,
+) {
+    let Some(rect) = state.last_rect else {
+        return;
+    };
+    let active_view = match &state.seen_from {
+        super::panels::steps::map_views::SeenFrom::Projector => {
+            super::panels::steps::map_views::SeenFrom::MainCamera
+        }
+        other => other.clone(),
+    };
+    let painter = ui.painter_at(avail);
+    let to_screen = |c: lumap_core::geom::Vec2| {
+        egui::Pos2::new(rect.min.x + c.x as f32 * rect.width(), rect.min.y + c.y as f32 * rect.height())
+    };
+    let outputs: Vec<String> = editor.project.outputs.iter().map(|o| o.id.clone()).collect();
+    for out_id in outputs {
+        let Some(scan) = editor.scans.get(&out_id) else {
+            continue;
+        };
+        let Some((corr, map, _, _)) = super::panels::steps::map_views::camera_view_for(
+            &scan, &active_view, &editor.project.viewpoints,
+        ) else {
+            continue;
+        };
+        let (pw, ph) = (f64::from(map.proj_w), f64::from(map.proj_h));
+        let (cw, ch) = (f64::from(corr.cam_w.max(1)), f64::from(corr.cam_h.max(1)));
+        let project = |p: lumap_core::geom::Vec2| {
+            let c = map.sample(lumap_core::geom::Vec2::new(p.x * pw, p.y * ph))?;
+            Some(lumap_core::geom::Vec2::new(c.x / cw, c.y / ch))
+        };
+        let troubled: Vec<_> = editor
+            .project
+            .surfaces_for_output(&out_id)
+            .filter(|s| s.visible)
+            .filter_map(|s| Some((s.id.clone(), s.warp.clone(), editor.trouble_with(&s.source)?)))
+            .collect();
+        for (surface, warp, trouble) in troubled {
+            let mut bounds = Rect::NOTHING;
+            for (a, b) in super::room_canvas::outline(&warp) {
+                let (Some(a), Some(b)) = (project(a), project(b)) else {
+                    continue;
+                };
+                if a.distance(b) <= 0.05 {
+                    let (sa, sb) = (to_screen(a), to_screen(b));
+                    painter.line_segment([sa, sb], Stroke::new(1.5, crate::theme::LIVE));
+                    bounds.extend_with(sa);
+                    bounds.extend_with(sb);
+                }
+            }
+            if bounds.is_finite() {
+                let place = super::stage::TroublePlace {
+                    scope: "room",
+                    surface: &surface,
+                    bounds,
+                    clip: avail,
+                    draw: true,
+                };
+                super::stage::paint_trouble_mark(ui, &painter, editor, actions, &trouble, place);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

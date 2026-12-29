@@ -484,6 +484,7 @@ impl Step {
             features,
             unreached,
             views: scan.views.clone(),
+            gives_back: scan.gives_back.clone(),
             camera_preview: scan
                 .camera_preview
                 .as_ref()

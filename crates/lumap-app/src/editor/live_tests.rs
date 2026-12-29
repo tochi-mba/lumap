@@ -305,9 +305,20 @@ fn a_sent_show_s_game_sends_nothing_to_another_computer_before_a_yes() {
         "what waited is not sent later"
     );
 
-    // To a program on this computer it goes without a question.
+    // A program on this computer also asks first before any packet leaves.
     app.editor
         .edit(|p| p.game.osc_host = lumap_core::game::DEFAULT_OSC_HOST.into());
+    app.editor.game.pending_game_osc = say();
+    app.flush_phone_gamepad_osc();
+    assert_eq!(app.editor.game.osc_sent, 0);
+    let asked = app
+        .editor
+        .here_questions()
+        .addresses
+        .into_iter()
+        .next()
+        .expect("localhost game port asks first");
+    app.editor.allow_address(&asked);
     app.editor.game.pending_game_osc = say();
     app.flush_phone_gamepad_osc();
     assert_eq!(app.editor.game.osc_sent, 1);

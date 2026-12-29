@@ -437,6 +437,7 @@ impl Stillness {
         }
         self.dim(out, alpha * (0.3 + 0.7 * drive.strength()));
         self.bloom.finish(out, 1.0);
+        super::wonder_kit::cap_out_rgb(out);
     }
 
     /// The colours `dye` has in a show whose tint is `rgb`.

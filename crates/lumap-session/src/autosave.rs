@@ -581,6 +581,12 @@ impl Autosave {
         self.retry_requested = false;
     }
 
+    /// Records that an autosave was queued at `now` without clearing any failure backoff.
+    pub fn mark_queued(&mut self, now: Instant) {
+        self.last = now;
+        self.retry_requested = false;
+    }
+
     /// Records that writing the primary autosave succeeded at `now`. Returns `true` when this
     /// recovers from an active failure state so the caller logs recovery once and shows
     /// [`SAVED_STATUS`].

@@ -24,6 +24,11 @@
           "description": "From opening lumap for the first time to something beautiful on your wall, one question a page."
         },
         {
+          "file": "get-started/first-show.md",
+          "title": "Your first show",
+          "description": "Build one worked show by hand from the welcome screen to GO, with three cues and a saved file."
+        },
+        {
           "file": "get-started/window.md",
           "title": "The window",
           "description": "The welcome screen, the five workspaces, and what each side of the window is for."
@@ -579,6 +584,11 @@
           "anchor": "troubleshooting"
         },
         {
+          "file": "reference/whats-new/0-17.md",
+          "title": "What's new in lumap 0.17",
+          "description": "Stronger camera trust and consent, multi-adapter camera discovery, safer night presence, and real-scan Room FX improvements."
+        },
+        {
           "file": "reference/whats-new/0-16.md",
           "title": "What's new in lumap 0.16",
           "description": "A unified dark Studio refresh across every workspace, hardened phone remote controls, and automatic phone reachability diagnostics."
@@ -614,6 +624,11 @@
           "file": "developers/build-on-lumap.md",
           "title": "Build on lumap",
           "description": "What you can make with lumap, and which page to open for it."
+        },
+        {
+          "file": "developers/build.md",
+          "title": "Building lumap from source",
+          "description": "Prerequisites, build commands, and running the local CI gate."
         },
         {
           "file": "developers/game-kit.md",

@@ -127,6 +127,7 @@ pub mod walkaround;
 pub mod walkaround_sample;
 pub mod wall_lint;
 pub mod wand;
+pub mod what_is_it;
 
 #[cfg(test)]
 mod pixel_rule_tests;

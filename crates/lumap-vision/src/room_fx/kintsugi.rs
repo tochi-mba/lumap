@@ -689,7 +689,9 @@ impl Kintsugi {
             });
         }
         self.bloom.finish(out, 1.2);
+        super::wonder_kit::cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 }
 

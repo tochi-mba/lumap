@@ -139,7 +139,7 @@ pub fn sheet(
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(
-                                            "Cameras are turned off in lumap: zones, shadows, hands and scans do nothing until you turn them back on.",
+                                            lumap_core::camera_off_restart::GO_LIVE_OFF_NOTE,
                                         )
                                         .color(crate::theme::TEXT),
                                     )

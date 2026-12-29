@@ -399,8 +399,9 @@ mod tests {
     #[test]
     fn piece_specific_search_and_kind_filters_narrow_cleanly() {
         let dew = search_fx_items(BUILTIN_FX_ITEMS, "dew meadow");
-        assert_eq!(dew.len(), 1);
-        assert_eq!(dew[0].id, "glass_lagoon_meadow");
+        assert_eq!(dew.len(), 2);
+        assert!(dew.iter().any(|i| i.id == GLASS_LAGOON_ID));
+        assert!(dew.iter().any(|i| i.id == "glass_lagoon_meadow"));
 
         let fx_only = filter_by_kind(BUILTIN_FX_ITEMS, Kind::RoomEffect);
         assert_eq!(fx_only.len(), 1);

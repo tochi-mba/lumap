@@ -490,6 +490,7 @@ impl ScanData {
             guards: super::guard_spots::choose(&corr, &white, &black),
             response: None,
             steady: None,
+            proven: None,
         };
         let mut data = Self::derive(super::data::RawScan {
             projector,

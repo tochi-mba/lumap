@@ -229,9 +229,48 @@ pub(super) fn tiles(ui: &mut egui::Ui, editor: &mut Editor, films: &mut Films, a
     let room = ui.available_width();
     let across = columns(room, gap);
     let width = (room - gap * (across as f32 - 1.0)) / across as f32;
+    let (seen, looked_at, mut play) =
+        draw_grid(ui, editor, films, &all, chosen, aspect, across, width);
+    let still =
+        editor.power.pause_previews || editor.show_mode || ui.style().animation_time < f32::EPSILON;
+    films.turn(ui.ctx(), editor, &seen, looked_at, still);
+
+    ui.add_space(2.0);
+    let chosen = films.chosen.filter(|t| all.contains(t)).unwrap_or(chosen);
+    let why = why_not(editor, chosen);
+    let label = play_name(editor, chosen);
+    ui.horizontal_wrapped(|ui| {
+        let button =
+            crate::theme::primary_button_enabled(ui, why.is_none(), &label, why.unwrap_or(""));
+        play |= button.on_hover_text(blurb(editor, chosen)).clicked();
+        connect_button(ui, editor);
+    });
+    if held > 0 {
+        ui.label(RichText::new(for_whom(kind(chosen), held)).weak().small());
+    }
+    if play && start(editor, chosen) && editor.open_outputs.is_empty() {
+        act.open_placed_outputs = true;
+    }
+}
+
+/// Draws the tile grid and handles pointer selection and arrow / Enter / Space navigation.
+#[allow(clippy::too_many_arguments)]
+fn draw_grid(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    films: &mut Films,
+    all: &[Tile],
+    chosen: Tile,
+    aspect: f32,
+    across: usize,
+    width: f32,
+) -> (Vec<Tile>, Option<Tile>, bool) {
     let mut seen = Vec::new();
+    let mut tile_ids = Vec::with_capacity(all.len());
+    let mut focused_idx = None;
     let mut looked_at = Some(chosen);
     let mut play = false;
+    let mut idx = 0usize;
     for row in all.chunks(across) {
         let texts: Vec<Texts> = row
             .iter()
@@ -254,39 +293,36 @@ pub(super) fn tiles(ui: &mut egui::Ui, editor: &mut Editor, films: &mut Films, a
                         picked,
                     },
                 );
+                tile_ids.push(response.id);
                 if ui.is_rect_visible(response.rect) {
                     seen.push(tile);
                 }
-                if response.hovered() || response.has_focus() {
+                if response.has_focus() {
+                    focused_idx = Some(idx);
+                    looked_at = Some(tile);
+                } else if response.hovered() {
                     looked_at = Some(tile);
                 }
                 if response.clicked() {
                     films.chosen = Some(tile);
                 }
                 play |= response.double_clicked() && why_not(editor, tile).is_none();
+                idx += 1;
             }
         });
     }
-    let still =
-        editor.power.pause_previews || editor.show_mode || ui.style().animation_time < f32::EPSILON;
-    films.turn(ui.ctx(), editor, &seen, looked_at, still);
-
-    ui.add_space(2.0);
-    let chosen = films.chosen.filter(|t| all.contains(t)).unwrap_or(chosen);
-    let why = why_not(editor, chosen);
-    let label = play_name(editor, chosen);
-    ui.horizontal_wrapped(|ui| {
-        let button =
-            crate::theme::primary_button_enabled(ui, why.is_none(), &label, why.unwrap_or(""));
-        play |= button.on_hover_text(blurb(editor, chosen)).clicked();
-        connect_button(ui, editor);
-    });
-    if held > 0 {
-        ui.label(RichText::new(for_whom(kind(chosen), held)).weak().small());
+    if let Some(cur) = focused_idx {
+        let (target, activate) = tile_key_action(ui, cur, all.len(), across);
+        if let Some(next) = target {
+            films.chosen = Some(all[next]);
+            ui.memory_mut(|m| m.request_focus(tile_ids[next]));
+        }
+        if activate && why_not(editor, all[cur]).is_none() {
+            films.chosen = Some(all[cur]);
+            play = true;
+        }
     }
-    if play && start(editor, chosen) && editor.open_outputs.is_empty() {
-        act.open_placed_outputs = true;
-    }
+    (seen, looked_at, play)
 }
 
 /// Opens the game on `tile`. It lets go of the keyboard focus, so Space and the arrows reach it.
@@ -417,6 +453,33 @@ fn for_whom(kind: GameKind, held: usize) -> String {
         n if n <= most => format!("{players}. All {n} of your controllers play"),
         n => format!("{players}. {most} of your {n} controllers at a time"),
     }
+}
+
+/// Reads arrow / Enter / Space navigation keys while a game tile has keyboard focus.
+fn tile_key_action(ui: &egui::Ui, cur: usize, count: usize, across: usize) -> (Option<usize>, bool) {
+    let last = count.saturating_sub(1);
+    let (left, right, up, down, enter, space) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::ArrowLeft),
+            i.key_pressed(egui::Key::ArrowRight),
+            i.key_pressed(egui::Key::ArrowUp),
+            i.key_pressed(egui::Key::ArrowDown),
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Space),
+        )
+    });
+    let target = if right {
+        Some((cur + 1).min(last))
+    } else if left {
+        Some(cur.saturating_sub(1))
+    } else if down {
+        Some((cur + across).min(last))
+    } else if up {
+        Some(cur.saturating_sub(across))
+    } else {
+        None
+    };
+    (target.filter(|&t| t != cur), enter || space)
 }
 
 fn connect_button(ui: &mut egui::Ui, editor: &mut Editor) {

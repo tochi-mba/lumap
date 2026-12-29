@@ -6,8 +6,26 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-29
+
 ### Added
 
+- A kept camera sighting is tied to the display it saw, so another display of the same size at the same desktop place cannot inherit exact beam-mask trust until checked again.
+- Turning every camera off persists across restarts until you press **Turn the camera on**.
+- The camera pill tells the truth about recording and kept scan photos, with **Do not keep photos**, **Show the photo**, and **Delete kept photos**.
+- A second camera that fails is left to rest instead of retried every frame, one that moves too far is no longer believed, and a backup camera can take over softly with **Put it back** and **Scan again**.
+- The main camera may watch for beam dimming too.
+- **Find cameras** searches all local Wi-Fi and Ethernet adapters, not only the default route, and resolves each camera's stream URI through the adapter that heard it.
+- HTTP redirects drop camera passwords before leaving the camera's own host.
+- Recordings start only from a person, never from automated or remote inputs.
+- Files from a sent show's widget ask for consent first, and a sent show's game port on this computer asks before sending packets.
+- When the microphone is muted, lumap names what else still listens.
+- A hand on the controls wakes a dimmed room, a camera gap at night is never treated as a still empty room, Focus asks how long (**For an hour**, **Until morning**, **Until I turn it off**), and leaving a bumped re-align gives the pieces back cleanly.
+- Game Mode follows hands by itself, and restarting a game in the editor is a hold.
+- Films cut short or missing expected streams say clearly what was lost.
+- Room FX (`Peekaboo`, `Frost`, `Blueprint`, `Cobwebs`, `Lanterns`) orient outward from real occluders, cast shadows, and curtains instead of peeking into them or floating on flat walls, with foreground relief clipping and rim-safe paws on `Peekaboo`.
+- Granular 160-wide Room FX (`Eyes in the Gaps`, `Your things go for a walk`, `Coral Edge`, `Slime Roads`, and `Wind Tunnel`) use smooth zero-allocation bilinear upsampling and respect unreached/reach masks.
+- Added the `real_scan_room_fx` diagnostic example in `lumap-session` for rendering geometry/normal/occluder overlays and live Room FX composites onto real scans.
 - *New here? Follow the first show* on the welcome screen, the README and the website all lead a new person to the guide's page about **Light up my wall**, and the guide says what `F1` and `?` do today.
 - `lumap validate` says where a show that cannot be read is wrong, as `show.lumap.toml:14:9: why`, and names the file on every line it prints. The guide and the examples say the current schema version.
 - A web page opened on a surface where something else took an earlier page's place uses that page's entry in the content list again, with the name and pointer setting you gave it, instead of adding another.
@@ -250,6 +268,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- Audio scope (*Vinyl platter*, *Radial spectrum*, *Oscilloscope ribbon*, *VU meters*) and *Kinetic lyrics*: scopes draw thicker, pitch- and loudness-coloured lines capped below full white with gentler flash-safe beat response; when nothing plays the record stands still and reads *Nothing playing* and the scopes rest as a flat line; long record titles truncate with `...` and scroll slowly; *Kinetic lyrics* highlight the active line and smoothly travel previous, active and next lines into place with a glowing progress bar.
+- HDR video tone-mapping (`npl=203`, `mobius:param=0.8:desat=0:peak=5`) verified against real `ffmpeg` PQ and HLG grey ramps: diffuse white (203 nits, ITU-R BT.2408) lands at 245/255 (up from 194/255 with the older `npl=100` Hable settings), blacks stay at 0, shadows stay dark, and highlights roll off smoothly; added PQ and HLG grey-ramp regression tests in `lumap-sources`.
 - For developers: `lumap-core` has one text form for a look, room effect, mask, game or Wall app somebody made (`made`). Nothing in the app opens or writes it yet.
 - The guide's pages on files and settings, the top bar, the Practice wall and troubleshooting are rewritten in plain words, with the names the buttons have now. *Platforms* moved to the developers' section.
 - The guide to Wi-Fi cameras starts with which camera you have, gives steps for each kind, lists what lumap says when one does not connect, and says that Windows keeps the camera's Wi-Fi password.
@@ -401,6 +421,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Added a finer alignment grid check and verified the square-on-wall shape bound with a guessed lens 5 % off (within 3 % up to 50 degrees, and within 4.2 % between 50 and 60 degrees, diagonals included).
 - Laser sweep, Bioluminescent overgrowth, Black hole, Blueprint, Cobwebs, Window light, Thunderstorm, Tide, Peekaboo, Lanterns, Frost, and Christmas now use the shared 2-second fade envelope and pass full-drive pure-white and 3 flashes/s safety checks, with smoothed Frost sparkles and Thunderstorm lightning attacks.
 - Phone remote and MCP fixes: *Stop all* works inside cue lists run by hand, pending remote shortcuts abort on hide or disconnect instead of landing late, MCP responses no longer hold up phone requests, phone routes use plain names, Walk the Room keeps speaker assignments, and Shelf text strips Unicode direction marks.
+- A wind-down switched on by hand now ends at the morning end hour on the real room clock, clears the saved room state without adding an undo step, and fades the brightness ceiling back up smoothly over its ramp duration (ignoring held preview hours and large sleep or clock jumps).
 - Privacy and editor fixes: older `settings.toml` files without `keep_scan_photos` keep the default (`true`), **Delete kept photos** clears the in-memory preview immediately, game vision checks consent before starting the spot worker or claiming the camera, curved surfaces keep their shape when resampling point counts, dark photos leave no grey rectangle at default settings, *Leave it* skips hidden pieces, and media loading waits for half-copied photos and handles cut-short films cleanly.
 - On Windows, joining a Wi-Fi camera's hotspot now waits for Windows to finish connecting before probing and reports a plain timeout message if it does not connect (hardware camera verification remains open).
 

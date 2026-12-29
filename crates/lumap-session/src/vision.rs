@@ -32,6 +32,7 @@ use lumap_vision::gestures::{AlmostSign, GestureReading, HandPose};
 use lumap_vision::hand_lead::HandLead;
 use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
+use lumap_vision::what_is_it::{CellShares, FurnitureNotice};
 use lumap_vision::{shadow, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -232,10 +233,58 @@ pub struct Seen {
     pub skipped_duplicates: u64,
     /// True when the picture was too dark to judge whether anyone is in the room.
     pub cannot_see: bool,
+    /// True when the picture is black and even all over (a covered lens, not a dark room).
+    pub lens_covered: bool,
     /// True when the camera delay past the projector exceeded 6 seconds.
     pub expect_too_late: bool,
     /// External depth/body bridge snapshot (mask, 3D hands, wall touches, viewer pose, status).
     pub depth: DepthReport,
+    /// Per-projector classification shares (`Empty`, `Shadow`, `Body`, `Unknown`, `OtherLight`).
+    pub cell_shares: HashMap<String, CellShares>,
+    /// Furniture notices emitted when static non-person shapes age in after 10 minutes.
+    pub furniture_notices: Vec<(String, FurnitureNotice)>,
+}
+
+/// True when `grey` is black and even all over, matching a covered lens rather than a dark
+/// room that still contains dim silhouettes, light leaks, or gain noise.
+#[must_use]
+pub fn is_lens_covered(grey: &Gray) -> bool {
+    const MAX_MEAN: f64 = 10.0;
+    const MAX_P95: u8 = 14;
+    const MAX_SPREAD: u8 = 6;
+    const MAX_STD: f64 = 2.5;
+    let total = (grey.width as usize).saturating_mul(grey.height as usize);
+    if total == 0 || grey.data.len() < total {
+        return false;
+    }
+    let step = (total / 1024).max(1);
+    let mut hist = [0usize; 256];
+    let (mut n, mut sum, mut sum_sq) = (0usize, 0.0_f64, 0.0_f64);
+    for &v in grey.data[..total].iter().step_by(step) {
+        hist[usize::from(v)] += 1;
+        let f = f64::from(v);
+        sum += f;
+        sum_sq += f * f;
+        n += 1;
+    }
+    if n == 0 {
+        return false;
+    }
+    let mean = sum / n as f64;
+    let std_dev = (sum_sq / n as f64 - mean * mean).max(0.0).sqrt();
+    let pct = |q: f64| -> u8 {
+        let mut seen = 0usize;
+        let need = (n as f64 * q).ceil() as usize;
+        for (v, &c) in hist.iter().enumerate() {
+            seen += c;
+            if seen >= need {
+                return v as u8;
+            }
+        }
+        255
+    };
+    let (p5, p95) = (pct(0.05), pct(0.95));
+    mean <= MAX_MEAN && p95 <= MAX_P95 && p95.saturating_sub(p5) <= MAX_SPREAD && std_dev <= MAX_STD
 }
 
 /// How long the camera may say nothing new before what it held is let go, beside the delay it
@@ -845,6 +894,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         delay_source: det.last_delay_source,
         skipped_duplicates: det.skipped_duplicates,
         cannot_see: lumap_vision::expect::too_dark_to_judge(&det.grey),
+        lens_covered: is_lens_covered(&det.grey),
         expect_too_late: det.expect.any_too_late(),
         depth: det.depth.report(),
         ..Seen::default()

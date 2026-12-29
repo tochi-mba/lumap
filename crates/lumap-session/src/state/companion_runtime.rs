@@ -31,6 +31,12 @@ pub const ENTER_SETTLE_SECS: f64 = 1.0;
 pub const LEAVE_SETTLE_SECS: f64 = 4.0;
 
 impl Editor {
+    /// Shared spatial legibility map computed for the companion (reused by step-aside).
+    #[must_use]
+    pub fn shared_safe_map(&self) -> Option<&SafeMap> {
+        self.companion.safe_map.as_ref()
+    }
+
     /// True when speech bubbles are hidden because no mapped surface is wide enough to read comfortably.
     #[must_use]
     pub fn companion_bubble_suppressed(&self) -> bool {

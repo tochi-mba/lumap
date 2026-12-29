@@ -184,6 +184,8 @@ pub struct Watch {
     pub multicam_cause: Option<MoveCause>,
     /// Scans being shifted: the notice waits for them.
     pub shifting: bool,
+    /// Consecutive checks where every scan comparison stayed unsure (camera sees a different wall).
+    unsure_checks: u32,
     nudge_next: Option<Instant>,
     nudge: NudgeTracker,
     takeover_note: Option<String>,
@@ -199,7 +201,14 @@ impl Watch {
         self.running = None;
         self.moved = None;
         self.multicam_cause = None;
+        self.unsure_checks = 0;
         self.last.clear();
+    }
+
+    /// True once two checks in a row stayed unsure across every scan (a different wall).
+    #[must_use]
+    pub fn wall_looks_different(&self) -> bool {
+        self.unsure_checks >= 2
     }
 
     /// True if `camera` lost its proof via a live nudge/move check.
@@ -218,6 +227,18 @@ impl Watch {
     #[must_use]
     pub fn backup_seen(&self) -> Option<super::vision::Seen> {
         self.backup_worker.as_ref().map(Vision::seen)
+    }
+
+    /// Active soft-handover banner info for the camera pill when a backup camera has taken over.
+    #[must_use]
+    pub fn handover_pill(&self) -> Option<lumap_session::eyes::HandoverPillInfo> {
+        let text = self.takeover_note.as_ref()?.clone();
+        Some(lumap_session::eyes::HandoverPillInfo {
+            text,
+            offer_put_back: false,
+            offer_rescan: true,
+            stay_dim: self.backup_worker.is_none(),
+        })
     }
 
     /// Translation `(dx, dy)` to offer `"Re-align"` only when it is safe to move the main
@@ -277,6 +298,13 @@ impl Watch {
         let still = seen
             .iter()
             .any(|s| s.sure && s.moved < MOVED && !self.shifting);
+        let all_unsure = !seen.is_empty() && seen.iter().all(|s| !s.sure);
+        let unsure_before = self.unsure_checks;
+        self.unsure_checks = if all_unsure {
+            self.unsure_checks.saturating_add(1)
+        } else {
+            0
+        };
         self.last = seen;
         let before = self.moved.clone();
         if moved.is_some() {
@@ -284,7 +312,9 @@ impl Watch {
         } else if still {
             self.moved = None;
         }
-        before != self.moved || cause_before != self.multicam_cause
+        before != self.moved
+            || cause_before != self.multicam_cause
+            || (unsure_before >= 2) != (self.unsure_checks >= 2)
     }
 }
 

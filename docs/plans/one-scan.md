@@ -66,7 +66,7 @@ Several studies found the same thing from different sides. Each is built once:
 | Camera and projector in 3D | `depth-from-one-scan`; from two scans `stereo_pose.rs` | planes, sizes, touch |
 | Flat against curved | `flat-or-curved-the-readings-decide` | planes, proof |
 | The line of a side, its error and its rivals | `one-line-for-each-side` | corners, solve, proof |
-| Edge between two faces | `creases-and-steps-meet-exactly` | solve, objects |
+| Edge between two faces | `creases-and-steps-meet-exactly` (core built: `facets/joins.rs`, `room_model/creases.rs`, `depth::from_joins`, `outline_surface::guard_with_joins`, ADR 0023) | solve, objects |
 | The solver | `one-solve-for-the-whole-room` | surfaces, proof, corrections by hand |
 | What belongs to what | `object-tree` | names, cut-outs, choice of surfaces |
 | What is kept on disk | `one-model-of-the-room` (`room.toml`) | every screen, every rescan |
@@ -233,8 +233,11 @@ The three left out of the first list are the second side of a door's frame. The 
 doorpost that the frame's own shadow crosses.
 
 On 23 saved scans of real rooms the old finder listed 13 edges in all, in 6 scans, and none in the other
-17. The new one offers 6 in each and puts 10 more behind its button. Nobody has checked those against the
-rooms yet: that needs the rig.
+17. The new one offers up to 6 (`SURE = 6` in `crates/lumap-vision/src/room_features/mod.rs`) in each
+and puts up to 10 more (`MORE = 10`) behind its button, with depth step limit `STEP = 3.2` px in
+`crates/lumap-vision/src/room_features/evidence.rs`. Nobody has checked those against the rooms yet:
+that needs the real rig (see `tryout/room-edges-judged-on-the-wall.md` to record real, false, missed,
+and end-error counts before keeping or changing `STEP`, `SURE`, or `MORE`).
 
 ## Three rules
 
