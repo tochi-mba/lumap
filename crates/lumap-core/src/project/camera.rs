@@ -14,6 +14,7 @@ pub use super::camera_slot::{
 /// The camera a show uses and what it watches for.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // Independent settings persisted with the show.
 pub struct CameraSetup {
     /// The device as the camera list names it; empty means none chosen yet.
     pub device: String,
