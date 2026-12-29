@@ -385,16 +385,16 @@ pub fn draw_single_coded_frame(
     lit_level: u8,
     base_level: u8,
 ) -> Gray {
-    let (bg, fg) = if inverse {
-        (lit_level, base_level)
-    } else {
-        (base_level, lit_level)
-    };
     struct PreparedArea {
         outer: Vec<Vec2>,
         inner: Option<Vec<Vec2>>,
         bbox: [u32; 4],
     }
+    let (bg, fg) = if inverse {
+        (lit_level, base_level)
+    } else {
+        (base_level, lit_level)
+    };
     let mut out = Gray::from_fn(size.0, size.1, |_, _| bg);
     if size.0 == 0 || size.1 == 0 {
         return out;

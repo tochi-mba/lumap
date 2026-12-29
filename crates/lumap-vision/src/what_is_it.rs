@@ -426,7 +426,7 @@ impl WallClassifier {
             }
             let drift = self.ambient_delta[i] * input.gain;
             let mid = 0.5 * (f32::from(input.expected_lo[i]) + f32::from(input.expected_hi[i]));
-            let resid = (obs[i] - (mid + drift)) / gain;
+            let resid = (o - (mid + drift)) / gain;
             if resid.abs() <= NOISE_MARGIN {
                 self.ambient_delta[i] =
                     (self.ambient_delta[i] + alpha * resid).clamp(-200.0, 200.0);
