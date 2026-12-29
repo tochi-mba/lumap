@@ -57,13 +57,13 @@
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
           <details><summary>Make</summary><ul>
             <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Step 1: Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Step 2: Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Step 3: Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Step 4: Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Step 5: Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Step 6: Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Step 7: Bring another program</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
             <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Get started</summary><ul>
@@ -554,26 +554,25 @@ near you.</p>
 <p>Move in front of the projector to see rings trace where you have just been. The effect uses the
 tracked silhouettes and fades the older positions.</p>
 <h2 id="your-things-go-for-a-walk">Your things go for a walk <a class="heading-link" href="#your-things-go-for-a-walk" aria-label="Link to: Your things go for a walk"><span aria-hidden="true">#</span></a></h2>
-<p><em>Your things go for a walk</em> (<code>lumap_vision::room_fx::things_walk</code>) shines a soft plain white
+<p>The walking objects effect (<code>lumap_vision::room_fx::things_walk</code>) shines a soft plain white
 light inside the real outline of found room objects, fades the home spot dark over at least <code>0.6</code> s,
 and walks a feathered colour photo <a class="term" data-term="cut-out" href="masks-and-pins.html">cut-out</a> on two short legs of light along the nearest level ledge
 or the foot of the wall before climbing home. With two or more walkers, alternating return rounds
 swap their home spots.</p>
 <ul>
 <li><strong>Clean cut-outs:</strong> automatic candidates need a confidence score of at least <code>0.35</code> and at least
-<code>1 %</code> of the projector frame; <code>may_walk</code> accepts a per-outline override (<code>Some(true)</code> for <em>This
-one may walk</em>, <code>Some(false)</code> for <em>This one stays</em>). Each outline is pulled inward by <code>2 px</code> and
+<code>1 %</code> of the projector frame. The per-outline <code>may_walk</code> override allows or prevents walking.
+Each outline is pulled inward by <code>2 px</code> and
 feathered by <code>2 px</code>, gently brightened so dark objects stay visible, given a thin rim line, and
 never drawn larger than its real size.</li>
 <li><strong>Safety:</strong> fades in and out over <code>2</code> real seconds, caps peak light at two thirds on dark/mid
 walls and one third on pale walls, limits block brightness rises and beat hops within <code>3</code> Hz, and
 stays black on people, keep-dark clutter, and the border of the projector's light.</li>
 <li><strong>Not yet wired here:</strong> <code>ThingsWalk</code> is mounted in <code>lumap-vision</code> but not yet hooked into a
-<code>RoomEffect</code> variant, <a class="term" data-term="library" href="library.html">Library</a> tile, or the canvas right-click menu (<em>This one may walk</em> / <em>This
-one stays</em>) in <code>lumap-app</code>.</li>
+<code>RoomEffect</code> variant, <a class="term" data-term="library" href="library.html">Library</a> tile, or the canvas right-click menu (to allow or prevent walking) in <code>lumap-app</code>.</li>
 </ul>
 <h2 id="keep-a-shadow">Keep a shadow <a class="heading-link" href="#keep-a-shadow" aria-label="Link to: Keep a shadow"><span aria-hidden="true">#</span></a></h2>
-<p><em>Keep a shadow</em> (also referred to as <em>Keep your shadow</em>) paints the wall in glow-in-the-dark light.
+<p><em>Keep a shadow</em> paints the wall in glow-in-the-dark light.
 A ring of light closes for 4 seconds while everyone holds still, the wall fills softly with light
 (holding until a delayed camera has seen it), and when the light fades back down each person's
 shadow stays dark on the glowing wall. New poses lie over older, fainter ones.</p>
