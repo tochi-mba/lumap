@@ -200,18 +200,22 @@ fn speech_clip(seconds: f32) -> Vec<f32> {
     let mut out = vec![0.0_f32; total];
     let mut pos = 0usize;
     let mut seed = 17u32;
-    let mut pick = |lo: f32, hi: f32| {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        lo + (hi - lo) * (seed as f32 / u32::MAX as f32)
+    let pick = |seed: &mut u32, lo: f32, hi: f32| {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 17;
+        *seed ^= *seed << 5;
+        lo + (hi - lo) * (*seed as f32 / u32::MAX as f32)
     };
     while pos < total {
-        let dur = (pick(0.08, 0.22) * SR as f32) as usize;
-        let gap = (pick(0.02, 0.08) * SR as f32) as usize;
-        let f0 = pick(105.0, 210.0);
-        let dir = if pick(0.0, 1.0) > 0.5 { 1.0 } else { -1.0 };
-        let glide = pick(1.4, 3.8) * dir;
+        let dur = (pick(&mut seed, 0.08, 0.22) * SR as f32) as usize;
+        let gap = (pick(&mut seed, 0.02, 0.08) * SR as f32) as usize;
+        let f0 = pick(&mut seed, 105.0, 210.0);
+        let dir = if pick(&mut seed, 0.0, 1.0) > 0.5 {
+            1.0
+        } else {
+            -1.0
+        };
+        let glide = pick(&mut seed, 1.4, 3.8) * dir;
         let end = (pos + dur).min(total);
         let mut phase = 0.0_f32;
         for (k, sample) in out[pos..end].iter_mut().enumerate() {

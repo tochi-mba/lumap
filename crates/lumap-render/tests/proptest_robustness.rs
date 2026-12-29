@@ -329,10 +329,13 @@ fn software_and_gpu_match_across_four_free_corners() {
         }
     }
 
+    let state = std::cell::RefCell::new((fixture, gpu, stats));
     let mut runner = TestRunner::new(ProptestConfig::with_cases(48));
     let result = runner.run(&free_corner_strategy(), |case| {
-        check_quad_case(&mut fixture, gpu.as_mut(), case, &mut stats)
+        let (fixture, gpu, stats) = &mut *state.borrow_mut();
+        check_quad_case(fixture, gpu.as_mut(), case, stats)
     });
+    let (_, gpu, stats) = state.into_inner();
     assert!(
         result.is_ok(),
         "four-corner property test failed: {:?}",
