@@ -844,7 +844,7 @@ mod tests {
 
     #[test]
     fn relay_header_with_secret_rejects_wrong_secret_and_bad_magic() {
-        let secret = new_relay_secret().expect("os rng");
+        let secret = new_relay_secret().unwrap();
         let wrong = [secret[0].wrapping_add(1); RELAY_SECRET_LEN];
         let v4 = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 42));
         let v6 = IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 1, 2, 3, 4));

@@ -38,6 +38,10 @@ fn http_with(
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "covers every core route in one table"
+)]
 fn routing_is_pure() {
     let mut state = RemoteState::default();
     state

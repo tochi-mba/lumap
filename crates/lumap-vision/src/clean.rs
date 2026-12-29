@@ -579,6 +579,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "synthetic 22-pair fixture checks full and split-half agreement"
+    )]
     fn twenty_two_pairs_halve_faint_side_spread_and_halves_agree() {
         let (w, h) = (64u32, 48u32);
         let resp = CameraResponse::linear();

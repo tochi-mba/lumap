@@ -278,7 +278,7 @@ mod tests {
 
         lim.reset();
         assert!(lim.prev().iter().all(|&v| v == 0.0));
-        assert!(lim.scale_at(0) == 0.0);
+        assert!(lim.scale_at(0).abs() < 1e-6);
     }
 
     #[test]
@@ -288,20 +288,20 @@ mod tests {
         lim.add(0, 0.5);
         lim.finish(0.2, true);
         assert!((lim.prev()[0] - MAX_RISE_PER_SEC * 0.2).abs() < 1e-5);
-        assert_eq!(lim.prev()[1], 0.0);
-        assert_eq!(lim.scale_at(1), 0.0);
+        assert!(lim.prev()[1].abs() < 1e-6);
+        assert!(lim.scale_at(1).abs() < 1e-6);
 
         // Next frame with zero samples in cell 0 decays cell 0 to 0 when empty_decays = true.
         lim.begin();
         lim.finish(0.2, true);
-        assert_eq!(lim.prev()[0], 0.0);
-        assert_eq!(lim.scale_at(0), 0.0);
+        assert!(lim.prev()[0].abs() < 1e-6);
+        assert!(lim.scale_at(0).abs() < 1e-6);
 
         // Mismatched planar RGB lengths are safely ignored without panicking.
         let mut r = vec![1.0; 4];
         let mut g = vec![1.0; 3];
         let mut b = vec![1.0; 4];
         lim.apply_planar_rgb((&mut r, &mut g, &mut b), (2, 2), 0.5, 0.1);
-        assert_eq!(r[0], 1.0);
+        assert!((r[0] - 1.0).abs() < 1e-6);
     }
 }

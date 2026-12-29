@@ -295,7 +295,8 @@ mod tests {
         assert_eq!(Thresholds::GPU.tolerance, 24);
         assert_eq!(Thresholds::GPU.max_fraction_over, 0.01);
         assert_eq!(Thresholds::GPU.max_mean, 1.0);
-        assert!(Thresholds::GPU.max_cluster > 0);
+        let gpu = std::hint::black_box(Thresholds::GPU);
+        assert!(gpu.max_cluster > 0);
 
         // Place a solid strip of max_cluster + 1 pixels just over tolerance in a frame large
         // enough that fraction_over <= 0.01 and mean <= 1.0 still pass.
