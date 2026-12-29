@@ -91,6 +91,8 @@ pub mod window_remote;
 pub mod wire;
 pub use auth::RemoteAuth;
 use companion::companion_view_response;
+#[cfg(test)]
+pub(crate) use companion::NO_RECENT_ASK_REASON;
 pub(crate) use companion::{
     companion_ambient_change, companion_view_unavailable_reason, parse_companion_command,
 };
