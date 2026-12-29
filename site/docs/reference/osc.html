@@ -226,7 +226,6 @@
           <li class="level-2"><a href="#screens">/screens</a></li>
           <li class="level-2"><a href="#lumap">/lumap</a></li>
           <li class="level-2"><a href="#camera">/camera</a></li>
-          <li class="level-2"><a href="#screens-1">/screens</a></li>
           <li class="level-2"><a href="#notify">/notify</a></li>
           <li class="level-2"><a href="#companion">/companion</a></li>
           <li class="level-2"><a href="#what-lumap-sends-back">What lumap sends back</a></li>
@@ -305,8 +304,6 @@
 <tr><td><code>/ambient/grab</code></td><td>Enable or disable room grab-and-snap movement</td><td>0 or 1</td><td><code>/ambient/grab 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/active</code></td><td>Only sent back: 1 while the scene is on the wall</td><td>not answered</td><td><code>/ambient/active 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/enabled</code></td><td>Comes on between shows by itself</td><td>0 or 1</td><td><code>/ambient/enabled 1</code></td><td>no</td></tr>
-<tr><td><code>/ambient/part_cross_minutes</code></td><td>Minutes a change between parts of the day fades over</td><td>0 to 60</td><td><code>/ambient/part_cross_minutes 10</code></td><td>no</td></tr>
-<tr><td><code>/ambient/check_position</code></td><td>Check whether a projector moved before showing the ambient scene</td><td>0 or 1</td><td><code>/ambient/check_position 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/level</code></td><td>Its brightness</td><td>0 to 1</td><td><code>/ambient/level 0.6</code></td><td>no</td></tr>
 <tr><td><code>/ambient/sound</code></td><td>Its sounds heard</td><td>0 or 1</td><td><code>/ambient/sound 0</code></td><td>no</td></tr>
 <tr><td><code>/ambient/sound_level</code></td><td>How loud its sounds are</td><td>0 to 1</td><td><code>/ambient/sound_level 0.4</code></td><td>no</td></tr>
@@ -406,21 +403,15 @@
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
 <tr><td><code>/game/enabled</code></td><td><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> on</td><td>0 or 1</td><td><code>/game/enabled 1</code></td><td>no</td></tr>
-<tr><td><code>/game/stream_vision</code></td><td>Stream camera vision <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> events to the game</td><td>0 or 1</td><td><code>/game/stream_vision 1</code></td><td>no</td></tr>
-<tr><td><code>/game/fallback_to_ambient</code></td><td>Show the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when no game runs</td><td>0 or 1</td><td><code>/game/fallback_to_ambient 1</code></td><td>no</td></tr>
-<tr><td><code>/game/keep_game_focus</code></td><td>Keep keyboard focus on the game window</td><td>0 or 1</td><td><code>/game/keep_game_focus 1</code></td><td>no</td></tr>
-<tr><td><code>/game/tilt</code></td><td>Steer by tilting the controller</td><td>0 or 1</td><td><code>/game/tilt 0</code></td><td>no</td></tr>
-<tr><td><code>/game/spout_sender</code></td><td>Name of the <a class="term" data-term="spout" href="../design/media.html">Spout</a>/Syphon sender Game Mode receives</td><td>text</td><td><code>/game/spout_sender LumapGame</code></td><td>no</td></tr>
-<tr><td><code>/game/osc_port</code></td><td><a class="term" data-term="udp" href="../rig/controllers.html#where-controllers-come-from">UDP</a> port lumap sends Game Mode Vision OSC to</td><td>a number</td><td><code>/game/osc_port 9001</code></td><td>no</td></tr>
 <tr><td><code>/game/difficulty</code></td><td>How hard <a class="term" data-term="room-breaker" href="../interactive/each-game.html#room-breaker">Room Breaker</a> is: chill, normal or arcade</td><td>text</td><td><code>/game/difficulty chill</code></td><td>no</td></tr>
 <tr><td><code>/game/deadzone</code></td><td>Stick <a class="term" data-term="deadzone" href="../rig/sticks-and-rumble.html#the-deadzone">deadzone</a>, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration</code></td><td>Controllers may vibrate</td><td>0 or 1</td><td><code>/game/vibration 1</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration_percent</code></td><td>How strongly they vibrate</td><td>0 to 100</td><td><code>/game/vibration_percent 70</code></td><td>no</td></tr>
 <tr><td><code>/game/tilt</code></td><td>Tilting the controller steers the game</td><td>0 or 1</td><td><code>/game/tilt 1</code></td><td>no</td></tr>
 <tr><td><code>/game/stream_vision</code></td><td>Send what the camera sees to the game</td><td>0 or 1</td><td><code>/game/stream_vision 1</code></td><td>no</td></tr>
-<tr><td><code>/game/fallback_to_ambient</code></td><td>Show the ambient scene when the game's picture is not there</td><td>0 or 1</td><td><code>/game/fallback_to_ambient 1</code></td><td>no</td></tr>
+<tr><td><code>/game/fallback_to_ambient</code></td><td>Show the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game's picture is not there</td><td>0 or 1</td><td><code>/game/fallback_to_ambient 1</code></td><td>no</td></tr>
 <tr><td><code>/game/keep_game_focus</code></td><td>A click on a projector window never takes the keyboard from the game</td><td>0 or 1</td><td><code>/game/keep_game_focus 1</code></td><td>no</td></tr>
-<tr><td><code>/game/spout_sender</code></td><td>The name of the Spout sender the game's picture comes from</td><td>text</td><td><code>/game/spout_sender MyGame</code></td><td>no</td></tr>
+<tr><td><code>/game/spout_sender</code></td><td>The name of the <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender the game's picture comes from</td><td>text</td><td><code>/game/spout_sender MyGame</code></td><td>no</td></tr>
 <tr><td><code>/game/osc_port</code></td><td>The port lumap sends what the camera sees to</td><td>1 to 65535; anything else is refused</td><td><code>/game/osc_port 9001</code></td><td>no</td></tr>
 <tr><td><code>/game/rumble</code></td><td>Vibrate the player's controller</td><td>0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz</td><td><code>/game/rumble heartbeat</code></td><td>no</td></tr>
 <tr><td><code>/game/hello</code></td><td>A game's answer to <code>/lumap/hello</code>: it hears lumap</td><td>1</td><td><code>/game/hello 1</code></td><td>no</td></tr>
@@ -473,12 +464,6 @@
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
 <tr><td><code>/camera/hands</code></td><td>Hand signs on or off</td><td>0 or 1</td><td><code>/camera/hands 1</code></td><td>no</td></tr>
-</tbody></table></div>
-<h2 id="screens-1">/screens <a class="heading-link" href="#screens-1" aria-label="Link to: /screens"><span aria-hidden="true">#</span></a></h2>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /screens"><table class="api-table">
-<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
-<tbody>
-<tr><td><code>/screens/cover</code></td><td>Cover every computer screen on the wall (1 covers; 0 is refused over <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>)</td><td>1</td><td><code>/screens/cover 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="notify">/notify <a class="heading-link" href="#notify" aria-label="Link to: /notify"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /notify"><table class="api-table">

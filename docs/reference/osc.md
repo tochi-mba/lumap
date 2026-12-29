@@ -76,8 +76,6 @@ To copy the address of something on screen, right-click its slider and choose **
 | `/ambient/grab` | Enable or disable room grab-and-snap movement | 0 or 1 | `/ambient/grab 1` | no |
 | `/ambient/active` | Only sent back: 1 while the scene is on the wall | not answered | `/ambient/active 1` | no |
 | `/ambient/enabled` | Comes on between shows by itself | 0 or 1 | `/ambient/enabled 1` | no |
-| `/ambient/part_cross_minutes` | Minutes a change between parts of the day fades over | 0 to 60 | `/ambient/part_cross_minutes 10` | no |
-| `/ambient/check_position` | Check whether a projector moved before showing the ambient scene | 0 or 1 | `/ambient/check_position 1` | no |
 | `/ambient/level` | Its brightness | 0 to 1 | `/ambient/level 0.6` | no |
 | `/ambient/sound` | Its sounds heard | 0 or 1 | `/ambient/sound 0` | no |
 | `/ambient/sound_level` | How loud its sounds are | 0 to 1 | `/ambient/sound_level 0.4` | no |
@@ -177,12 +175,6 @@ To copy the address of something on screen, right-click its slider and choose **
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
 | `/game/enabled` | Game Mode on | 0 or 1 | `/game/enabled 1` | no |
-| `/game/stream_vision` | Stream camera vision OSC events to the game | 0 or 1 | `/game/stream_vision 1` | no |
-| `/game/fallback_to_ambient` | Show the ambient scene when no game runs | 0 or 1 | `/game/fallback_to_ambient 1` | no |
-| `/game/keep_game_focus` | Keep keyboard focus on the game window | 0 or 1 | `/game/keep_game_focus 1` | no |
-| `/game/tilt` | Steer by tilting the controller | 0 or 1 | `/game/tilt 0` | no |
-| `/game/spout_sender` | Name of the Spout/Syphon sender Game Mode receives | text | `/game/spout_sender LumapGame` | no |
-| `/game/osc_port` | UDP port lumap sends Game Mode Vision OSC to | a number | `/game/osc_port 9001` | no |
 | `/game/difficulty` | How hard Room Breaker is: chill, normal or arcade | text | `/game/difficulty chill` | no |
 | `/game/deadzone` | Stick deadzone, in percent | 0 to 40 | `/game/deadzone 15` | no |
 | `/game/vibration` | Controllers may vibrate | 0 or 1 | `/game/vibration 1` | no |
@@ -244,12 +236,6 @@ To copy the address of something on screen, right-click its slider and choose **
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
 | `/camera/hands` | Hand signs on or off | 0 or 1 | `/camera/hands 1` | no |
-
-## /screens
-
-| Address | What it does | Value | Example | In cues |
-|---|---|---|---|---|
-| `/screens/cover` | Cover every computer screen on the wall (1 covers; 0 is refused over OSC) | 1 | `/screens/cover 1` | no |
 
 ## /notify
 

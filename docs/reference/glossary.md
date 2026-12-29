@@ -495,7 +495,7 @@ A quick way for programs to send each other small messages. DS4Windows uses it t
 
 More about it: [Controllers](../rig/controllers.md#where-controllers-come-from).
 
-Used on: [Game Mode and Room Breaker](../interactive/game-mode.md), [OSC addresses](osc.md), [Command line](cli.md), [Unity, step by step](../developers/unity.md).
+Used on: [Game Mode and Room Breaker](../interactive/game-mode.md), [Command line](cli.md), [Unity, step by step](../developers/unity.md).
 
 ### Passthru
 
@@ -1230,7 +1230,7 @@ The Mac's counterpart of Spout. lumap does not have it yet.
 
 More about it: [System requirements](requirements.md#not-supported-yet).
 
-Used on: [OSC addresses](osc.md), [TouchDesigner, step by step](../developers/touchdesigner.md), [Platforms](platforms.md).
+Used on: [TouchDesigner, step by step](../developers/touchdesigner.md), [Platforms](platforms.md).
 
 ### strobe
 

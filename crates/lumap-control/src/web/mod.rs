@@ -5,7 +5,6 @@
 //! `GET /api/state` with the same slim view, and turns `POST /api/param` and `POST
 //! /api/cue/go` into [`RemoteCommand`]s the app drains. Every link carries a token that says
 //! which [`RemoteRole`] it is for, and the server refuses what that role may not do.
-#[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -123,12 +122,12 @@ fn send_http_text(
     send_http_text_opt(request, status, mime, text, set_cookie, false);
 }
 
-fn respond_sec<R: std::io::Read>(
+fn respond_sec<R: Read>(
     request: tiny_http::Request,
     mut r: tiny_http::Response<R>,
     mime: &str,
     cache: &str,
-    cookie: Option<String>,
+    cookie: Option<&str>,
     close: bool,
 ) {
     for (k, v) in [
@@ -138,7 +137,7 @@ fn respond_sec<R: std::io::Read>(
         ("X-Content-Type-Options", Some("nosniff")),
         ("X-Frame-Options", Some("DENY")),
         ("Connection", close.then_some("close")),
-        ("Set-Cookie", cookie.as_deref()),
+        ("Set-Cookie", cookie),
     ] {
         if let Some(Ok(h)) = v.map(|val| tiny_http::Header::from_bytes(k, val.as_bytes())) {
             r = r.with_header(h);
@@ -156,7 +155,7 @@ fn send_http_text_opt(
     close: bool,
 ) {
     let r = tiny_http::Response::from_string(text).with_status_code(status);
-    respond_sec(request, r, mime, "no-store", set_cookie, close);
+    respond_sec(request, r, mime, "no-store", set_cookie.as_deref(), close);
 }
 
 /// Sends one of the page's own files with `no-cache` so browsers always revalidate.
@@ -167,7 +166,7 @@ fn send_static(
     cookie: Option<String>,
 ) {
     let r = tiny_http::Response::from_string(text).with_status_code(200);
-    respond_sec(request, r, mime, "no-cache", cookie, false);
+    respond_sec(request, r, mime, "no-cache", cookie.as_deref(), false);
 }
 
 /// The running server.
