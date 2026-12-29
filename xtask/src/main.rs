@@ -426,14 +426,14 @@ pub fn test_fn_in_source(source: &str, name: &str) -> bool {
                         _ => {}
                     }
                 }
-                if trimmed.starts_with("#[") && attr_depth == 0 {
-                    if trimmed == "#[test]"
+                if trimmed.starts_with("#[")
+                    && attr_depth == 0
+                    && (trimmed == "#[test]"
                         || trimmed.starts_with("#[test(")
                         || trimmed.contains("::test]")
-                        || trimmed.contains("::test(")
-                    {
-                        return true;
-                    }
+                        || trimmed.contains("::test("))
+                {
+                    return true;
                 }
                 continue;
             }

@@ -260,16 +260,14 @@ pub fn clipboard_feature(workspace_toml: &str) -> Option<String> {
         if !in_deps {
             continue;
         }
-        if !collecting_eframe {
-            if let Some(rest) = line.strip_prefix("eframe") {
-                if rest.starts_with('=') || rest.starts_with(' ') || rest.starts_with('\t') {
-                    collecting_eframe = true;
-                    eframe_buf.push_str(line);
-                }
-            }
-        } else {
+        if collecting_eframe {
             eframe_buf.push(' ');
             eframe_buf.push_str(line);
+        } else if let Some(rest) = line.strip_prefix("eframe") {
+            if rest.starts_with('=') || rest.starts_with(' ') || rest.starts_with('\t') {
+                collecting_eframe = true;
+                eframe_buf.push_str(line);
+            }
         }
         if collecting_eframe && eframe_buf.contains('}') {
             break;
