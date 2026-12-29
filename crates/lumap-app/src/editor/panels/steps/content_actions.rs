@@ -19,9 +19,9 @@ pub(super) fn toggle_off_hidden_strip(
         return true;
     }
     if target_ids.is_empty() {
-        let preferred = super::map::current_projector(editor, canvas);
-        let Some(sid) = super::room::target_projector(editor, preferred.as_deref())
-            .and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
+        let preferred = super::super::map::current_projector(editor, canvas);
+        let Some(sid) = super::super::room::target_projector(editor, preferred.as_deref())
+            .and_then(|p| super::super::room::ensure_surface_for_tile(editor, &p))
         else {
             editor.problem("Add a projector in Rig first.");
             return true;
@@ -35,16 +35,16 @@ pub(super) fn toggle_off_hidden_strip(
 }
 
 pub(super) fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
-    let preferred = super::map::current_projector(editor, canvas);
-    let proj = super::room::target_projector(editor, preferred.as_deref());
+    let preferred = super::super::map::current_projector(editor, canvas);
+    let proj = super::super::room::target_projector(editor, preferred.as_deref());
     match t {
         Tile::Room(_) | Tile::Paint(_) => {
             let Some(p) = proj else {
                 return editor.problem("Add a projector in Rig first.");
             };
             let res = match t {
-                Tile::Room(e) => super::room::apply_room_effect(editor, &p, e),
-                Tile::Paint(i) => super::room::apply_paint_effect(editor, &p, i),
+                Tile::Room(e) => super::super::room::apply_room_effect(editor, &p, e),
+                Tile::Paint(i) => super::super::room::apply_paint_effect(editor, &p, i),
                 _ => Ok(String::new()),
             };
             if let Err(e) = res {
@@ -53,7 +53,7 @@ pub(super) fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
         }
         Tile::LastLight => match proj {
             Some(p) => {
-                if let Some(sid) = super::room::ensure_surface_for_tile(editor, &p) {
+                if let Some(sid) = super::super::room::ensure_surface_for_tile(editor, &p) {
                     apply_tile_to_surfaces(editor, &Tile::LastLight, &[sid]);
                 }
             }
@@ -63,7 +63,7 @@ pub(super) fn put_tile(editor: &mut Editor, canvas: &CanvasState, t: Tile) {
             let mut surfaces = targets(editor, canvas);
             if surfaces.is_empty() {
                 if let Some(sid) =
-                    proj.and_then(|p| super::room::ensure_surface_for_tile(editor, &p))
+                    proj.and_then(|p| super::super::room::ensure_surface_for_tile(editor, &p))
                 {
                     surfaces.push(sid);
                 }

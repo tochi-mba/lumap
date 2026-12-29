@@ -234,7 +234,7 @@ pub(super) fn wall_too_small_card(
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 if ui.small_button("Scan anyway").clicked() {
-                    actions.scan = Some((super::Kind::Full, None));
+                    actions.scan = Some((lumap_session::scan::Kind::Full, None));
                 }
                 if ui.small_button("I moved it, look again").clicked() {
                     actions.check_sees = Some(device.to_string());
@@ -480,7 +480,10 @@ mod tests {
         assert!(h.query_by_label(WALL_TOO_SMALL).is_some());
         h.get_by_label("Scan anyway").click();
         h.run_steps(1);
-        assert_eq!(h.state().1.scan, Some((super::Kind::Full, None)));
+        assert_eq!(
+            h.state().1.scan,
+            Some((lumap_session::scan::Kind::Full, None))
+        );
         h.get_by_label("I moved it, look again").click();
         h.run_steps(1);
         assert_eq!(h.state().1.check_sees.as_deref(), Some("cam0"));

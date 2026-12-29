@@ -883,7 +883,7 @@ impl LumapApp {
             || self.wall_sim.open
             || self.editor.scans.any_loading()
             || self.live.assistant.running
-            || self.editor.companion.tell.waiting.is_some()
+            || self.editor.companion.tell.is_waiting()
             || self.editor.companion.voice.is_speaking()
             || (self.live.gamepad.is_some() && !self.editor.game.pads.pads.is_empty())
         {

@@ -710,6 +710,11 @@ impl Editor {
     }
 
     /// Takes the companion's published picture down at once: `GET /api/companion/view.png`
+    /// Closes the permission window opened by a recent question.
+    pub fn end_companion_camera_view(&mut self) {
+        self.companion.camera_view_until = None;
+    }
+
     /// answers with no picture, and one still being drawn is dropped when it is done.
     pub fn withdraw_companion_view(&self) {
         // Bumped before the picture is cleared, so a drawing thread that looks after this

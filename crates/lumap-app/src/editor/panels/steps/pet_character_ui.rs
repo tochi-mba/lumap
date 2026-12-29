@@ -65,7 +65,7 @@ pub fn controls(
 ) -> CharacterChanges {
     let mut out = CharacterChanges::default();
     let on_surface = editor.project.surfaces.iter().any(|s| s.source == id);
-    let has_camera = editor.project.camera.main_camera().is_some();
+    let has_camera = !editor.project.camera.main_camera().is_empty();
 
     egui::CollapsingHeader::new("Character")
         .id_salt(("pet-character", id))

@@ -138,7 +138,7 @@ pub fn section(
     });
 
     ui.add_space(4.0);
-    super::assistant::model_picker_for(ui, &mut a.model, "lumap-settings-copilot-model");
+    super::super::assistant::model_picker_for(ui, &mut a.model, "lumap-settings-copilot-model");
     claude_key_row(ui, state, actions);
 
     ui.horizontal(|ui| {

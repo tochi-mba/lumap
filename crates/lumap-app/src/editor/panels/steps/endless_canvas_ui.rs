@@ -192,7 +192,7 @@ pub fn tile_shapes(img: Rect, out: &mut Vec<Shape>) {
     let center = img.center();
     let max_r = img.width().min(img.height()) * 0.40;
     let mut pts = Vec::with_capacity(40);
-    for i in 0..40_u32 {
+    for i in 0..40_u16 {
         let t = f32::from(i) / 39.0;
         let angle = t * std::f32::consts::TAU * 2.75;
         let r = max_r * (1.0 - t * 0.88);
@@ -331,7 +331,7 @@ fn draw_pad(ui: &mut egui::Ui, editor: &Editor, state: &mut EndlessCanvasUiState
         );
     }
     if resp.hovered() {
-        let scroll = ui.input(|i| f64::from(i.raw_scroll_delta.y));
+        let scroll = ui.input(|i| f64::from(i.smooth_scroll_delta.y));
         if scroll.abs() > 0.1 {
             let dt = f64::from(ui.input(|i| i.unstable_dt)).max(1.0 / 60.0);
             state.view.zoom_by(scroll * 0.01, dt);

@@ -186,7 +186,7 @@ pub(super) fn pick_date_button(
     });
     // Reset displayed month and time to match the field each time the popup is closed.
     if menu_res.inner.is_none() {
-        ui.data_mut(|d| d.remove_temp::<PickerState>(picker_id));
+        ui.data_mut(|d| d.remove::<PickerState>(picker_id));
     }
     changed
 }

@@ -166,7 +166,7 @@ pub struct LibraryState {
     pressed: Option<Pressed>,
     last_click: Option<(Tile, f64)>,
     /// The tile pressed while the show had no projector: offered again once it has one.
-    asked: Option<Tile>,
+    pub(super) asked: Option<Tile>,
     prior_sources: HashMap<String, (String, lumap_core::project::Fit)>,
     pub(crate) remix: remix_ui::RemixState,
 }

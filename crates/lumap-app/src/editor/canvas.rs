@@ -892,6 +892,7 @@ fn paint_room_trouble_marks(
         let troubled: Vec<_> = editor
             .project
             .surfaces_for_output(&out_id)
+            .into_iter()
             .filter(|s| s.visible)
             .filter_map(|s| {
                 Some((

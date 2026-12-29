@@ -427,7 +427,7 @@ fn todo_file_checkbox_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str,
                         .ok()
                         .and_then(|m| m.modified().ok());
                     ui.data_mut(|d| {
-                        d.remove_temp::<TodoFileUndo>(target.undo_id);
+                        d.remove::<TodoFileUndo>(target.undo_id);
                         d.insert_temp(
                             target.cache_id,
                             TodoFileCache {

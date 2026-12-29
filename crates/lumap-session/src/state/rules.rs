@@ -608,3 +608,10 @@ const BUTTON_NAMES: &[(u16, &str)] = &[
 #[allow(clippy::unwrap_used)]
 #[path = "rules_tests.rs"]
 mod tests;
+
+impl RuleRuntime {
+    /// Whether the camera has provided an observation.
+    pub fn has_camera_observation(&self) -> bool {
+        self.watch.camera_at.is_some()
+    }
+}

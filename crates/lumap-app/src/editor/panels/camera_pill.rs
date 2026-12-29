@@ -90,7 +90,9 @@ fn handover_rescan_req_key() -> egui::Id {
 pub(crate) fn set_handover(ctx: &egui::Context, info: Option<HandoverPillInfo>) {
     ctx.data_mut(|d| match info {
         Some(i) => d.insert_temp(handover_key(), i),
-        None => d.remove::<HandoverPillInfo>(handover_key()),
+        None => {
+            d.remove::<HandoverPillInfo>(handover_key());
+        }
     });
 }
 

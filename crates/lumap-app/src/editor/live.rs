@@ -715,7 +715,7 @@ impl LumapApp {
                 &self.editor.project.camera.views,
             );
             // End any active camera-view ask window so turning cameras back on stays quiet.
-            self.editor.companion.camera_view_until = None;
+            self.editor.end_companion_camera_view();
             let live_cam = self.editor.project.companion.vision.mode
                 == lumap_core::companion::CompanionViewMode::LiveCamera;
             if live_cam || !self.live.camera_off_withdrew {

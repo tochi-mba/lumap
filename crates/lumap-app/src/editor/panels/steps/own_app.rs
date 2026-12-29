@@ -193,7 +193,6 @@ fn buttons(ui: &mut egui::Ui, editor: &mut Editor, app: &OwnApp, saved: &[OwnApp
                     list.push(next_app);
                 }
                 write_own_apps(&mut p.extra, &list);
-                true
             });
             editor.status = format!("Kept Wall app \"{}\".", app.name);
         }
@@ -204,10 +203,9 @@ fn buttons(ui: &mut egui::Ui, editor: &mut Editor, app: &OwnApp, saved: &[OwnApp
                 let before = list.len();
                 list.retain(|s| s.name != target);
                 if list.len() == before {
-                    return false;
+                    return;
                 }
                 write_own_apps(&mut p.extra, &list);
-                true
             });
             editor.status = format!("Removed Wall app \"{target}\".");
         }

@@ -152,7 +152,7 @@ impl LumapApp {
         }
     }
 
-    fn watch_vision(&mut self, now: Instant, presence: bool) -> Option<PresenceReading> {
+    pub(super) fn watch_vision(&mut self, now: Instant, presence: bool) -> Option<PresenceReading> {
         self.flush_phone_gamepad_osc();
         let mut asked = self.asked(presence);
         if self.optical_scan_active() {

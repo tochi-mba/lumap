@@ -230,6 +230,11 @@ impl Default for CompanionTell {
 }
 
 impl CompanionTell {
+    /// Whether a response is still pending.
+    pub fn is_waiting(&self) -> bool {
+        self.waiting.is_some()
+    }
+
     pub(super) fn clear_waiting(&mut self) {
         self.waiting = None;
         self.pending_outside_ai = None;

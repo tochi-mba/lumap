@@ -329,7 +329,7 @@ pub fn apply_live(editor: &mut Editor, open: &OpenRemix) {
     let base_speed = open.base_speed;
     let sid_owned = sid.to_string();
     let changed = editor.edit_named("Change tile", |p| {
-        let Some(src) = p.source_mut(&sid_owned) else {
+        let Some(src) = p.sources.iter_mut().find(|src| src.id == sid_owned) else {
             return;
         };
         match &mut src.kind {

@@ -912,7 +912,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sent.lumap.toml");
         project.save(&path).unwrap();
-        let ended = validate(&path).unwrap();
+        let ended = validate(&path, false).unwrap();
         assert_eq!(format!("{ended:?}"), format!("{:?}", ExitCode::SUCCESS));
         // Nor do the pictures made for a game engine from it need them.
         export_stage(&path, &dir.path().join("kit"), false, false).unwrap();
@@ -942,6 +942,8 @@ mod tests {
             project: dir.path().join("show.lumap.toml"),
             outputs: vec![output],
             out: Some(out.clone()),
+            at: None,
+            cue: None,
             size: Some((320, 180)),
             software: true,
             ambient: false,

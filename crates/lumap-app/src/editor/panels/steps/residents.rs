@@ -220,10 +220,10 @@ fn dead_zone_note(ui: &mut egui::Ui, editor: &Editor, id: &str) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::super::super::canvas::CanvasState;
-    use super::super::{Actions, PanelState};
-    use super::content::{apply_tile_to_surfaces, library_contents, Filter, Tile};
+    use super::super::super::{Actions, PanelState};
+    use super::super::content::{apply_tile_to_surfaces, library_contents, Filter, Tile};
     use super::*;
+    use crate::editor::canvas::CanvasState;
     use egui_kittest::kittest::Queryable;
     use lumap_core::pet::PetPose;
     use lumap_core::project::demo_project;

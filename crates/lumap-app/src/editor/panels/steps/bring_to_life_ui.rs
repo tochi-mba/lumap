@@ -413,7 +413,7 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, cfg: &BringToL
                 .small(),
         );
     }
-    if editor.rules.watch.camera_at.is_none() && !editor.presence.seeing {
+    if !editor.rules.has_camera_observation() && !editor.presence.seeing {
         ui.label(RichText::new(fx::NO_CAMERA_MESSAGE).weak().small());
     }
 

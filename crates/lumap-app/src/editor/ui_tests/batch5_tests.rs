@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::{click, harness, menu, settle};
+use super::{click, harness, menu, settings_guard, settle};
 use crate::editor::assistant::{
     AssistantEvent, DiffLine, FakeSidecar, GhostKind, GhostShape, SidecarRequest,
 };

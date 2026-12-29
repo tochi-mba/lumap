@@ -898,7 +898,9 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
     if ctx.input(|i| i.pointer.any_released()) {
         if let Some(tile) = egui::DragAndDrop::take_payload::<Tile>(ctx) {
             match Arc::unwrap_or_clone(tile) {
-                Tile::Card(card) => editor.enter_tool_on_surface(&sid, ToolKind::Card(card)),
+                Tile::Card(card) => {
+                    editor.enter_tool_on_surface(&sid, ToolKind::Card(card));
+                }
                 tile @ Tile::Widget(_) => {
                     if !super::ambient_widgets::allow_widget_drop(editor, &sid) {
                         return;

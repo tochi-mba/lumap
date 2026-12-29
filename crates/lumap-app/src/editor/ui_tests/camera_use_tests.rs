@@ -72,7 +72,7 @@ fn every_feature_that_uses_the_camera_is_named_by_the_mark() {
         }),
         (User::Game, |app| {
             app.editor
-                .set_game_show_origin(lumap_core::game_auto_hands::ShowOrigin::MadeHere);
+                .set_game_show_origin(lumap_core::game_port_consent::ShowOrigin::MadeHere);
             app.editor.project.game.enabled = true;
             app.editor.project.game.stream_vision = true;
             if let Some(asked) = app.editor.asked_game() {
