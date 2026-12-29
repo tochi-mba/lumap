@@ -124,6 +124,7 @@ impl Drop for HttpAuthProxy {
 }
 
 pub(super) fn fresh_token() -> String {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let mut raw = [0u8; 16];
     #[allow(deprecated)]
     let filled = rustls::crypto::ring::default_provider()
@@ -133,7 +134,6 @@ pub(super) fn fresh_token() -> String {
         Ok(()) => raw,
         Err(e) => {
             log::warn!("OS random source unavailable for camera proxy token: {e:?}");
-            static SEQ: AtomicU64 = AtomicU64::new(0);
             let mut seed = Vec::with_capacity(64);
             seed.extend_from_slice(&SEQ.fetch_add(1, Ordering::Relaxed).to_le_bytes());
             seed.extend_from_slice(&std::process::id().to_le_bytes());

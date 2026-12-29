@@ -75,7 +75,7 @@ fn resolve_system_program(program: &std::ffi::OsStr) -> std::ffi::OsString {
     program.to_os_string()
 }
 
-#[cfg_attr(not(windows), allow(unused_variables))]
+#[cfg_attr(not(windows), allow(unused_variables, unused_mut))]
 fn quiet_command(program: impl AsRef<std::ffi::OsStr>, unhurried: bool) -> std::process::Command {
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new(resolve_system_program(program.as_ref()));

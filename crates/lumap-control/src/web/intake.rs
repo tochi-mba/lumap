@@ -278,6 +278,7 @@ impl Gate {
                         }
                         let guard = TlsSlotGuard(Arc::clone(&tls_in_open));
                         let g = gate.clone();
+                        let fallback_close = stream.try_clone().ok();
                         if std::thread::Builder::new()
                             .name("phone-tls-in".into())
                             .spawn(move || {
@@ -286,7 +287,9 @@ impl Gate {
                             })
                             .is_err()
                         {
-                            let _ = stream.shutdown(Shutdown::Both);
+                            if let Some(s) = fallback_close {
+                                let _ = s.shutdown(Shutdown::Both);
+                            }
                         }
                     }
                     if !accepted && !stop.load(Ordering::Acquire) {

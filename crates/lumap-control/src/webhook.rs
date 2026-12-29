@@ -127,10 +127,7 @@ fn parse_authority(authority: &str, default_port: u16) -> Option<(String, u16)> 
 
 fn is_metadata_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => matches!(
-            v4.octets(),
-            [169, 254, 169, 254] | [169, 254, 170, 2] | [169, 254, 169, 253]
-        ),
+        IpAddr::V4(v4) => matches!(v4.octets(), [169, 254, 169, 253 | 254] | [169, 254, 170, 2]),
         IpAddr::V6(v6) => {
             if let Some(mapped) = v6.to_ipv4_mapped() {
                 return is_metadata_ip(IpAddr::V4(mapped));

@@ -215,7 +215,12 @@ fn rotate_active_pins(pins: &mut [RolePin], now: u64, notices: &mut VecDeque<Pin
             continue;
         }
         let old = p.pin.parse::<u32>().unwrap_or(0);
-        let offset = 1 + (random_u32(now) % 999_999);
+        let Ok(rand) = random_u32(now) else {
+            log::error!("OS random source unavailable; expiring active role PIN");
+            p.used = true;
+            continue;
+        };
+        let offset = 1 + (rand % 999_999);
         let next = format!("{:06}", old.wrapping_add(offset) % 1_000_000);
         p.pin.clone_from(&next);
         push_notice(notices, PinNotice::PinRotated { new_pin: next });
