@@ -101,7 +101,7 @@ fn the_lamps_light_in_the_order_the_pulse_meets_them_and_get_their_own_light_bac
     let flash = sweep(&mut app, t0 + secs(FLASH + 0.02));
     assert!(flash.iter().flatten().all(|v| *v > 200), "{flash:?}");
     // On the way out it is the lamp's own light that comes up, and then only that.
-    let (light, _) = app.resolve_lighting(t0 + secs((MELT + LENGTH) / 2.0));
+    let (light, _) = app.resolve_lighting(t0 + secs(MELT.midpoint(LENGTH)));
     let Lighting::Reveal { room, left, .. } = light else {
         panic!("{light:?}");
     };
@@ -197,11 +197,11 @@ fn a_click_anywhere_skips_it() {
         return; // This computer started less than a second ago.
     }
     let any = h.get_all_by_role(egui::accesskit::Role::Button).next();
-    any.expect("a button somewhere").hover();
+    any.unwrap().hover();
     h.run_steps(1);
     assert!(h.state().editor.reveal.is_some(), "pointing is not a click");
     let any = h.get_all_by_role(egui::accesskit::Role::Button).next();
-    any.expect("a button somewhere").click();
+    any.unwrap().click();
     h.run_steps(2);
     assert!(h.state().editor.reveal.is_none());
 }

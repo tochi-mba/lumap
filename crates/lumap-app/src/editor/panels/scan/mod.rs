@@ -265,7 +265,16 @@ fn cancelled_body(
 ) {
     let kept = session.kept_on_stop();
     let left = session.left_on_stop();
-    if !kept.is_empty() {
+    if kept.is_empty() {
+        ui.label("Stopped.");
+        if !editor.scans.ready().is_empty() {
+            ui.label(
+                RichText::new("Your previous room scan is still saved and active.")
+                    .color(crate::theme::SIGNAL)
+                    .small(),
+            );
+        }
+    } else {
         let kept_verb = if kept.len() == 1 { "is" } else { "are" };
         let mut line = format!("Stopped. {} {kept_verb} scanned and kept.", join_ids(kept));
         if !left.is_empty() {
@@ -286,15 +295,6 @@ fn cancelled_body(
                     }
                 }
             });
-        }
-    } else {
-        ui.label("Stopped.");
-        if !editor.scans.ready().is_empty() {
-            ui.label(
-                RichText::new("Your previous room scan is still saved and active.")
-                    .color(crate::theme::SIGNAL)
-                    .small(),
-            );
         }
     }
     if ui.button("Close").clicked() {

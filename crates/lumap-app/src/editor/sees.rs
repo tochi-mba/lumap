@@ -310,10 +310,7 @@ impl LumapApp {
     /// Goes on with the check, and between checks notices a camera that was moved.
     pub(crate) fn tick_sight(&mut self, now: Instant) {
         if self.editor.sightings.is_aiming() {
-            if self.panels.workspace != panels::shell::Workspace::Rig {
-                self.editor.stop_wall_aim();
-                self.editor.status = "Aiming stopped.".into();
-            } else {
+            if self.panels.workspace == panels::shell::Workspace::Rig {
                 let was_got_it = self
                     .editor
                     .sightings
@@ -326,6 +323,9 @@ impl LumapApp {
                     }
                     self.editor.status = "Aiming stopped.".into();
                 }
+            } else {
+                self.editor.stop_wall_aim();
+                self.editor.status = "Aiming stopped.".into();
             }
         }
         self.tick_spot_test(now);

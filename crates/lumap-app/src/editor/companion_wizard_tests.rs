@@ -58,10 +58,10 @@ fn collect_visible_text(h: &Harness<'static, WizardHarnessState>) -> String {
     for node in h.query_all(egui_kittest::kittest::by()) {
         let ak = node.accesskit_node();
         if let Some(label) = ak.label() {
-            parts.push(label.to_string());
+            parts.push(label.clone());
         }
         if let Some(value) = ak.value() {
-            parts.push(value.to_string());
+            parts.push(value.clone());
         }
     }
     parts.join(" ")

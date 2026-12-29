@@ -122,10 +122,10 @@ pub fn night_vision_selector(
     if mode != slot.night_vision {
         match mode {
             NightVisionMode::On => {
-                lumap_sources::camera_hub::health::set_ir_night_vision(&key, true)
+                lumap_sources::camera_hub::health::set_ir_night_vision(&key, true);
             }
             NightVisionMode::Off => {
-                lumap_sources::camera_hub::health::set_ir_night_vision(&key, false)
+                lumap_sources::camera_hub::health::set_ir_night_vision(&key, false);
             }
             NightVisionMode::Auto => lumap_sources::camera_hub::health::clear_ir_night_vision(&key),
         }

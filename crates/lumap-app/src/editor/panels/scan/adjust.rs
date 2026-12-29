@@ -191,7 +191,9 @@ fn draw_guidance(
     } else {
         for a in advice {
             let topic = super::super::dialogs::help_topics::error_topic(a);
-            if topic != heading_topic {
+            if topic == heading_topic {
+                ui.add(egui::Label::new(a).wrap());
+            } else {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Label::new(a).wrap());
                     super::super::dialogs::help_topics::why_link_button(
@@ -201,8 +203,6 @@ fn draw_guidance(
                         outputs_open,
                     );
                 });
-            } else {
-                ui.add(egui::Label::new(a).wrap());
             }
         }
     }
