@@ -27,7 +27,6 @@ pub const DELETE_CONFIRM_ACTION: &str = "Delete files";
 pub const DELETE_CANCEL_LABEL: &str = "Keep files";
 
 const UI_STATE_KEY: &str = "lumap-bring-to-life-ui-state";
-const SELECTED_MEDIA_KEY: &str = "lumap-selected-media-source";
 
 #[derive(Debug, Clone, Default)]
 struct UiState {
@@ -43,22 +42,6 @@ fn load_state(ctx: &egui::Context) -> UiState {
 
 fn save_state(ctx: &egui::Context, state: UiState) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(UI_STATE_KEY), state));
-}
-
-/// Remembers the image source id currently selected in the Library (if any) so clicking a
-/// *Bring it to life* tile works in one click.
-pub fn note_selected_media(ctx: &egui::Context, source_id: Option<&str>) {
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            egui::Id::unique(SELECTED_MEDIA_KEY),
-            source_id.map(str::to_string),
-        );
-    });
-}
-
-fn remembered_media(ctx: &egui::Context) -> Option<String> {
-    ctx.data(|d| d.get_temp::<Option<String>>(egui::Id::unique(SELECTED_MEDIA_KEY)))
-        .flatten()
 }
 
 /// Image sources currently in the show that can be brought to life.
@@ -143,17 +126,19 @@ pub fn handle_tile_click(
     ctx: &egui::Context,
 ) {
     let mut ui_state = load_state(ctx);
-    let selected_image = remembered_media(ctx)
-        .or_else(|| match &editor.selection {
-            super::super::super::Selection::Source(id) => Some(id.clone()),
-            _ => None,
-        })
-        .filter(|id| {
-            editor
-                .project
-                .source(id)
-                .is_some_and(|s| matches!(s.kind, SourceKind::Image { .. }))
-        });
+    use crate::editor::Selection;
+    let selected_image = match &editor.selection {
+        Selection::Source(id) => Some(id.as_str()),
+        Selection::Surface { id, .. } => editor.project.surface(id).map(|s| s.source.as_str()),
+        _ => None,
+    }
+    .filter(|id| {
+        editor
+            .project
+            .source(id)
+            .is_some_and(|s| matches!(s.kind, SourceKind::Image { .. }))
+    })
+    .map(str::to_owned);
     if let Some(pic) = selected_image {
         match apply_treatment(editor, treatment, &pic, projector) {
             Ok(_) => {
