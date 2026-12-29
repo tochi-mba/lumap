@@ -265,7 +265,7 @@ impl SystemPromptWatch {
         if next_hash == self.hash && next == self.content {
             return false;
         }
-        self.content = next.to_owned();
+        next.clone_into(&mut self.content);
         self.hash = next_hash;
         true
     }

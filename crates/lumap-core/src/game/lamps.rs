@@ -206,7 +206,7 @@ impl GameConfig {
     }
 
     /// Pins every lamp's effective 1-based number so removing an earlier entry never shifts
-    /// the numbers of later lamps across cues, fades, LiveSet, rules, or wall buttons.
+    /// the numbers of later lamps across cues, fades, `LiveSet`, rules, or wall buttons.
     fn pin_lamp_numbers(&mut self) {
         for (i, lamp) in self.lamps.iter_mut().enumerate() {
             if lamp.number.is_none() {

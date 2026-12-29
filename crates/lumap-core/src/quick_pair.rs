@@ -36,6 +36,7 @@ pub struct UnusedCamera {
 
 /// Inputs describing whether a second camera recommendation should appear.
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // Independent observations used to offer a rig change.
 pub struct QuickPairInput<'a> {
     /// Measured delay of the active main camera, if known.
     pub main_delay_ms: Option<u64>,

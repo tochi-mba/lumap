@@ -502,19 +502,19 @@ impl SaySession {
             block.speed *= tweaks.speed_mult;
             block.intensity += tweaks.intensity_delta;
             if let Some(c) = tweaks.colour {
-                block.colour = c.to_owned();
+                c.clone_into(&mut block.colour);
             }
             if let Some(w) = tweaks.when {
-                block.when = w.to_owned();
+                w.clone_into(&mut block.when);
             }
             if let Some(wh) = tweaks.where_at {
-                block.where_at = wh.to_owned();
+                wh.clone_into(&mut block.where_at);
             }
             block.sanitize();
         }
         if let (Some(mask), Some(c)) = (&mut self.mask_parts, tweaks.colour) {
             for part in &mut mask.parts {
-                part.colour = c.to_owned();
+                c.clone_into(&mut part.colour);
             }
         }
         let blocks_val = (!self.blocks.is_empty()).then(|| {

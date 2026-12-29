@@ -303,6 +303,7 @@ impl NightWindow {
 
 /// Room signals read once per step (optional local camera input is never required).
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // Independent observations from the room.
 pub struct PetContext<'a> {
     /// Local hour of day (`0.0..24.0`).
     pub hour_of_day: f64,
@@ -348,6 +349,7 @@ impl Default for PetContext<'_> {
 
 /// One frame's decision from [`PetLife::step`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // Independent events emitted by the active state.
 pub struct PetStep {
     /// The single active state.
     pub state: PetState,
@@ -524,6 +526,7 @@ impl PetLife {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // Keep transitions in priority order.
     fn pick_next(&mut self, ch: PetCharacter, ctx: &PetContext<'_>) {
         // Follow-up transitions: nap -> stretch, nudge -> guilty.
         if self.state == PetState::Nap {
