@@ -777,7 +777,11 @@ fn run(
             // Poll depth and advance its 1.5 s watchdog on its own clock even with no webcam frame.
             if depth_polled.elapsed() >= depth_poll::DEPTH_POLL_EVERY {
                 depth_polled = Instant::now();
-                depth_poll::poll_depth_at(&mut det, wants.presence, started.elapsed().as_secs_f64());
+                depth_poll::poll_depth_at(
+                    &mut det,
+                    wants.presence,
+                    started.elapsed().as_secs_f64(),
+                );
             }
             std::thread::sleep(Duration::from_millis(5));
             continue;

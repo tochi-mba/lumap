@@ -60,7 +60,8 @@ projector's frame*). Pressing **Stop the alignment check** ends immediately and 
 runs during a live show.
 
 **Apply corrections** moves the corners, the mask points or the mesh's edge by what was measured, carried into projector pixels
-by the scan. A check belongs to the surfaces as they were when it was made: if one has changed since (its mask or mesh edited, a
+by the scan. When neighbouring quad surfaces share a corner, moving that corner moves every neighbour sitting on it to the exact
+same coordinate so no gap or doubly lit line opens, and one undo step puts all of them back. A check belongs to the surfaces as they were when it was made: if one has changed since (its mask or mesh edited, a
 corner moved, an undo, the surface deleted or another show opened), it moves nothing, says so on the status line and drops the
 old check.
 

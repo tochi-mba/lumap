@@ -307,6 +307,23 @@ impl fmt::Display for DepthDecodeError {
     }
 }
 
+impl DepthDecodeError {
+    /// Plain-English message safe to show directly in the camera card.
+    #[must_use]
+    pub const fn plain_message(&self) -> &'static str {
+        match self {
+            Self::InvalidSensorKind(_) => "This depth sensor is not one lumap knows.",
+            Self::UnsupportedVersion(v) if *v < PROTOCOL_VERSION => {
+                "The Kinect helper is older than this lumap: install lumap again."
+            }
+            Self::UnsupportedVersion(_) => {
+                "The Kinect helper is newer than this lumap: update lumap."
+            }
+            _ => "The Kinect helper sent data lumap could not read.",
+        }
+    }
+}
+
 impl std::error::Error for DepthDecodeError {}
 
 /// Encodes a validated [`DepthMaskFrame`] into the `LMDP` v1 binary wire format.
@@ -698,6 +715,8 @@ pub struct DepthIngestState {
     pub touches: Vec<BridgeTouch>,
     /// Latest bridge-reported viewer head pose.
     pub viewer: Option<BridgeViewerPose>,
+    /// Last decode error from an unknown sensor, wrong protocol version, or malformed frame.
+    pub last_error: Option<DepthDecodeError>,
     last_mask_seen_s: Option<f64>,
     hand_seen_s: Vec<(u32, f64)>,
     joint_seen_s: Vec<((u32, u32), f64)>,
@@ -728,6 +747,7 @@ impl DepthIngestState {
         self.sensor = Some(frame.sensor);
         self.last_seen_s = Some(now_s);
         self.last_mask_seen_s = Some(now_s);
+        self.last_error = None;
         self.latest_mask = Some(frame);
     }
 
@@ -881,6 +901,8 @@ impl DepthIngestState {
         if self.active {
             let label = self.sensor.unwrap_or(SensorKind::Generic).label();
             format!("{label} active (dark-room tracking)")
+        } else if let Some(err) = &self.last_error {
+            err.plain_message().to_string()
         } else if self.fell_back {
             "The depth sensor stopped answering; switched back to standard webcam tracking."
                 .to_string()
@@ -897,8 +919,9 @@ impl DepthIngestState {
         now_s: f64,
     ) -> bool {
         if let Some(raw) = frame_bytes {
-            if let Ok(frame) = decode_depth_frame(raw) {
-                self.ingest_frame(frame, now_s);
+            match decode_depth_frame(raw) {
+                Ok(frame) => self.ingest_frame(frame, now_s),
+                Err(err) => self.last_error = Some(err),
             }
         }
         for raw in osc_packets {

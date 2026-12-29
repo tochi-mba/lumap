@@ -581,7 +581,11 @@ impl SnowDomeSim {
         let room = (MAX_DOME_BRIGHTNESS - KNEE).max(1e-4);
         for px in canvas.iter_mut() {
             for c in px.iter_mut() {
-                *c = if c.is_finite() { c.clamp(0.0, 1e6) } else { 0.0 };
+                *c = if c.is_finite() {
+                    c.clamp(0.0, 1e6)
+                } else {
+                    0.0
+                };
             }
             let top = px[0].max(px[1]).max(px[2]);
             if top > KNEE {

@@ -335,6 +335,9 @@ pub fn controls(
                 });
             }
             moment::button(ui, editor, id);
+            if *effect == RoomEffect::RoomApart {
+                apart::moved_note(ui, state.moved_alert.is_some());
+            }
             let tinted = match *effect {
                 RoomEffect::RoomApart => apart::tinted(&tuning.apart),
                 RoomEffect::FadeTheRoom => false,

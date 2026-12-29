@@ -138,6 +138,30 @@ selected surface without replacing what that surface shows).
 Addresses: `/source/<id>/dome_scale`, `falls`, `shake_with_controller`, `matte_surface`, `object`,
 `shake`.
 
+## Glass Ball
+
+A solid glass sphere that rolls along a real shelf and bends your own room photo upside down inside
+it (`crates/lumap-vision/src/depth_glass_ball.rs`, `crates/lumap-core/src/glass_ball.rs`,
+`crates/lumap-session/src/room/glass_ball.rs`).
+
+- **How it looks:** inside the sphere each point looks up the opposite side of the scan photo with
+  stronger bend toward the rim, lifts contrast and colour so pale walls stay readable, adds a thin
+  Fresnel rim, a lamp-side highlight, turning internal bubbles, and a focused caustic spot beneath
+  the ball. Everything outside stays black.
+- **Settings:** *Radius* (`40` to `140` px, default `85`), *Lean* (`0` to `1`, default `0.4`),
+  *Glass* (*Clear*, *Amber*, or *Smoke*), and *Tilt with the controller* (default on).
+- **Without a scan:** the card shows *"Scan the room to let it use your shelf"*, and the ball falls
+  back to the paired surface's lower edge and a soft dark studio gradient rather than drawing an
+  empty wall.
+- **Privacy:** the ball shows the scan photo of your own room. It stays on this computer; if you
+  share the show, the photo goes with it.
+- **Safety:** RGB channels are capped at `235` (no pure white clipping), beat nudges are limited to
+  one every `0.45 s` (under `3` flashes a second), borders/clutter/people masks stay dark, a hand
+  stops the ball completely, it fades over `2 s` when toggled, and *Blackout* clears it at once.
+  Only the running app draws it: in a static `lumap render` frame its stand-in source stays black.
+
+Addresses: `/source/<id>/radius`, `lean`, `glass`, `tilt_with_controller`, `surface`.
+
 ## How creatures move
 
 A creature lives in one place at a time, even when a room uses more than one projector:

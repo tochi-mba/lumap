@@ -132,4 +132,5 @@ pub mod what_is_it;
 #[cfg(test)]
 mod pixel_rule_tests;
 
+pub use exposure::response;
 pub use image::{Gray, Rgba};

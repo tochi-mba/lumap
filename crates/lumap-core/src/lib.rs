@@ -94,6 +94,7 @@ pub mod game_port_consent;
 pub mod game_restart_hold;
 pub mod game_warp;
 pub mod geom;
+pub mod glass_ball;
 pub mod haptics;
 pub mod illusion;
 pub mod inset;

@@ -297,24 +297,23 @@ impl GlassBall {
         self.elapsed_secs += dt;
         self.beat_cooldown = (self.beat_cooldown - dt).max(0.0);
 
-        let lean_accel = (self.elapsed_secs * 0.45).sin() * self.settings.lean * 90.0;
-        let tilt_accel = if self.settings.tilt_with_controller {
-            clamp_finite(drive.controller_tilt_x, -1.0, 1.0) * 180.0
-        } else {
-            0.0
-        };
-        self.vel_x += (lean_accel + tilt_accel) * dt;
-
-        let beat = clamp_finite(drive.beat, 0.0, 1.0);
-        if beat > 0.65 && self.beat_cooldown <= 0.0 && !drive.hand_blocking {
-            let dir = if self.vel_x >= 0.0 { 1.0 } else { -1.0 };
-            self.vel_x += dir * (35.0 + 45.0 * beat);
-            self.beat_cooldown = BEAT_COOLDOWN_SECS;
-        }
-
         if drive.hand_blocking {
             self.vel_x *= (1.0 - dt * 10.0).clamp(0.0, 1.0);
         } else {
+            let lean_accel = (self.elapsed_secs * 0.45).sin() * self.settings.lean * 90.0;
+            let tilt_accel = if self.settings.tilt_with_controller {
+                clamp_finite(drive.controller_tilt_x, -1.0, 1.0) * 180.0
+            } else {
+                0.0
+            };
+            self.vel_x += (lean_accel + tilt_accel) * dt;
+
+            let beat = clamp_finite(drive.beat, 0.0, 1.0);
+            if beat > 0.65 && self.beat_cooldown <= 0.0 {
+                let dir = if self.vel_x >= 0.0 { 1.0 } else { -1.0 };
+                self.vel_x += dir * (35.0 + 45.0 * beat);
+                self.beat_cooldown = BEAT_COOLDOWN_SECS;
+            }
             self.vel_x *= (1.0 - dt * 0.85).clamp(0.0, 1.0);
         }
 

@@ -525,3 +525,60 @@ fn apart_full_drive_is_photosafe_no_pure_white_and_fades_smoothly() {
     fx.render(&mut out, &fields, &drive(1.0 / RATE as f64), &LOOK);
     assert!(out.data.iter().all(|&b| b == 0), "cut_black");
 }
+
+#[test]
+fn big_moment_latches_even_under_short_frame_step_and_verifies_pixel_exact_home() {
+    use crate::room_fx::comes_apart::{
+        enforce_frame_safety, point_budget_for_8ms, release_delay_secs, verify_pixel_exact_home,
+        LandingGuard,
+    };
+    use crate::room_fx::fx_kit::CALLED;
+
+    let (mut fx, fields) = effect(5);
+    let mut out = Rgba::default();
+    // Run 60 frames (~2.0 s), staying in Act::Trace.
+    for _ in 0..60 {
+        fx.render(&mut out, &fields, &drive(0.033_333), &LOOK);
+    }
+    assert_eq!(fx.story.act, Act::Trace);
+
+    // One-frame press with dt slightly under TICK (mirrors moments_tests::FRAME = 33_333 us).
+    let pressed = Drive {
+        raw_beat: CALLED,
+        dt: 0.033_333,
+        ..Drive::default()
+    };
+    fx.render(&mut out, &fields, &pressed, &LOOK);
+    // Step forward a few normal frames: must have jumped into leaving/drifting.
+    for _ in 0..10 {
+        fx.render(&mut out, &fields, &drive(0.033_333), &LOOK);
+    }
+    assert!(
+        matches!(fx.story.act, Act::Leave | Act::Drift),
+        "expected leave/drift after big moment, got {:?}",
+        fx.story.act
+    );
+
+    // Run until points land back home, verify with comes_apart::verify_pixel_exact_home.
+    run_until(&mut fx, &fields, &drive(1.0 / 30.0), |fx| {
+        fx.story.act == Act::Lock
+    });
+    let pairs: Vec<([f32; 2], [f32; 2])> = fx
+        .points
+        .iter()
+        .map(|p| ([p.p[0], p.p[1]], p.home))
+        .collect();
+    let check = verify_pixel_exact_home(&pairs);
+    assert!(check.pixel_exact, "{check:?}");
+    assert_eq!(check.stray_count, 0);
+
+    // Safety guard clears border and preserves valid frame output.
+    let mut guard = LandingGuard::new();
+    let rep = enforce_frame_safety(&mut guard, 1.0, &mut out);
+    assert!(rep.mean_luma <= 0.86);
+    assert_eq!(out.get(0, 0), [0, 0, 0, 0]);
+
+    // Depth release order and 8 ms budget helper stay sane.
+    assert!(release_delay_secs(0.9, 4.5, 0.5) < release_delay_secs(0.1, 4.5, 0.5));
+    assert_eq!(point_budget_for_8ms(40_000, 8.0), Some(40_000));
+}

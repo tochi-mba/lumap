@@ -24,9 +24,11 @@ use std::time::{Duration, Instant};
 
 #[cfg(test)]
 mod border_tests;
+pub mod bring_to_life;
 pub mod creatures;
 pub mod fade;
 pub mod fields;
+pub mod glass_ball;
 mod hand_pen;
 mod keep_shadow;
 pub mod light_fx;

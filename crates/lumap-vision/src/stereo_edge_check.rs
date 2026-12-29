@@ -181,7 +181,13 @@ pub fn check_stereo_room(
     let mut pairs = Vec::new();
     for y in 0..h {
         for x in 0..w {
-            let Some(world) = room.cloud.points[y as usize * w as usize + x as usize] else {
+            let Some(world) = room
+                .cloud
+                .points
+                .get(y as usize * w as usize + x as usize)
+                .copied()
+                .flatten()
+            else {
                 continue;
             };
             let proj_p = Vec2::new(
@@ -799,5 +805,50 @@ mod tests {
                 .any(|s| matches!(s, FaceEdgeStatus::Agreed { .. })),
             "expected matching wall face to agree in multi-wall room: {multi:?}"
         );
+    }
+
+    #[test]
+    fn boundary_around_three_degrees_and_truncated_cloud_are_safe() {
+        let k = test_k();
+        let up = up_dir();
+        let poly = [
+            Vec2::new(200.0, 100.0),
+            Vec2::new(1080.0, 100.0),
+            Vec2::new(1080.0, 620.0),
+            Vec2::new(200.0, 620.0),
+        ];
+        let lines = wall_lines(&k, 0.0, &poly);
+        let under = 2.5_f64.to_radians();
+        let ok = check_faces(
+            &[FaceDepth {
+                normal: [under.sin(), 0.0, -under.cos()],
+                polygon_cam: &poly,
+                width_px: 880.0,
+            }],
+            &lines,
+            &up,
+            &k,
+        );
+        assert!(!ok.refused(), "2.5 deg should pass: {ok:?}");
+        let over = 3.5_f64.to_radians();
+        let bad = check_faces(
+            &[FaceDepth {
+                normal: [over.sin(), 0.0, -over.cos()],
+                polygon_cam: &poly,
+                width_px: 880.0,
+            }],
+            &lines,
+            &up,
+            &k,
+        );
+        assert!(bad.refused(), "3.5 deg should refuse: {bad:?}");
+
+        // Truncated cloud must return NotChecked instead of panicking on out-of-bounds index.
+        let (mut room, map) = synth_room_for_plane(64, 36, [0.0, 0.0, -1.0], &k);
+        room.cloud.points.truncate(10);
+        let blank = Gray::from_fn(64, 36, |_, _| 120);
+        let res = check_stereo_room(&room, &map, &blank, None, &k);
+        assert!(!res.refused());
+        assert_eq!(res.checked_count(), 0);
     }
 }

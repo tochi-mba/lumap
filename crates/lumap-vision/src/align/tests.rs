@@ -871,8 +871,20 @@ fn coded_inset_rejects_wrong_code_and_too_narrow_and_handles_narrow_3_6() {
     let (pa, pb) = inset::draw_pair_frames(size, &narrow, &nr_plan, 0, 190, 40);
     let nr_photos = CodedPhotos {
         pairs: &[(
-            shoot_linear_shifted(&pa, size, Vec2::new(1.0, 0.0), [60.0, 40.0, 84.0, 140.0], 0.05),
-            shoot_linear_shifted(&pb, size, Vec2::new(1.0, 0.0), [60.0, 40.0, 84.0, 140.0], 0.05),
+            shoot_linear_shifted(
+                &pa,
+                size,
+                Vec2::new(1.0, 0.0),
+                [60.0, 40.0, 84.0, 140.0],
+                0.05,
+            ),
+            shoot_linear_shifted(
+                &pb,
+                size,
+                Vec2::new(1.0, 0.0),
+                [60.0, 40.0, 84.0, 140.0],
+                0.05,
+            ),
         )],
         black: Some(&black),
         response: Some(&resp),
@@ -898,4 +910,64 @@ fn coded_inset_rejects_wrong_code_and_too_narrow_and_handles_narrow_3_6() {
     // Right side (index 1) has outward normal (+1, 0), shift +1.0 -> offset +1.0.
     let right = got_nr.checks[1].reading().unwrap();
     assert!((right.median - 1.0).abs() < 0.3, "got {}", right.median);
+}
+
+#[test]
+fn measure_with_response_linearizes_plain_edge_without_rounding() {
+    use crate::exposure::response::{CameraResponse, ResponseSource};
+    let gamma = 2.2_f64;
+    let enc = |lin: f64| -> u8 { (lin.clamp(0.0, 1.0).powf(1.0 / gamma) * 255.0).round() as u8 };
+    let (w, h) = (160u32, 120u32);
+    let edge_x = 80.0_f64;
+    let plain = Rgba::from_fn(w, h, |x, y| {
+        let inside = f64::from(x) + 0.5 >= 40.0
+            && f64::from(x) + 0.5 <= edge_x
+            && f64::from(y) + 0.5 >= 20.0
+            && f64::from(y) + 0.5 <= 100.0;
+        let t = (edge_x - (f64::from(x) + 0.5)) / 1.5;
+        let lin = if inside || (f64::from(x) + 0.5 > edge_x && f64::from(x) + 0.5 < edge_x + 8.0) {
+            let s = 1.0 / (1.0 + (-t * 2.0).exp());
+            0.08 + 0.77 * s
+        } else {
+            0.08
+        };
+        let v = enc(lin);
+        [v, v, v, 255]
+    });
+    let line = Gray::from_fn(w, h, |x, y| {
+        if (f64::from(y) + 0.5 >= 20.0 && f64::from(y) + 0.5 <= 100.0)
+            && (f64::from(x) + 0.5 - edge_x).abs() < 1.2
+        {
+            180
+        } else {
+            0
+        }
+    });
+    let photos = Photos {
+        plain: &plain,
+        line: &line,
+        lens: None,
+    };
+    let sides = quad_sides([
+        Vec2::new(40.0, 20.0),
+        Vec2::new(edge_x, 20.0),
+        Vec2::new(edge_x, 100.0),
+        Vec2::new(40.0, 100.0),
+    ]);
+    let same = |p: Vec2| Some(p);
+    let resp = CameraResponse::from_gamma(gamma, ResponseSource::Measured, 300, 0.02);
+    let linear = measure_with_response(
+        &sides,
+        (w, h),
+        &photos,
+        Some(&resp),
+        &same,
+        &Settings::default(),
+    );
+    let right = linear[1].reading().unwrap();
+    assert!(
+        right.median.abs() < 0.35,
+        "expected true-light edge offset near 0, got {:.3}",
+        right.median
+    );
 }

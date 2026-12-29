@@ -276,17 +276,20 @@ impl Editor {
                     return Err("Enter a message for Companion.".into());
                 }
                 // Fail closed: an unwrapped keyboard message is read as an outside AI, never a
-                // trusted phone, so an unpaired link cannot say yes to a waiting ask.
+                // trusted phone, so an unpaired link cannot say yes to a waiting ask or open the
+                // camera view.
                 let (asker, who) = asked.unwrap_or((
                     lumap_core::companion::rights::CompanionAsker::OutsideAi,
                     None,
                 ));
-                let _ = self.tell_companion_as(
+                let may_open_camera = asker == lumap_core::companion::rights::CompanionAsker::Phone;
+                let _ = self.tell_companion_checked(
                     &input.text,
                     TellFrom::Phone,
                     asker,
                     who.as_deref(),
                     now,
+                    may_open_camera,
                 );
                 self.remote_dirty = true;
                 Ok(true)

@@ -397,3 +397,126 @@ fn moved(
         }
     }
 }
+
+/// Returns every `(surface_idx, corner_idx)` sharing the dragged quad corner within `tol`
+/// (normalised output coordinates), including the dragged corner itself.
+#[must_use]
+pub fn shared_corner_followers(
+    surfaces: &[Surface],
+    surface_idx: usize,
+    corner_idx: usize,
+    tol: f64,
+) -> Vec<(usize, usize)> {
+    let Some(origin) = surfaces.get(surface_idx).and_then(|s| match &s.warp {
+        WarpKind::Quad(q) => q.corners.get(corner_idx).copied(),
+        WarpKind::Bezier(_) => None,
+    }) else {
+        return Vec::new();
+    };
+    let max_d = if tol.is_finite() { tol.max(0.0) } else { 0.0 };
+    let mut moved = Vec::new();
+    for (si, s) in surfaces.iter().enumerate() {
+        let WarpKind::Quad(q) = &s.warp else {
+            continue;
+        };
+        for (ci, &pt) in q.corners.iter().enumerate() {
+            if pt.distance(origin) <= max_d {
+                moved.push((si, ci));
+            }
+        }
+    }
+    moved
+}
+
+/// Moves a shared quad corner and every neighbouring quad corner sitting within `tol` by the
+/// exact same normalised `delta`, so dragging one shared corner keeps neighbours locked together
+/// with no gap or double-lit line. Returns all `(surface_idx, corner_idx)` pairs moved so the
+/// caller can group them into one undo step.
+pub fn move_shared_corner(
+    surfaces: &mut [Surface],
+    surface_idx: usize,
+    corner_idx: usize,
+    delta: Vec2,
+    tol: f64,
+) -> Vec<(usize, usize)> {
+    if !delta.is_finite() {
+        return Vec::new();
+    }
+    let Some(origin) = surfaces.get(surface_idx).and_then(|s| match &s.warp {
+        WarpKind::Quad(q) => q.corners.get(corner_idx).copied(),
+        WarpKind::Bezier(_) => None,
+    }) else {
+        return Vec::new();
+    };
+    let target = origin + delta;
+    let followers = shared_corner_followers(surfaces, surface_idx, corner_idx, tol);
+    for &(si, ci) in &followers {
+        if let Some(WarpKind::Quad(q)) = surfaces.get_mut(si).map(|s| &mut s.warp) {
+            q.set_corner(ci, target);
+        }
+    }
+    followers
+}
+
+#[cfg(test)]
+mod shared_corner_tests {
+    use super::*;
+
+    fn quad_surface(id: &str, corners: [Vec2; 4]) -> Surface {
+        use lumap_core::project::{BlendMode, Crop, Fit};
+        Surface {
+            id: id.into(),
+            output: "o".into(),
+            source: "c".into(),
+            z: 0,
+            visible: true,
+            opacity: 1.0,
+            level: 1.0,
+            source_quad: None,
+            pins: Vec::new(),
+            blend_mode: BlendMode::default(),
+            crop: Crop::default(),
+            fit: Fit::default(),
+            warp: WarpKind::Quad(Quad { corners }),
+            masks: Vec::new(),
+            locked: false,
+            face_anchor: None,
+            nicknames: Vec::new(),
+            room_edge: None,
+            made_from: None,
+            guessed: None,
+        }
+    }
+
+    #[test]
+    fn dragging_shared_corner_moves_neighbour_to_bit_identical_coords() {
+        let mut surfaces = vec![
+            quad_surface(
+                "left",
+                [
+                    Vec2::new(0.0, 0.0),
+                    Vec2::new(0.5, 0.0),
+                    Vec2::new(0.5, 1.0),
+                    Vec2::new(0.0, 1.0),
+                ],
+            ),
+            quad_surface(
+                "right",
+                [
+                    Vec2::new(0.5, 0.0),
+                    Vec2::new(1.0, 0.0),
+                    Vec2::new(1.0, 1.0),
+                    Vec2::new(0.5, 1.0),
+                ],
+            ),
+        ];
+        let moved = move_shared_corner(&mut surfaces, 0, 1, Vec2::new(0.03, -0.01), 1e-4);
+        assert_eq!(moved, vec![(0, 1), (1, 0)]);
+        if let (WarpKind::Quad(a), WarpKind::Quad(b)) = (&surfaces[0].warp, &surfaces[1].warp) {
+            assert_eq!(a.corners[1].x.to_bits(), b.corners[0].x.to_bits());
+            assert_eq!(a.corners[1].y.to_bits(), b.corners[0].y.to_bits());
+        } else {
+            panic!("expected quads");
+        }
+    }
+}

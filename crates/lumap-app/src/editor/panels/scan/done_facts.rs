@@ -47,6 +47,7 @@ pub(super) fn facts(
     crate::theme::pill_tone(ui, &badge, tone);
     ui.add(egui::Label::new(RichText::new(&verdict.sentence).small()).wrap());
     walk_note(ui, about.session, scan);
+    edges_disagree_note(ui, scan);
     ui.add_space(2.0);
     ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
         .on_hover_text("The share of this projector's pixels the camera saw.");
@@ -118,6 +119,24 @@ pub(super) fn facts(
         about.planes,
     );
     did
+}
+
+fn edges_disagree_line(answer: &lumap_session::scan::room3d::Room3d) -> Option<&'static str> {
+    use lumap_session::scan::room3d::Room3d;
+    use lumap_vision::stereo_pose::{edge_check::EDGES_DISAGREE_COPY, NotKnown};
+    matches!(answer, Room3d::NotKnown(NotKnown::EdgesDisagree)).then_some(EDGES_DISAGREE_COPY)
+}
+
+fn edges_disagree_note(ui: &mut egui::Ui, scan: &ScanData) {
+    if scan.views.is_empty() {
+        return;
+    }
+    if let Some(msg) = edges_disagree_line(&scan.room3d_answer()) {
+        let shown = ui.add(
+            egui::Label::new(RichText::new(msg).color(crate::theme::WARNING).small()).wrap(),
+        );
+        shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, msg));
+    }
 }
 
 fn walk_note(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData) {
@@ -287,4 +306,26 @@ pub(super) fn drift(ui: &mut egui::Ui, session: &ScanSession, actions: &mut Acti
             actions.scan_close = true;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumap_session::scan::room3d::Room3d;
+    use lumap_vision::stereo_pose::{edge_check::EDGES_DISAGREE_COPY, NotKnown};
+
+    #[test]
+    fn edges_disagree_line_matches_exact_plain_copy_only_on_refusal() {
+        let expected = "Depth not sure: the walls did not line up with the edges in the photo. \
+                        Shapes are kept flat. Scan again from another spot for depth.";
+        assert_eq!(EDGES_DISAGREE_COPY, expected);
+        assert_eq!(
+            edges_disagree_line(&Room3d::NotKnown(NotKnown::EdgesDisagree)),
+            Some(expected)
+        );
+        assert_eq!(edges_disagree_line(&Room3d::OneView), None);
+        assert_eq!(edges_disagree_line(&Room3d::Working), None);
+        assert_eq!(edges_disagree_line(&Room3d::NotKnown(NotKnown::Flat)), None);
+        assert!(!expected.contains('\u{2014}'));
+    }
 }

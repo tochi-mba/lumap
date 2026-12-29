@@ -359,3 +359,51 @@ fn empty_mask_returns_no_fallback_presence_and_explicit_leave_clears_immediately
     );
     assert!(ingest.joints.is_empty());
 }
+
+#[test]
+fn unknown_sensor_and_wrong_version_are_named_in_status_then_cleared() {
+    let valid_frame = DepthMaskFrame::new(4, 4, vec![255; 16]);
+    let valid_wire = encode_depth_frame(&valid_frame).unwrap();
+
+    let mut unknown_sensor = valid_wire.clone();
+    unknown_sensor[6] = 99;
+    let mut ingest = DepthIngestState::default();
+    ingest.poll_raw(Some(&unknown_sensor), &[], 1.0);
+    assert_eq!(
+        ingest.last_error,
+        Some(DepthDecodeError::InvalidSensorKind(99))
+    );
+    assert_eq!(
+        ingest.status_text(),
+        "This depth sensor is not one lumap knows."
+    );
+
+    let mut older_ver = valid_wire.clone();
+    older_ver[4..6].copy_from_slice(&0u16.to_le_bytes());
+    ingest.poll_raw(Some(&older_ver), &[], 1.1);
+    assert_eq!(
+        ingest.last_error,
+        Some(DepthDecodeError::UnsupportedVersion(0))
+    );
+    assert_eq!(
+        ingest.status_text(),
+        "The Kinect helper is older than this lumap: install lumap again."
+    );
+
+    let mut newer_ver = valid_wire.clone();
+    newer_ver[4..6].copy_from_slice(&2u16.to_le_bytes());
+    ingest.poll_raw(Some(&newer_ver), &[], 1.2);
+    assert_eq!(
+        ingest.last_error,
+        Some(DepthDecodeError::UnsupportedVersion(2))
+    );
+    assert_eq!(
+        ingest.status_text(),
+        "The Kinect helper is newer than this lumap: update lumap."
+    );
+
+    ingest.poll_raw(Some(&valid_wire), &[], 1.3);
+    assert!(ingest.last_error.is_none());
+    assert!(ingest.active);
+    assert!(ingest.status_text().contains("active"));
+}

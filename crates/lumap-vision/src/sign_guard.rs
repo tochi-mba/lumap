@@ -844,6 +844,9 @@ mod tests {
         let fast = hand(Held::Pinch, base + Vec2::new(140.0, 0.0), 60.0, 1);
         let out = guard.filter(&fast, &reading(Gesture::Pinch, 0.95), 0.43, &[]);
         assert!(out[gesture_index(Gesture::Pinch)].accepted);
-        assert_eq!(out[gesture_index(Gesture::Pinch)].reason, RejectReason::None);
+        assert_eq!(
+            out[gesture_index(Gesture::Pinch)].reason,
+            RejectReason::None
+        );
     }
 }

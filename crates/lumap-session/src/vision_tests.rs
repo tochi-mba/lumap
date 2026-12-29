@@ -408,9 +408,7 @@ fn empty_depth_mask_keeps_webcam_person_and_dark_room_cannot_see() {
 
 #[test]
 fn depth_watchdog_fires_on_fake_clock_with_no_webcam_frame() {
-    use lumap_vision::depth_input::{
-        BridgePacket, DepthMaskFrame, WATCHDOG_TIMEOUT_SECS,
-    };
+    use lumap_vision::depth_input::{BridgePacket, DepthMaskFrame, WATCHDOG_TIMEOUT_SECS};
 
     let shared = Shared::default();
     let mut det = test_detectors(&shared, Instant::now());

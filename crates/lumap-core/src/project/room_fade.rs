@@ -183,7 +183,9 @@ impl FadeTuning {
                         .is_some(),
                 )
             }
-            "people_keep_colour" => Some(v.as_bool().map(|b| self.people_keep_colour = b).is_some()),
+            "people_keep_colour" => {
+                Some(v.as_bool().map(|b| self.people_keep_colour = b).is_some())
+            }
             _ => None,
         }
     }

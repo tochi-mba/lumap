@@ -626,7 +626,9 @@ mod tests {
 
     #[test]
     fn bring_to_life_round_trips_and_old_source_toml_still_parses() {
-        let legacy: Source = toml::from_str("id = \"old\"\nkind = \"solid\"\ncolor = [1.0, 1.0, 1.0, 1.0]\n").unwrap();
+        let legacy: Source =
+            toml::from_str("id = \"old\"\nkind = \"solid\"\ncolor = [1.0, 1.0, 1.0, 1.0]\n")
+                .unwrap();
         assert_eq!(legacy.kind.label(), "solid");
 
         let minimal: Source = toml::from_str(

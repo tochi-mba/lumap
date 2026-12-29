@@ -297,9 +297,9 @@ fn room_depth(editor: &Editor, wk: &mut WalkaroundState, kept: &mut WalkDepth) -
         if let Some((a, b)) = wk.widest_pair() {
             let of = [a, b].map(|s| (s.id.clone(), s.coverage.to_bits()));
             if kept.of.as_ref() != Some(&of) {
-                let (a, b) = (a.corr.clone(), b.corr.clone());
+                let (a, b, white_a) = (a.corr.clone(), b.corr.clone(), a.white.clone());
                 kept.of = Some(of);
-                kept.job = RoomJob::start(move || room3d::from_maps(&a, &b));
+                kept.job = RoomJob::start(move || room3d::from_maps_with_photo(&a, &b, &white_a));
             }
             said = kept.job.answer();
         }

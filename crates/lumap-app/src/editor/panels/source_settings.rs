@@ -209,6 +209,9 @@ pub(in crate::editor::panels) fn source_settings(
             super::steps::screens_picker::screen_controls(ui, editor, id, share, state);
         }
         SourceKind::Turns(turns) => super::steps::turns::controls(ui, editor, id, turns),
+        SourceKind::BringToLife(cfg) => {
+            super::steps::bring_to_life_ui::controls(ui, editor, id, cfg);
+        }
     }
 }
 

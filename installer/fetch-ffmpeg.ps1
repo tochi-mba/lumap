@@ -9,6 +9,9 @@
 # deleted after 14 days (the "Release Retention Policy" in the builds' README), which is how an
 # earlier pin went missing. This one lasts until about the end of October 2028. The builds moved
 # from github.com/BtbN/FFmpeg-Builds to the FFmpeg-Builds organisation in November 2026.
+# The builds moved from github.com/BtbN/FFmpeg-Builds to the FFmpeg-Builds organisation in
+# November 2026. Owner confirmation of that organisation move (from BtbN's own page) and whether
+# to attach the pinned source tarball to lumap's own releases remain open.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Destination,
@@ -21,6 +24,9 @@ $ErrorActionPreference = "Stop"
 
 $Tag = "autobuild-2026-10-31-12-59"
 $Build = "ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-shared-8.1"
+$SourceCommit = "8dca1586f4"
+$SourceUrl = "https://github.com/FFmpeg/FFmpeg/commit/$SourceCommit"
+$ReleaseUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/$Tag"
 $Url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$Tag/$Build.zip"
 $Sha256 = "5cef7bc48e513f3cee7c881e8b2999d835541edb1846c3e89443a67f8f8556ab"
 
@@ -61,18 +67,22 @@ $license = Join-Path $extracted "$Build\LICENSE.txt"
 if (-not (Test-Path $license) -or (Get-Item $license).Length -eq 0) {
     throw "LICENSE.txt is missing or empty in the ffmpeg build. Not shipping it without its licence."
 }
-Copy-Item $license (Join-Path $Destination "LICENSE.txt")
-if ((Get-Item (Join-Path $Destination "LICENSE.txt")).Length -eq 0) {
-    throw "Copied ffmpeg LICENSE.txt is empty."
-}
 $archiveLicenseHash = Get-Hash $license
+$copiedLicense = Join-Path $Destination "LICENSE.txt"
+Copy-Item $license $copiedLicense
+if ((Get-Item $copiedLicense).Length -eq 0 -or (Get-Hash $copiedLicense) -ne $archiveLicenseHash) {
+    throw "Copied ffmpeg LICENSE.txt is empty or does not match the archive hash."
+}
 @(
     "ffmpeg $Build",
     "Built by BtbN's https://github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build), release $Tag.",
+    "Build release: $ReleaseUrl",
     "Downloaded from $Url",
     "SHA-256 of the archive: $Sha256",
     "SHA-256 of LICENSE.txt: $archiveLicenseHash",
     "Source: https://github.com/FFmpeg/FFmpeg and the build scripts in the repository above.",
+    "Source commit: $SourceUrl",
+    "Archive retention: month-end build (kept about two years, until end of October 2028).",
     "lumap runs these programs as separate processes and does not link against them."
 ) | Set-Content -Path (Join-Path $Destination "VERSION.txt") -Encoding ascii
 

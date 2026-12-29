@@ -433,10 +433,15 @@ fn clear_outer_border(frame: &mut Rgba) -> bool {
         for x in 0..w {
             if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
                 let off = (y * w + x) * 4;
-                if frame.data[off] != 0 || frame.data[off + 1] != 0 || frame.data[off + 2] != 0 {
+                if frame.data[off] != 0
+                    || frame.data[off + 1] != 0
+                    || frame.data[off + 2] != 0
+                    || frame.data[off + 3] != 0
+                {
                     frame.data[off] = 0;
                     frame.data[off + 1] = 0;
                     frame.data[off + 2] = 0;
+                    frame.data[off + 3] = 0;
                     cleared = true;
                 }
             }

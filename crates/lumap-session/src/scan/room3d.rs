@@ -187,6 +187,50 @@ pub fn from_maps(a: &Correspondence, b: &Correspondence) -> Result<StereoRoom, N
     )
 }
 
+/// Same as [`from_maps`], then checks each solved face against straight edges in `white_a`.
+pub fn from_maps_with_photo(
+    a: &Correspondence,
+    b: &Correspondence,
+    white_a: &lumap_vision::Gray,
+) -> Result<StereoRoom, NotKnown> {
+    let room = from_maps(a, b)?;
+    let lens_a = lens::fit_from_scan(a)
+        .map(|f| f.lens)
+        .filter(|l| !l.is_identity());
+    let map_a = a.invert();
+    check_edges_with_photo(
+        room,
+        &map_a,
+        white_a,
+        lens_a.as_ref(),
+        None,
+        a.cam_w,
+        a.cam_h,
+    )
+}
+
+/// Checks a solved [`StereoRoom`] against straight edges in `white`, refusing faces over 3 deg.
+fn check_edges_with_photo(
+    room: StereoRoom,
+    map: &lumap_vision::correspondence::ProjectorMap,
+    white: &lumap_vision::Gray,
+    lens: Option<&LensDistortion>,
+    known: Option<FocalEstimate>,
+    cam_w: u32,
+    cam_h: u32,
+) -> Result<StereoRoom, NotKnown> {
+    let focal_px = known
+        .map(|e| e.focal_px)
+        .or_else(|| (room.pose.a.fx.is_finite() && room.pose.a.fx > 1.0).then_some(room.pose.a.fx));
+    let k = CameraIntrinsics::with_lens(cam_w, cam_h, focal_px, lens);
+    let check = stereo_pose::edge_check::check_stereo_room(&room, map, white, lens, &k);
+    if check.refused() {
+        Err(NotKnown::EdgesDisagree)
+    } else {
+        Ok(room)
+    }
+}
+
 impl ScanData {
     /// Key identifying this scan's camera and picture size.
     #[must_use]
@@ -226,7 +270,10 @@ impl ScanData {
     /// Installs a pre-solved [`StereoRoom`] synchronously for headless export/UI tests.
     #[doc(hidden)]
     pub fn set_room3d_for_test(&self, room: StereoRoom) {
-        let done = self.room3d_job.room.get_or_init(|| Arc::new(OnceLock::new()));
+        let done = self
+            .room3d_job
+            .room
+            .get_or_init(|| Arc::new(OnceLock::new()));
         let _ = done.set(Ok(Arc::new(room)));
     }
 
@@ -303,6 +350,12 @@ impl ScanData {
                 outcome
             })
             .clone()
+    }
+
+    /// Non-blocking read of the current two-scan room answer without starting a background job.
+    #[must_use]
+    pub fn room3d_answer(&self) -> Room3d {
+        self.room3d_job.answer()
     }
 
     /// The room as this scan's cameras saw it together, kept beside the scan once worked out.
@@ -395,23 +448,15 @@ impl ScanData {
         known: Option<FocalEstimate>,
     ) -> Result<StereoRoom, NotKnown> {
         let lens = self.lens();
-        let focal_px = known.map(|e| e.focal_px).or_else(|| {
-            (room.pose.a.fx.is_finite() && room.pose.a.fx > 1.0).then_some(room.pose.a.fx)
-        });
-        let k =
-            CameraIntrinsics::with_lens(self.corr.cam_w, self.corr.cam_h, focal_px, lens.as_ref());
-        let check = stereo_pose::edge_check::check_stereo_room(
-            &room,
+        check_edges_with_photo(
+            room,
             &self.map,
             &self.white,
             lens.as_ref(),
-            &k,
-        );
-        if check.refused() {
-            Err(NotKnown::EdgesDisagree)
-        } else {
-            Ok(room)
-        }
+            known,
+            self.corr.cam_w,
+            self.corr.cam_h,
+        )
     }
 }
 

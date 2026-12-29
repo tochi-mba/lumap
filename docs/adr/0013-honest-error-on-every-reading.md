@@ -80,7 +80,10 @@ workspace, many owned by other work.
   thousands. Its size is a choice, not a measurement: the slide seen in two saved scans is half a
   camera pixel, about 1.5 projector pixels there.
   The axes are kept apart, because a reading on a stripe's edge is sure across it and may be
-  unsure along it. A scan without the layer gives the same wall bit for bit.
+  unsure along it. A scan without the layer gives the same wall bit for bit. Every session scan
+  path (`ScanData::build_with_light` from `workers::read`, `ScanData::load`,
+  `ScanData::rebuild_with_corr`, and `ScanData::shifted`) hands `ScanLight::error` (after
+  `forget_moved` or `remap`) into `ScanData::derive` before fitting the wall.
 - `Snap to edges` weighs by the larger of the two errors. The app's main wall fit
   (`screen::wall_with_errors`) and the surface finder (`find::in_scan_with_errors` and
   `find::weigh::plane_with_errors`, falling back bit for bit to the finder's existing band

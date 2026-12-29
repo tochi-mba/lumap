@@ -491,8 +491,7 @@ impl Score {
             let travelling = hue_round(since * 0.35 + lamp.met.unwrap_or(2.0) * 0.12);
             let (base, level) = if self.calm {
                 let k = ramp(0.0, 0.6, since);
-                let col: [f32; 3] =
-                    std::array::from_fn(|c| own[c] + (travelling[c] - own[c]) * k);
+                let col: [f32; 3] = std::array::from_fn(|c| own[c] + (travelling[c] - own[c]) * k);
                 let start = if lamp.met.is_some() { 0.5 } else { 0.0 };
                 (col, start + (0.62 - start) * k)
             } else {

@@ -425,3 +425,164 @@ fn wall_fit_uses_error_picture_and_matches_without_it() {
     let plain_loaded = ScanData::load("wall", &plain.folder).unwrap();
     assert_eq!(mapped(&no_err), mapped(&plain_loaded));
 }
+
+struct WallFixture {
+    corr: lumap_vision::correspondence::Correspondence,
+    white: Gray,
+    black: Gray,
+    color: Rgba,
+    light: ScanLight,
+    decoded: Vec<[f32; 2]>,
+    measured: [u8; 4],
+}
+
+/// Builds a clean quad wall with an isolated outlier at `outlier` (shifted by `shift` px) and
+/// every pixel carrying a measured `KIND_FIT` error.
+fn wall_with_outlier(outlier: (u32, u32), shift: f32) -> WallFixture {
+    use lumap_core::geom::{Homography, Vec2};
+    use lumap_vision::correspondence::Correspondence;
+    let (cw, ch, pw, ph) = (48u32, 36u32, 480u32, 360u32);
+    let h = Homography::unit_square_to([
+        Vec2::new(60.0, 40.0),
+        Vec2::new(420.0, 40.0),
+        Vec2::new(420.0, 320.0),
+        Vec2::new(60.0, 320.0),
+    ])
+    .unwrap();
+    let n = (cw * ch) as usize;
+    let mut proj = Vec::with_capacity(n);
+    let mut error = Rgba::new(cw, ch);
+    let measured = ReadingError {
+        sigma: [Correspondence::band_sigma(0); 2],
+        wrong: 0.0,
+        reason: reading_error::KIND_FIT,
+    }
+    .encode();
+    for y in 0..ch {
+        for x in 0..cw {
+            let p = h
+                .map(Vec2::new(
+                    f64::from(x) / f64::from(cw - 1),
+                    f64::from(y) / f64::from(ch - 1),
+                ))
+                .unwrap();
+            let dx = if (x, y) == outlier { shift } else { 0.0 };
+            proj.push([p.x as f32 + dx, p.y as f32]);
+            error.set(x, y, measured);
+        }
+    }
+    let corr = Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        proj: proj.clone(),
+        confidence: vec![200; n],
+        band: vec![1; n],
+    };
+    let white = Gray::from_fn(cw, ch, |_, _| 200);
+    let black = Gray::from_fn(cw, ch, |_, _| 20);
+    let color = Rgba::from_gray(&white);
+    let light = ScanLight {
+        error,
+        ..ScanLight::default()
+    };
+    WallFixture {
+        corr,
+        white,
+        black,
+        color,
+        light,
+        decoded: proj,
+        measured,
+    }
+}
+
+#[test]
+fn build_with_light_forgets_median_filtered_error_before_wall_fit() {
+    let (ox, oy) = (24u32, 18u32);
+    let f = wall_with_outlier((ox, oy), 40.0);
+    let oi = (oy * f.corr.cam_w + ox) as usize;
+    let dir = tempfile::tempdir().unwrap();
+    let built = ScanData::build_with_light(
+        "wall",
+        dir.path().join("wall"),
+        "cam",
+        f.corr,
+        f.white,
+        f.black,
+        &f.color,
+        &ScanStats::default(),
+        &f.light,
+        &f.decoded,
+    );
+    // Median filter replaced the outlier; its kept error must be forgotten before wall fitting.
+    assert!(
+        (built.corr.proj[oi][0] - f.decoded[oi][0]).abs() > 20.0,
+        "median filter should replace the isolated outlier"
+    );
+    assert_eq!(built.light.error.get(ox, oy), [0; 4]);
+    assert_eq!(
+        built.light.error_at(&built.corr, oi).unwrap().kind(),
+        reading_error::KIND_OLD
+    );
+    assert_eq!(built.light.error.get(ox + 1, oy), f.measured);
+    assert!(built.wall.is_some());
+}
+
+#[test]
+fn rebuild_with_readings_forgets_moved_error_before_wall_fit() {
+    use lumap_core::geom::Vec2;
+    use lumap_vision::closeup::Reading;
+    let f = wall_with_outlier((0, 0), 0.0);
+    let cw = f.corr.cam_w;
+    let dir = tempfile::tempdir().unwrap();
+    let built = ScanData::build_with_light(
+        "wall",
+        dir.path().join("wall"),
+        "cam",
+        f.corr,
+        f.white,
+        f.black,
+        &f.color,
+        &ScanStats::default(),
+        &f.light,
+        &f.decoded,
+    );
+    built.save(&f.color).unwrap();
+    let (mx, my) = (10u32, 10u32);
+    let mi = (my * cw + mx) as usize;
+    let moved = [built.corr.proj[mi][0] + 5.0, built.corr.proj[mi][1]];
+    let (rebuilt, put) = built
+        .with_readings(&[Reading {
+            cam: (mx, my),
+            proj: moved,
+            band: [1, 1],
+        }])
+        .unwrap();
+    assert_eq!(put, 1);
+    assert_eq!(rebuilt.light.error.get(mx, my), [0; 4]);
+    assert_eq!(
+        rebuilt.light.error_at(&rebuilt.corr, mi).unwrap().kind(),
+        reading_error::KIND_OLD
+    );
+    assert_eq!(rebuilt.light.error.get(mx + 1, my), f.measured);
+    assert!(rebuilt.wall.is_some());
+    let loaded = ScanData::load("wall", &rebuilt.folder).unwrap();
+    assert_eq!(loaded.light.error.get(mx, my), [0; 4]);
+    let w_a = rebuilt
+        .wall
+        .as_ref()
+        .unwrap()
+        .map
+        .map(Vec2::new(24.0, 18.0))
+        .unwrap();
+    let w_b = loaded
+        .wall
+        .as_ref()
+        .unwrap()
+        .map
+        .map(Vec2::new(24.0, 18.0))
+        .unwrap();
+    assert!(w_a.distance(w_b) < 0.05, "{w_a:?} vs {w_b:?}");
+}

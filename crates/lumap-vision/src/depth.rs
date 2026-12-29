@@ -610,7 +610,10 @@ mod tests {
         let mean_z = sum_z / count as f64;
         let lean = left_z / left_n as f64 - right_z / right_n as f64;
         assert!(mean_z.abs() < 0.005, "wall z bias: {mean_z:.5} m");
-        assert!(lean.abs() < 0.005, "wall z lean (left - right): {lean:.5} m");
+        assert!(
+            lean.abs() < 0.005,
+            "wall z lean (left - right): {lean:.5} m"
+        );
         assert!(mean_dx.abs() < 0.005, "wall x bias: {mean_dx:.5} m");
         assert!(mean_dy.abs() < 0.005, "wall y bias: {mean_dy:.5} m");
     }

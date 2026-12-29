@@ -376,12 +376,16 @@ impl Editor {
     ) -> Result<Option<Listener>, String> {
         use super::companion_tell::{Listener, TellSpeaker};
         use lumap_core::companion::rights::local_intent_guest_answer_only;
-        use lumap_core::companion::understand::{not_mine_reply_varied, understand, Understood};
+        use lumap_core::companion::understand::{
+            not_mine_reply_varied, understand, TalkContext, Understood,
+        };
         self.bus
             .guest_questions
             .check_and_record(who.unwrap_or("guest"), "guest-link", now)?;
         let listing = self.ambient_listing(true);
-        let (reply, listener) = match understand(text, &listing, &self.companion.tell.context) {
+        // Guests never see or advance the owner's active conversation context.
+        let guest_ctx = TalkContext::default();
+        let (reply, listener) = match understand(text, &listing, &guest_ctx) {
             Understood::Do(intent) if local_intent_guest_answer_only(&intent) => {
                 let (reply, _, _) = self.execute_local_intent(&intent, &listing);
                 (reply, Listener::Local)
@@ -402,6 +406,9 @@ impl Editor {
         self.companion
             .tell
             .push_turn(TellSpeaker::You, from, text.to_string(), false, None, None);
+        if let Some(turn) = self.companion.tell.turns.back_mut() {
+            turn.asker = Some(asker);
+        }
         self.companion.tell.push_turn(
             TellSpeaker::Companion,
             from,
@@ -475,6 +482,30 @@ impl Editor {
         }
     }
 
+    /// True when a waiting question exists and has not lapsed at `now`.
+    pub(super) fn has_active_companion_ask(&self, now: f64) -> bool {
+        self.bus.companion_ask.as_ref().is_some_and(|ask| {
+            let age = now - ask.asked_at;
+            age.is_finite() && age <= ASK_LAPSES_AFTER_SECS
+        })
+    }
+
+    fn push_guest_refusal(&mut self, from: TellFrom, asker: CompanionAsker, why: String) {
+        self.companion.tell.push_turn(
+            super::companion_tell::TellSpeaker::Companion,
+            from,
+            why.clone(),
+            false,
+            None,
+            None,
+        );
+        if let Some(turn) = self.companion.tell.turns.back_mut() {
+            turn.asker = Some(asker);
+        }
+        self.status = why;
+        self.remote_dirty = true;
+    }
+
     /// When the companion is waiting for a yes and `text` is a yes or a no, answers it and
     /// returns `true`; anything else is an ordinary message (`false`).
     pub(super) fn answer_companion_ask_in_words(
@@ -484,6 +515,24 @@ impl Editor {
         asker: CompanionAsker,
         now: f64,
     ) -> bool {
+        if asker.is_guest() {
+            if !self.has_active_companion_ask(now) {
+                return false;
+            }
+            if says_yes(text) {
+                let why = self
+                    .approve_companion_ask(asker, now)
+                    .err()
+                    .unwrap_or_else(|| "Only the owner can say yes to that.".into());
+                self.push_guest_refusal(from, asker, why);
+                return true;
+            }
+            if says_no(text) {
+                self.push_guest_refusal(from, asker, "Only the owner can answer that.".into());
+                return true;
+            }
+            return false;
+        }
         let lapsed = self.expire_companion_ask(now);
         if self.bus.companion_ask.is_none() {
             // A yes or no to a question that just lapsed was answered by saying so.
@@ -491,37 +540,12 @@ impl Editor {
         }
         if says_yes(text) {
             if let Err(why) = self.approve_companion_ask(asker, now) {
-                if asker.is_guest() {
-                    self.companion.tell.push_turn(
-                        super::companion_tell::TellSpeaker::Companion,
-                        from,
-                        why.clone(),
-                        false,
-                        None,
-                        None,
-                    );
-                    self.status = why;
-                    self.remote_dirty = true;
-                } else {
-                    self.companion_answers(from, &why);
-                }
+                self.companion_answers(from, &why);
             }
             true
         } else if says_no(text) {
             if may_say_yes(asker, CompanionAsker::Owner) {
                 self.decline_companion_ask();
-            } else if asker.is_guest() {
-                let why = "Only the owner can answer that.".to_string();
-                self.companion.tell.push_turn(
-                    super::companion_tell::TellSpeaker::Companion,
-                    from,
-                    why.clone(),
-                    false,
-                    None,
-                    None,
-                );
-                self.status = why;
-                self.remote_dirty = true;
             } else {
                 self.companion_answers(from, "Only the owner can answer that.");
             }

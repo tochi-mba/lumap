@@ -150,7 +150,7 @@ pub fn row(
         );
     }
     if let CameraKind::WifiCam { url, .. } = &slot.kind {
-        cert_warning(ui, 0, url, &slot.name);
+        cert_warning(ui, editor.cameras.scope(), url, &slot.name);
     }
     if wants_one(editor, hub, slot) {
         asks(ui, editor, hub, drafts, (slot, editing));

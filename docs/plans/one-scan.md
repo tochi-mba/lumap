@@ -73,7 +73,7 @@ Several studies found the same thing from different sides. Each is built once:
 | Where the middle of a pixel is | `scan-planes-fitted-properly` | everything |
 | Direct and bounced light | `direct-light-decides` | `light-layers`, `outline-from-the-shadow` |
 | Sub-pixel stripe reading | `read-the-greys` (`graycode_softread.rs`, `focus.rs`) | planes, edges, lens fit, close-ups |
-| Error of a reading | built: `reading_error.rs`, ADR 0013; first used by `wall-fit-gets-the-scans-own-errors` | planes, edges, sizes, proof |
+| Error of a reading | built: `reading_error.rs`, ADR 0013; used by wall fit, finder, lens/relief, local maps, snap, unsure | planes, edges, sizes, proof |
 | The room's two-view rule and the lens bend | `depth-for-every-reading` (built: `lens::fit_from_scan_with_photo`, `TwoViewRule`, `ReliefMap`) | stages three to eight |
 | Room `up` and per-face `level` rays | `straight-on-by-the-rooms-own-edges` (`calib/directions.rs`) | planes, squaring on the wall, focal estimation |
 | Phone camera lens learning | `the-phones-focal-length` (built: `calib/focal.rs`, `stereo_pose.rs`, `scan/room3d.rs`, `trust_ui.rs`, ADR 0021; `directions.rs` reuses `from_right_angle` and `combine`) | depth from one scan, sizes, trust verdicts |
@@ -81,7 +81,7 @@ Several studies found the same thing from different sides. Each is built once:
 | Flat against curved | `flat-or-curved-the-readings-decide` | planes, proof |
 | The line of a side, its error and its rivals | `one-line-for-each-side` | corners, solve, proof |
 | Edge between two faces | `creases-and-steps-meet-exactly` (core built: `facets/joins.rs`, `room_model/creases.rs`, `depth::from_joins`, `outline_surface::guard_with_joins`, ADR 0023) | solve, objects |
-| The solver | `one-solve-for-the-whole-room` | surfaces, proof, corrections by hand |
+| The solver | built: `one-solve-for-the-whole-room` (`planes/{relations,solve}.rs`, `room_model/{lines,rules,solve,planes}.rs`, `align/surface.rs`) | surfaces, proof, corrections by hand |
 | What belongs to what | `object-tree` | names, cut-outs, choice of surfaces |
 | What is kept on disk | `one-model-of-the-room` (`room.toml`) | every screen, every rescan |
 | Extra photos | built: `one-second-pass` (`second_pass.rs`, `second_pass_render.rs`, `second_pass_run.rs`) | clipped, coarse, glowing, step and undecided-plane cells |
@@ -127,10 +127,13 @@ Several studies found the same thing from different sides. Each is built once:
   chance wrong combines the bits whose flip would move the reading far (flipping Gray bit `b` mirrors it about
   that bit's edge), the fit's own chance of a place over 2 px away and "no neighbour agrees". A reading the median filter, an earlier
   scan or a close-up replaced falls back to its band, as does a scan saved before. *Snap to edges*
-  weighs by it. `ScanData::derive` now feeds `cam2proj-error.png` into both the main wall fit
-  (`screen::wall_with_errors`) and the surface finder (`find::in_scan_with_errors`, falling back
-  bit for bit to band weights on scans without errors or `KIND_OLD` pixels); the lens fit, local
-  maps and merge still read `band`. Still to build: noise per pixel from the spread of the frames
+  weighs by it. `ScanData::build_with_light` (called by `workers::read`), `ScanData::load`,
+  `ScanData::rebuild_with_corr`, and `ScanData::shifted` all hand `cam2proj-error.png` (after
+  `forget_moved` or `remap`) into `ScanData::derive` -> `screen::wall_with_errors`,
+  `find::in_scan_with_planes`, `ReliefMap::from_corr_with_errors`, and `depth::steps_with_errors`
+  (falling back bit for bit to band weights on scans without errors or `KIND_OLD` pixels). Only the
+  merge and room-wide solve still need follow-up. Still to build: noise per pixel from the spread of
+  the frames
   (`camera.rs` drops it), the field's error from `hold-the-picture-still`, the 2 % line-rule check, frames
   finer than one level, and the "unsure" picture.
 - **Check each pair and shoot it again** (`scan/verify.rs`, `verify_math.rs`): after every stripe pair the sum rule

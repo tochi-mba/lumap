@@ -162,7 +162,7 @@ fn card_body(
         }
         camera_light::night_vision_pill(
             ui,
-            lumap_sources::camera_hub::health::ir_night_vision(&device),
+            camera_light::key_ir_active(&editor.project.camera, &device),
         );
     });
     super::camera_slots::main_wifi_status_row(ui, editor, &device);

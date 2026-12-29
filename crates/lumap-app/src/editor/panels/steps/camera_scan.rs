@@ -122,7 +122,7 @@ pub(super) fn section(
              itself.",
         );
     which_camera(ui, editor, cameras, state.sees.compares);
-    scan_night_vision_hint(ui, cameras.device);
+    scan_night_vision_hint(ui, &editor.project.camera, cameras.device);
     tape_ui::choice(ui, editor, state);
     tape_ui::kept(ui, editor, None, state, actions);
 }
@@ -200,8 +200,12 @@ fn which_camera(ui: &mut egui::Ui, editor: &mut Editor, cameras: &Cameras<'_>, c
 }
 
 /// One-time hint when the scan camera's infrared night light is on, dismissed with *Got it*.
-fn scan_night_vision_hint(ui: &mut egui::Ui, device: &str) {
-    let active = !device.is_empty() && lumap_sources::camera_hub::health::ir_night_vision(device);
+fn scan_night_vision_hint(
+    ui: &mut egui::Ui,
+    camera: &lumap_core::project::CameraSetup,
+    device: &str,
+) {
+    let active = super::camera_light::key_ir_active(camera, device);
     let id = egui::Id::unique("lumap-scan-night-vision-dismissed").with(device);
     if !active {
         ui.data_mut(|d| d.remove::<bool>(id));

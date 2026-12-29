@@ -364,7 +364,12 @@ fn finish_sanitizes_non_finite_and_extreme_values_without_whiteout() {
     sim.finish(&mut canvas, &mut out);
     let px_at = |col: usize| {
         let o = (b.y * out.width as usize + b.x + col) * 4;
-        [out.data[o], out.data[o + 1], out.data[o + 2], out.data[o + 3]]
+        [
+            out.data[o],
+            out.data[o + 1],
+            out.data[o + 2],
+            out.data[o + 3],
+        ]
     };
     assert_eq!(px_at(0), [0, 0, 0, 0], "NaN must clear to black");
     assert_eq!(px_at(1), [0, 0, 0, 0], "+inf must clear to black");

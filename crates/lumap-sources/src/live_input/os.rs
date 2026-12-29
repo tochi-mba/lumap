@@ -409,6 +409,14 @@ pub fn kinect_bridge_path() -> Option<std::path::PathBuf> {
     path.is_file().then_some(path)
 }
 
+/// Maximum consecutive launch/exit attempts before stopping until the user presses Try again.
+pub const KINECT_MAX_RETRIES: u32 = 5;
+/// Plain-English status after [`KINECT_MAX_RETRIES`] failed tries.
+pub const KINECT_GAVE_UP_STATUS: &str =
+    "The Kinect helper would not start. lumap will not try again until you press Try again.";
+/// Maximum characters kept from the helper's last stderr line.
+const MAX_STDERR_LINE_CHARS: usize = 240;
+
 /// Builds the hidden background command launching `lumap-kinect-bridge` with lumap's PID so the
 /// sidecar self-terminates immediately if lumap exits or crashes (never leaving USB devices locked).
 #[must_use]
@@ -429,7 +437,7 @@ pub fn kinect_bridge_command(
     ])
     .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::null())
-    .stderr(std::process::Stdio::null());
+    .stderr(std::process::Stdio::piped());
     cmd
 }
 
@@ -446,6 +454,79 @@ pub enum BridgeSupervisorState {
     Exited,
     /// Launch or wait failed with an error note.
     Unavailable(String),
+    /// Stopped retrying after [`KINECT_MAX_RETRIES`] failures until the user presses Try again.
+    GaveUp,
+}
+
+/// Background stderr drain that keeps only the last non-empty line (bounded length) so a chatty
+/// helper never blocks on a full pipe and its reason survives exit.
+struct StderrCapture {
+    last: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl StderrCapture {
+    fn attach(stderr: Option<std::process::ChildStderr>) -> Self {
+        let last = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(stderr.is_none()));
+        if let Some(stream) = stderr {
+            let last_ref = std::sync::Arc::clone(&last);
+            let done_ref = std::sync::Arc::clone(&done);
+            let spawned = std::thread::Builder::new()
+                .name("lumap-kinect-err".into())
+                .spawn(move || {
+                    use std::io::BufRead as _;
+                    for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
+                        let trimmed = line.trim();
+                        if !trimmed.is_empty() {
+                            let kept: String = trimmed.chars().take(MAX_STDERR_LINE_CHARS).collect();
+                            if let Ok(mut guard) = last_ref.lock() {
+                                *guard = Some(kept);
+                            }
+                        }
+                    }
+                    done_ref.store(true, std::sync::atomic::Ordering::Release);
+                });
+            if spawned.is_err() {
+                done.store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
+        Self { last, done }
+    }
+
+    fn take_last(&self) -> Option<String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(120);
+        while !self.done.load(std::sync::atomic::Ordering::Acquire)
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        self.last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+fn retry_delay(failures: u32) -> std::time::Duration {
+    let shift = failures.saturating_sub(1).min(4);
+    std::time::Duration::from_secs(2u64 << shift)
+}
+
+fn format_stopped_status(detail: &str) -> String {
+    format!(
+        "The Kinect helper stopped: {detail}. Check that the Kinect is plugged into a blue USB 3 port and has power, then Try again."
+    )
+}
+
+fn spawn_error_reason(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::PermissionDenied => {
+            "permission denied (check app permissions)".to_string()
+        }
+        std::io::ErrorKind::NotFound => "helper program not found".to_string(),
+        _ => e.to_string(),
+    }
 }
 
 /// Supervises the optional `lumap-kinect-bridge` child process and ensures clean shutdown.
@@ -453,9 +534,13 @@ pub struct KinectBridgeSupervisor {
     enabled: bool,
     override_exe: Option<std::path::PathBuf>,
     child: Option<std::process::Child>,
+    stderr: Option<StderrCapture>,
     tcp_port: u16,
     udp_port: u16,
     retry_after: Option<std::time::Instant>,
+    attempts: u32,
+    gave_up: bool,
+    last_error: Option<String>,
     status: String,
     state: BridgeSupervisorState,
 }
@@ -468,9 +553,13 @@ impl KinectBridgeSupervisor {
             enabled: false,
             override_exe: None,
             child: None,
+            stderr: None,
             tcp_port,
             udp_port,
             retry_after: None,
+            attempts: 0,
+            gave_up: false,
+            last_error: None,
             status: "Using standard webcam tracking".to_string(),
             state: BridgeSupervisorState::Disabled,
         }
@@ -487,12 +576,43 @@ impl KinectBridgeSupervisor {
     /// Enables or disables the optional Kinect bridge, stopping any running child immediately when
     /// disabled.
     pub fn set_enabled(&mut self, enabled: bool) {
+        let turning_on = enabled && !self.enabled;
         self.enabled = enabled;
         if !enabled {
             self.stop();
+            self.attempts = 0;
+            self.gave_up = false;
+            self.retry_after = None;
             self.state = BridgeSupervisorState::Disabled;
             self.status = "Using standard webcam tracking".to_string();
+        } else if turning_on {
+            self.attempts = 0;
+            self.gave_up = false;
+            self.retry_after = None;
         }
+    }
+
+    /// Clears the retry cap and backoff so the next [`Self::tick`] tries starting the helper again.
+    pub fn try_again(&mut self) {
+        self.attempts = 0;
+        self.gave_up = false;
+        self.retry_after = None;
+        self.last_error = None;
+        if self.enabled && self.child.is_none() {
+            self.state = BridgeSupervisorState::Exited;
+        }
+    }
+
+    /// Number of launch attempts made since the last enable or [`Self::try_again`].
+    #[must_use]
+    pub const fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
+    /// Last line printed to stderr by the helper (or the spawn error reason), when known.
+    #[must_use]
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
     }
 
     /// Current plain-English supervisor status.
@@ -507,8 +627,32 @@ impl KinectBridgeSupervisor {
         &self.state
     }
 
-    /// Advances supervisor state: checks running child, spawns when enabled and present, or falls
-    /// back calmly if the bridge binary or Kinect runtime is absent.
+    fn record_failure(&mut self, now: std::time::Instant, detail: String, unavailable: bool) {
+        log::warn!(
+            "Kinect helper try {}/{} stopped: {}",
+            self.attempts,
+            KINECT_MAX_RETRIES,
+            detail
+        );
+        self.last_error = Some(detail.clone());
+        if self.attempts >= KINECT_MAX_RETRIES {
+            self.gave_up = true;
+            self.retry_after = None;
+            self.status = KINECT_GAVE_UP_STATUS.to_string();
+            self.state = BridgeSupervisorState::GaveUp;
+        } else {
+            self.retry_after = Some(now + retry_delay(self.attempts));
+            self.status = format_stopped_status(&detail);
+            self.state = if unavailable {
+                BridgeSupervisorState::Unavailable(detail)
+            } else {
+                BridgeSupervisorState::Exited
+            };
+        }
+    }
+
+    /// Advances supervisor state: checks running child, spawns with growing waits up to
+    /// [`KINECT_MAX_RETRIES`] times, or falls back calmly if the helper or sensor is absent.
     pub fn tick(&mut self, now: std::time::Instant) -> &BridgeSupervisorState {
         if !self.enabled {
             self.stop();
@@ -523,22 +667,31 @@ impl KinectBridgeSupervisor {
                 }
                 Ok(Some(code)) => {
                     self.child = None;
-                    self.retry_after = Some(now + std::time::Duration::from_secs(3));
-                    self.status =
-                        format!("Kinect bridge stopped ({code}); using standard webcam tracking.");
-                    self.state = BridgeSupervisorState::Exited;
+                    let captured = self.stderr.take().and_then(|s| s.take_last());
+                    let detail = captured.unwrap_or_else(|| {
+                        let c = code
+                            .code()
+                            .map_or_else(|| "unknown".to_string(), |n| n.to_string());
+                        format!("exit code {c}")
+                    });
+                    self.record_failure(now, detail, false);
                     return &self.state;
                 }
                 Err(e) => {
                     self.child = None;
-                    self.status =
-                        format!("Kinect bridge unavailable ({e}); using standard webcam tracking.");
-                    self.state = BridgeSupervisorState::Unavailable(e.to_string());
+                    self.stderr = None;
+                    self.record_failure(now, e.to_string(), true);
                     return &self.state;
                 }
             }
         }
-        if self.retry_after.is_some_and(|t| now < t) {
+        if self.gave_up || self.retry_after.is_some_and(|t| now < t) {
+            return &self.state;
+        }
+        if self.attempts >= KINECT_MAX_RETRIES {
+            self.gave_up = true;
+            self.status = KINECT_GAVE_UP_STATUS.to_string();
+            self.state = BridgeSupervisorState::GaveUp;
             return &self.state;
         }
         let exe = self.override_exe.clone().or_else(kinect_bridge_path);
@@ -549,21 +702,23 @@ impl KinectBridgeSupervisor {
             self.state = BridgeSupervisorState::Missing;
             return &self.state;
         };
+        self.attempts += 1;
+        log::info!(
+            "Starting Kinect helper (try {}/{}).",
+            self.attempts,
+            KINECT_MAX_RETRIES
+        );
         let mut cmd =
             kinect_bridge_command(&path, std::process::id(), self.tcp_port, self.udp_port);
         match cmd.spawn() {
-            Ok(child) => {
+            Ok(mut child) => {
+                self.stderr = Some(StderrCapture::attach(child.stderr.take()));
                 self.child = Some(child);
                 self.retry_after = None;
                 self.status = "Kinect dark-room bridge running.".to_string();
                 self.state = BridgeSupervisorState::Running;
             }
-            Err(e) => {
-                self.retry_after = Some(now + std::time::Duration::from_secs(3));
-                self.status =
-                    format!("Could not start Kinect bridge ({e}); using standard webcam tracking.");
-                self.state = BridgeSupervisorState::Unavailable(e.to_string());
-            }
+            Err(e) => self.record_failure(now, spawn_error_reason(&e), true),
         }
         &self.state
     }
@@ -574,6 +729,7 @@ impl KinectBridgeSupervisor {
             let _ = child.kill();
             let _ = child.wait();
         }
+        self.stderr = None;
     }
 }
 
@@ -706,6 +862,67 @@ mod tests {
             sup.set_enabled(false);
             assert_eq!(sup.state(), &BridgeSupervisorState::Disabled);
         }
+    }
+
+    #[test]
+    fn kinect_supervisor_keeps_stderr_backs_off_and_stops_after_five_tries() {
+        let dir = std::env::temp_dir().join(format!("lumap-kinect-sup-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        #[cfg(target_os = "windows")]
+        let script = {
+            let path = dir.join("fake-bridge.cmd");
+            std::fs::write(
+                &path,
+                "@echo off\r\necho No power on USB 3 port 1>&2\r\nexit /b 2\r\n",
+            )
+            .unwrap();
+            path
+        };
+        #[cfg(not(target_os = "windows"))]
+        let script = {
+            use std::os::unix::fs::PermissionsExt as _;
+            let path = dir.join("fake-bridge.sh");
+            std::fs::write(&path, "#!/bin/sh\necho 'No power on USB 3 port' >&2\nexit 2\n")
+                .unwrap();
+            let mut perms = std::fs::metadata(&path).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&path, perms).unwrap();
+            path
+        };
+
+        let mut sup = KinectBridgeSupervisor::with_exe(script, 9470, 9471);
+        sup.set_enabled(true);
+        let mut now = std::time::Instant::now();
+        for attempt in 1..=KINECT_MAX_RETRIES {
+            sup.tick(now);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            while sup.state() == &BridgeSupervisorState::Running
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                sup.tick(now);
+            }
+            assert_eq!(sup.attempts(), attempt);
+            assert_eq!(sup.last_error(), Some("No power on USB 3 port"));
+            if attempt < KINECT_MAX_RETRIES {
+                assert_eq!(sup.state(), &BridgeSupervisorState::Exited);
+                assert!(sup.status().contains("No power on USB 3 port"));
+                assert!(sup.status().contains("blue USB 3 port"));
+                now += retry_delay(attempt);
+            } else {
+                assert_eq!(sup.state(), &BridgeSupervisorState::GaveUp);
+                assert_eq!(sup.status(), KINECT_GAVE_UP_STATUS);
+            }
+        }
+        // Even well past any backoff wait, there is no sixth try until try_again() is called.
+        assert_eq!(
+            sup.tick(now + std::time::Duration::from_secs(3600)),
+            &BridgeSupervisorState::GaveUp
+        );
+        assert_eq!(sup.attempts(), KINECT_MAX_RETRIES);
+        sup.try_again();
+        assert_eq!(sup.attempts(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

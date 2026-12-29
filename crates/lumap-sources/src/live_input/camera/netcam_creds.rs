@@ -4,7 +4,7 @@
 //! stream keys, logs, or error strings.
 
 use super::super::lock;
-use super::super::netcam_wakeup::extract_url_host;
+use super::super::netcam_wakeup::{base64_encode, extract_url_host};
 use super::NetCamTarget;
 use lumap_core::project::strip_url_credentials;
 use std::collections::HashMap;
@@ -149,12 +149,51 @@ pub(super) fn scrub_secrets(text: &str, creds: Option<&CameraCredentials>) -> St
             out.push_str(part);
         }
     }
-    if let Some(pass) = creds.map(|c| c.password.as_str()).filter(|p| !p.is_empty()) {
+    if let Some(c) = creds.filter(|c| !c.password.is_empty()) {
+        let pass = c.password.as_str();
         out = out.replace(pass, "***");
         let encoded = encode_userinfo(pass);
         if encoded != pass {
             out = out.replace(&encoded, "***");
+            let lower = encoded.to_ascii_lowercase();
+            if lower != encoded {
+                out = out.replace(&lower, "***");
+            }
+        }
+        let basic = base64_encode(format!("{}:{pass}", c.username).as_bytes());
+        if !basic.is_empty() {
+            out = out.replace(&basic, "***");
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrub_secrets_masks_raw_encoded_and_basic_auth_forms() {
+        let creds = CameraCredentials {
+            username: "admin".into(),
+            password: "s3cr3t/pw:1@home".into(),
+        };
+        let upper = encode_userinfo(&creds.password);
+        let lower = upper.to_ascii_lowercase();
+        let basic = base64_encode(format!("{}:{}", creds.username, creds.password).as_bytes());
+
+        let log = format!(
+            "failed opening 'http://admin:{upper}@192.0.2.9/live' raw={} low={lower} \
+             Authorization: Basic {basic}",
+            creds.password
+        );
+        let scrubbed = scrub_secrets(&log, Some(&creds));
+        for secret in [creds.password.as_str(), upper.as_str(), lower.as_str(), basic.as_str()] {
+            assert!(!scrubbed.contains(secret), "leaked {secret} in {scrubbed}");
+        }
+        assert!(scrubbed.contains("Basic ***"), "{scrubbed}");
+        let dbg = format!("{creds:?}");
+        assert!(!dbg.contains(&creds.password), "{dbg}");
+        assert!(dbg.contains("***"), "{dbg}");
+    }
 }

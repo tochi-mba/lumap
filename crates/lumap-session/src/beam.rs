@@ -424,13 +424,7 @@ impl Judge {
             data.fill(DIM_10);
         }
         // Probe cap (20 %) beats 30 % and CLEAR, never lifts 10 % or 0 %.
-        grow_cap(
-            &mut data,
-            &probing,
-            (w, h),
-            self.grow,
-            PROBE_20,
-        );
+        grow_cap(&mut data, &probing, (w, h), self.grow, PROBE_20);
         // Hold's darkness always wins over 20 %, 30 %, and 10 %.
         grow_dark(&mut data, &held, self.grow);
         let raster = BeamRaster::new(RASTER.0, RASTER.1, data)?;

@@ -9,6 +9,18 @@ use crate::editor::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{ApartTuning, SourceKind, APART_SECONDS};
+use lumap_vision::room_fx::comes_apart::{comes_apart_status, ScanAlignment};
+
+/// Shows the moved-projector/camera warning while letting *The room comes apart* keep running.
+pub(super) fn moved_note(ui: &mut egui::Ui, moved: bool) {
+    if !moved {
+        return;
+    }
+    let status = comes_apart_status(ScanAlignment::Moved);
+    if let Some(msg) = status.message {
+        ui.label(RichText::new(msg).color(crate::theme::LIVE).small());
+    }
+}
 
 /// Whether a source set like `apart` draws with its tint: not with the room's own colours, so
 /// the panel does not offer a tint that would change nothing.

@@ -167,6 +167,9 @@ It needs no camera, no controller and no music. Darken the room for the best res
   Xbox controller cannot tell that it is shaken.
 - **With *Live camera reaction* on**, people's shadows push the points aside.
 - **With no scan**, a drawn room comes apart in place of yours. On a bare wall, drifts of stars do.
+- **Big moment** (*Big moment now* or `E`): breaks the room apart immediately into points (or bursts the gathered shape) and brings every point back home to the pixel.
+- **Moved projector or camera**: if alignment drift is detected after the scan, the panel warns that the projector or camera has moved while letting the effect keep running.
+- **Safety and frame budget**: every live frame passes through `LandingGuard` (outer border cleared to black, large pale-wall areas capped below white, and a sliding 3 Hz flash limit on transitions). The point ceiling defaults to `40,000` points at a third of `1920x1080` (`640x360`); `point_budget_for_8ms` scales the ceiling down from a real laptop timing measurement when hardware benchmarks are recorded.
 
 Its settings are above the ones every room effect has:
 
@@ -349,6 +352,26 @@ near you.
 
 Move in front of the projector to see rings trace where you have just been. The effect uses the
 tracked silhouettes and fades the older positions.
+
+## Your things go for a walk
+
+*Your things go for a walk* (`lumap_vision::room_fx::things_walk`) shines a soft plain white
+light inside the real outline of found room objects, fades the home spot dark over at least `0.6` s,
+and walks a feathered colour photo cut-out on two short legs of light along the nearest level ledge
+or the foot of the wall before climbing home. With two or more walkers, alternating return rounds
+swap their home spots.
+
+- **Clean cut-outs:** automatic candidates need a confidence score of at least `0.35` and at least
+  `1 %` of the projector frame; `may_walk` accepts a per-outline override (`Some(true)` for *This
+  one may walk*, `Some(false)` for *This one stays*). Each outline is pulled inward by `2 px` and
+  feathered by `2 px`, gently brightened so dark objects stay visible, given a thin rim line, and
+  never drawn larger than its real size.
+- **Safety:** fades in and out over `2` real seconds, caps peak light at two thirds on dark/mid
+  walls and one third on pale walls, limits block brightness rises and beat hops within `3` Hz, and
+  stays black on people, keep-dark clutter, and the border of the projector's light.
+- **Not yet wired here:** `ThingsWalk` is mounted in `lumap-vision` but not yet hooked into a
+  `RoomEffect` variant, Library tile, or the canvas right-click menu (*This one may walk* / *This
+  one stays*) in `lumap-app`.
 
 ## Keep a shadow
 

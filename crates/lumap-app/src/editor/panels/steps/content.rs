@@ -119,6 +119,8 @@ pub enum Tile {
     Camera,
     /// A live window or display shared onto a wall surface.
     Screen,
+    /// A *Bring it to life* treatment on a user picture.
+    BringToLife(lumap_core::project::MediaTreatment),
 }
 
 /// Which top-level section the library focuses on.
@@ -250,7 +252,7 @@ pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<Sourc
         },
         Tile::Look(_)
         | Tile::Source(_)
-        | Tile::Screen
+        | Tile::Screen | Tile::BringToLife(_)
         | Tile::HiddenStrip
         | Tile::SnowDome
         | Tile::FineGridFromScan
@@ -555,7 +557,9 @@ pub fn library_contents(
         render_library_scroll(ui, editor, state, canvas, actions, &query, now, &mut menu);
     remix_ui::apply_menu_pick(editor, &mut state.library.remix, &mut menu);
     menu.apply(editor, canvas, actions);
-    if let Some(t) = clicked {
+    if let Some(Tile::BringToLife(t)) = clicked {
+        super::bring_to_life_ui::handle_tile_click(editor, super::map::current_projector(editor, canvas).as_deref(), t, ui.ctx());
+    } else if let Some(t) = clicked {
         press_tile_at(editor, canvas, &mut state.library, t, now);
     }
     if state.library.missing {

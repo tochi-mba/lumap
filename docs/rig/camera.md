@@ -361,7 +361,10 @@ and **Stop allowing**. A webcam plugged into this computer has no address, so lu
 Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
 what a webcam can see.
 
-A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet.
+A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet. When a
+future depth helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with
+growing waits (2, 4, 8, 16, and 32 seconds), and then stops until you press **Try again**, naming unknown sensors
+(*This depth sensor is not one lumap knows.*) and version mismatches directly.
 
 ## Use my phone
 

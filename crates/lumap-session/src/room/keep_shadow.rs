@@ -159,7 +159,8 @@ mod tests {
                     frame.rgba[i + 2],
                     frame.rgba[i + 3],
                 ];
-                lit[y / POINTS * PLACES + x / POINTS] += pixel_luminance(p) / (POINTS * POINTS) as f64;
+                lit[y / POINTS * PLACES + x / POINTS] +=
+                    pixel_luminance(p) / (POINTS * POINTS) as f64;
             }
         }
         lit

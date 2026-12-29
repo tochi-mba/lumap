@@ -345,7 +345,11 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 // Raised box in the right half stands closer to the camera (z = 2.0 vs wall z = 3.0).
-                let z = if x >= 8 && (2..7).contains(&y) { 2.0 } else { 3.0 };
+                let z = if x >= 8 && (2..7).contains(&y) {
+                    2.0
+                } else {
+                    3.0
+                };
                 let wx = (f64::from(x) - 8.0) * 0.1;
                 let wy = (f64::from(y) - 4.5) * 0.1;
                 points.push(Some([wx, wy, z]));
@@ -390,7 +394,9 @@ mod tests {
 
         // Default (ALL) omits both depth.png and room.jpg.
         let default_dir = dir.path().join("default");
-        let rep0 = write_game_kit_with_scan(&project, &kit, &default_dir, KitPacks::ALL, Some(&scan)).unwrap();
+        let rep0 =
+            write_game_kit_with_scan(&project, &kit, &default_dir, KitPacks::ALL, Some(&scan))
+                .unwrap();
         assert!(!rep0.wrote_depth);
         assert!(!rep0.wrote_room_photo);
         assert!(!default_dir.join(DEPTH_FILE).exists());
@@ -411,12 +417,17 @@ mod tests {
         assert!(both_dir.join(ROOM_PHOTO_FILE).is_file());
         let parsed: StageKit = serde_json::from_str(&rep1.json).unwrap();
         assert_eq!(parsed.depth_size, Some([16, 9]));
-        let img = image::open(both_dir.join(DEPTH_FILE)).unwrap().into_luma16();
+        let img = image::open(both_dir.join(DEPTH_FILE))
+            .unwrap()
+            .into_luma16();
         assert_eq!((img.width(), img.height()), (16, 9));
         // Near box pixel is brighter (higher u16) than wall background pixel.
         assert!(img.get_pixel(10, 4)[0] > img.get_pixel(2, 1)[0]);
         let jpg = image::open(both_dir.join(ROOM_PHOTO_FILE)).unwrap();
-        assert_eq!((jpg.width(), jpg.height()), (scan.corr.cam_w, scan.corr.cam_h));
+        assert_eq!(
+            (jpg.width(), jpg.height()),
+            (scan.corr.cam_w, scan.corr.cam_h)
+        );
         let readme = std::fs::read_to_string(both_dir.join("README.md")).unwrap();
         assert!(readme.contains("depth.png"));
         assert!(readme.contains("room.jpg"));
@@ -428,7 +439,8 @@ mod tests {
         // Single-view scan without depth skips depth.png cleanly.
         let flat_dir = dir.path().join("flat");
         let flat_scan = crate::scan::leaning_scan("left");
-        let rep2 = write_game_kit_with_scan(&project, &kit, &flat_dir, both, Some(&flat_scan)).unwrap();
+        let rep2 =
+            write_game_kit_with_scan(&project, &kit, &flat_dir, both, Some(&flat_scan)).unwrap();
         assert!(!rep2.wrote_depth);
         assert!(!flat_dir.join(DEPTH_FILE).exists());
         assert!(rep2.wrote_room_photo);

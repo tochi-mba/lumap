@@ -324,8 +324,7 @@ instead of geometry-based planes.
 2. Drag the corners onto the real edges by hand: a scan places the projector, your corners
    place the surface.
 3. Scan again with the camera nearer, so the projection fills most of its picture.
-4. If the scan says "Depth not sure: the walls did not line up with the edges in the photo",
-   scan again from another spot so lumap can verify the room's depth.
+4. If the scan says *"Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth."*, lumap refused the two-scan depth because a wall disagreed with its straight photo edges by more than 3 degrees. Your flat shapes remain usable; scan again from another spot (with clear room edges visible) for depth.
 
 ### The camera's picture is on its side
 

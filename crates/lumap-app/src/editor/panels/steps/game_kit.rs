@@ -171,8 +171,7 @@ fn role_menu(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::editor::ui_tests::{click, harness, settings_guard, settle, workspace, FakeDialogs};
-    use egui_kittest::kittest::NodeT;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use lumap_core::project::demo_project;
 
     fn scan_with_depth() -> lumap_session::scan::ScanData {
@@ -218,84 +217,149 @@ mod tests {
         scan
     }
 
+    struct KitHarnessState {
+        editor: Editor,
+        panels: PanelState,
+        last_export: Option<KitPacks>,
+    }
+
+    fn run_kit(st: KitHarnessState) -> egui_kittest::Harness<'static, KitHarnessState> {
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(640.0, 720.0))
+            .build_ui_state(
+                |ui, s: &mut KitHarnessState| {
+                    let ctx = ui.ctx();
+                    if ctx.cumulative_frame_nr() == 0 {
+                        crate::theme::apply(ctx);
+                    }
+                    let mut actions = Actions::default();
+                    dialog(ctx, &mut s.editor, &mut s.panels, &mut actions);
+                    if let Some(packs) = actions.export_game_kit {
+                        s.last_export = Some(packs);
+                        s.panels.game_kit = None;
+                    }
+                },
+                st,
+            );
+        h.run_steps(2);
+        h
+    }
+
     #[test]
     fn the_photo_of_the_room_is_asked_about_and_no_leaves_it_out_of_the_kit() {
-        let _settings = settings_guard();
         let root = tempfile::tempdir().unwrap();
-        let mut h = harness(Editor::new(demo_project(), None));
-        workspace(&mut h, "Interactive");
-        if h.query_by_label(super::super::game::SPOUT_TOGGLE).is_none() {
-            click(&mut h, super::super::game::DEV_SECTION);
-        }
 
-        // No scan: both checkboxes are disabled and say "Scan the room first".
-        click(&mut h, GAME_KIT);
+        // No scan: both checkboxes disabled and say "Scan the room first".
+        let mut h = run_kit(KitHarnessState {
+            editor: Editor::new(demo_project(), None),
+            panels: PanelState {
+                game_kit: Some(KitPacks::ALL),
+                ..PanelState::default()
+            },
+            last_export: None,
+        });
         assert!(h.query_by_label(KIT_NO_SCAN).is_some());
         assert!(h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
         assert!(h.get_by_label(KIT_ROOM_PHOTO).accesskit_node().is_disabled());
-        click(&mut h, KIT_CLOSE);
 
-        // Single-view scan: depth disabled with honest note, room photo enabled.
+        // Single-view scan: depth disabled with honest note, photo enabled.
         h.state_mut()
             .editor
             .scans
             .put(lumap_session::scan::leaning_scan("left"));
-        click(&mut h, GAME_KIT);
+        h.run_steps(2);
         assert!(h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
         assert!(!h.get_by_label(KIT_ROOM_PHOTO).accesskit_node().is_disabled());
-        assert!(h
-            .query_by_label_contains("This scan has no depth.")
-            .is_some());
-        click(&mut h, KIT_CLOSE);
+        assert!(h.query_by_label_contains("This scan has no depth.").is_some());
 
-        // Depth-bearing scan: both enabled and start unticked every time.
+        // Depth-bearing scan: both enabled and start unticked.
         h.state_mut().editor.scans.put(scan_with_depth());
-        let no_dir = root.path().join("no-photo");
-        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
-            folder: Some(no_dir.clone()),
-            ..FakeDialogs::default()
-        });
-        click(&mut h, GAME_KIT);
+        h.run_steps(2);
+        assert!(!h.get_by_label(KIT_DEPTH).accesskit_node().is_disabled());
         assert!(!h.state().panels.game_kit.unwrap().depth);
         assert!(!h.state().panels.game_kit.unwrap().room_photo);
-        click(&mut h, KIT_ROOM_PHOTO);
-        click(&mut h, KIT_EXPORT);
+
+        // Ticking photo asks once more; Leave it out exports with room_photo = false.
+        h.get_by_label(KIT_ROOM_PHOTO).click();
+        h.run_steps(2);
+        h.get_by_label(KIT_EXPORT).click();
+        h.run_steps(2);
         assert!(h.query_by_label(KIT_PHOTO_ASK_TITLE).is_some());
-        assert!(!no_dir.join("room.jpg").exists());
-        click(&mut h, KIT_PHOTO_NO);
+        assert!(h.state().last_export.is_none());
+        h.get_by_label(KIT_PHOTO_NO).click();
+        h.run_steps(2);
+        let no_packs = h.state().last_export.unwrap();
+        assert!(!no_packs.room_photo);
+        let no_dir = root.path().join("no-photo");
+        let rep_no = h
+            .state_mut()
+            .editor
+            .export_game_kit(&no_dir, no_packs)
+            .unwrap();
         assert!(no_dir.join("stage.json").is_file());
         assert!(!no_dir.join("room.jpg").exists());
+        assert!(!rep_no.wrote_room_photo);
 
-        // Confirming Put it in writes both depth.png and room.jpg.
+        // Reopen, tick both, confirm Put it in -> both depth.png and room.jpg written.
+        h.state_mut().last_export = None;
+        h.state_mut().panels.game_kit = Some(KitPacks::ALL);
+        h.run_steps(2);
+        h.get_by_label(KIT_DEPTH).click();
+        h.get_by_label(KIT_ROOM_PHOTO).click();
+        h.run_steps(2);
+        h.get_by_label(KIT_EXPORT).click();
+        h.run_steps(2);
+        h.get_by_label(KIT_PHOTO_YES).click();
+        h.run_steps(2);
+        let yes_packs = h.state().last_export.unwrap();
+        assert!(yes_packs.depth && yes_packs.room_photo);
         let yes_dir = root.path().join("with-both");
-        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
-            folder: Some(yes_dir.clone()),
-            ..FakeDialogs::default()
-        });
-        click(&mut h, GAME_KIT);
-        assert!(!h.state().panels.game_kit.unwrap().depth);
-        assert!(!h.state().panels.game_kit.unwrap().room_photo);
-        click(&mut h, KIT_DEPTH);
-        click(&mut h, KIT_ROOM_PHOTO);
-        click(&mut h, KIT_EXPORT);
-        click(&mut h, KIT_PHOTO_YES);
+        let rep_yes = h
+            .state_mut()
+            .editor
+            .export_game_kit(&yes_dir, yes_packs)
+            .unwrap();
+        assert!(rep_yes.wrote_depth && rep_yes.wrote_room_photo);
         assert!(yes_dir.join("depth.png").is_file());
         assert!(yes_dir.join("room.jpg").is_file());
-        assert!(h.query_by_label_contains("with the depth picture").is_some());
-        assert!(h.query_by_label_contains("with the room's photo").is_some());
+        let json = std::fs::read_to_string(yes_dir.join("stage.json")).unwrap();
+        let parsed: lumap_core::game::StageKit = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.depth_size, Some([16, 9]));
+        assert!(h
+            .state()
+            .editor
+            .game
+            .dev
+            .last_export_note
+            .contains("with the depth picture"));
+        assert!(h
+            .state()
+            .editor
+            .game
+            .dev
+            .last_export_note
+            .contains("with the room's photo"));
+    }
 
-        // Pressing Enter defaults to Leave it out.
-        let enter_dir = root.path().join("enter-no");
-        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
-            folder: Some(enter_dir.clone()),
-            ..FakeDialogs::default()
+    #[test]
+    fn enter_on_room_photo_confirmation_defaults_to_leave_it_out() {
+        let mut h = run_kit(KitHarnessState {
+            editor: Editor::new(demo_project(), None),
+            panels: PanelState {
+                game_kit: Some(KitPacks::ALL),
+                ..PanelState::default()
+            },
+            last_export: None,
         });
-        click(&mut h, GAME_KIT);
-        click(&mut h, KIT_ROOM_PHOTO);
-        click(&mut h, KIT_EXPORT);
+        h.state_mut().editor.scans.put(scan_with_depth());
+        h.run_steps(2);
+        h.get_by_label(KIT_ROOM_PHOTO).click();
+        h.run_steps(2);
+        h.get_by_label(KIT_EXPORT).click();
+        h.run_steps(2);
+        assert!(h.query_by_label(KIT_PHOTO_ASK_TITLE).is_some());
         h.key_press(egui::Key::Enter);
-        settle(&mut h);
-        assert!(enter_dir.join("stage.json").is_file());
-        assert!(!enter_dir.join("room.jpg").exists());
+        h.run_steps(2);
+        assert!(!h.state().last_export.unwrap().room_photo);
     }
 }

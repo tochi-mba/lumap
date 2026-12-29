@@ -56,7 +56,9 @@ pub fn depth_from_scan(scan: &ScanData) -> Option<DepthPicture> {
     let pixels: Vec<u16> = relief
         .into_iter()
         .map(|opt| match opt {
-            Some(v) if v.is_finite() => (((v - lo) / span).clamp(0.0, 1.0) * 65_535.0).round() as u16,
+            Some(v) if v.is_finite() => {
+                (((v - lo) / span).clamp(0.0, 1.0) * 65_535.0).round() as u16
+            }
             _ => 0,
         })
         .collect();
@@ -87,15 +89,25 @@ pub fn write_room_photo_jpg(photo: &Rgba, path: &Path) -> anyhow::Result<()> {
     if photo.data.len() < expected {
         anyhow::bail!("room photo buffer is shorter than its dimensions");
     }
-    let mut rgb = Vec::with_capacity((photo.width as usize).saturating_mul(photo.height as usize).saturating_mul(3));
+    let mut rgb = Vec::with_capacity(
+        (photo.width as usize)
+            .saturating_mul(photo.height as usize)
+            .saturating_mul(3),
+    );
     for px in photo.data[..expected].chunks_exact(4) {
         rgb.extend_from_slice(&px[..3]);
     }
-    let mut file = std::fs::File::create(path)
-        .with_context(|| format!("creating {}", path.display()))?;
-    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, ROOM_PHOTO_QUALITY);
+    let mut file =
+        std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?;
+    let mut encoder =
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, ROOM_PHOTO_QUALITY);
     encoder
-        .encode(&rgb, photo.width, photo.height, image::ExtendedColorType::Rgb8)
+        .encode(
+            &rgb,
+            photo.width,
+            photo.height,
+            image::ExtendedColorType::Rgb8,
+        )
         .with_context(|| format!("encoding {}", path.display()))
 }
 

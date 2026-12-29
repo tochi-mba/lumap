@@ -94,8 +94,7 @@ pub(super) fn borrow_colour_controls(
         ui.label(RichText::new("Borrow a Colour settings").small().strong());
         ui.label(editor.borrow.words());
         let main_key = editor.project.camera.main_camera();
-        let ir_active =
-            !main_key.is_empty() && lumap_sources::camera_hub::health::ir_night_vision(&main_key);
+        let ir_active = super::camera_light::key_ir_active(&editor.project.camera, &main_key);
         super::camera_light::night_vision_borrow_colour_notice(ui, ir_active);
         if ir_active && ui.small_button("Choose another camera").clicked() {
             panel_state.workspace = super::super::shell::Workspace::Rig;

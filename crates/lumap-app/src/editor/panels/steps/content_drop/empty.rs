@@ -165,7 +165,7 @@ fn source_kind_for_output(
         Tile::Look(_)
         | Tile::Source(_)
         | Tile::Light(_)
-        | Tile::Screen
+        | Tile::Screen | Tile::BringToLife(_)
         | Tile::HiddenStrip
         | Tile::SnowDome
         | Tile::FineGridFromScan
@@ -236,7 +236,7 @@ fn attach_tile_source(p: &mut Project, sid: &str, out: &str, tile: &Tile) -> (bo
             p.put_on(sid, &id);
             (added, shape.label().to_string())
         }
-        Tile::Screen => (false, sid.to_string()),
+        Tile::Screen | Tile::BringToLife(_) => (false, sid.to_string()),
         Tile::HiddenStrip | Tile::SnowDome => (false, String::new()),
         other => {
             let Some(kind) = source_kind_for_output(p, other, sid, out) else {

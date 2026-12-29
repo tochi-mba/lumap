@@ -1,16 +1,8 @@
 //! Loopback HTTPS proxy that keeps an `https://` camera's password off `ffmpeg`'s command line
 //! and enforces trust-on-first-use certificate pinning via [`cert_trust::check_camera_cert`].
 //!
-//! ## Activation note (coordinator)
-//!
-//! `rustls` is already declared in the workspace `Cargo.toml` and locked in `Cargo.lock`
-//! (`rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }`),
-//! but is not yet listed under `[dependencies]` in `crates/lumap-sources/Cargo.toml`.
-//! To activate this module:
-//! 1. Add `rustls.workspace = true` to `crates/lumap-sources/Cargo.toml` under `[dependencies]`.
-//! 2. In `crates/lumap-sources/src/live_input/camera/netcam.rs`, declare
-//!    `#[path = "netcam_https_proxy.rs"] mod https_proxy;` and route `https://` streams with
-//!    credentials through `HttpsAuthProxy::start(scope, url, creds, connect_timeout)`.
+//! Active via `netcam_ffmpeg::prepare_ffmpeg_input_in`, which routes `https://` streams with
+//! credentials through [`HttpsAuthProxy`] using the caller's camera scope.
 
 use super::super::actioncam_connect;
 use super::super::cert_trust::{check_camera_cert, CertDecision};
@@ -328,7 +320,8 @@ fn open_tls_stream(
     let _ = tcp.set_nodelay(true);
     let _ = tcp.set_write_timeout(Some(connect_timeout));
     let _ = tcp.set_read_timeout(Some(connect_timeout));
-    let server_name = ServerName::try_from(upstream.host.clone())
+    let host_for_tls = upstream.host.trim_matches(['[', ']']);
+    let server_name = ServerName::try_from(host_for_tls.to_string())
         .map_err(|_| format!("invalid TLS camera host {}", upstream.host))?;
     let conn = ClientConnection::new(Arc::clone(tls_config), server_name)
         .map_err(|e| format!("could not start TLS handshake: {e}"))?;

@@ -18,6 +18,8 @@ use lumap_sources::glyphs;
 use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::apart::{room_seed, ApartLook, RoomApart};
+use lumap_vision::room_fx::comes_apart::{enforce_frame_safety, LandingGuard};
+pub use lumap_vision::room_fx::comes_apart::RevealTrigger;
 use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{
     ChristmasRoom, Evening, Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography,
@@ -122,6 +124,7 @@ pub(super) struct LightFx {
     portals: Option<ShadowPortals>,
     christmas: Option<ChristmasRoom>,
     apart: Option<RoomApart>,
+    apart_guard: LandingGuard,
 }
 
 /// The fields of `inputs`' scan at `size` without the ledges it doubts, or ones with nothing
@@ -337,8 +340,20 @@ fn render_apart(
     let scan = inputs.scan.as_deref();
     let apart = fx.apart.get_or_insert_with(|| come_apart(scan, fields));
     apart.render(out, fields, drive, &look);
+    let _ = enforce_frame_safety(&mut fx.apart_guard, drive.t, out);
     LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
     0
+}
+
+/// Starts a post-scan reveal instance of *The room comes apart* for one projector without
+/// clicking its tile (`the-reveal-after-a-scan-is-amazing`).
+#[must_use]
+pub fn start_reveal_for_projector(scan: Option<&Arc<ScanData>>, size: (u32, u32)) -> RoomApart {
+    let fields = match scan {
+        Some(s) => sure_only(&fields_for(s, size), &s.features),
+        None => Arc::new(empty_fields(size)),
+    };
+    come_apart(scan.map(AsRef::as_ref), &fields)
 }
 
 /// The rain of `text` in the app's own font, over the ledges of the scan.

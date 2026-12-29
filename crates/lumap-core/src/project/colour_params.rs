@@ -89,7 +89,8 @@ impl SourceKind {
             | Self::Camera { .. }
             | Self::RoomView { .. }
             | Self::Screen(_)
-            | Self::Turns(_) => None,
+            | Self::Turns(_)
+            | Self::BringToLife(_) => None,
         }
     }
 

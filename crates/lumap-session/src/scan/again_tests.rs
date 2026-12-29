@@ -503,3 +503,45 @@ fn moved_camera_rescan_keeps_round_thing_on_slanted_wall_true() {
         assert!((r / 0.3 - 1.0).abs() < 0.03, "rim radius {r}");
     }
 }
+
+#[test]
+fn plan_rematch_on_fake_scans_moves_asks_keeps_missing_and_adopts() {
+    use crate::scan::rematch::plan_rematch;
+
+    let shelf_moved = Thing {
+        at: [90.0, 50.0, 130.0, 62.0],
+        ..SHELF
+    };
+    let shift = moved();
+    let root = crate::folders::sandbox_root().join("rematch-fake-scan");
+    let old = wall_scan("p", root.join("old"), &[DOOR, SHELF, POSTER], Vec2::ZERO);
+    let new = wall_scan("p", root.join("new"), &[DOOR, shelf_moved], shift);
+    let mut editor = editor_with("p");
+    let model = lumap_core::project::demo_project().surfaces[0].clone();
+    for thing in [DOOR, SHELF, POSTER] {
+        let mut s = model.clone();
+        s.id = format!("{}-light", thing.name);
+        s.output = "p".into();
+        s.warp = quad(thing.corners(Vec2::ZERO));
+        editor.project.surfaces.push(s);
+    }
+    let mut plan = plan_rematch(&editor.project, &old, &new);
+    assert!(plan.camera_same());
+    assert_eq!(plan.old_folder, old.folder);
+    assert_eq!((plan.moved_count, plan.ask_count, plan.stay_count), (1, 1, 1));
+    assert!(plan.actions.iter().any(|a| matches!(
+        a,
+        SurfaceAction::Stay {
+            why: WhyStay::NotFound,
+            ..
+        } if a.surface_id() == "poster-light"
+    )));
+    plan.answer_question("shelf-light", true);
+    let did = plan.apply_edits(&mut editor.project, None);
+    assert_eq!(did.moved.len(), 2);
+    near(corners(&editor, "door-light"), DOOR.corners(shift));
+    near(corners(&editor, "shelf-light"), shelf_moved.corners(shift));
+    assert_eq!(corners(&editor, "poster-light"), POSTER.corners(Vec2::ZERO));
+    assert!(editor.project.surface("poster-light").unwrap().visible);
+    assert!(left_behind(&editor, "poster-light"));
+}

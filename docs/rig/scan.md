@@ -137,7 +137,7 @@ When the camera is not ready, the scan waits for it: twenty seconds for a camera
 
 ## What it found
 
-Above the results, one line says how much the scan could measure before trusting any depth or size (for example, *One flat wall: no depth here.* when there is only a bare wall, or **Scan again** if the scan disagrees with itself). Open **Room measurement details** under it for the measured numbers. See [What a scan can know](scan-details.md#what-a-scan-can-know).
+Above the results, one line says how much the scan could measure before trusting any depth or size (for example, *One flat wall: no depth here.* when there is only a bare wall, or **Scan again** if the scan disagrees with itself). If two-scan depth does not line up with straight edges in the photo (over 3 degrees off), the results say *"Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth."* Open **Room measurement details** under it for the measured numbers. See [What a scan can know](scan-details.md#what-a-scan-can-know).
 
 The scan sheet shows the wall as the projector sees it, with the room's edges and the found surfaces on it. Beside it
 stand how much of the projector's picture the camera saw, how many flat faces lumap found from the scan readings (for
@@ -157,6 +157,8 @@ Each scan also keeps the learned camera brightness curve (and remaining edge pul
 keep working from `camera.png` silently. If a room has too few clear edges to measure the curve, the scan details say:
 *"This room has few clear edges, so lumap guessed how your camera sees brightness. Edges may be up to a pixel off."* Open **Scan details** to see the reading share, curved and unread counts, median face error, and per-face miss in
 projector pixels.
+
+One solver fits planes, creases and shared edges together so neighbouring surfaces meet on the exact same line with no dark or double-bright seam. Beside a surface it says what it kept in plain words (such as *Square to the wall* or *Stands open by 4 degrees*: an open door stays open). Where two edges are too close to merge safely it says *Check this side: two edges are close together here*, and a face with fewer than three good lines says *A guess: drag the corners if it is off*.
 
 ### Map the room in one press
 

@@ -192,9 +192,8 @@ impl CameraResponse {
             let g = self.linearize_at(px[1], x, y, w, h);
             let b = self.linearize_at(px[2], x, y, w, h);
             luma.push((0.2126 * r + 0.7152 * g + 0.0722 * b) * 255.0);
-            let is_clip = px[0] > MAX_SAFE_LEVEL
-                || px[1] > MAX_SAFE_LEVEL
-                || px[2] > MAX_SAFE_LEVEL;
+            let is_clip =
+                px[0] > MAX_SAFE_LEVEL || px[1] > MAX_SAFE_LEVEL || px[2] > MAX_SAFE_LEVEL;
             clipped.push(u16::from(is_clip));
         }
         (luma, clipped)
@@ -377,15 +376,7 @@ pub fn swap_test_pull_with_noise(
     let lp = curve.linearize_gray(p);
     let lq = curve.linearize_gray(q);
     let noise_lin = resolve_noise_lin(&lp, &lq, w, h, noise_raw);
-    swap_test_region(
-        &lp,
-        &lq,
-        &p.data,
-        &q.data,
-        (w, h),
-        (0, 0, w, h),
-        noise_lin,
-    )
+    swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), (0, 0, w, h), noise_lin)
 }
 
 /// Resolves linear-light noise (`[0.0, 1.0]`) from an explicit raw estimate or robust second
@@ -575,8 +566,15 @@ fn swap_test_grid_with_noise(
             let x1 = (col + 1) * w / 4;
             let y0 = row * h / 3;
             let y1 = (row + 1) * h / 3;
-            let (pull, count) =
-                swap_test_region(&lp, &lq, &p.data, &q.data, (w, h), (x0, y0, x1, y1), noise_lin);
+            let (pull, count) = swap_test_region(
+                &lp,
+                &lq,
+                &p.data,
+                &q.data,
+                (w, h),
+                (x0, y0, x1, y1),
+                noise_lin,
+            );
             pulls[row * 4 + col] = pull;
             if count >= 12 {
                 min_p = min_p.min(pull);
@@ -595,7 +593,12 @@ fn local_gamma_grid(p: &Gray, q: &Gray, default_gamma: f64, noise_raw: f32) -> [
     let mut gammas = [default_gamma; 12];
     for row in 0..3 {
         for col in 0..4 {
-            let region = (col * w / 4, row * h / 3, (col + 1) * w / 4, (row + 1) * h / 3);
+            let region = (
+                col * w / 4,
+                row * h / 3,
+                (col + 1) * w / 4,
+                (row + 1) * h / 3,
+            );
             let (cell_g, _, count) = best_swap_gamma_region(p, q, region, noise_raw);
             if count >= 12 {
                 gammas[row * 4 + col] = cell_g;
@@ -957,8 +960,10 @@ mod tests {
             "expected right-half local gamma > left-half local gamma: {locals:?}"
         );
         // linearize_at honors the per-cell gamma curve instead of a global curve.
-        assert!(resp.linearize_at(128, w as usize - 1, 0, w as usize, h as usize)
-            < resp.linearize_at(128, 0, 0, w as usize, h as usize));
+        assert!(
+            resp.linearize_at(128, w as usize - 1, 0, w as usize, h as usize)
+                < resp.linearize_at(128, 0, 0, w as usize, h as usize)
+        );
     }
 
     #[test]

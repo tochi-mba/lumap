@@ -100,7 +100,11 @@ impl Hold {
 
     /// Advances Hold from per-cell verdicts, returning `(dark_mask, probe_mask)`.
     /// Pixels in `probe_mask` stay capped at 20 % until the camera confirms empty.
-    pub(super) fn update_with_probe(&mut self, verdicts: &[Seen], t: f64) -> (Vec<bool>, Vec<bool>) {
+    pub(super) fn update_with_probe(
+        &mut self,
+        verdicts: &[Seen],
+        t: f64,
+    ) -> (Vec<bool>, Vec<bool>) {
         let n = self.until.len();
         let (mut dark_mask, mut probe_mask) = (vec![false; n], vec![false; n]);
         for (i, &verdict) in verdicts.iter().enumerate() {

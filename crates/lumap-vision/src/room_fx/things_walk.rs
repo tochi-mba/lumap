@@ -9,7 +9,16 @@
 //! thirds of full light (one third on pale walls), stays black on people, keep-dark clutter,
 //! and the border of the light, and caps beat hops and per-block brightness rises within 3 Hz.
 
+#[path = "things_walk_cutout.rs"]
+mod cutout;
+
+pub use cutout::{
+    assign_return_homes, may_walk, nearest_walk_y, pick_walk_target, CutoutSprite, FEATHER_PX,
+    INSET_PX, MIN_AREA_FRACTION, MIN_SCORE,
+};
+
 use super::nature::Drive;
+use crate::find::Suggestion;
 use crate::image::Rgba;
 use crate::room_fields::RoomFields;
 
@@ -68,11 +77,14 @@ enum WalkPhase {
 #[derive(Debug, Clone, Copy)]
 struct Walker {
     home: [f32; 2],
+    return_home: [f32; 2],
+    walk_y: f32,
     pos: [f32; 2],
     target: [f32; 2],
     half_w: f32,
     half_h: f32,
     tint: [f32; 3],
+    sprite: Option<usize>,
     pool_light: f32,
     phase: WalkPhase,
     phase_t: f32,
@@ -192,6 +204,9 @@ pub struct ThingsWalk {
     hop_cooldown: f32,
     last_hit: f32,
     wall_luma: f32,
+    swap_round: bool,
+    round_swapped: bool,
+    cutouts: Vec<CutoutSprite>,
     walkers: Vec<Walker>,
     buf_r: Vec<f32>,
     buf_g: Vec<f32>,
@@ -210,6 +225,57 @@ impl ThingsWalk {
     #[must_use]
     pub fn with_photo(fields: &RoomFields, photo: &Rgba, seed: u64) -> Self {
         Self::build(fields, Some(photo), seed)
+    }
+
+    /// Creates a simulation using real found-object outlines (`suggestions`) cut out from the
+    /// scan's colour `photo`, honouring per-outline user overrides (`allowed`).
+    #[must_use]
+    pub fn with_cutouts(
+        fields: &RoomFields,
+        photo: &Rgba,
+        proj_size: (u32, u32),
+        suggestions: &[Suggestion],
+        allowed: &[Option<bool>],
+        seed: u64,
+    ) -> Self {
+        let mut sim = Self::build(fields, Some(photo), seed);
+        let cutouts = cutout::extract_cutouts(
+            fields,
+            photo,
+            proj_size,
+            suggestions,
+            allowed,
+            (sim.gw, sim.gh),
+            MAX_WALKERS,
+        );
+        if cutouts.is_empty() {
+            return sim;
+        }
+        let mut walkers = Vec::with_capacity(cutouts.len());
+        for (i, sp) in cutouts.iter().enumerate() {
+            let walk_y = nearest_walk_y(sp.home, sp.half_h, (sim.gw, sim.gh), fields);
+            walkers.push(Walker {
+                home: sp.home,
+                return_home: sp.home,
+                walk_y,
+                pos: sp.home,
+                target: sp.home,
+                half_w: sp.half_w,
+                half_h: sp.half_h,
+                tint: sp.mean_rgb,
+                sprite: Some(i),
+                pool_light: 0.0,
+                phase: WalkPhase::Spotlight,
+                phase_t: 0.0,
+                hop: 0.0,
+                step_phase: (i as f32) * 1.1,
+                stagger: i as f32 * 0.55,
+            });
+        }
+        sim.cutouts = cutouts;
+        sim.walkers = walkers;
+        sim.has_objects = true;
+        sim
     }
 
     fn build(fields: &RoomFields, photo: Option<&Rgba>, seed: u64) -> Self {
@@ -241,6 +307,9 @@ impl ThingsWalk {
             hop_cooldown: 0.0,
             last_hit: 0.0,
             wall_luma: mean_luma(fields),
+            swap_round: false,
+            round_swapped: false,
+            cutouts: Vec::new(),
             walkers,
             buf_r: vec![0.0; n],
             buf_g: vec![0.0; n],
@@ -271,6 +340,18 @@ impl ThingsWalk {
     #[must_use]
     pub fn walker_count(&self) -> usize {
         self.walkers.len()
+    }
+
+    /// Number of real-object photo cut-outs currently loaded.
+    #[must_use]
+    pub fn cutout_count(&self) -> usize {
+        self.cutouts.len()
+    }
+
+    /// Destination home position for walker `index` (swaps on alternating rounds with 2+).
+    #[must_use]
+    pub fn walker_return_home(&self, index: usize) -> Option<[f32; 2]> {
+        self.walkers.get(index).map(|w| w.return_home)
     }
 
     /// Current simulation-grid position of walker `index`.
@@ -399,8 +480,9 @@ impl ThingsWalk {
         };
         let wdt = dt * pace;
         let max_dist = (self.gw as f32 * 0.42) * far;
-        let (gw_f, gh_f) = (self.gw as f32, self.gh as f32);
+        let (gw, gh) = (self.gw, self.gh);
         let hop_boost = self.hop_pulse;
+        let mut entering_return = false;
 
         for (idx, w) in self.walkers.iter_mut().take(who).enumerate() {
             // Wait gently for staggered starts so objects peel off one after another.
@@ -413,10 +495,15 @@ impl ThingsWalk {
             }
             w.phase_t += wdt;
             let dir = if idx % 2 == 0 { 1.0 } else { -1.0 };
-            w.target = [
-                (w.home[0] + dir * max_dist.max(8.0)).clamp(w.half_w + 4.0, gw_f - w.half_w - 4.0),
-                w.home[1].clamp(w.half_h + 6.0, gh_f - w.half_h - 6.0),
-            ];
+            w.target = pick_walk_target(
+                w.home,
+                w.walk_y,
+                w.half_w,
+                dir,
+                max_dist,
+                (gw, gh),
+                drive.fields,
+            );
             match w.phase {
                 WalkPhase::Spotlight => {
                     w.pos = w.home;
@@ -425,48 +512,23 @@ impl ThingsWalk {
                     if w.phase_t >= 0.8 + w.stagger * 0.25 {
                         w.phase = WalkPhase::StepOut;
                         w.phase_t = 0.0;
+                        self.round_swapped = false;
                     }
                 }
-                WalkPhase::StepOut => {
-                    let u = (w.phase_t / 0.6).clamp(0.0, 1.0);
-                    // Real home spot fades smoothly over >= 0.6 s as copy lifts loose.
-                    w.pool_light = (1.0 - u).max(0.0);
-                    w.hop = (u * std::f32::consts::PI).sin() * 4.0 + hop_boost * 2.0;
-                    w.pos = [lerp(w.home[0], w.target[0], u * 0.22), w.home[1]];
-                    if u >= 1.0 {
-                        w.phase = WalkPhase::Walk;
-                        w.phase_t = 0.0;
+                _ => {
+                    if advance_walker(w, wdt, dt, hop_boost, (gw, gh), drive) {
+                        entering_return = true;
                     }
                 }
-                WalkPhase::Walk => {
-                    w.pool_light = (w.pool_light - dt * 2.5).max(0.0);
-                    w.step_phase += wdt * std::f32::consts::TAU * 2.0;
-                    w.hop = w.step_phase.sin().abs() * 2.5 + hop_boost * 3.0;
-                    let u = (w.phase_t / 3.6).clamp(0.0, 1.0);
-                    let next_x = lerp(w.home[0], w.target[0], 0.22 + 0.78 * u);
-                    if !is_blocked_grid([next_x, w.home[1]], self.gw, self.gh, drive) {
-                        w.pos = [next_x, w.home[1]];
-                    }
-                    if u >= 1.0 {
-                        w.phase = WalkPhase::ReturnHome;
-                        w.phase_t = 0.0;
-                    }
-                }
-                WalkPhase::ReturnHome => {
-                    w.step_phase += wdt * std::f32::consts::TAU * 2.0;
-                    w.hop = w.step_phase.sin().abs() * 1.8;
-                    let u = (w.phase_t / 2.2).clamp(0.0, 1.0);
-                    w.pos = [lerp(w.target[0], w.home[0], u), w.home[1]];
-                    if u > 0.7 {
-                        w.pool_light = ((u - 0.7) / 0.3).clamp(0.0, 1.0);
-                    } else {
-                        w.pool_light = (w.pool_light - dt * 2.0).max(0.0);
-                    }
-                    if u >= 1.0 {
-                        w.phase = WalkPhase::Spotlight;
-                        w.phase_t = 0.0;
-                    }
-                }
+            }
+        }
+        if entering_return && !self.round_swapped && who >= 2 {
+            self.swap_round = !self.swap_round;
+            self.round_swapped = true;
+            let homes: Vec<[f32; 2]> = self.walkers.iter().take(who).map(|w| w.home).collect();
+            let dests = assign_return_homes(&homes, self.swap_round);
+            for (w, d) in self.walkers.iter_mut().take(who).zip(dests) {
+                w.return_home = d;
             }
         }
     }
@@ -480,16 +542,25 @@ impl ThingsWalk {
         let sy = self.out_h as f32 / gh as f32;
 
         for w in self.walkers.iter().take(who) {
+            let sprite = w.sprite.and_then(|i| self.cutouts.get(i));
             // Soft spotlight pool left on the real object's home spot.
             if w.pool_light > 0.01 {
-                stamp_oval(
-                    (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
-                    (gw, gh),
-                    w.home,
-                    (w.half_w + 1.5, w.half_h + 1.5),
-                    [0.95, 0.92, 0.85],
-                    w.pool_light * 0.75,
-                );
+                if let Some(sp) = sprite {
+                    sp.draw_home_white(
+                        (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
+                        (gw, gh),
+                        w.pool_light * 0.75,
+                    );
+                } else {
+                    stamp_oval(
+                        (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
+                        (gw, gh),
+                        w.home,
+                        (w.half_w + 1.5, w.half_h + 1.5),
+                        [0.95, 0.92, 0.85],
+                        w.pool_light * 0.75,
+                    );
+                }
             }
             // Draw walking cut-out once it has begun leaving home.
             let away = (w.pos[0] - w.home[0]).hypot(w.pos[1] - w.home[1]);
@@ -502,14 +573,23 @@ impl ThingsWalk {
                 };
                 let copy_alpha = (1.0 - w.pool_light * 0.85).clamp(0.0, 1.0) * occ;
                 let center = [w.pos[0], (w.pos[1] - w.hop).max(w.half_h + 2.0)];
-                stamp_oval(
-                    (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
-                    (gw, gh),
-                    center,
-                    (w.half_w, w.half_h),
-                    w.tint,
-                    copy_alpha,
-                );
+                if let Some(sp) = sprite {
+                    sp.draw_into(
+                        (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
+                        (gw, gh),
+                        center,
+                        copy_alpha,
+                    );
+                } else {
+                    stamp_oval(
+                        (&mut self.buf_r, &mut self.buf_g, &mut self.buf_b),
+                        (gw, gh),
+                        center,
+                        (w.half_w, w.half_h),
+                        w.tint,
+                        copy_alpha,
+                    );
+                }
                 // Two short animated legs of light beneath the walking cut-out.
                 if copy_alpha > 0.15 {
                     let stride = w.step_phase.sin() * (w.half_w * 0.42);
@@ -529,6 +609,69 @@ impl ThingsWalk {
                     }
                 }
             }
+        }
+    }
+}
+
+fn advance_walker(
+    w: &mut Walker,
+    wdt: f32,
+    dt: f32,
+    hop_boost: f32,
+    (gw, gh): (usize, usize),
+    drive: &Drive<'_>,
+) -> bool {
+    match w.phase {
+        WalkPhase::Spotlight => false,
+        WalkPhase::StepOut => {
+            let u = (w.phase_t / 0.6).clamp(0.0, 1.0);
+            // Real home spot fades smoothly over >= 0.6 s as copy lifts loose.
+            w.pool_light = (1.0 - u).max(0.0);
+            w.hop = (u * std::f32::consts::PI).sin() * 4.0 + hop_boost * 2.0;
+            w.pos = [
+                lerp(w.home[0], w.target[0], u * 0.22),
+                lerp(w.home[1], w.walk_y, u),
+            ];
+            if u >= 1.0 {
+                w.phase = WalkPhase::Walk;
+                w.phase_t = 0.0;
+            }
+            false
+        }
+        WalkPhase::Walk => {
+            w.pool_light = (w.pool_light - dt * 2.5).max(0.0);
+            w.step_phase += wdt * std::f32::consts::TAU * 2.0;
+            w.hop = w.step_phase.sin().abs() * 2.5 + hop_boost * 3.0;
+            let u = (w.phase_t / 3.6).clamp(0.0, 1.0);
+            let next_x = lerp(w.home[0], w.target[0], 0.22 + 0.78 * u);
+            if !is_blocked_grid([next_x, w.walk_y], gw, gh, drive) {
+                w.pos = [next_x, w.walk_y];
+            }
+            if u >= 1.0 {
+                w.phase = WalkPhase::ReturnHome;
+                w.phase_t = 0.0;
+                return true;
+            }
+            false
+        }
+        WalkPhase::ReturnHome => {
+            w.step_phase += wdt * std::f32::consts::TAU * 2.0;
+            w.hop = w.step_phase.sin().abs() * 1.8;
+            let u = (w.phase_t / 2.2).clamp(0.0, 1.0);
+            w.pos = [
+                lerp(w.target[0], w.return_home[0], u),
+                lerp(w.walk_y, w.return_home[1], u),
+            ];
+            if u > 0.7 {
+                w.pool_light = ((u - 0.7) / 0.3).clamp(0.0, 1.0);
+            } else {
+                w.pool_light = (w.pool_light - dt * 2.0).max(0.0);
+            }
+            if u >= 1.0 {
+                w.phase = WalkPhase::Spotlight;
+                w.phase_t = 0.0;
+            }
+            false
         }
     }
 }
@@ -607,13 +750,17 @@ fn seed_walkers(
         }
         let tint = sample_photo_tint(photo, px, py, fields.width, fields.height, rng);
         let stagger = walkers.len() as f32 * 0.55;
+        let walk_y = nearest_walk_y([gx, gy], 7.0, (gw, gh), fields);
         walkers.push(Walker {
             home: [gx, gy],
+            return_home: [gx, gy],
+            walk_y,
             pos: [gx, gy],
             target: [gx, gy],
             half_w: 5.0 + rng.f32() * 2.5,
             half_h: 6.0 + rng.f32() * 2.5,
             tint,
+            sprite: None,
             pool_light: 0.0,
             phase: WalkPhase::Spotlight,
             phase_t: 0.0,

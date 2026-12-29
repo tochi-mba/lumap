@@ -10,6 +10,7 @@ pub mod arcade_banner;
 pub mod beam_ui;
 pub mod beat_strip;
 mod borrow_colour_ui;
+pub mod bring_to_life_ui;
 pub mod bundled_library;
 pub mod bus;
 pub mod camera;

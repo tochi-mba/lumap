@@ -119,6 +119,8 @@ pub struct RoomApart {
     /// Seconds since the last frame was drawn, and whether none was.
     passed: f32,
     fresh: bool,
+    /// Latched when somebody presses the big moment (`"Come apart now"` / `E`).
+    moment_pending: bool,
 }
 
 impl RoomApart {
@@ -163,6 +165,7 @@ impl RoomApart {
             against: points::against(photo),
             passed: 0.0,
             fresh: true,
+            moment_pending: false,
             seed,
             points,
             edges,
@@ -186,6 +189,7 @@ impl RoomApart {
     fn begin(&mut self) {
         self.story = Story::new(self.seed);
         self.fresh = true;
+        self.moment_pending = false;
         (self.now, self.ahead, self.since_beat) = (0.0, 0.0, 1.0e6);
         for p in &mut self.points {
             p.p = [p.home[0], p.home[1], 0.0];
@@ -297,6 +301,9 @@ impl RoomApart {
     }
 
     fn step(&mut self, dt: f32, drive: &Drive<'_>, look: &ApartLook) {
+        if drive.raw_beat > 1.0 {
+            self.moment_pending = true;
+        }
         self.passed += dt;
         let due = self.ahead + dt / TICK;
         let ticks = (due.floor().max(0.0) as u32).min(CATCH_UP);
@@ -316,7 +323,10 @@ impl RoomApart {
         let home = self.points.iter().all(|p| p.state == State::Home);
         let ground = (self.world.door.is_some(), self.world.has_shelves());
         let music = self.since_beat < MUSIC_KEEPS;
-        if self.story.step(&self.plan, TICK, beat, music, home, ground) {
+        let called = std::mem::take(&mut self.moment_pending);
+        if (called && self.story.trigger_moment())
+            || self.story.step(&self.plan, TICK, beat, music, home, ground)
+        {
             self.turn_the_page(look);
         }
         let tick = Tick {

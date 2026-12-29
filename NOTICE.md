@@ -18,7 +18,12 @@ under those terms.
 
 These parts are other people's work and keep their own licences:
 
-- ffmpeg, as separate programs lumap runs (LGPL). Its licence lies beside it in the `ffmpeg` folder.
+- ffmpeg, as separate programs lumap runs (LGPL): pinned build
+  `ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-shared-8.1` (tag `autobuild-2026-10-31-12-59`, source
+  commit `https://github.com/FFmpeg/FFmpeg/commit/8dca1586f4`). Its licence is `ffmpeg\LICENSE.txt`
+  and its origin and SHA-256 hashes are in `ffmpeg\VERSION.txt`. Owner confirmation of the
+  `github.com/FFmpeg-Builds` organisation move and whether to attach the pinned source archive to
+  lumap's own releases remain open.
 - The hand-tracking models (Apache-2.0): [models/NOTICE.txt](models/NOTICE.txt) and
   [models/LICENSE-APACHE.txt](models/LICENSE-APACHE.txt).
 - The Inter typeface (SIL Open Font License 1.1): [assets/fonts/LICENSE-Inter.txt](assets/fonts/LICENSE-Inter.txt).

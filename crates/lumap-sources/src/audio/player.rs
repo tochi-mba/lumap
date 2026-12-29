@@ -976,14 +976,25 @@ mod tests {
 
     #[test]
     fn dropping_ffplay_voice_never_waits_for_the_child() {
-        use crate::live_input::{background, os::{host_platform, HostPlatform}};
+        use crate::live_input::{
+            background,
+            os::{host_platform, HostPlatform},
+        };
         let (prog, args): (&str, &[&str]) = if host_platform() == HostPlatform::Windows {
             ("cmd", &["/C", "ping -n 30 127.0.0.1 >nul"])
         } else {
             ("sh", &["-c", "sleep 30"])
         };
-        let child = background(prog).args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-        let mut voice = FfplayVoice { child: Some(child), heard: Arc::new(Mutex::new(None)) };
+        let child = background(prog)
+            .args(args)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut voice = FfplayVoice {
+            child: Some(child),
+            heard: Arc::new(Mutex::new(None)),
+        };
         assert!(!voice.finished());
         let start = Instant::now();
         drop(voice);

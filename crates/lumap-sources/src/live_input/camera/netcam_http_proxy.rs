@@ -7,7 +7,8 @@
 //! adds the real `Authorization` header (or fills a `=***` query slot) when forwarding to the
 //! camera, and refuses `3xx` redirects so the password is never sent elsewhere.
 //!
-//! This covers plain `http://` streams only. `https://` and `rtsp://`/`rtsps://` streams are
+//! This covers plain `http://` streams only. `https://` streams with credentials use
+//! `HttpsAuthProxy` (`netcam_https_proxy.rs`), and `rtsp://`/`rtsps://` limitations are
 //! documented honestly in `docs/rig/action-camera.md`.
 
 use super::super::actioncam_connect;

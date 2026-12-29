@@ -128,8 +128,7 @@ impl FadeRoom {
             size,
         };
         if self.key != Some(key) || self.correction.is_none() {
-            let (map, used_wall_return) =
-                build_for_scan(scan, size, &settings, blur_radius_px);
+            let (map, used_wall_return) = build_for_scan(scan, size, &settings, blur_radius_px);
             self.clipped_pixels = map.clipped_pixels;
             self.using_wall_return = used_wall_return;
             self.correction = Some(map);

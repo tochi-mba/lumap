@@ -65,6 +65,7 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
         SourceKind::Turns(t) => format!("one after another: {}", t.of.join(", ")),
+        SourceKind::BringToLife(b) => format!("{} on {}", b.treatment.label(), b.projector),
     }
 }
 

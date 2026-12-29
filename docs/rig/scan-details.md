@@ -265,7 +265,9 @@ Before trusting any size or depth from a scan, lumap says how much the scan coul
 - **One flat wall: no depth here.** A bare flat wall still gives a good surface, with nothing extra to do.
 - **The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker.** Too few clean readings came back to measure the room.
 
-If a scan contradicts itself, lumap refuses its sizes with **This scan does not agree with itself, so lumap does not trust its sizes.** and offers **Scan again**. lumap also checks fitted walls against straight edges in the room photo: if they disagree by more than 3 degrees, shapes stay flat rather than guessing wrong depth, while featureless walls with no straight edges stay unchecked.
+If a scan contradicts itself, lumap refuses its sizes with **This scan does not agree with itself, so lumap does not trust its sizes.** and offers **Scan again**.
+
+For two-scan depth (from two cameras together or two walkaround spots), lumap also checks each solved face normal against the straight horizontal edges seen on that face in the photo (the **3 degree rule**): if any checked face disagrees by more than 3 degrees, the room depth is refused and shapes stay flat (or fall back to the single-scan answer), showing: *"Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth."* Featureless faces with no long straight edges are marked **not checked**, never wrong.
 
 For single-view scans and fallback results, lumap evaluates the room's flat faces, straight photo edges, and the camera's honest lens uncertainty on a background thread (and keeps that verdict beside the room), while flat walls and sparse scans answer right away without delaying the results sheet. Multi-view scans wait for the camera lens check to finish before grading the room so a measured lens is never replaced by a guess.
 

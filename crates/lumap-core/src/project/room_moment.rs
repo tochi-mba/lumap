@@ -43,7 +43,9 @@ impl RoomEffect {
                 Some("A shoal of glass bubbles rises from every ledge and the sky ribbons glow.")
             }
             Self::SecondAgo => Some("Everybody on the wall moves as one, then falls apart again."),
-            Self::RoomApart => None,
+            Self::RoomApart => {
+                Some("Come apart now: the room breaks into points and returns home.")
+            }
             Self::KeepShadow => Some("A ring of light closes and your shadow stays on the wall."),
             Self::Stillness => Some("Every flower opens, then they all let go at once."),
             Self::River => Some("The river turns to gold and every flower it passes opens."),

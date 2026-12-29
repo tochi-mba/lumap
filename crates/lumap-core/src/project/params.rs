@@ -95,6 +95,11 @@ impl Project {
                         return Some(val);
                     }
                 }
+                if let Some(ball) = crate::glass_ball::read_glass_ball(self, id) {
+                    if let Some(val) = ball.param(rest) {
+                        return Some(val);
+                    }
+                }
                 if let Some(val) = crate::lamps::light_param(self, id, rest) {
                     return Some(val);
                 }
@@ -311,6 +316,15 @@ impl Project {
                     if let Some(ok) = dome.apply(rest, &patch.value) {
                         if ok {
                             crate::snow_dome::write_snow_dome(self, id, dome);
+                            return Ok(());
+                        }
+                        return Err(bad());
+                    }
+                }
+                if let Some(mut ball) = crate::glass_ball::read_glass_ball(self, id) {
+                    if let Some(ok) = ball.apply(rest, &patch.value) {
+                        if ok {
+                            crate::glass_ball::write_glass_ball(self, id, ball);
                             return Ok(());
                         }
                         return Err(bad());

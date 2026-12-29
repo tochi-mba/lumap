@@ -20,7 +20,8 @@ pub(super) fn join_presence(
     webcam_cannot_see: bool,
     depth_presence: Option<(f64, Option<Vec2>)>,
 ) -> (Option<RoomMotion>, bool) {
-    let Some((depth_energy, depth_centre)) = depth_presence.filter(|(e, _)| e.is_finite() && *e > 0.0)
+    let Some((depth_energy, depth_centre)) =
+        depth_presence.filter(|(e, _)| e.is_finite() && *e > 0.0)
     else {
         return (
             if wants_presence {
@@ -74,7 +75,11 @@ pub(super) fn poll_depth_bridge(det: &mut VisionDetectors<'_>, t: f64) {
 
 /// Polls depth and advances its watchdog on its own clock (`now_s`) without requiring a webcam
 /// frame. Publishes into `det.shared.seen` whenever depth state changes.
-pub(super) fn poll_depth_at(det: &mut VisionDetectors<'_>, wants_presence: bool, now_s: f64) -> bool {
+pub(super) fn poll_depth_at(
+    det: &mut VisionDetectors<'_>,
+    wants_presence: bool,
+    now_s: f64,
+) -> bool {
     let before = det.depth.report();
     poll_depth_bridge(det, now_s);
     let after = det.depth.report();

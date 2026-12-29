@@ -209,10 +209,7 @@ fn slot_row(
             }
         });
         super::sees::row(ui, editor, actions, (&slot.hub_key(), &slot.name));
-        camera_light::night_vision_dark_job_hint(
-            ui,
-            lumap_sources::camera_hub::health::ir_night_vision(&slot.hub_key()),
-        );
+        camera_light::night_vision_dark_job_hint(ui, camera_light::slot_ir_active(slot));
         camera_light::night_vision_selector(ui, editor, slot);
         view_row(ui, editor, slot);
         super::beam_ui::beam_row(ui, editor, state, slot, hub);
@@ -455,10 +452,7 @@ fn name_and_status(
         wifi_edit::wifi_cam_badge(ui, slot);
     }
     camera_light::pill(ui, health);
-    camera_light::night_vision_pill(
-        ui,
-        lumap_sources::camera_hub::health::ir_night_vision(&slot.hub_key()),
-    );
+    camera_light::night_vision_pill(ui, camera_light::slot_ir_active(slot));
     if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()

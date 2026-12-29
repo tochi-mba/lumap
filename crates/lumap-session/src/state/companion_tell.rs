@@ -464,7 +464,7 @@ impl Editor {
             return Err(msg.into());
         }
         if asker.is_guest() {
-            let answers_ask = self.bus.companion_ask.is_some()
+            let answers_ask = self.has_active_companion_ask(now)
                 && (super::companion_rights::says_yes(&text)
                     || super::companion_rights::says_no(&text));
             if answers_ask {

@@ -232,3 +232,164 @@ fn fades_in_and_out_over_two_seconds_and_cuts_black() {
     fx.render_default(&mut out, &drive, 0.0);
     assert!(out.data.iter().all(|&b| b == 0));
 }
+
+fn rect_suggestion(x0: f64, y0: f64, x1: f64, y1: f64, score: f64) -> Suggestion {
+    use crate::find::SuggestionKind;
+    use lumap_core::geom::Vec2;
+    Suggestion {
+        kind: SuggestionKind::Quad,
+        points: vec![
+            Vec2::new(x0, y0),
+            Vec2::new(x1, y0),
+            Vec2::new(x1, y1),
+            Vec2::new(x0, y1),
+        ],
+        score,
+        label: "test box".into(),
+    }
+}
+
+#[test]
+fn red_square_cutout_leaves_home_black_and_never_both_full_light() {
+    let fields = fields_with(40, &[], None);
+    let photo = Rgba::from_fn(SIZE.0, SIZE.1, |x, y| {
+        if (28..56).contains(&x) && (30..58).contains(&y) {
+            [240, 24, 24, 255]
+        } else {
+            [40, 40, 40, 255]
+        }
+    });
+    let suggestions = [rect_suggestion(28.0, 30.0, 56.0, 58.0, 0.92)];
+    let people = Gray::new(SIZE.0, SIZE.1);
+    let drive = Drive::quiet(&fields, &people, 1.0);
+    let mut fx = ThingsWalk::with_cutouts(&fields, &photo, SIZE, &suggestions, &[], 42);
+    assert_eq!(fx.cutout_count(), 1);
+    let mut out = Rgba::default();
+    let mut saw_away_red = false;
+    let mut home_black_once_left = false;
+    let mut frames_since_leave = 0u32;
+    let mut left_home = false;
+    for _ in 0..180 {
+        fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        let home_px = out.get(42, 44);
+        let home_luma = (f32::from(home_px[0]) + f32::from(home_px[1]) + f32::from(home_px[2]))
+            / (3.0 * 255.0);
+        let mut away_red = 0u32;
+        for y in 0..SIZE.1 {
+            for x in 0..SIZE.0 {
+                if (28..56).contains(&x) && (30..58).contains(&y) {
+                    continue;
+                }
+                let p = out.get(x, y);
+                if p[3] > 0 && p[0] > p[1].saturating_add(40) && p[0] > p[2].saturating_add(40) {
+                    away_red += 1;
+                }
+            }
+        }
+        // Never both home spotlight and away red copy at full brightness simultaneously.
+        assert!(
+            !(home_luma > 0.45 && away_red > 40),
+            "both home ({home_luma}) and copy ({away_red} px) brightly lit"
+        );
+        if away_red > 15 {
+            left_home = true;
+            saw_away_red = true;
+        }
+        if left_home {
+            frames_since_leave += 1;
+            if frames_since_leave <= 18 && home_px == [0, 0, 0, 0] {
+                home_black_once_left = true;
+            }
+        }
+    }
+    assert!(saw_away_red, "expected red cut-out elsewhere on wall");
+    assert!(
+        home_black_once_left,
+        "expected home spot to go black within ~0.6 s of leaving"
+    );
+}
+
+#[test]
+fn inset_and_feather_exclude_wall_rim() {
+    let fields = fields_with(240, &[], None);
+    // Bright red interior inside 28..56 x 30..58, pure white wall immediately outside.
+    let photo = Rgba::from_fn(SIZE.0, SIZE.1, |x, y| {
+        if (30..54).contains(&x) && (32..56).contains(&y) {
+            [235, 20, 20, 255]
+        } else {
+            [250, 250, 250, 255]
+        }
+    });
+    let suggestions = [rect_suggestion(28.0, 30.0, 56.0, 58.0, 0.9)];
+    let fx = ThingsWalk::with_cutouts(&fields, &photo, SIZE, &suggestions, &[], 5);
+    assert_eq!(fx.cutout_count(), 1);
+    let mean = fx.cutouts[0].mean_rgb;
+    assert!(
+        mean[0] > mean[1] + 0.4 && mean[0] > mean[2] + 0.4,
+        "white wall rim leaked into cut-out mean colour: {mean:?}"
+    );
+}
+
+#[test]
+fn may_walk_filters_score_area_and_respects_user_override() {
+    assert!(!may_walk(0.2, 0.05, None), "low score skipped");
+    assert!(!may_walk(0.9, 0.005, None), "under 1% area skipped");
+    assert!(may_walk(0.8, 0.03, None), "good score and area accepted");
+    assert!(may_walk(0.1, 0.002, Some(true)), "user override allows");
+    assert!(!may_walk(0.95, 0.1, Some(false)), "user override blocks");
+}
+
+#[test]
+fn two_walkers_use_ledge_and_swap_homes_on_return() {
+    let mut fields = fields_with(80, &[], None);
+    fields.anchors.ledges.push(crate::room_fields::Rail {
+        a: [10.0, 72.0],
+        b: [150.0, 72.0],
+        normal: [0.0, -1.0],
+        score: 1.0,
+        sure: true,
+    });
+    let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [180, 90, 60, 255]);
+    let suggestions = [
+        rect_suggestion(22.0, 24.0, 48.0, 50.0, 0.9),
+        rect_suggestion(104.0, 24.0, 130.0, 50.0, 0.9),
+    ];
+    let people = Gray::new(SIZE.0, SIZE.1);
+    let drive = Drive::quiet(&fields, &people, 1.0);
+    let mut fx = ThingsWalk::with_cutouts(&fields, &photo, SIZE, &suggestions, &[], 3);
+    assert_eq!(fx.walker_count(), 2);
+    let h0 = fx.walker_home(0).unwrap_or([0.0, 0.0]);
+    let h1 = fx.walker_home(1).unwrap_or([0.0, 0.0]);
+    let mut out = Rgba::default();
+    let mut saw_ledge_walk = false;
+    let mut saw_swap = false;
+    for _ in 0..360 {
+        fx.render_default(&mut out, &drive, 1.0 / 30.0);
+        if let Some(p0) = fx.walker_pos(0) {
+            if p0[1] > h0[1] + 10.0 {
+                saw_ledge_walk = true;
+            }
+        }
+        if let Some(r0) = fx.walker_return_home(0) {
+            if (r0[0] - h1[0]).hypot(r0[1] - h1[1]) < 1.0 {
+                saw_swap = true;
+            }
+        }
+    }
+    assert!(saw_ledge_walk, "expected walker to drop to the ledge");
+    assert!(saw_swap, "expected two walkers to swap homes on return");
+}
+
+#[test]
+fn clutter_and_degenerate_suggestions_are_rejected_safely() {
+    let fields = fields_with(90, &[], Some([20, 20, 60, 60]));
+    let photo = Rgba::from_fn(SIZE.0, SIZE.1, |_, _| [200, 100, 80, 255]);
+    let suggestions = [
+        rect_suggestion(25.0, 25.0, 55.0, 55.0, 0.95),
+        rect_suggestion(f64::NAN, 10.0, 40.0, 40.0, 0.9),
+        rect_suggestion(80.0, 40.0, 81.0, 41.0, 0.9),
+    ];
+    let fx = ThingsWalk::with_cutouts(&fields, &photo, SIZE, &suggestions, &[], 9);
+    assert_eq!(fx.cutout_count(), 0);
+    assert!(!fx.has_objects(), "falls back cleanly when nothing qualifies");
+}

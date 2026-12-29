@@ -8,6 +8,7 @@ pub mod creases;
 pub mod cuts;
 pub mod lines;
 pub mod model;
+pub mod planes;
 mod round;
 pub mod rules;
 pub mod solve;

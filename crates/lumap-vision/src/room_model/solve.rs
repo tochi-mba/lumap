@@ -8,10 +8,12 @@
 use super::lines::{
     intersect_lines, solve_room_lines, LineObservation, RoomConstraint, RuleVerdict, SolvedLine,
 };
+use super::planes::{CHECK_CLOSE_EDGES_MSG, GUESS_FACE_MSG};
 use super::rules::{
     discover_alignment_hints, discover_rules, AlignmentHint, DiscoveryConfig, FaceSpec,
     RuleProposal,
 };
+use crate::planes::{solve_planes, CreaseConstraint, PlaneNode, PlaneSolveResult, RelationConfig};
 use std::collections::HashMap;
 
 /// One solved face with exact canonical corner coordinates.
@@ -25,6 +27,8 @@ pub struct SolvedFace {
     pub corners: Vec<[f64; 2]>,
     /// `true` when the face had fewer than 3 edges or any corner could not be intersected.
     pub guessed: bool,
+    /// Optional plain-English note (e.g. `"A guess: drag the corners if it is off"`).
+    pub note: Option<&'static str>,
 }
 
 /// Complete output of [`solve_whole_room`].
@@ -44,6 +48,57 @@ pub struct RoomSolveResult {
     pub rms_px: f64,
     /// Gauss-Newton iterations executed in the final solve.
     pub iterations: usize,
+}
+
+/// Combined output of the unified room solver joining planes and shared lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnifiedRoomSolve {
+    /// Solved three-number planes and relation verdicts.
+    pub planes: PlaneSolveResult,
+    /// Solved shared lines and canonical face corner loops.
+    pub geometry: RoomSolveResult,
+    /// Plain-English notice when close edges were kept separate for review.
+    pub close_edge_notes: Vec<&'static str>,
+}
+
+/// Runs the single unified room solve: first refines all planes with creases and relation tests,
+/// then fits all shared room lines and builds bit-identical canonical face corners.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn solve_whole_room_with_planes(
+    plane_nodes: &[PlaneNode],
+    creases: &[CreaseConstraint],
+    vertical: Option<[f64; 3]>,
+    plane_cfg: &RelationConfig,
+    line_count: usize,
+    observations: &[LineObservation],
+    faces: &[FaceSpec],
+    extra_constraints: &[RoomConstraint],
+    rule_cfg: &DiscoveryConfig,
+) -> UnifiedRoomSolve {
+    let planes = solve_planes(plane_nodes, creases, vertical, plane_cfg);
+    let geometry = solve_whole_room(line_count, observations, faces, extra_constraints, rule_cfg);
+    let close_edge_notes = find_close_edge_notes(&geometry.lines);
+    UnifiedRoomSolve {
+        planes,
+        geometry,
+        close_edge_notes,
+    }
+}
+
+fn find_close_edge_notes(lines: &[SolvedLine]) -> Vec<&'static str> {
+    let mut notes = Vec::new();
+    for i in 0..lines.len() {
+        for j in (i + 1)..lines.len() {
+            let ang = super::rules::angle_diff_deg(lines[i].theta, lines[j].theta);
+            let gap = (lines[i].rho - lines[j].rho).abs();
+            if ang <= 1.0 && gap > 0.5 && gap <= 8.0 {
+                notes.push(CHECK_CLOSE_EDGES_MSG);
+                return notes;
+            }
+        }
+    }
+    notes
 }
 
 /// Jointly fits all room lines, applies discovered + extra soft rules (dropping contradictions),
@@ -117,6 +172,7 @@ fn build_solved_face(
             edges: face.edges.clone(),
             corners: Vec::new(),
             guessed: true,
+            note: Some(GUESS_FACE_MSG),
         };
     }
     let mut corners = Vec::with_capacity(n);
@@ -136,6 +192,7 @@ fn build_solved_face(
         edges: face.edges.clone(),
         corners,
         guessed,
+        note: guessed.then_some(GUESS_FACE_MSG),
     }
 }
 
@@ -277,10 +334,47 @@ mod tests {
         ];
         let res = solve_whole_room(3, &[], &faces, &[], &DiscoveryConfig::default());
         assert!(res.faces[0].guessed);
+        assert_eq!(res.faces[0].note, Some(GUESS_FACE_MSG));
         assert!(res.faces[1].guessed);
+        assert_eq!(res.faces[1].note, Some(GUESS_FACE_MSG));
         assert!(res
             .lines
             .iter()
             .all(|l| l.theta.is_finite() && l.rho.is_finite()));
+    }
+
+    #[test]
+    fn unified_solver_joins_planes_and_shared_lines_and_flags_close_edges() {
+        use crate::planes::{Plane3, PlaneReading};
+        let p = Plane3::new(0.0, 0.0, 1.0);
+        let readings = vec![
+            PlaneReading { u: 0.0, v: 0.0, k: 1.0, sigma: 0.05 },
+            PlaneReading { u: 1.0, v: 0.0, k: 1.0, sigma: 0.05 },
+            PlaneReading { u: 0.0, v: 1.0, k: 1.0, sigma: 0.05 },
+            PlaneReading { u: 1.0, v: 1.0, k: 1.0, sigma: 0.05 },
+        ];
+        let node = PlaneNode::from_readings("wall", &readings, p, vec![[0.0, 0.0], [1.0, 1.0]], 1.0);
+        let mut obs = Vec::new();
+        obs.extend(seg(0, 10.0, 0.0, 200.0, 0.0, 10, 0.5));
+        obs.extend(seg(1, 200.0, 10.0, 200.0, 150.0, 10, 0.5));
+        obs.extend(seg(2, 10.0, 150.0, 200.0, 150.0, 10, 0.5));
+        obs.extend(seg(3, 0.0, 10.0, 0.0, 150.0, 10, 0.5));
+        // Close parallel edge 5 px away from top edge (door frame vs door).
+        obs.extend(seg(4, 10.0, 5.0, 200.0, 5.0, 10, 0.5));
+        let faces = [FaceSpec { id: "wall".into(), edges: vec![0, 1, 2, 3] }];
+        let out = solve_whole_room_with_planes(
+            &[node],
+            &[],
+            None,
+            &RelationConfig::default(),
+            5,
+            &obs,
+            &faces,
+            &[],
+            &DiscoveryConfig::default(),
+        );
+        assert_eq!(out.planes.planes.len(), 1);
+        assert!(!out.geometry.faces[0].guessed);
+        assert_eq!(out.close_edge_notes, vec![CHECK_CLOSE_EDGES_MSG]);
     }
 }

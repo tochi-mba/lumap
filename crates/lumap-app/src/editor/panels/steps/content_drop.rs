@@ -617,6 +617,12 @@ pub(super) fn render_media_section(
         });
     }
     missing_media(ui, editor, &media, actions);
+    let (btl_shown, btl_clicked) =
+        super::bring_to_life_ui::section(ui, editor, query, actions, menu);
+    shown_any |= btl_shown;
+    if btl_clicked.is_some() {
+        clicked = btl_clicked;
+    }
     if query.is_empty() || show_cam || show_screen {
         ui.horizontal(|ui| {
             let goes = super::super::file_sheet::goes_where(editor);

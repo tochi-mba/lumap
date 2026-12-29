@@ -38,7 +38,7 @@ pub fn kind_of_tile(tile: &Tile) -> Kind {
         Tile::Room(_) => Kind::RoomEffect,
         Tile::Paint(_) | Tile::BorrowColour => Kind::WallApp,
         Tile::Pet | Tile::SnowDome | Tile::Illusion(_) => Kind::Creature,
-        Tile::Source(_) | Tile::Camera | Tile::Screen => Kind::Media,
+        Tile::Source(_) | Tile::Camera | Tile::Screen | Tile::BringToLife(_) => Kind::Media,
         Tile::White
         | Tile::SolidLight(_)
         | Tile::Light(_)

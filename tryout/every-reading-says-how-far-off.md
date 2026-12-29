@@ -46,6 +46,9 @@ and directly in `cam2proj-error.png`.
 - After the close-up, the place it read has no error kept (alpha 0 there).
 - **Show where the scan is unsure** on the scan finish sheet highlights dark and glossy spots
   while leaving the clean pale wall clear.
+- With a dark or glossy patch on a flat wall, **Grey by depth** and the fitted wall stay flat
+  across the clean wall instead of tilting toward the bad patch, and stay the same after closing
+  and reopening the show (and after a close-up replaces a spot).
 - *Sharpen unsure spots* targets the dark and glossy items rather than clean stripe seams on
   the pale wall, and **Grey by depth** stays clean on the plain wall while dropping genuine
   misreads.
@@ -73,5 +76,5 @@ and directly in `cam2proj-error.png`.
 ## Where this stands
 
 - **Show where the scan is unsure** on the scan finish sheet now highlights dark and glossy
-  spots directly on screen, and local maps, close-up choices, lens bend, and **Grey by depth**
-  relief all weigh by each reading's own error.
+  spots directly on screen, and the main wall fit, surface finder, local maps, close-up choices,
+  lens bend, and **Grey by depth** relief all weigh by each reading's own error.

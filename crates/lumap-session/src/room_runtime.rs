@@ -2,8 +2,8 @@
 //! current, tracking shadow backdrops, and caching camera-to-canvas maps for light painting.
 
 use super::{
-    keep_shadow, listening, signals, snow_dome, source_size, watches_shadows, Inputs, LiveSignals,
-    RoomSource, ScanData, VisionShared,
+    bring_to_life, keep_shadow, listening, signals, snow_dome, source_size, watches_shadows,
+    Inputs, LiveSignals, RoomSource, ScanData, VisionShared,
 };
 use crate::vision::{PaintFloor, OFF_CANVAS};
 use crate::Editor;
@@ -55,6 +55,8 @@ pub struct Runtime {
     domes: snow_dome::SnowDomes,
     /// Shared single-mind runtime for creatures spanning one or more projectors.
     pub creatures: super::creatures::CreatureMinds,
+    /// Live *Bring it to life* picture treatments (half-resolution background threads).
+    treatments: bring_to_life::Treatments,
     /// When true, hands `calm = true` to every live room effect source on sync.
     calm: bool,
 }
@@ -158,6 +160,7 @@ impl Runtime {
         editor.room_views = views;
         self.domes.sync(editor, vision, &heard, now);
         self.creatures.sync(editor, &self.lamps, &heard, now);
+        self.treatments.sync(editor, vision, &heard, self.calm);
         let wanted: Vec<(String, SourceKind)> = editor
             .project
             .sources
