@@ -109,3 +109,6 @@ light spot and zone, and a touch for somebody staying in a zone, in one steady f
 | `/lumap/stage/point/0` | `[x, y, strength, seen]` | Brightest moving spot on the stage. |
 | `/lumap/point/0` | `[x, y, strength]` | Brightest moving spot in the camera's picture. |
 | `/lumap/zone/<id>` | `[value]` | Movement or presence in a camera zone (`0..1`). |
+
+When the game asks to send hand movement to its game port, choose **Allow for this show** to
+share it for this session or **Keep off** to leave it disabled.

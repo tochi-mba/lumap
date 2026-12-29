@@ -415,7 +415,6 @@ Clear speech
 Clear the best scores
 Clear the face
 Clear the paint
-Clear the score and restart
 Clear wall only
 Click any tile to apply
 Click to assign
@@ -1035,7 +1034,6 @@ Lat
 Later
 Latest releases
 Launch
-Launch ball / fire
 Launching to room
 Lay over every scanned projector
 Layer order
@@ -1948,7 +1946,6 @@ Show grid
 Show group
 Show inspector
 Show is running
-Show it
 Show it again
 Show it on the wall
 Show keyboard shortcuts
@@ -2313,7 +2310,6 @@ Turn piece on
 Turn rule off
 Turn rule on
 Turn the camera a little
-Turn the camera off
 Turn the camera on again
 Turn the camera's picture
 Turn the controller on
@@ -2362,7 +2358,6 @@ Upload face image...
 Urgent Alert -> Loud Buzz
 Use as a lamp
 Use current window position
-Use every display
 Use it as
 Use it for
 Use it now
@@ -2528,7 +2523,6 @@ Zuzu
 Adapter / IP
 Add Wi-Fi camera
 Aim it
-Aim the camera
 Aiming buzz
 Aiming tick sound
 Auto
@@ -2867,7 +2861,6 @@ Let lumap see your wall
 Light up your wall
 Living room, 22 December
 No light on my wall
-Open my show
 Pick
 Pick another one
 Pick what you like
@@ -3011,9 +3004,7 @@ Almost the whole picture
 Bright room floor
 Bring it
 Change things
-Closing the microphone...
 Connected
-Delete kept photos
 Dimming on people: on
 Fable 5.2
 Haiku 5.5
@@ -3025,7 +3016,6 @@ Play it on the wall now
 Put it on another thing
 Rename room
 Room name
-Show the photo
 Somebody at the controls
 Sonnet 5.6
 Too slanted
@@ -3036,7 +3026,6 @@ Also keeps N lamps
 Choose another camera
 Collapsed scan decode
 Dimming on people: camera lost
-Do not keep photos
 Draw a surface myself
 Fine grid from the scan
 Frozen camera stream
@@ -3051,7 +3040,6 @@ Pick a date
 Show this one here too
 Celebrate at the end
 Start the next one by itself
-Wall apps
 Needs a camera
 Call it
 Feed
@@ -3093,11 +3081,209 @@ The file is not there any more
 Tilting the controller steers the game
 Yuzu
 Ziggy
-Allow for this show
-Keep off
-Not this one
-Until morning
 Hands are slow: signs may come late
-The camera sees nothing: is the lens covered?
-Soft candlelight
 Nothing playing
+
+# Ordinary headings and descriptions in the 0.17 guides
+Aim the camera from anywhere
+All local adapters searched
+Also at night
+Amber
+Any scanned camera
+Black and white
+Blank
+Bumped leave-it recovery
+Camera off stays off
+Carry the camera in
+Change this
+Checking every edge: photo 3 of 8
+Cost & approval
+Display-tied camera sightings
+Door, left
+Extrapolation and guards
+Fallback camera response
+Files
+Films say what happened
+Find cameras
+Flat faces counted automatically
+Focus asks for how long
+Following hands
+Glass
+Go away
+Graph colouring
+Hands cannot be followed with this camera
+Lean
+Linear-light zero crossing
+Live preview & undo
+Live show safety
+Localhost game port asks too
+Locked
+Main camera beam dimming
+Make a game
+Make a look
+Make your own
+Mark the hour
+Measured colours or fallback
+Moved projector or camera
+Muted microphone honesty
+Next step
+No camera
+Open at the next step
+Paired inverse frames
+Panel, middle
+People and hands
+Photo wall
+Readable and shareable
+Real-scan steadying
+Recordings start only from a person
+Safety and ambient light
+Safety and frame budget
+Safety cannot be bypassed
+Same room rules
+Saving never stalls the wall
+Saving...
+Scan layers
+Second camera failover and resting
+Since ...
+Smoke
+Square to the wall
+Stands open by 4 degrees
+Surfaces let go of snap lines
+Take one more look
+This is the top step
+Tilt with the controller
+Time and mood
+True-light edges and cleaner scan photos
+Truthful recording status
+Two-scan depth checked against photo edges
+Unsure
+Whiteboard
+Whole-room editing matches the projector view
+Works for
+
+# Direct labels, status messages and values on the 0.17 controls
+A new room
+Add a photo first
+Another room I have used
+Apply date and time
+Apply design
+April
+ASKS FIRST
+August
+Back to how it was
+Back to the start
+Bold
+Breathe with music
+Bring it to life
+Camera moved
+Change tile
+Character
+Checking what this scan can measure...
+Cheeky
+Choose myself
+Clear everything
+Converting film
+December
+Default room
+Delete everything I brought
+Delete files
+Design applied
+Endless canvas
+Every
+Fade the Room
+February
+Fix the sentence before keeping this app
+Flame organ
+Flames (5 to 24)
+Hand in the door
+Hidden
+Hiding places: all detected edges
+Hiding places: selected edges
+Hold Restart (1.5 s)
+How far
+How far it opens
+How lightly it sleeps
+How long
+I moved it, look again
+Include the depth picture
+Include the room's photo
+Include time
+Inside (0 sky, 1 gold, 2 clear)
+January
+July
+June
+Kept apps
+Launch ball / fire / play again
+Light level
+Line width
+Lump size (3 to 12 cm)
+Make your own app
+March
+May
+May make looks and effects for me
+Mine
+Mo
+Name for yours
+Name it
+Needs a motion controller
+New chat
+Next month
+No room yet
+Noisy
+November
+October
+People keep their colour
+Previous month
+Put it in
+Put on the wall
+Remove from Mine
+Remove this app
+Review design before applying
+Room not confirmed
+Sa
+Save sleep hours
+Scan room
+Scan the room first
+September
+Shy
+Shyness
+Sleep after no movement
+Sleep from
+Sleep start hour
+Sleep start minute
+Solid light
+Spots (40 to 200)
+Su
+Sweet
+Take it out again
+Th
+The sleeping door
+The tree that knows the date
+Theatre curtain
+This needs a scan of the room
+Ticked
+Time to fade
+Tu
+Under the wallpaper
+Undo last file tick
+Undo stroke
+Unsaved scans
+Unticked
+Unzipped
+Use this name
+Wake at
+Wake hour
+Wake minute
+We
+When someone gets up at night
+When this is hidden
+Works with a phone
+
+# Platform names, runtimes and environment variables identified in context
+COMPUTERNAME
+HOSTNAME
+Linux
+Node.js
+Platform C/C++ build tools
+Python 3
+Rust
