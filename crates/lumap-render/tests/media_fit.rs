@@ -284,10 +284,7 @@ fn a_leaning_wall_is_drawn_the_same_by_both() {
                 ..Fit::of(mode)
             };
             let img = drawn(&show(leaning, fit), stripes(240, 160));
-            let lit = img
-                .pixels()
-                .filter(|p| p.0[0] > 40 || p.0[1] > 40)
-                .count();
+            let lit = img.pixels().filter(|p| p.0[0] > 40 || p.0[1] > 40).count();
             assert!(
                 lit > 500,
                 "expected non-empty leaning wall render for {mode:?}/{toward_next}, got {lit} lit pixels"

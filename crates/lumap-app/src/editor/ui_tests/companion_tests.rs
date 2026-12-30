@@ -335,6 +335,7 @@ fn settings_claude_key_and_companion_card_cost_and_queue_are_visible() {
             uses_photo: false,
             diff: Vec::new(),
             ghost: Vec::new(),
+            pending_needs_computer: false,
         });
     h.state_mut()
         .editor

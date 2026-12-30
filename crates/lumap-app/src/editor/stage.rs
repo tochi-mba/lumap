@@ -268,12 +268,9 @@ fn paint_stage_preview_and_flash(
     hot: Option<usize>,
 ) {
     if let Some(preview) = super::ghost_overlay::PreviewRequest::take_and_glow(ui.ctx(), editor) {
-        state.ghost.paint_stage_preview(
-            painter,
-            &state.stage_rects,
-            editor.show_mode,
-            &preview,
-        );
+        state
+            .ghost
+            .paint_stage_preview(painter, &state.stage_rects, editor.show_mode, &preview);
     }
     if let Some(mon_idx) = hot.filter(|_| hovered_display.is_some()) {
         if let (Some(m), Some((_, sr))) = (

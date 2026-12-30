@@ -230,8 +230,6 @@ pub fn day_limit_sentence(limit_usd: f64) -> String {
     )
 }
 
-
-
 /// Normalizes whitespace for `text` without dropping any characters or words.
 #[must_use]
 pub fn bubble_text(text: &str) -> String {

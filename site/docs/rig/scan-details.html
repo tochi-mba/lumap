@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -174,6 +165,17 @@
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
@@ -360,7 +362,7 @@ another settings folder cannot be seen at all, so close any other lumap first.</
 <p>A folder is listed only when it holds a whole scan (its <code>scan.toml</code>), is a projector's folder or a scan taken in
 beside one (<code>&lt;projector&gt;.take-...</code>), and nothing names it: not the show as it is in the window, saved or not; not any
 state Undo or Redo can bring back, whatever the step; not the changes on the undo-tonight list; not a scan the window
-loaded this session; not its <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a>; not any show, autosave or room mapping file in the show's own folder
+loaded this session; not its <a class="term" data-term="autosave" href="../get-started/files.html">autosave</a>; not any show, autosave or room spot file in the show's own folder
 (<code>gala.toml</code>, <code>gala.lumap</code>, <code>gala.lumap.toml</code> and a copy a file manager made beside them all count); not an <a href="../get-started/files.html#earlier-versions">earlier
 version</a> of any show in that folder; and not the shows on the recent list or
 in the playlist, wherever they are.</p>
@@ -874,7 +876,7 @@ check</em>.</li>
             <a class="prev" rel="prev" href="scan-daylight.html"><span>Previous</span>Scan in daylight</a>
             <a class="next" rel="next" href="calibration-studio.html"><span>Next</span>The Calibration Studio</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan-details.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20How%20a%20scan%20works&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan-details.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -883,7 +885,7 @@ check</em>.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

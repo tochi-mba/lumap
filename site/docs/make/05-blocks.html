@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details open><summary>Make</summary><ul>
-            <li><a href="index.html">Make your own</a></li>
-            <li><a href="01-remix.html">Change one I like</a></li>
-            <li><a href="02-describe.html">Say what I want</a></li>
-            <li><a href="03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="05-blocks.html" aria-current="page">Build from blocks</a></li>
-            <li><a href="06-write.html">Write the instructions</a></li>
-            <li><a href="07-program.html">Bring another program</a></li>
-            <li><a href="safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details open><summary>Make</summary><ul>
+            <li><a href="index.html">Make your own</a></li>
+            <li><a href="01-remix.html">Change one I like</a></li>
+            <li><a href="02-describe.html">Say what I want</a></li>
+            <li><a href="03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="05-blocks.html" aria-current="page">Build from blocks</a></li>
+            <li><a href="06-write.html">Write the instructions</a></li>
+            <li><a href="07-program.html">Bring another program</a></li>
+            <li><a href="safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -211,15 +213,14 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#make">Make</a></li><li aria-current="page">Build from blocks</li></ol></nav>
 <h1 id="build-from-blocks">Build from blocks</h1>
 <p><em>Snap simple pieces together - five minutes.</em></p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> this Make pathway is planned and is not wired in the editor in lumap 0.17.1.</p>
+</div>
 <p>Connect simple blocks that read the shared room inputs (edges, surfaces, depth, people, hands,
-lamps, music, time of day, and mood) and turn them into light on the wall. Anything created at
-steps 1 to 4 can be opened here with <strong>Open at the next step</strong>.</p>
+lamps, music, time of day, and mood) and turn them into light on the wall.</p>
 <ul>
 <li><strong>Works for</strong>: looks, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a>, masks, games, and Wall apps.</li>
-<li><strong>Live preview &amp; undo</strong>: see changes on the wall without altering a live show; undo keeps up
-to 64 steps.</li>
-<li><strong>Next step</strong>: choose <strong>Open at the next step</strong> to open the text file your blocks produce at
-<a href="06-write.html">step 6</a>.</li>
+<li><strong>Live preview &amp; undo</strong>: previews stay separate from a live show; undo keeps up to 64 steps.</li>
+<li><strong>Planned next:</strong> opening the text file your blocks produce (<a href="06-write.html">Write the instructions</a>).</li>
 </ul>
 <p>Every block graph runs under <a href="safety.html">Keeping made things safe</a>.</p>
         <footer class="docs-foot">
@@ -233,7 +234,7 @@ to 64 steps.</li>
             <a class="prev" rel="prev" href="04-picture.html"><span>Previous</span>Draw or bring a picture</a>
             <a class="next" rel="next" href="06-write.html"><span>Next</span>Write the instructions</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/05-blocks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Build%20from%20blocks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2F05-blocks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/05-blocks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Build%20from%20blocks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2F05-blocks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -242,7 +243,7 @@ to 64 steps.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

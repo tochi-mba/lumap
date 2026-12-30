@@ -3,7 +3,7 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
 use super::remote_help::reachability_help;
 

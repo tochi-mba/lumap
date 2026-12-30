@@ -17,6 +17,6 @@ Co-Pilot will build a draft using the shared saved format and preview it before 
   scrubbed before leaving your computer.
 - **Cost & approval**: Co-Pilot runs respect your configured budget and never touch a live show
   until you keep the result.
-- **Planned next**: refining a draft as [blocks](05-blocks.md).
+- **Planned next:** refining a draft as [blocks](05-blocks.md).
 
 All drafts are checked against [Keeping made things safe](safety.md) before preview or save.

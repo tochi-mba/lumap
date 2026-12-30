@@ -17,7 +17,10 @@ pub fn open_in_file_manager(dir: &std::path::Path) {
         let _ = super::background(exe).arg(dir).spawn();
     }
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg("--").arg(dir).spawn();
+    let _ = std::process::Command::new("open")
+        .arg("--")
+        .arg(dir)
+        .spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
 }
@@ -74,10 +77,7 @@ pub fn local_file_url(path: &std::path::Path, fragment: Option<&str>) -> String 
 /// leading flag dash or control characters.
 fn is_safe_open_url(url: &str) -> bool {
     let trimmed = url.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('-')
-        || trimmed.chars().any(char::is_control)
-    {
+    if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.chars().any(char::is_control) {
         return false;
     }
     let lower = trimmed.to_ascii_lowercase();

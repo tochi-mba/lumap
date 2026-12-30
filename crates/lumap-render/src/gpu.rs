@@ -336,8 +336,7 @@ impl GpuRenderer {
             4,
             &[0, 0, 0, 0],
         );
-        let transparent_view =
-            transparent_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let transparent_view = transparent_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let clear_beam = Self::create_and_write_texture(
             &device,
             &queue,

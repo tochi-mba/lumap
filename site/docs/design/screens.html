@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -276,13 +278,13 @@
 <h2 id="cover-and-privacy">Cover and privacy <a class="heading-link" href="#cover-and-privacy" aria-label="Link to: Cover and privacy"><span aria-hidden="true">#</span></a></h2>
 <p>One press hides everything sensitive without unplugging a cable or stopping a show:</p>
 <ul>
-<li><strong>Cover all / Uncover.</strong> The top bar (in both the editor and <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>), <code>GET</code>/<code>POST /api/screens/cover</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/screens/cover</code>, and the <strong>Cover</strong> bar on the Phone Remote replace every shared screen on the wall with pure <code>#000000</code> black. Any connected phone (<code>Guest</code> included) can <strong>Cover</strong> screens, while only <strong>Full</strong> remotes or this computer can <strong>Uncover</strong> them.</li>
-<li><strong>Automatic lock &amp; sleep protection.</strong> Locking Windows (<code>Win+L</code>), opening a secure UAC prompt, or waking from sleep automatically covers shared screens -- and only unlocking and clicking <strong>Uncover</strong> on this computer brings them back.</li>
+<li><strong>Cover all / Uncover.</strong> The top bar (in both the editor and <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>), <code>GET</code>/<code>POST /api/screens/cover</code>, <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> <code>/screens/cover</code>, and the <strong>Cover</strong> bar on the phone remote replace every shared screen on the wall with pure <code>#000000</code> black. Any connected phone (<code>Guest</code> included) can <strong>Cover</strong> screens, while only <strong>Full</strong> remotes or this computer can <strong>Uncover</strong> them.</li>
+<li><strong>Automatic lock &amp; sleep protection.</strong> Locking Windows (<code>Win+L</code>), opening a secure UAC prompt, or waking from sleep automatically covers shared screens - and only unlocking and clicking <strong>Uncover</strong> on this computer brings them back.</li>
 <li><strong>Leaving-computer redaction.</strong> Every picture that leaves this computer (<a class="term" data-term="companion" href="../interactive/companion.html">AI Companion</a> views, <code>lumap --lab</code> photos, exported thumbnails, and non-full phone previews) replaces shared or covered screens with a dark redacted card instead of live pixels. A lab picture of a projector is always drawn with that card while the show has a screen, and the lab's picture of the editor (<code>/lab/ui.png</code>) is refused while a screen is uncovered or the screen picker is open; no setting lets screen pixels out.</li>
 <li><strong>Go-Live check.</strong> Pressing <strong>Go live</strong> warns if any screen surface is still uncovered, with a one-click <strong>Cover</strong> button right inside the checklist.</li>
 </ul>
 <h2 id="phone-trackpad-and-couch-keyboard">Phone Trackpad and Couch Keyboard <a class="heading-link" href="#phone-trackpad-and-couch-keyboard" aria-label="Link to: Phone Trackpad and Couch Keyboard"><span aria-hidden="true">#</span></a></h2>
-<p>From the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone Remote</a> (<strong>Room</strong> tab):</p>
+<p>From the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> (<strong>Room</strong> tab):</p>
 <ul>
 <li><strong>Phone Trackpad.</strong> Both <strong>Let phones move the pointer</strong> and <strong>Allow remote keyboard</strong> default to OFF when lumap starts. While pointer control is enabled, the top bar displays <strong>&quot;A phone can move the pointer&quot;</strong> (click to disable and release any held drag). Full phones get a pure <code>#030404</code> OLED trackpad with tap-to-click, two-finger scroll, drag-hold with 0.5-second safety release, and <strong>Bring it to the wall</strong>.</li>
 <li><strong>Couch Keyboard &amp; Clipboard Drop.</strong> Collapsible drawer with OS speech dictation, 9 ergonomic special-key pills (<kbd>Enter</kbd>, <kbd>Tab</kbd>, <kbd>Esc</kbd>, <kbd>Backspace</kbd>, arrows, <kbd>Home</kbd>, <kbd>End</kbd>), target selector (<em>Active window</em>, <em>A link for the wall</em>, <em>Memory Pin</em>, <em>Message Board</em>, <em><a class="term" data-term="companion" href="../interactive/companion.html">Companion</a></em>), and explicit-tap <strong>Paste &amp; Send Clipboard</strong> (with automatic URL detection offering an inline <em>Cast this URL to a wall instead?</em> pill). If Windows UIPI blocks input into an elevated administrator window, lumap reports <em>&quot;Windows does not allow it here&quot;</em> cleanly.</li>
@@ -298,7 +300,7 @@
             <a class="prev" rel="prev" href="camera-as-content.html"><span>Previous</span>The camera as content</a>
             <a class="next" rel="next" href="../ambient/first-evening.html"><span>Next</span>Make the room look good when nothing is on</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -307,7 +309,7 @@
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

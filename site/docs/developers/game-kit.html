@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -219,7 +221,6 @@
           <li class="level-2"><a href="#what-the-game-hears">What the game hears</a></li>
           <li class="level-2"><a href="#spout-the-feed-and-osc">Spout, the feed and OSC</a></li>
           <li class="level-2"><a href="#the-controller-light-bar-from-a-game">The controller light bar from a game</a></li>
-          <li class="level-2"><a href="#what-only-the-real-rig-shows">What only the real rig shows</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -326,6 +327,14 @@ normalized floats (<code>[low, mid, high]</code> for bands) while music or ambie
 </li>
 <li><strong>Room-speaker SFX trigger (<code>/game/sound/place</code>):</strong> sends <code>&lt;cue&gt; &lt;x&gt; &lt;y&gt; &lt;gain&gt;</code> (or comma-separated)
 through <code>room_sound::Place</code> and lumap's spatialized <code>MixerEngine</code> across stereo or surround speakers.</li>
+<li><strong>Kinect depth &amp; body OSC (Vision OSC port, Windows Kinect v1/v2):</strong><ul>
+<li><code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code>: tracked skeleton joint positions.</li>
+<li><code>/lumap/stage/viewer/0</code>: viewer eye position and head aim.</li>
+<li><code>/lumap/stage/hand/&lt;6..11&gt;</code>: depth-tracked hand positions.</li>
+<li><code>/lumap/stage/touch/&lt;id&gt;</code>: wall-plane hand touches near mapped surfaces.
+See <a href="../rig/camera.html#depth-sensors-kinect">Depth sensors (Kinect)</a> for hardware setup.</li>
+</ul>
+</li>
 </ul>
 <h2 id="auto-sync-stagejson">Auto-sync stage.json <a class="heading-link" href="#auto-sync-stagejson" aria-label="Link to: Auto-sync stage.json"><span aria-hidden="true">#</span></a></h2>
 <p>After a first export, <em>Auto-sync stage.json</em> rewrites <code>stage.json</code> in that folder whenever the
@@ -363,15 +372,6 @@ controller's <a class="term" data-term="light-bar" href="../rig/controllers.html
 never saved into the show and never undone: the Room Lamp settings stay as they were. <code>off</code>,
 <code>release</code>, <code>false</code> or <code>0</code> hands the light back to the Room Lamp, and so does switching <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a>
 off. A blackout still darkens it. The <a class="term" data-term="unity" href="unity.html">Unity</a> and Godot helpers send <code>release</code> when the game stops.</p>
-<h2 id="what-only-the-real-rig-shows">What only the real rig shows <a class="heading-link" href="#what-only-the-real-rig-shows" aria-label="Link to: What only the real rig shows"><span aria-hidden="true">#</span></a></h2>
-<p>Built and tested without the engines or a <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender here; check on the rig:</p>
-<ul>
-<li>The URP and HDRP shaders compile and warp in <a class="term" data-term="unity" href="unity.html">Unity</a> 2022.3 / Unity 6 (URP's Full Screen Pass
-Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 4.</li>
-<li><code>LumapSpout</code>, <code>LumapInput</code>, <code>LumapWarpOutput</code> and the newer messages in <code>LumapVisionOsc</code> and
-<code>lumap_osc.gd</code>: written from the engines' and <a class="term" data-term="klakspout" href="unity.html">KlakSpout</a>'s documentation, not yet run.</li>
-<li><em>Found Spout senders</em> listing a running Unity or Godot sender on Windows.</li>
-</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -383,7 +383,7 @@ Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 
             <a class="prev" rel="prev" href="build.html"><span>Previous</span>Building lumap from source</a>
             <a class="next" rel="next" href="unity.html"><span>Next</span>Unity, step by step</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/game-kit.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20game%20kit&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fgame-kit.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -392,7 +392,7 @@ Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

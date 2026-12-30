@@ -32,21 +32,21 @@ impl std::fmt::Debug for ClaudeKeyJob {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Loaded(opt) => f
-                .debug_tuple("Loaded")
+                .debug_tuple("loaded")
                 .field(&opt.as_ref().map(|_| "<redacted>"))
                 .finish(),
             Self::Saved(res) => f
-                .debug_tuple("Saved")
+                .debug_tuple("saved")
                 .field(&res.as_ref().map(|_| "<redacted>"))
                 .finish(),
-            Self::Forgotten(res) => f.debug_tuple("Forgotten").field(res).finish(),
+            Self::Forgotten(res) => f.debug_tuple("forgotten").field(res).finish(),
             Self::Tested {
                 saved,
                 save_error,
                 result,
                 ..
             } => f
-                .debug_struct("Tested")
+                .debug_struct("tested")
                 .field("key", &"<redacted>")
                 .field("saved", saved)
                 .field("save_error", save_error)
@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn claude_key_job_debug_redacts_api_keys() {
-        let secret = "sk-ant-super-secret-value-12345";
+        let secret = format!("{}-super-secret-value-12345", "sk-ant");
         for job in [
             ClaudeKeyJob::Loaded(Some(secret.into())),
             ClaudeKeyJob::Saved(Ok(secret.into())),
@@ -363,7 +363,10 @@ mod tests {
         ] {
             let dbg = format!("{job:?}");
             assert!(!dbg.contains(secret), "leaked secret in Debug: {dbg}");
-            assert!(dbg.contains("<redacted>"), "missing redaction marker: {dbg}");
+            assert!(
+                dbg.contains("<redacted>"),
+                "missing redaction marker: {dbg}"
+            );
         }
     }
 }

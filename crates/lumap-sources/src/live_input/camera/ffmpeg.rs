@@ -462,7 +462,8 @@ impl FfmpegStream {
         if let (Ok(size), Some(stdout)) = (answer, stdout) {
             if size.0 == 0
                 || size.1 == 0
-                || u64::from(size.0).saturating_mul(u64::from(size.1)) > super::netcam::MAX_DIM_PIXELS
+                || u64::from(size.0).saturating_mul(u64::from(size.1))
+                    > super::netcam::MAX_DIM_PIXELS
                 || (size.0 as usize)
                     .checked_mul(size.1 as usize)
                     .and_then(|px| px.checked_mul(4))

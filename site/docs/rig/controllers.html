@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -220,7 +222,6 @@
           <li class="level-2"><a href="#point-at-a-wall">Point at a wall</a></li>
           <li class="level-3"><a href="#paint-with-a-controller">Paint with a controller</a></li>
           <li class="level-3"><a href="#move-things-between-walls">Move things between walls</a></li>
-          <li class="level-2"><a href="#what-only-a-real-controller-shows">What only a real controller shows</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -365,20 +366,6 @@ needs at least one mapped wall, and pauses during a show and during a wall game.
 </tbody></table></div>
 <p>A game of your own gets where each player points on <code>/lumap/stage/pointer/&lt;n&gt;</code>: see
 <a href="../developers/game-kit.html">The game kit</a>.</p>
-<h2 id="what-only-a-real-controller-shows">What only a real controller shows <a class="heading-link" href="#what-only-a-real-controller-shows" aria-label="Link to: What only a real controller shows"><span aria-hidden="true">#</span></a></h2>
-<p>This list is for the people who make lumap.</p>
-<details>
-<summary>Checks to do with real controllers</summary>
-<p>These were built against made-up pads and recorded packets:</p>
-<ul>
-<li>Three or more controllers at once, some as lamps: each with its own card, light, <a class="term" data-term="rumble" href="sticks-and-rumble.html">rumble</a> and triggers, and each
-lamp found by the camera by its own light.</li>
-<li>How many PlayStation controllers one Bluetooth adapter keeps up with.</li>
-<li>A controller on a cable and on Bluetooth at once, and one that <a class="term" data-term="ds4windows" href="#setting-up-ds4windows">DS4Windows</a> shows as well, each being one card.</li>
-<li>A <a class="term" data-term="dualsense" href="#where-controllers-come-from">DualSense</a>'s light bar over USB and over Bluetooth.</li>
-<li>Moving between <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspaces</a> without the controller helper restarting. It is kept two minutes after nothing needs it.</li>
-</ul>
-</details>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -391,7 +378,7 @@ lamp found by the camera by its own light.</li>
             <a class="prev" rel="prev" href="room-spots.html"><span>Previous</span>Room spots</a>
             <a class="next" rel="next" href="sticks-and-rumble.html"><span>Next</span>Sticks and rumble</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/controllers.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcontrollers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/controllers.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Controllers&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fcontrollers.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -400,7 +387,7 @@ lamp found by the camera by its own light.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

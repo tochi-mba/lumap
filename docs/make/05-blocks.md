@@ -13,6 +13,6 @@ lamps, music, time of day, and mood) and turn them into light on the wall.
 
 - **Works for**: looks, room effects, masks, games, and Wall apps.
 - **Live preview & undo**: previews stay separate from a live show; undo keeps up to 64 steps.
-- **Planned next**: opening the text file your blocks produce ([Write the instructions](06-write.md)).
+- **Planned next:** opening the text file your blocks produce ([Write the instructions](06-write.md)).
 
 Every block graph runs under [Keeping made things safe](safety.md).

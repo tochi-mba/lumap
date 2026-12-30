@@ -32,7 +32,11 @@ pub fn arguments(bake: &Bake<'_>) -> Vec<std::ffi::OsString> {
         .collect();
     let length = bake.length.filter(|l| l.is_finite() && *l > 0.0);
     if length.is_some() {
-        out.extend(["-stream_loop", "-1"].into_iter().map(std::ffi::OsString::from));
+        out.extend(
+            ["-stream_loop", "-1"]
+                .into_iter()
+                .map(std::ffi::OsString::from),
+        );
     }
     out.extend(crate::local_path::ONLY_FILES.map(std::ffi::OsString::from));
     out.push("-i".into());
@@ -119,7 +123,9 @@ mod tests {
         let joined = args
             .join(" ")
             .replace(&crate::local_path::ONLY_FILES.join(" "), "ONLY_FILES");
-        assert!(joined.starts_with("-hide_banner -loglevel error -y -stream_loop -1 ONLY_FILES -i "));
+        assert!(
+            joined.starts_with("-hide_banner -loglevel error -y -stream_loop -1 ONLY_FILES -i ")
+        );
         assert!(
             joined.ends_with(
                 "birds.ogg -t 48.000 \

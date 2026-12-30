@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -223,10 +225,17 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">Phone remote</li></ol></nav>
 <h1 id="phone-remote">Phone remote</h1>
-<p><strong>Hold to talk</strong> requests on-device recognition when the browser supports it. If the browser might send audio to a speech service, the page asks first. Decline and type instead. When a local language pack is missing, use the keyboard.</p>
 <p>Run the show from a phone: scan a code, and choose what that phone may do.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> the phone remote runs over your local Wi-Fi, and the plain <code>http://</code> link sends
+<a class="term" data-term="token" href="../developers/lab.html">tokens</a> and taps unencrypted. Use it only on a network you trust, never on public Wi-Fi, and rotate
+or stop links (<strong>End this link</strong> or <strong><a class="term" data-term="known-phones" href="#known-phones">Party's over</a></strong>) when guests leave. lumap enforces role tokens
+on the server, blocks cross-site browser requests, and caps uploads and wrong PIN guesses.</p>
+</div>
+<p><strong>Hold to talk</strong> requests on-device recognition when the browser supports it. If the browser might
+send audio to a speech service, the page asks first. Decline and type instead. When a local
+language pack is missing, use the keyboard.</p>
 <p><em>Start remote</em> in Perform (<em>Control</em> tab, <em>Phone remote</em> card, or <code>lumap show … --remote-port 8080</code>) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>).</p>
-<p><strong>Who the link is for.</strong> The code starts on <strong>Guest</strong> in both Perform and the live screen. Under <em>Who is this link for?</em> pick what the QR code and the address open. Each choice has a <a class="term" data-term="token" href="../developers/lab.html">token</a> of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.</p>
+<p><strong>Who the link is for.</strong> The code starts on <strong>Guest</strong> in both Perform and the live screen. Under <em>Who is this link for?</em> pick what the QR code and the address open. Each choice has a token of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Phone remote"><table class="api-table">
 <thead><tr><th scope="col">Link</th><th scope="col">Opens</th><th scope="col">Cannot</th></tr></thead>
 <tbody>
@@ -274,7 +283,7 @@ screen; Master and the show-position bar act on a drag, not a stray tap. One-tap
 <p><strong>Hold to Blackout</strong> sits at the right of the thumb bar on every tab but Game, and while the wall is blacked out it is on the Game tab too, so any tab can bring the picture back. It stays in reach while an item's sheet is open, and nothing else the phone is waiting for holds it up. Hold it for a little over half a second to black out, and again to release. A shaky thumb is fine; one that slides well off the button does nothing. If lumap does not answer within 5 seconds the phone gives up and says &quot;Blackout not sent&quot;, so it never comes late; look at the wall and use the computer. A brush does nothing, so the show cannot be blacked out from a pocket.</p>
 <p><strong>On its side, or with large text.</strong> Turn the phone and the thumb bar stands at the right edge, so the page keeps its height. The page can be enlarged to 200 % without anything being cut off, and moves nothing by itself when the phone asks for reduced motion.</p>
 <p><strong>What a name means.</strong> A card that names something you may not know (master level, the cues and <strong>GO</strong>, the room lamp and blackout, the game pad and the game being played, ambient, the companion, the pairing PIN) has one small <kbd>?</kbd> at its top right, in the title row and away from the controls. Tap it and the card says, under its title, the same sentence this guide's glossary says for each name, with <em>Read more</em> to its page here. A <kbd>?</kbd> only opens and closes that text: it never changes the wall. The sentences come from lumap on the computer, so they work on a show network with no internet; <em>Read more</em> opens the online guide, which needs the internet. A <kbd>?</kbd> sits on a card, so a link only shows those its role may see.</p>
-<p><strong>The warning on the first visit.</strong> A phone's browser requires a secure page (<code>https</code> or <code>localhost</code>) for <em>Hold to talk</em>, the light sensor, and the Wake Lock <a class="term" data-term="api" href="co-pilot.html">API</a>, so the QR code opens an <code>https</code> address on the port after the remote's own (or a free one when that is taken). lumap makes the certificate itself, on this computer and for its own addresses, so each phone warns about it once. In Chrome tap &quot;Advanced&quot;, then &quot;Proceed&quot;; in Safari tap &quot;Show Details&quot;, then &quot;visit this website&quot;. It warns again when lumap makes a new certificate: about once a year (397 days, with renewal 30 days before expiry), or on a network this computer has not been on before. Its key stays on this computer, beside the settings file. If a browser refuses the Wake Lock after the warning is tapped through (or under battery saver), the page falls back to a silent looping clip after your first tap. If a browser withholds <code>window.isSecureContext</code>, <em>Hold to talk</em>, or the Wake Lock from a page whose certificate warning was tapped through, the remaining way is a certificate the phone trusts (a configuration profile on iPhone, or a user CA certificate on Android). Real-phone behavior on Android Chrome and iOS Safari still needs on-rig verification.</p>
+<p><strong>The warning on the first visit.</strong> A phone's browser requires a secure page (<code>https</code> or <code>localhost</code>) for <em>Hold to talk</em>, the light sensor, and the Wake Lock <a class="term" data-term="api" href="co-pilot.html">API</a>, so the QR code opens an <code>https</code> address on the port after the remote's own (or a free one when that is taken). lumap makes the certificate itself, on this computer and for its own addresses, so each phone warns about it once. In Chrome tap &quot;Advanced&quot;, then &quot;Proceed&quot;; in Safari tap &quot;Show Details&quot;, then &quot;visit this website&quot;. It warns again when lumap makes a new certificate: about once a year (397 days, with renewal 30 days before expiry), or on a network this computer has not been on before. Its key stays on this computer, beside the settings file. If a browser refuses the Wake Lock after the warning is tapped through (or under battery saver), the page falls back to a silent looping clip after your first tap. If a browser withholds <code>window.isSecureContext</code>, <em>Hold to talk</em>, or the Wake Lock from a page whose certificate warning was tapped through, the remaining way is a certificate the phone trusts (a configuration profile on iPhone, or a user CA certificate on Android).</p>
 <p><strong>The plain link.</strong> When a phone will not go past the warning, use the plain <code>http</code> link under the QR code (<em>Copy plain link</em>). It opens the same page with the same token. There <em>Hold to talk</em> does not appear on the Ask tab (it links to the secure page when one is open), the light sensor is not read, and the page tries to keep the screen on by looping a silent clip from your first tap (the top bar says <em>Screen stays on</em>, or <em>Tap once to keep the screen on</em> until a lock or clip is active). For the first moment after the remote starts, and whenever the secure address cannot open, the QR code itself is the plain link. <a class="term" data-term="webhook" href="../ambient/automations.html#let-another-service-start-a-rule">Webhooks</a> and the companion's AI clients always use the plain address, because programs refuse a certificate nobody vouches for. An AI client gets a key of its own from the companion studio's Connect AI tab, which lets it do only what was chosen there; the phone links' tokens do not open the AI's endpoint.</p>
 <p>A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.</p>
 <p>API requests use <a class="term" data-term="json" href="../developers/lab.html">JSON</a> (<code>GET /api/state</code>, <code>POST /api/param {address, value}</code>, <code>POST /api/cue/go {id?}</code> (or <code>{expect, skips}</code>: the next cue, only if it is the one with that id, and <code>skips</code> when a countdown is to be skipped), <code>POST /api/cue/back {expect}</code>, <code>POST /api/cue/stop {}</code>); POSTs must send <code>Content-Type: application/json</code> from the same origin, blocking cross-site tabs. Requests that carry an action <code>id</code> (or <code>X-Lumap-Action-Id</code>, using <code>action_id</code> on routes with their own <code>id</code> field) return <code>202 {&quot;id&quot;}</code> and report their result on the stream. <code>GET /api/v1/events</code> is the live connection: a <code>text/event-stream</code> that sends <code>state</code> once, then <code>patch</code> with only what changed, <code>done</code> with each tracked tap's result, <code>ask</code> with the assistant's new steps, scoped <code>private_inbox</code> / <code>player_private</code> events, and <code>ping</code> every three seconds. Every request carries the link's token (the page keeps it in a cookie; scripts send <code>Authorization: Bearer &lt;token&gt;</code>), and each token is held to its role.</p>
@@ -316,14 +325,14 @@ On the <em>Full remote</em>, <em>Show operator</em> and <em>Room remote</em> lin
 <p>When lumap cannot be reached the page says so, and a press that did not arrive is taken back on the screen and never sent later.</p>
 <h2 id="match-object-sketchpad-pocket--shortcuts">Match object, Sketchpad, Pocket &amp; Shortcuts <a class="heading-link" href="#match-object-sketchpad-pocket--shortcuts" aria-label="Link to: Match object, Sketchpad, Pocket &amp; Shortcuts"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>Match object (<code>POST /api/room/palette</code>):</strong> Uses the rear phone camera viewfinder over <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a> -- or an instant native camera photo picker over plain LAN HTTP with no error banner -- to extract <code>primary</code>, <code>accent</code>, and <code>shadow</code> swatches for <em><a class="term" data-term="borrow-a-colour" href="../design/library.html#borrow-a-colour">Borrow a Colour</a></em>, Room Edge glow, Room Lamp, and <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> tint. A show with <em>Borrow a Colour</em> in it then says &quot;Borrowed yellow.&quot; on the computer, as it does for a thing held in the ring on the wall. While a show runs nothing is changed, and the computer says so.</li>
+<li><strong>Match object (<code>POST /api/room/palette</code>):</strong> Uses the rear phone camera viewfinder over <a class="term" data-term="http" href="../developers/lab.html">HTTPS</a> - or an instant native camera photo picker over plain LAN HTTP with no error banner - to extract <code>primary</code>, <code>accent</code>, and <code>shadow</code> swatches for <em><a class="term" data-term="borrow-a-colour" href="../design/library.html#borrow-a-colour">Borrow a Colour</a></em>, Room Edge glow, Room Lamp, and <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> tint. A show with <em>Borrow a Colour</em> in it then says &quot;Borrowed yellow.&quot; on the computer, as it does for a thing held in the ring on the wall. While a show runs nothing is changed, and the computer says so.</li>
 <li><strong>Phone Pocket &amp; Private Second Screen:</strong> Tap <strong>Take with me</strong> on any wall pin, checklist, web link, or <a class="term" data-term="companion" href="companion.html">Companion</a> answer (<code>POST /api/pocket/pull</code>) to store it offline in your phone browser (<code>http://</code> and <code>https://</code> links are sanitized). Switch on <strong>Keep personal messages here</strong> (<code>POST /api/second-screen/privacy</code>) to route personal notifications and full Companion replies exclusively to paired <code>Full</code> / <code>Room</code> phones while showing a calm neutral count dot (hidden during Focus) on shared walls; unpaired <code>Full</code> / <code>Room</code> links receive a redacted notice without message text or codes, and <code>Guest</code> and <code>Game</code> links cannot view the personal inbox (<code>403 Forbidden</code>) and can only read their own joined seat's private drawer, which no game fills yet.</li>
 <li><strong>Live Wall Sketchpad &amp; Laser Ink (<code>/api/sketch/*</code>):</strong> Draws on an aspect-matched wall preview pad mapped flat onto that surface's projector plane, choosing <strong>Fades away</strong> (4 seconds) or <strong>Stays</strong>, with Undo, Clear, and per-wall guest permissions.</li>
 <li><strong>Spatial Soundboard (<code>/api/soundboard/*</code>):</strong> Drag ambient loops onto walls on the room mini-map or tap a wall corner for a one-shot chime, with an honest Mono / Stereo / Surround hardware capability banner matching your connected audio device. A phone picks a sound from the soundboard it was sent (the built-in sounds and the sound files you gave ambient pieces); any other name is refused, and a room holds at most 16 placed loops.</li>
 <li><strong>Room shortcuts &amp; NFC tags:</strong> Create scoped local deep links (<code>/go/&lt;slug&gt;?k=&lt;secret&gt;</code>) for <a class="term" data-term="atmosphere" href="../ambient/atmospheres.html">Atmospheres</a>, <a class="term" data-term="cue" href="../perform/cues.html">Cues</a>, Focus, or Wall Actions that trigger cleanly on tap from iOS Shortcuts, Android Routines, or NFC tags while obeying <code>LIVE LOCK</code> during live shows and supporting one-click key revocation or regeneration. Shortcut presses on the phone page use the same link rules as every other press: they are dropped when the page goes out of sight and are not sent while waiting for lumap.</li>
 </ul>
 <h2 id="known-phones">Known phones <a class="heading-link" href="#known-phones" aria-label="Link to: Known phones"><span aria-hidden="true">#</span></a></h2>
-<p>In <strong>Perform -&gt; Control -&gt; Phone remote</strong>, <strong>Known phones</strong> lets lumap remember trusted phones instead of sharing one anonymous link forever:</p>
+<p>In <strong>Perform &gt; Control &gt; Phone remote</strong>, <strong>Known phones</strong> lets lumap remember trusted phones instead of sharing one anonymous link forever:</p>
 <ul>
 <li><strong>Long-lived cookies &amp; single-use PINs.</strong> Paired phones store a 180-day <code>lumap_session</code> cookie (a Guest phone that joined by an invite link or a PIN is let in for 12 hours; the Guest and Game QR codes' links work for as long as lumap runs, or until <strong>Party's over</strong>), rename themselves under <em>More</em>, <strong>This phone</strong> (<code>POST /api/phones/me</code>), and can enter single-use 10-minute 6-digit role PINs issued from the computer.</li>
 <li><strong>How many phones.</strong> lumap remembers up to 256 phones and keeps up to 16 waiting for <strong>Allow</strong>. One invite link lets in up to 64 phones without <strong>Allow</strong>; after that it says <em>This invitation has let in as many phones as it can. Ask the owner for a new link.</em> These limits are far more than a party brings: they are there so that a link opened over and over cannot fill the computer. When 256 phones are remembered, a phone joining by an invite link or PIN without <strong>Allow</strong> (Room, Guest or Game) is told <em>This computer already remembers as many phones as it can. Ask the owner to say Party's over or remove a phone, then try again.</em> A PIN tried then is used up, so ask for a new one. A phone you press <strong>Allow</strong> for always gets in. It takes the place of the quietest Guest or Game phone, or if there are none, the quietest Room phone, then Show phone. It replaces a Full phone only when every phone is Full. The quietest phone is the one heard from longest ago, and a phone with its page open counts as heard from, so the wall's own display, which keeps one page open for hours, is never taken for a phone that went home. In the same way, a game's crowd keeps up to 128 phones in line for a seat, and the sketchpad gives up to 256 phones a colour of their own. A guest's sketchpad shows only the walls the guest may draw on.</li>
@@ -350,7 +359,7 @@ lumap starts it again a moment later.</p>
 <h2 id="web-pages-and-shared-windows">Web pages and shared windows <a class="heading-link" href="#web-pages-and-shared-windows" aria-label="Link to: Web pages and shared windows"><span aria-hidden="true">#</span></a></h2>
 <p>With the <strong>Full</strong> link, a phone can put a web page on a surface and then work it: a film from YouTube, a recipe, a scoreboard.</p>
 <p><strong>Put a page on the wall.</strong> In the <strong>Room</strong> tab, open <em>More</em> and <strong>Put something up</strong>, and find <strong>Web pages and windows</strong>, or press <strong>+ Web page</strong> on an empty surface under <strong>On the walls</strong>. Paste the link. Words round it, as the share button of an app adds them, do no harm. Choose the surface and press <strong>Put it on</strong> with its name. The computer asks whether this phone may, and the card says so until somebody answers there; that takes at most a minute. After a no, the phone can ask again in half a minute. When a page cannot open, the card says why and offers <strong>Show the link as a QR code</strong>, so that somebody can open it on a phone of their own.</p>
-<p><strong>Work a window.</strong> Every page and window on the wall is listed there and under its surface. Press it to open its controls. The phone has to be paired: choose <strong>Full remote</strong> in <strong>Perform -&gt; Control -&gt; Phone remote</strong> on the computer, press <strong>Make 10-minute PIN</strong>, and type that PIN into the box the phone shows. Then press <strong>Ask the computer</strong>. After the yes you see the window, about twice a second:</p>
+<p><strong>Work a window.</strong> Every page and window on the wall is listed there and under its surface. Press it to open its controls. The phone has to be paired: choose <strong>Full remote</strong> in <strong>Perform &gt; Control &gt; Phone remote</strong> on the computer, press <strong>Make 10-minute PIN</strong>, and type that PIN into the box the phone shows. Then press <strong>Ask the computer</strong>. After the yes you see the window, about twice a second:</p>
 <ul>
 <li><strong>Tap</strong> on the picture to press there. A ring shows at once where your finger was. It fills when the press landed and turns into a red dashed ring when it did not, with the reason under the picture.</li>
 <li><strong>Drag</strong> on the picture to scroll the window. Two fingers still zoom the phone's page.</li>
@@ -371,7 +380,7 @@ lumap starts it again a moment later.</p>
             <a class="prev" rel="prev" href="../ambient/power.html"><span>Previous</span>Power and battery</a>
             <a class="next" rel="next" href="game-mode.html"><span>Next</span>Game Mode and Room Breaker</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/phone-remote.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Phone%20remote&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fphone-remote.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/phone-remote.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Phone%20remote&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fphone-remote.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -380,7 +389,7 @@ lumap starts it again a moment later.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

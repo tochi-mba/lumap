@@ -573,24 +573,38 @@ impl RoomEffect {
             Self::ShadowVines | Self::ChristmasRoom => {
                 s(true, true, true, &[Edges, Features, Unreached, Clutter])
             }
-            Self::AcousticRipples | Self::Peekaboo => {
-                s(true, true, true, &[Edges, Features, Relief, Unreached, Clutter])
-            }
+            Self::AcousticRipples | Self::Peekaboo => s(
+                true,
+                true,
+                true,
+                &[Edges, Features, Relief, Unreached, Clutter],
+            ),
             Self::Fireflies | Self::GlassLagoon => {
                 s(true, true, true, &[Edges, Features, Clutter, Albedo])
             }
             // The room wonders
             Self::Tide | Self::Cobwebs => s(false, true, true, &[Edges, Features, Clutter]),
-            Self::Blueprint | Self::LaserSweep | Self::Thunderstorm => {
-                s(false, true, true, &[Edges, Features, Relief, Steps, Clutter])
-            }
-            Self::Frost => s(true, true, true, &[Edges, Features, Steps, Unreached, Clutter]),
+            Self::Blueprint | Self::LaserSweep | Self::Thunderstorm => s(
+                false,
+                true,
+                true,
+                &[Edges, Features, Relief, Steps, Clutter],
+            ),
+            Self::Frost => s(
+                true,
+                true,
+                true,
+                &[Edges, Features, Steps, Unreached, Clutter],
+            ),
             Self::WindowLight => s(false, true, true, &[Features, Relief, Clutter]),
             Self::Lanterns => s(false, true, true, &[Edges, Features, Relief, Clutter]),
             // The room itself
-            Self::RoomApart => {
-                s(true, true, true, &[Edges, Features, Relief, Steps, Clutter, Albedo])
-            }
+            Self::RoomApart => s(
+                true,
+                true,
+                true,
+                &[Edges, Features, Relief, Steps, Clutter, Albedo],
+            ),
             Self::River => s(true, true, true, &[Edges]),
             Self::SecondAgo => s(false, false, false, &[]),
             Self::KeepShadow => s(false, false, true, &[]),

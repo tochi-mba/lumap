@@ -5,7 +5,7 @@ use super::vision::{self, ShadowInput};
 use super::{panels, LumapApp};
 
 #[path = "live_camera_osc.rs"]
-mod live_camera_osc;
+pub(super) mod live_camera_osc;
 #[path = "live_camera_safety.rs"]
 mod live_camera_safety;
 use eframe::egui;

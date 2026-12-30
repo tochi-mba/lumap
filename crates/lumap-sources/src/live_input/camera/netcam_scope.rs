@@ -348,7 +348,9 @@ fn is_metadata_ip(ip: IpAddr) -> bool {
     }
     match ip {
         IpAddr::V4(v4) => v4.octets() == [169, 254, 169, 253],
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| is_metadata_ip(IpAddr::V4(v4))),
+        IpAddr::V6(v6) => v6
+            .to_ipv4_mapped()
+            .is_some_and(|v4| is_metadata_ip(IpAddr::V4(v4))),
     }
 }
 

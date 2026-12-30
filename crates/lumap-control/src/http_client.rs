@@ -90,7 +90,8 @@ fn bad(msg: impl Into<String>) -> std::io::Error {
 }
 
 fn has_control_or_ws(s: &str) -> bool {
-    s.chars().any(|c| c.is_ascii_control() || c.is_ascii_whitespace())
+    s.chars()
+        .any(|c| c.is_ascii_control() || c.is_ascii_whitespace())
 }
 
 fn has_control(s: &str) -> bool {

@@ -10,7 +10,10 @@ use std::process::Command;
 
 /// The most a clip and a poster may weigh, in bytes: unified with `xtask/src/shelf/thing.rs`
 /// and checked against `crates/lumap-session/examples/shelf_film/film.rs` by test.
-const HEAVIEST: [(&str, u64); 2] = [("clip.mp4", MAX_CLIP as u64), ("poster.jpg", MAX_POSTER as u64)];
+const HEAVIEST: [(&str, u64); 2] = [
+    ("clip.mp4", MAX_CLIP as u64),
+    ("poster.jpg", MAX_POSTER as u64),
+];
 
 /// The film maker, waiting for its arguments. Folders are read from the repository's root.
 pub fn command() -> Command {

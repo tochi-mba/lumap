@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details open><summary>Reference</summary><ul>
             <li><a href="shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="osc.html">OSC addresses</a></li>
@@ -275,9 +277,10 @@ allowing lumap to accept connections (on private networks only; <strong>My phone
 (<code>--remote-port</code>).</li>
 <li><a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> listens on port 9000 by default (<code>--osc-port</code>); messages from another computer need the
 firewall to allow them.</li>
-<li>lumap needs no internet connection. It goes online only to check for updates (which can be
-turned off in <strong>Settings</strong>), and for a weather <a class="term" data-term="widget" href="../design/widgets.html">widget</a> whose <em>Allow internet fetch (opt-in)</em> you
-ticked. See <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>.</li>
+<li>lumap needs no internet connection. Optional online features are off unless you use them:
+update checks (turn off in <strong>Settings</strong>), the weather widget (<em>Allow internet fetch (opt-in)</em>
+ticked, querying Open-Meteo), the Claude <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> (requires your own Anthropic <a class="term" data-term="api-key" href="../interactive/co-pilot.html">API key</a>), and
+optional smart-home webhooks you configure yourself. See <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a>.</li>
 </ul>
 <h2 id="disk">Disk <a class="heading-link" href="#disk" aria-label="Link to: Disk"><span aria-hidden="true">#</span></a></h2>
 <ul>
@@ -287,12 +290,14 @@ and stops itself before the disk is full. See <a href="../perform/recording.html
 </ul>
 <h2 id="what-the-installer-brings">What the installer brings <a class="heading-link" href="#what-the-installer-brings" aria-label="Link to: What the installer brings"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li>lumap itself, the user guides (<code>docs</code> folder) and the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> and Godot game starter packs
-(<code>examples</code> folder).</li>
+<li>lumap itself, the user guides (<code>docs</code> folder), licence files (<code>LICENSE.md</code>, <code>NOTICE.md</code>,
+<code>THIRD-PARTY-LICENCES.txt</code>), and the <a class="term" data-term="unity" href="../developers/unity.html">Unity</a> and Godot game starter packs (<code>examples</code> folder).</li>
 <li><strong><a class="term" data-term="ffmpeg" href="../get-started/files.html#where-ffmpeg-comes-from">ffmpeg</a></strong> (with ffprobe and ffplay) in an <code>ffmpeg</code> folder beside <code>lumap.exe</code>: video, songs,
 the camera and recording all need it. lumap finds it there by itself.</li>
+<li>Optional bundled helpers when built into the release: the hand-tracking models (<code>models/</code>),
+Python runtime for the assistant (<code>python/</code>), and Spout2 support on Windows.</li>
 <li>Not included: projector drivers, a <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender (the game or app you show brings its own),
-DS4Windows for PlayStation controllers.</li>
+Kinect SDK/drivers, or DS4Windows for PlayStation controllers.</li>
 </ul>
 <h2 id="not-supported-yet">Not supported yet <a class="heading-link" href="#not-supported-yet" aria-label="Link to: Not supported yet"><span aria-hidden="true">#</span></a></h2>
 <p>From the platform table (<a href="platforms.html">Platforms</a>), these are planned and not ready:</p>
@@ -315,7 +320,7 @@ notifications banner.</li>
             <a class="prev" rel="prev" href="glossary.html"><span>Previous</span>Glossary</a>
             <a class="next" rel="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/requirements.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20System%20requirements&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Frequirements.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/requirements.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20System%20requirements&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Frequirements.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -324,7 +329,7 @@ notifications banner.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

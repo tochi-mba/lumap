@@ -227,7 +227,10 @@ fn is_placeholder_credential(user: &str, pass: &str, host: &str) -> bool {
     }
     matches!(
         (user_l.as_str(), pass_l.as_str()),
-        ("user" | "username" | "name" | "me" | "someone", "pass" | "password" | "pw" | "secret")
+        (
+            "user" | "username" | "name" | "me" | "someone",
+            "pass" | "password" | "pw" | "secret"
+        )
     )
 }
 
@@ -242,7 +245,10 @@ pub fn credential_url_in(line: &str) -> Option<&'static str> {
             let authority_end = after_scheme
                 .find(|c: char| {
                     c.is_whitespace()
-                        || matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | '>' | ']' | ',' | ';' | '`')
+                        || matches!(
+                            c,
+                            '/' | '?' | '#' | '"' | '\'' | ')' | '>' | ']' | ',' | ';' | '`'
+                        )
                 })
                 .unwrap_or(after_scheme.len());
             let authority = &after_scheme[..authority_end];
@@ -592,18 +598,39 @@ mod tests {
     fn embedded_credential_urls_are_refused_and_doc_placeholders_are_allowed() {
         let kind = Some("a URL with embedded credentials");
         let leaked = [
-            format!("{}//{}:{}@192.168.1.50:554/stream1", "rtsp:", "admin", "R3alP4ss99"),
-            format!("{}//{}:{}@10.0.0.8/snapshot", "http:", "cam", "Sup3rLivePass"),
-            format!("{}//{}:{}@api.vendor.invalid/v1", "https:", "service", "tok_9f8e7d6c"),
+            format!(
+                "{}//{}:{}@192.168.1.50:554/stream1",
+                "rtsp:", "admin", "R3alP4ss99"
+            ),
+            format!(
+                "{}//{}:{}@10.0.0.8/snapshot",
+                "http:", "cam", "Sup3rLivePass"
+            ),
+            format!(
+                "{}//{}:{}@api.vendor.invalid/v1",
+                "https:", "service", "tok_9f8e7d6c"
+            ),
         ];
         for url in leaked {
             assert_eq!(credential_url_in(&url), kind, "{url}");
         }
         let allowed = [
-            format!("{}//{}:{}@192.168.1.50:554/stream1", "rtsp:", "user", "pass"),
-            format!("{}//{}:{}@192.168.1.50:554/stream1", "http:", "name", "password"),
-            format!("{}//{}:{}@example.com/stream", "https:", "alice", "realish99"),
-            format!("{}//{}:{}@127.0.0.1:8080/live", "http:", "admin", "realish99"),
+            format!(
+                "{}//{}:{}@192.168.1.50:554/stream1",
+                "rtsp:", "user", "pass"
+            ),
+            format!(
+                "{}//{}:{}@192.168.1.50:554/stream1",
+                "http:", "name", "password"
+            ),
+            format!(
+                "{}//{}:{}@example.com/stream",
+                "https:", "alice", "realish99"
+            ),
+            format!(
+                "{}//{}:{}@127.0.0.1:8080/live",
+                "http:", "admin", "realish99"
+            ),
             "https://example.com/no-creds".to_string(),
         ];
         for url in allowed {

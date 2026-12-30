@@ -940,7 +940,11 @@ impl Editor {
                 .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
                 .take(64)
                 .collect();
-            let id_part = if safe_id.is_empty() { "flick" } else { &safe_id };
+            let id_part = if safe_id.is_empty() {
+                "flick"
+            } else {
+                &safe_id
+            };
             let name = format!("{id_part}-{safe_file}");
             let dest = dir.join(&name);
             let copied =

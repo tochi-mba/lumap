@@ -443,7 +443,10 @@ pub(crate) fn handle_http_json_rpc(
             && req["params"]["name"].as_str() == Some("companion_view")
     });
     if asks_view {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_secs()).max(1);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(1, |d| d.as_secs())
+            .max(1);
         last_view_request.store(now, Ordering::Relaxed);
     }
     let png_bytes = view_png.lock().ok().and_then(|g| g.clone());

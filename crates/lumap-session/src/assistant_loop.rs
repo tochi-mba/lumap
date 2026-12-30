@@ -870,7 +870,9 @@ impl AgentLoop {
             ));
         }
         match append(file, &note, self.config.notes_book.as_deref()) {
-            Ok(()) => TurnMessage::tool_result(&call.id, "Saved the note.".into(), false, Vec::new()),
+            Ok(()) => {
+                TurnMessage::tool_result(&call.id, "Saved the note.".into(), false, Vec::new())
+            }
             Err(why) => refuse(why),
         }
     }

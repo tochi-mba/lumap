@@ -240,10 +240,11 @@ fn run_script(program: &str, args: &[&str], keep: &Path) -> Result<Copied, Strin
     cmd.args(args)
         .env("LUMAP_PASTE", &saved)
         .stdin(std::process::Stdio::null());
-    let out = super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10)).map_err(|e| {
-        log::warn!("the copied picture could not be read: {e}");
-        UNREAD.to_string()
-    })?;
+    let out =
+        super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10)).map_err(|e| {
+            log::warn!("the copied picture could not be read: {e}");
+            UNREAD.to_string()
+        })?;
     if !out.status.success() {
         log::warn!(
             "the copied picture could not be read: {}",

@@ -360,10 +360,7 @@ fn a_heavy_picture_and_a_film_with_sound_are_named() {
 fn a_show_that_does_not_open_is_not_listed() {
     let repo = Repo::new("show");
     let broken = "this is no show";
-    let words = party().replace(
-        &sha256_hex(SHOW.as_bytes()),
-        &sha256_hex(broken.as_bytes()),
-    );
+    let words = party().replace(&sha256_hex(SHOW.as_bytes()), &sha256_hex(broken.as_bytes()));
     repo.thing("party", &words, "party.lumap.toml", broken.as_bytes());
     let wrong = repo.wrong();
     assert!(
@@ -534,7 +531,11 @@ fn symlinks_in_shelf_and_site_shelf_are_refused() {
     // Linked thing folder under shelf/
     let repo = Repo::new("symlink-shelf-dir");
     std::fs::create_dir_all(repo.dir.join("shelf")).unwrap();
-    symlink(outside.dir.join("thing-dir"), repo.dir.join("shelf/lanterns")).unwrap();
+    symlink(
+        outside.dir.join("thing-dir"),
+        repo.dir.join("shelf/lanterns"),
+    )
+    .unwrap();
     let wrong = repo.wrong();
     assert!(
         wrong.contains("shelf/lanterns: is a symbolic link"),

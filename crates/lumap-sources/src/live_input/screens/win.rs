@@ -452,8 +452,7 @@ impl ScreenBackend for WinScreenBackend {
             Duration::from_secs(10),
         )
         .is_ok_and(|out| {
-            out.status.success()
-                && filters_have_gfxcapture(&String::from_utf8_lossy(&out.stdout))
+            out.status.success() && filters_have_gfxcapture(&String::from_utf8_lossy(&out.stdout))
         });
         *lock(&self.gfxcapture_cache) = Some((tools.ffmpeg, ok));
         if ok {
@@ -556,7 +555,10 @@ impl WinScreenStream {
                 if let Some(d) = drain {
                     let _ = d.join();
                 }
-                return Err(format!("invalid screen capture dimensions {}x{}", size.0, size.1));
+                return Err(format!(
+                    "invalid screen capture dimensions {}x{}",
+                    size.0, size.1
+                ));
             }
             let slot = Arc::new(StreamSlot::default());
             let reader_slot = Arc::clone(&slot);

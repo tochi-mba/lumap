@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details open><summary>Make</summary><ul>
-            <li><a href="index.html">Make your own</a></li>
-            <li><a href="01-remix.html">Change one I like</a></li>
-            <li><a href="02-describe.html" aria-current="page">Say what I want</a></li>
-            <li><a href="03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="05-blocks.html">Build from blocks</a></li>
-            <li><a href="06-write.html">Write the instructions</a></li>
-            <li><a href="07-program.html">Bring another program</a></li>
-            <li><a href="safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details open><summary>Make</summary><ul>
+            <li><a href="index.html">Make your own</a></li>
+            <li><a href="01-remix.html">Change one I like</a></li>
+            <li><a href="02-describe.html" aria-current="page">Say what I want</a></li>
+            <li><a href="03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="05-blocks.html">Build from blocks</a></li>
+            <li><a href="06-write.html">Write the instructions</a></li>
+            <li><a href="07-program.html">Bring another program</a></li>
+            <li><a href="safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -211,16 +213,18 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#make">Make</a></li><li aria-current="page">Say what I want</li></ol></nav>
 <h1 id="say-what-i-want">Say what I want</h1>
 <p><em>Tell the Co-Pilot in plain words - a minute.</em></p>
-<p>Describe the look, room effect, mask, game, or Wall app you want in everyday language. The
-<a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> builds a draft using the shared <code>MadeThing</code> form and previews it before anything is kept.</p>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> this dedicated Make pathway is planned. Today, use <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a>
+to ask Claude to adjust your show with approval cards.</p>
+</div>
+<p>Describe the look, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, mask, game, or Wall app you want in everyday language. The
+Co-Pilot will build a draft using the shared saved format and preview it before anything is kept.</p>
 <ul>
-<li><strong>Works for</strong>: looks, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a>, masks, games, and Wall apps.</li>
+<li><strong>Works for</strong>: looks, room effects, <a class="term" data-term="mask" href="../design/masks-and-pins.html">masks</a>, games, and Wall apps.</li>
 <li><strong>Privacy</strong>: room photos are only attached when you explicitly allow them; local paths are
 scrubbed before leaving your computer.</li>
 <li><strong>Cost &amp; approval</strong>: Co-Pilot runs respect your configured budget and never touch a live show
 until you keep the result.</li>
-<li><strong>Next step</strong>: choose <strong>Open at the next step</strong> to inspect or adjust the draft as
-<a href="05-blocks.html">blocks</a>.</li>
+<li><strong>Planned next:</strong> refining a draft as <a href="05-blocks.html">blocks</a>.</li>
 </ul>
 <p>All drafts are checked against <a href="safety.html">Keeping made things safe</a> before preview or save.</p>
         <footer class="docs-foot">
@@ -234,7 +238,7 @@ until you keep the result.</li>
             <a class="prev" rel="prev" href="01-remix.html"><span>Previous</span>Change one I like</a>
             <a class="next" rel="next" href="03-sentence.html"><span>Next</span>Fill in a sentence</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/02-describe.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Say%20what%20I%20want&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2F02-describe.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/02-describe.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Say%20what%20I%20want&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2F02-describe.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -243,7 +247,7 @@ until you keep the result.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

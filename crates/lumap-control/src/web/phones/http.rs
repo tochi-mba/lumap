@@ -157,8 +157,9 @@ mod tests {
     fn unpaired_full_token_cannot_call_phones_admin_endpoints() {
         let store = PhoneStore::new_in_memory();
         let inv = store.create_invite(RemoteRole::Full, InviteLifetime::TenMinutes, 100);
-        let InviteOutcome::PendingApproval { pending, .. } =
-            store.redeem_invite(&inv.code, Some("Owner"), 101, false).unwrap()
+        let InviteOutcome::PendingApproval { pending, .. } = store
+            .redeem_invite(&inv.code, Some("Owner"), 101, false)
+            .unwrap()
         else {
             panic!("expected PendingApproval");
         };
@@ -182,7 +183,10 @@ mod tests {
                 102,
                 false,
             );
-            assert_eq!(status, 403, "{method} {path} must reject unpaired Full token");
+            assert_eq!(
+                status, 403,
+                "{method} {path} must reject unpaired Full token"
+            );
             assert!(cookie.is_none());
         }
 

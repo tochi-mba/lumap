@@ -249,12 +249,14 @@ pub(super) fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
         return Err("base64 length must be a multiple of 4".into());
     }
     if let Some(pad_at) = cleaned.iter().position(|&b| b == b'=') {
-        if pad_at + 2 < cleaned.len() || (pad_at + 2 == cleaned.len() && cleaned[pad_at + 1] != b'=')
+        if pad_at + 2 < cleaned.len()
+            || (pad_at + 2 == cleaned.len() && cleaned[pad_at + 1] != b'=')
         {
             return Err("invalid base64 padding".into());
         }
     }
-    let clean_str = std::str::from_utf8(&cleaned).map_err(|_| "invalid base64 input".to_string())?;
+    let clean_str =
+        std::str::from_utf8(&cleaned).map_err(|_| "invalid base64 input".to_string())?;
     lumap_core::crypto::base64_decode(clean_str)
         .ok_or_else(|| "invalid base64 character".to_string())
 }

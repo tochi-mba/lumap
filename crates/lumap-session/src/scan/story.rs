@@ -671,8 +671,6 @@ fn halved(g: &Gray) -> Gray {
     })
 }
 
-
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod verdict_tests {

@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details open><summary>Make</summary><ul>
-            <li><a href="index.html">Make your own</a></li>
-            <li><a href="01-remix.html">Change one I like</a></li>
-            <li><a href="02-describe.html">Say what I want</a></li>
-            <li><a href="03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="05-blocks.html">Build from blocks</a></li>
-            <li><a href="06-write.html">Write the instructions</a></li>
-            <li><a href="07-program.html">Bring another program</a></li>
-            <li><a href="safety.html" aria-current="page">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details open><summary>Make</summary><ul>
+            <li><a href="index.html">Make your own</a></li>
+            <li><a href="01-remix.html">Change one I like</a></li>
+            <li><a href="02-describe.html">Say what I want</a></li>
+            <li><a href="03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="05-blocks.html">Build from blocks</a></li>
+            <li><a href="06-write.html">Write the instructions</a></li>
+            <li><a href="07-program.html">Bring another program</a></li>
+            <li><a href="safety.html" aria-current="page">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -223,74 +225,63 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#make">Make</a></li><li aria-current="page">Keeping made things safe</li></ol></nav>
 <h1 id="keeping-made-things-safe">Keeping made things safe</h1>
 <p>Every look, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a>, game, or Wall app that someone makes passes through the same
-output safety limits in lumap (<code>crates/lumap-core/src/made/safety.rs</code>, enforced before projector
-presentation by <code>crates/lumap-render/src/output_safety.rs</code>). Built-in looks, layered films,
-games, and the strobe pass through the same unified output stage (Decision D7). A made or shared
+output safety limits in lumap before it reaches a projector. Built-in looks, layered films,
+games, and the strobe pass through the same unified output stage. A made or shared
 thing cannot turn these limits off or raise them.</p>
 <h2 id="1-flash-limit-at-most-3-flashes-a-second">1. Flash limit (at most 3 flashes a second) <a class="heading-link" href="#1-flash-limit-at-most-3-flashes-a-second" aria-label="Link to: 1. Flash limit (at most 3 flashes a second)"><span aria-hidden="true">#</span></a></h2>
-<p>Whole-frame brightness swings of <code>0.15</code> or more (<code>MIN_FLASH_STEP</code>) are tracked over a sliding
-1-second window by <code>FlashLimiter</code> using local trough/peak hysteresis.</p>
+<p>Whole-frame brightness swings of <code>0.15</code> or more are tracked over a sliding 1-second window using
+local low-to-high peaks.</p>
 <ul>
-<li>At most <strong>3 rising flashes</strong> are allowed in any 1-second window (<code>MAX_FLASHES_PER_SECOND</code>,
-matching <code>PHOTOSAFE_FLASHES_PER_SECOND</code>).</li>
-<li>Tracking local troughs and peaks catches both hard square waves (including a 15-a-second <a class="term" data-term="strobe" href="../design/media.html">strobe</a>
-recipe) and smooth high-frame-rate triangle or sine ramps whose per-frame step is smaller than
-<code>0.15</code>.</li>
+<li>At most <strong>3 rising flashes</strong> are allowed in any 1-second window.</li>
+<li>Tracking local troughs and peaks catches both hard square waves (including a 15-a-second <a class="term" data-term="strobe" href="../design/media.html">strobe</a>)
+and smooth high-frame-rate triangle or sine ramps whose per-frame step is smaller than <code>0.15</code>.</li>
 <li>A slow single fade from dark to light counts as one rise and is left alone.</li>
-<li>When this limit acts, the maker sees <strong><code>softened: too fast a flash</code></strong> (<code>SOFTENED_FLASH_LABEL</code>)
-paired with its <strong>&quot;Why?&quot;</strong> note (<code>SOFTENED_FLASH_WHY</code>).</li>
-<li>On built-in strobes (<code>OutputOrigin::BuiltIn</code>), flashing faster than 3 Hz is gated behind an
-owner-only switch that is <strong>off in every new show</strong> (<code>SafetyPolicy::new_show()</code>) and displays:
-<strong>&quot;Faster flashing can trigger seizures in some people&quot;</strong> (<code>STROBE_RISK_WARNING</code>).</li>
-<li>A made or shared thing (<code>OutputOrigin::MadeOrShared</code>) can never enable that switch.</li>
+<li>When this limit acts, the maker sees <strong>softened: too fast a flash</strong> paired with its <strong><a class="term" data-term="why" href="../reference/troubleshooting.html">Why?</a></strong>
+note.</li>
+<li>On built-in strobes, flashing faster than 3 Hz is gated behind an owner-only switch that is off
+in every new show and displays: <strong>Faster flashing can trigger seizures in some people</strong>.</li>
+<li>A made or shared thing can never enable that switch.</li>
 </ul>
 <h2 id="2-large-area-white-cap">2. Large-area white cap <a class="heading-link" href="#2-large-area-white-cap" aria-label="Link to: 2. Large-area white cap"><span aria-hidden="true">#</span></a></h2>
 <p>A dark room stays comfortable when large surfaces do not jump to full white.</p>
 <ul>
-<li>Luminance is measured with Rec. 709 weights (<code>rgb_luma</code>). On large frames lumap samples a
-deterministic <code>64 x 36</code> grid; frames of <code>4096</code> pixels or fewer are checked pixel by pixel.</li>
-<li>If more than <strong>25%</strong> of sampled pixels (<code>LARGE_AREA_SHARE</code>) exceed <strong><code>0.85</code></strong> luminance
-(<code>MAX_WHITE_LUMA</code>), <code>check_white_cap</code> scales the frame down to stay within <code>0.85</code>.</li>
+<li>Brightness is measured with Rec. 709 weights. On large frames lumap samples a deterministic
+<code>64 x 36</code> grid; frames of <code>4096</code> pixels or fewer are checked pixel by pixel.</li>
+<li>If more than <strong>25%</strong> of sampled pixels exceed <strong><code>0.85</code></strong> brightness, lumap scales the frame down
+to stay within <code>0.85</code>.</li>
 <li>Small bright highlights (25% of the frame or less) are left alone.</li>
-<li>When this limit acts, the maker sees <strong><code>softened: bright white area</code></strong> (<code>SOFTENED_WHITE_LABEL</code>)
-paired with its <strong>&quot;Why?&quot;</strong> note (<code>SOFTENED_WHITE_WHY</code>).</li>
-<li>The owner can lift this cap for a bright venue through <code>SafetyPolicy::with_owner_white_cap</code>
-on built-in outputs only. <code>SafetyPolicy::effective_for_origin(OutputOrigin::MadeOrShared)</code> and
-<code>SafetyPolicy::effective_for_made_thing()</code> always keep the cap on for made and shared things.</li>
+<li>When this limit acts, the maker sees <strong>softened: bright white area</strong> paired with its <strong><a class="term" data-term="why" href="../reference/troubleshooting.html">Why?</a></strong>
+note.</li>
+<li>The owner can lift this cap for a bright venue on built-in outputs only. Made and shared things
+always keep the cap on.</li>
 </ul>
 <h2 id="3-eye-patches-always-on">3. Eye patches (always on) <a class="heading-link" href="#3-eye-patches-always-on" aria-label="Link to: 3. Eye patches (always on)"><span aria-hidden="true">#</span></a></h2>
-<p>Eye patches (<code>EyePatchZone</code>) on any followed face are locked on inside <code>SafetyPolicy</code> and zeroed
-directly by <code>OutputSafetyStage::apply_rgba</code>. There is no setting, venue switch, or made-thing
-option that can turn them off.</p>
+<p>Eye patches on any followed face are locked on and zeroed directly before output. There is no
+setting, venue switch, or made-thing option that can turn them off.</p>
 <h2 id="4-blackout-obey">4. Blackout obey <a class="heading-link" href="#4-blackout-obey" aria-label="Link to: 4. Blackout obey"><span aria-hidden="true">#</span></a></h2>
-<p>When <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> is active (<code>blackout = true</code> or <code>Scene::post.blackout</code>), <code>OutputSafetyStage</code>
-immediately sets every pixel's RGB to <code>0</code> on that exact frame. <code>FlashLimiter::reset_for_blackout</code>
-drops the brightness state to <code>0.0</code> while keeping recent rising-flash timestamps so toggling
+<p>When <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> is active, every pixel is immediately set to black on that exact frame. The flash
+tracker drops its brightness state to <code>0</code> while keeping recent rising-flash timestamps so toggling
 blackout rapidly cannot strobe the wall when blackout lifts.</p>
 <h2 id="5-frame-time-guard">5. Frame-time guard <a class="heading-link" href="#5-frame-time-guard" aria-label="Link to: 5. Frame-time guard"><span aria-hidden="true">#</span></a></h2>
-<p>A slow shader or effect steps down rather than stalling the show (<code>FrameRateGuard</code>, default
-budget <strong>8 ms</strong> per frame or built from active display refresh rates via
-<code>FrameRateGuard::from_output_hz</code>, reusing <code>lumap_core::slow_looks::fastest_output_hz</code> and
-<code>lumap_core::slow_looks::ease_dimensions</code>):</p>
+<p>A slow shader or effect steps down rather than stalling the show (default budget <strong>8 ms</strong> per
+frame, tuned from the active display refresh rate):</p>
 <ol>
-<li>After <strong>12 consecutive slow frames</strong> (<code>SLOW_FRAME_TRIGGER</code>), lumap halves its resolution:
+<li>After <strong>12 consecutive slow frames</strong>, lumap halves its resolution:
 <em>&quot;This made thing was slow, so lumap halved its resolution.&quot;</em></li>
 <li>After <strong>12 more consecutive slow frames</strong>, lumap halves its resolution and rate:
 <em>&quot;This made thing is still slow, so lumap halved its resolution and rate.&quot;</em></li>
 <li>Resetting the guard restores full resolution and frame rate.</li>
 </ol>
 <h2 id="6-sandbox-and-execution-bounds">6. Sandbox and execution bounds <a class="heading-link" href="#6-sandbox-and-execution-bounds" aria-label="Link to: 6. Sandbox and execution bounds"><span aria-hidden="true">#</span></a></h2>
-<p>Made and shared things are checked by <code>crates/lumap-core/src/made/sandbox.rs</code>
-(<code>check_made_sandbox</code>, <code>check_time_bound</code>, <code>check_loop_bound</code>, <code>check_shader_size</code>):</p>
+<p>Made and shared things are checked before running:</p>
 <ul>
-<li><strong>Allowed inputs only:</strong> a thing may receive only the <code>RoomInput</code>s declared in its file.</li>
-<li><strong>Blocked capabilities:</strong> filesystem reads/writes, path traversal (<code>../</code>), network URLs and
+<li><strong>Allowed inputs only:</strong> a thing may receive only the room inputs declared in its file.</li>
+<li><strong>Blocked capabilities:</strong> filesystem reads and writes, path traversal (<code>../</code>), network URLs and
 sockets, raw camera pixels, safety-override keys (such as <code>lift_white_cap</code>, <code>allow_fast_strobe</code>,
 <code>disable_eye_patches</code>, or <code>ignore_blackout</code>), and raw code keys on shared things.</li>
-<li><strong>Bounded work:</strong> iterative non-recursive recipe scan capped at <strong>8 levels</strong>
-(<code>MAX_RECIPE_DEPTH</code>) and <strong>512 items</strong> (<code>MAX_RECIPE_NODES</code>), loop counts capped at <strong>1024</strong>
-(<code>MAX_LOOP_ITERATIONS</code>), shader source capped at <strong>64 KB</strong> (<code>MAX_SHADER_BYTES</code>), and finite
-execution time within the frame budget (<code>check_time_bound</code>).</li>
+<li><strong>Bounded work:</strong> iterative recipe scans capped at <strong>8 levels</strong> and <strong>512 items</strong>, loop counts
+capped at <strong>1024</strong>, shader source capped at <strong>64 KB</strong>, and finite execution time within the
+frame budget.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -301,9 +292,9 @@ execution time within the frame budget (<code>check_time_bound</code>).</li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="07-program.html"><span>Previous</span>Bring another program</a>
-            <a class="next" rel="next" href="../get-started/first-light.html"><span>Next</span>Light up your wall</a>
+            <a class="next" rel="next" href="../reference/shortcuts.html"><span>Next</span>Keyboard shortcuts</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/safety.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keeping%20made%20things%20safe&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2Fsafety.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/safety.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keeping%20made%20things%20safe&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2Fsafety.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -312,7 +303,7 @@ execution time within the frame budget (<code>check_time_bound</code>).</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

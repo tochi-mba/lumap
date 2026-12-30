@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details open><summary>Reference</summary><ul>
             <li><a href="shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="osc.html" aria-current="page">OSC addresses</a></li>
@@ -274,9 +276,9 @@
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /record"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/record/start</code></td><td>Record the show through the camera</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/start 1</code></td><td>no</td></tr>
-<tr><td><code>/record/stop</code></td><td>Stop recording</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/stop 1</code></td><td>no</td></tr>
-<tr><td><code>/record/toggle</code></td><td>Start or stop recording</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/toggle 1</code></td><td>no</td></tr>
+<tr><td><code>/record/start</code></td><td>Record the show through the camera (loopback-only; network <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> refused)</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/start 1</code></td><td>no</td></tr>
+<tr><td><code>/record/stop</code></td><td>Stop recording (loopback-only; network OSC refused)</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/stop 1</code></td><td>no</td></tr>
+<tr><td><code>/record/toggle</code></td><td>Start or stop recording (loopback-only; network OSC refused)</td><td>nothing, or 1; 0 is ignored</td><td><code>/record/toggle 1</code></td><td>no</td></tr>
 <tr><td><code>/record/active</code></td><td>Record or not; sent back when it changes</td><td>0 or 1</td><td><code>/record/active 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="ambient">/ambient <a class="heading-link" href="#ambient" aria-label="Link to: /ambient"><span aria-hidden="true">#</span></a></h2>
@@ -534,7 +536,7 @@
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

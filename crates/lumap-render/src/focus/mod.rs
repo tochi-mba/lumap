@@ -262,7 +262,11 @@ mod tests {
         let f = half(MAX_RADIUS * 2.0);
         let optics = RoomOptics::from_blur(f);
         let bytes = optics_bytes(&optics);
-        assert_eq!((bytes[0], bytes[7 * 4]), (0, 255), "capped at the most kept");
+        assert_eq!(
+            (bytes[0], bytes[7 * 4]),
+            (0, 255),
+            "capped at the most kept"
+        );
         let unread = BlurField {
             width: 1,
             height: 1,

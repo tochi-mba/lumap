@@ -4,12 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Let a second camera turn the projector's light off where a person stands in it.">
+  <meta name="description" content="Let any scanned camera (Main, Second view, or Audience view) turn the projector's light off where a person stands in it.">
   <meta name="robots" content="index,follow">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080A09">
   <meta property="og:title" content="When somebody stands in the beam - lumap docs - REX Technologies">
-  <meta property="og:description" content="Let a second camera turn the projector's light off where a person stands in it.">
+  <meta property="og:description" content="Let any scanned camera (Main, Second view, or Audience view) turn the projector's light off where a person stands in it.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/rig/beam-dimming.html">
   <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -220,7 +222,10 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">When somebody stands in the beam</li></ol></nav>
 <h1 id="when-somebody-stands-in-the-beam">When somebody stands in the beam</h1>
-<p>A second camera can turn a projector's light off where a person stands in it.</p>
+<p>Any scanned camera can turn a projector's light off where a person stands in it.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> this is comfort dimming, not an eye-safety device. Do not look into the projector
+lens, and press <strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> (<kbd>B</kbd>) to cut all light immediately.</p>
+</div>
 <p>The picture lands on whoever walks in front of the projector, light in the eyes included. What
 lumap does about it depends on the cameras you have.</p>
 <h2 id="what-happens-with-your-cameras">What happens with your cameras <a class="heading-link" href="#what-happens-with-your-cameras" aria-label="Link to: What happens with your cameras"><span aria-hidden="true">#</span></a></h2>
@@ -313,7 +318,6 @@ patterns must arrive whole.</p>
 has shown them, half a second or more with a phone's.</li>
 <li>It does not cover what the camera cannot see (those places stay at 30 %), or a projector that was
 never scanned with it.</li>
-<li>It has been tested with made-up pictures only, not yet with people in a real room.</li>
 </ul>
 <p><strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> stops all of the projector's light at once, with any cameras or none.</p>
         <footer class="docs-foot">
@@ -328,7 +332,7 @@ never scanned with it.</li>
             <a class="prev" rel="prev" href="several-cameras.html"><span>Previous</span>Several cameras</a>
             <a class="next" rel="next" href="action-camera.html"><span>Next</span>Wi-Fi cameras</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-25">25 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/beam-dimming.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20somebody%20stands%20in%20the%20beam&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fbeam-dimming.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/beam-dimming.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20somebody%20stands%20in%20the%20beam&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fbeam-dimming.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -337,7 +341,7 @@ never scanned with it.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

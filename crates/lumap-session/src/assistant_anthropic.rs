@@ -276,7 +276,8 @@ impl SseTransport for CurlTransport {
             return Err("API key or beta header contains invalid control characters.".into());
         }
         let root = std::env::var_os("SystemRoot");
-        let program = crate::update::worker::curl_program(root.as_deref(), std::path::Path::is_file);
+        let program =
+            crate::update::worker::curl_program(root.as_deref(), std::path::Path::is_file);
         let mut child = lumap_sources::live_input::background(program)
             .env_remove("CURL_CA_BUNDLE")
             .env_remove("SSL_CERT_FILE")

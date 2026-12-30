@@ -148,10 +148,20 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
     assert_eq!(missing.status, 403);
     assert_eq!(missing.body, bad.body);
     assert!(missing_act.is_none());
-    let (bad_post, _) =
-        handle_shortcut_public_route("POST", "/api/shortcut/bedtime", &[], r#"{"k":"wrong"}"#, &shortcuts);
-    let (missing_post, _) =
-        handle_shortcut_public_route("POST", "/api/shortcut/no-such-id", &[], r#"{"k":"wrong"}"#, &shortcuts);
+    let (bad_post, _) = handle_shortcut_public_route(
+        "POST",
+        "/api/shortcut/bedtime",
+        &[],
+        r#"{"k":"wrong"}"#,
+        &shortcuts,
+    );
+    let (missing_post, _) = handle_shortcut_public_route(
+        "POST",
+        "/api/shortcut/no-such-id",
+        &[],
+        r#"{"k":"wrong"}"#,
+        &shortcuts,
+    );
     assert_eq!((bad_post.status, missing_post.status), (403, 403));
     assert_eq!(bad_post.body, missing_post.body);
 

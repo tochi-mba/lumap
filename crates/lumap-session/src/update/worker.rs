@@ -839,7 +839,8 @@ mod tests {
             "SSLKEYLOGFILE",
         ] {
             assert!(
-                envs.iter().any(|(k, v)| *k == OsStr::new(key) && v.is_none()),
+                envs.iter()
+                    .any(|(k, v)| *k == OsStr::new(key) && v.is_none()),
                 "missing env_remove({key})"
             );
         }

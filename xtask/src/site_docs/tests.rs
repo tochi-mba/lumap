@@ -311,7 +311,8 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         ) && !list.contains("Used on"),
         "{list}"
     );
-    let words = std::fs::read_to_string(repo.dir.join("site/docs/reference/glossary.html")).unwrap();
+    let words =
+        std::fs::read_to_string(repo.dir.join("site/docs/reference/glossary.html")).unwrap();
     assert!(words.contains("<p class=\"used-on\">Used on: "), "{words}");
     assert!(a.contains("data-index=\"../search.json\""), "{a}");
 

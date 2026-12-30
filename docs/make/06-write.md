@@ -19,4 +19,4 @@ people.
   and corners), `depth.relief`, and `depth.occluders` (0 to 1 obstacle silhouette).
 - **Safety cannot be bypassed**: flash rate, large-area white cap, eye patches, and the 8 ms
   frame-time guard run outside your file ([Keeping made things safe](safety.md)).
-- **Planned next**: connecting an external program ([Bring another program](07-program.md)).
+- **Planned next:** connecting an external program ([Bring another program](07-program.md)).

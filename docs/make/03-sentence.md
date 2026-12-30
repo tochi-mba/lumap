@@ -9,10 +9,10 @@ related: [index.md, 05-blocks.md, safety.md]
 Start from a plain sentence with blank choices, such as picking what moves, what it follows, and
 what colour it glows.
 
-- **Available today in 0.17.1**: **Make your own game** on the Game card
+- **Available today in 0.17.1:** **Make your own game** on the Game card
   ([Make your own game](../interactive/own-game.md)) and **Make your own app** in the Library's
   **Wall apps** shelf ([Make your own app](../interactive/own-app.md)).
-- **Planned**: the same sentence builder for looks, room effects, and masks, saved in the shared
+- **Planned:** the same sentence builder for looks, room effects, and masks, saved in the shared
   format.
 - **Readable and shareable**: the sentence describes clearly what the thing does on the wall and
   what room inputs it reads.

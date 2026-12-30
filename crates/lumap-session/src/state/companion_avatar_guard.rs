@@ -143,8 +143,8 @@ mod tests {
     }
 
     #[test]
-    fn companion_command_says_uses_sanitized_basename_and_outside_ai_rejects_arbitrary_avatar_paths()
-    {
+    fn companion_command_says_uses_sanitized_basename_and_outside_ai_rejects_arbitrary_avatar_paths(
+    ) {
         let says = companion_command_says(&CompanionCommand::SetAvatar(
             r"C:\Users\alice\faces\smile.png".into(),
         ));

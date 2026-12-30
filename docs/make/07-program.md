@@ -10,7 +10,7 @@ Use lumap's developer kits and live inputs (such as Spout, OSC, or the game and 
 send frames or interactive state from another program you wrote (for example TouchDesigner, Unity,
 Godot, or a custom script).
 
-- **Available today in 0.17.1**: see [Build on lumap](../developers/build-on-lumap.md) for Spout
+- **Available today in 0.17.1:** see [Build on lumap](../developers/build-on-lumap.md) for Spout
   live input, the game kit, the film kit, OSC, MCP, and the companion API.
 - **Works for**: looks, room effects, masks, games, and Wall apps.
 - **Calibrated room geometry**: external programs share the same cleaned scan fields

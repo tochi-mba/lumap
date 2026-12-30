@@ -137,7 +137,7 @@ pub struct LiveState {
     /// UDP OSC sender streaming camera vision events to the running game.
     pub(super) game_osc: Option<(String, u16, lumap_control::feedback::OscFeedback)>,
     /// Tracks previous hand/touch/viewer/audio/layout state for Vision OSC zeroing.
-    pub(super) osc_tracker: super::live_camera_osc::OscStreamTracker,
+    pub(super) osc_tracker: super::live_camera::live_camera_osc::OscStreamTracker,
     /// Live `DS4Windows` / `XInput` controller hub + vibration output.
     pub(crate) gamepad: Option<lumap_sources::live_input::gamepad::GamepadHub>,
     /// Since when nothing has needed the controller hub: it is kept a while (no helper restart

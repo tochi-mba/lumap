@@ -14,6 +14,6 @@ Draw directly or bring an image (`png`, `jpg`, `jpeg`, or `webp`) stored inside 
 
 - **Works for**: looks, room effects, and masks (not games or Wall apps).
 - **Files**: images stay beside `thing.toml` under `assets/` so the folder stays self-contained.
-- **Planned next**: driving your picture from room inputs using [blocks](05-blocks.md).
+- **Planned next:** driving your picture from room inputs using [blocks](05-blocks.md).
 
 All output still obeys [Keeping made things safe](safety.md).

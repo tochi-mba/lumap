@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -207,14 +209,6 @@
           </ul></details>
         </nav>
       </div>
-      <nav class="page-toc" aria-label="On this page">
-        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
-        <p class="page-toc-title" aria-hidden="true">On this page</p>
-        <ul id="page-toc">
-          <li class="level-2"><a href="#in-detail">In detail</a></li>
-          <li class="level-3"><a href="#zones-and-gestures-1">Zones and gestures</a></li>
-        </ul>
-      </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">Zones and gestures</li></ol></nav>
 <h1 id="zones-and-gestures">Zones and gestures</h1>
@@ -224,10 +218,9 @@ its meter shows motion or presence. Under <em>Do something when somebody moves h
 does</em> (or type an address such as <code>/cue/go</code> under <em>Details: any camera address</em>), press <em>Learn as button</em> (or fader, or switch), move in the zone or make a
 gesture (pinch, open hand, fist, swipe left or right, thumbs up, point) three times, and say yes when
 lumap asks whether that was it. Forget a mapping from the list. The card's picture and meters run the camera only while they are in view: scrolled
-away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
+away, or on another <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, they cost nothing. A zone or gesture that is mapped to something is
 watched all the time, in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a> too.</p>
 <h2 id="in-detail">In detail <a class="heading-link" href="#in-detail" aria-label="Link to: In detail"><span aria-hidden="true">#</span></a></h2>
-<h3 id="zones-and-gestures-1">Zones and gestures <a class="heading-link" href="#zones-and-gestures-1" aria-label="Link to: Zones and gestures"><span aria-hidden="true">#</span></a></h3>
 <p><strong>Where.</strong> Perform, the <strong>Control</strong> tab, the <em>Camera</em> card. <em>Add a zone</em>, or drag across the camera picture.
 Each zone has a meter and a <em>Sensitivity</em> value; <em>Delete zone</em> removes it. While a hand is seen,
 <em>Gestures</em> lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
@@ -238,7 +231,7 @@ anything, and says <a href="hands.html#try-your-hands">what to do</a> when a han
 still. A hand that hangs, swings past, carries something, rests in a lap or at a head starts nothing. Once a sign counts, your
 hand may move. It ends about 0.15 seconds after you let go, so one picture that misses your hand ends
 nothing.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Zones and gestures"><table class="api-table">
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: In detail"><table class="api-table">
 <thead><tr><th scope="col">Sign</th><th scope="col">When it counts</th></tr></thead>
 <tbody>
 <tr><td>Fist, thumbs up, point</td><td>Held for a quarter of a second, after an open hand</td></tr>
@@ -287,7 +280,7 @@ its low end, a brush lifts and a grabbed corner is dropped.</p>
             <a class="prev" rel="prev" href="co-pilot.html"><span>Previous</span>Co-Pilot</a>
             <a class="next" rel="next" href="hands.html"><span>Next</span>Paint and grab with your hand</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/zones-and-gestures.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Zones%20and%20gestures&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fzones-and-gestures.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/zones-and-gestures.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Zones%20and%20gestures&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fzones-and-gestures.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -296,7 +289,7 @@ its low end, a brush lifts and a grabbed corner is dropped.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

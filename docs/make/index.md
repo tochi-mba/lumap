@@ -29,7 +29,7 @@ Each pathway is shown in plain words, plainest first.
 
 | # | Pathway | What you do | Kinds | Status in 0.17.1 |
 |---|---|---|---|---|
-| 1 | [Change one I like](01-remix.md) | Move plain sliders on a tile - a minute | Looks, room effects, Wall apps | Available via **Change this** |
+| 1 | [Change one I like](01-remix.md) | Move three sliders - a minute | Looks, room effects, Wall apps | Available via **Change this** |
 | 2 | [Say what I want](02-describe.md) | Tell the Co-Pilot in plain words - a minute | All | Planned (use [Co-Pilot](../interactive/co-pilot.md) today) |
 | 3 | [Fill in a sentence](03-sentence.md) | Choose words to finish a sentence - two minutes | All | Games and Wall apps available today |
 | 4 | [Draw or bring a picture](04-picture.md) | Sketch or bring a picture - two minutes | Look, room effect, mask | Planned |

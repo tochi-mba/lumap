@@ -765,9 +765,10 @@ pub fn list_adapters() -> Result<Vec<WifiAdapter>, String> {
         let mut cmd = super::background("netsh");
         cmd.args(["wlan", "show", "interfaces"])
             .stdin(std::process::Stdio::null());
-        let out = super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10)).map_err(
-            |e| format!("running netsh wlan show interfaces: {e}; {MANUAL_JOIN_FALLBACK}"),
-        )?;
+        let out =
+            super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10)).map_err(|e| {
+                format!("running netsh wlan show interfaces: {e}; {MANUAL_JOIN_FALLBACK}")
+            })?;
         if !out.status.success() {
             return Err(format!("netsh failed; {MANUAL_JOIN_FALLBACK}"));
         }
@@ -796,8 +797,10 @@ pub fn list_all_networks() -> Result<Vec<WifiNetwork>, String> {
         let mut cmd = super::background("netsh");
         cmd.args(["wlan", "show", "networks", "mode=bssid"])
             .stdin(std::process::Stdio::null());
-        let out = super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10))
-            .map_err(|e| format!("running netsh wlan show networks: {e}; {MANUAL_JOIN_FALLBACK}"))?;
+        let out =
+            super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10)).map_err(|e| {
+                format!("running netsh wlan show networks: {e}; {MANUAL_JOIN_FALLBACK}")
+            })?;
         if !out.status.success() {
             return Err(format!("netsh failed; {MANUAL_JOIN_FALLBACK}"));
         }

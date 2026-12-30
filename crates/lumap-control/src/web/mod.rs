@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+pub use assets::qr_modules;
+use assets::unix_secs;
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 use lumap_core::params::ParamAddress;
@@ -435,16 +437,28 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     let meta = RequestMeta::of(&request);
-    let Some(request) =
-        handle_early_static_or_upload(request, served, &meta, fixed_empty_body, peer_addr, phone, is_tls)
-    else {
+    let Some(request) = handle_early_static_or_upload(
+        request,
+        served,
+        &meta,
+        fixed_empty_body,
+        peer_addr,
+        phone,
+        is_tls,
+    ) else {
         return;
     };
     let (method, path) = (meta.method.as_str(), meta.path());
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
-    let (role, caller_phone, party) =
-        caller::resolve_caller_at(served.auth, served.phones, &meta.headers, method, &meta.url, unix_secs());
+    let (role, caller_phone, party) = caller::resolve_caller_at(
+        served.auth,
+        served.phones,
+        &meta.headers,
+        method,
+        &meta.url,
+        unix_secs(),
+    );
     if method == "POST" && path == "/api/cast/upload" {
         cast::handle_cast_upload_http(request, served, &meta, role, phone);
         return;
@@ -472,7 +486,13 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     if pairing {
         let (st, mime, text, cookie) = device_routes::handle_pair_with_phones(
-            phone, served.auth, served.phones, allowed, &body, is_tls, unix_secs(),
+            phone,
+            served.auth,
+            served.phones,
+            allowed,
+            &body,
+            is_tls,
+            unix_secs(),
         );
         send_http_text(request, st, mime, text, cookie.as_deref());
         return;
@@ -482,7 +502,15 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     if path == "/api/phones" || path.starts_with("/api/phones/") {
-        device_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body, is_tls);
+        device_routes::dispatch_phones(
+            request,
+            served,
+            &meta,
+            caller_phone.as_ref(),
+            role,
+            &body,
+            is_tls,
+        );
         return;
     }
     if method == "POST"
@@ -952,25 +980,6 @@ impl Drop for RemoteServer {
             let _ = t.join();
         }
     }
-}
-
-fn unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
-/// QR code modules for a URL (true = dark), row-major with its width.
-pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
-    let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
-    let w = code.width();
-    Some((
-        w,
-        code.to_colors()
-            .into_iter()
-            .map(|c| c == qrcode::Color::Dark)
-            .collect(),
-    ))
 }
 
 #[cfg(test)]

@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -210,16 +212,16 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#scanning">Rig</a></li><li aria-current="page">Edge blending</li></ol></nav>
 <h1 id="edge-blending">Edge blending</h1>
-<p>Hide the seam where two projectors overlap.</p>
-<p>Where two projectors overlap the wall gets their light twice. Each one has to fade out across the overlap,
-so that together they give one projector's worth.</p>
+<p>Hide the seam where two or more projectors overlap, side by side or stacked vertically.</p>
+<p>Where two or more projectors overlap, the wall gets their light twice. Each one fades out across
+the overlap so that together they give one projector's worth.</p>
 <p><strong>Before you start:</strong></p>
 <ul>
-<li>Two projectors in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, each on its display (<a href="projectors.html">Projectors and displays</a>).</li>
-<li>Their pictures overlap on the wall. As a rule of thumb, a tenth of the picture or
-more is easiest.</li>
+<li>Two or more projectors in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, each on its display (<a href="projectors.html">Projectors and displays</a>).</li>
+<li>Their pictures overlap on the wall (horizontally or vertically). As a rule of thumb, a tenth of
+the picture or more is easiest.</li>
 </ul>
-<h2 id="blend-two-projectors">Blend two projectors <a class="heading-link" href="#blend-two-projectors" aria-label="Link to: Blend two projectors"><span aria-hidden="true">#</span></a></h2>
+<h2 id="blend-overlapping-projectors">Blend overlapping projectors <a class="heading-link" href="#blend-overlapping-projectors" aria-label="Link to: Blend overlapping projectors"><span aria-hidden="true">#</span></a></h2>
 <ol>
 <li>In <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, click an empty place so that no projector is selected.</li>
 <li>Press <strong>Suggest blends</strong> in the right rail. lumap sets how wide each projector fades. If both are scanned,
@@ -234,10 +236,15 @@ band stays, try another curve beside the width: &quot;Smooth&quot;, &quot;Straig
 the canvas.</li>
 <li>Press <strong>Take it away</strong> on both projectors.</li>
 </ol>
-<p><strong>You should see:</strong> flat white across both projectors, with no band and no dark line.</p>
+<p><strong>You should see:</strong> flat white across the overlapping projectors, with no band and no dark line.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Blend overlapping projectors"><table class="api-table">
+<thead><tr><th scope="col">Left projector, right edge blended</th><th scope="col">Right projector, overlap and mask</th></tr></thead>
+<tbody>
+<tr><td><img src="../../images/left.png" alt="Left projector output with a blended right edge." width="640" height="360" loading="lazy"></td><td><img src="../../images/right.png" alt="Right projector output showing the matching overlap and a feathered mask." width="640" height="360" loading="lazy"></td></tr>
+</tbody></table></div>
 <p>The graph under the widths has two lines across the overlap: <strong>This projector, fading out</strong> and
 <strong>Its neighbour, fading in</strong>. The line along the top is full brightness.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Blend two projectors"><table class="api-table">
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Blend overlapping projectors"><table class="api-table">
 <thead><tr><th scope="col">Setting</th><th scope="col">Range</th><th scope="col">Start with</th></tr></thead>
 <tbody>
 <tr><td>Width of an edge</td><td>0 to 0.5 of the picture</td><td>What <strong>Suggest blends</strong> gives</td></tr>
@@ -263,12 +270,14 @@ really lands.</p>
             <li><a href="test-patterns.html">Test cards and test patterns</a><span>See from the wall whether a projector's picture is straight, sharp and the right colours, and what to press when it is not.</span></li>
             <li><a href="colour.html">Projector colour</a><span>Match the colour and the light of your projectors.</span></li>
             <li><a href="stage-view.html">Stage view</a><span>See every projector to scale, and drag each one onto its display.</span></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a><span>Lay one picture over the whole room, across every projector.</span></li>
+            <li><a href="../design/whole-room.html">The whole room</a><span>Work on the picture of your real room after a scan.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="colour.html"><span>Previous</span>Projector colour</a>
             <a class="next" rel="next" href="test-patterns.html"><span>Next</span>Test cards and test patterns</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/edge-blending.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Edge%20blending&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fedge-blending.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/edge-blending.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Edge%20blending&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fedge-blending.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -277,7 +286,7 @@ really lands.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -219,6 +221,7 @@
           <li class="level-2"><a href="#settings">Settings</a></li>
           <li class="level-2"><a href="#larger-text-and-screen-readers">Larger text and screen readers</a></li>
           <li class="level-2"><a href="#where-ffmpeg-comes-from">Where ffmpeg comes from</a></li>
+          <li class="level-2"><a href="#untrusted-shows-and-consent">Untrusted shows and consent</a></li>
           <li class="level-2"><a href="#updates">Updates</a></li>
           <li class="level-2"><a href="#one-lumap-at-a-time">One lumap at a time</a></li>
           <li class="level-2"><a href="#the-settings-file">The settings file</a></li>
@@ -322,7 +325,13 @@ ffprobe, the part that reads a film's length and size);</li>
 <li>the PATH, the list of folders where Windows looks for programs.</li>
 </ol>
 <p>The licence of the copy that comes with lumap is in <code>ffmpeg\LICENSE.txt</code>, and where it is from is in
-<code>ffmpeg\VERSION.txt</code>.</p>
+<code>ffmpeg\VERSION.txt</code>. lumap's own licence and third-party notices ship alongside the program as
+<code>LICENSE.md</code>, <code>NOTICE.md</code>, and <code>THIRD-PARTY-LICENCES.txt</code>.</p>
+<h2 id="untrusted-shows-and-consent">Untrusted shows and consent <a class="heading-link" href="#untrusted-shows-and-consent" aria-label="Link to: Untrusted shows and consent"><span aria-hidden="true">#</span></a></h2>
+<p>A show file someone sends you never enables risky permissions by itself. Camera access for the <a class="term" data-term="companion" href="../interactive/companion.html">AI
+Companion</a>, microphone access, weather internet fetch, widget files outside the show folder, and
+external game hand-tracking ports (including loopback addresses) stay off until you approve them
+on this computer. See <a href="../rig/camera.html#agreed-to-on-this-computer-for-this-show">Agreed to on this computer</a>.</p>
 <h2 id="updates">Updates <a class="heading-link" href="#updates" aria-label="Link to: Updates"><span aria-hidden="true">#</span></a></h2>
 <p>Once a day lumap asks GitHub, where it is published, whether a newer version exists. It does not ask
 while a show runs or a projector window is open, unless the wall has only shown its <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a>
@@ -339,10 +348,11 @@ for a while. <em>Updates</em>, under <strong>Settings &gt; Keeping lumap current
 why <em>Install and restart</em> is greyed out during a show, while a recording runs and while a projector
 window is open; rest the pointer on it to see which.</p>
 <p>lumap downloads only from its own releases on GitHub, over https, into
-<code>%LOCALAPPDATA%\lumap\updates</code>. It checks each installer against the SHA-256 file that comes with the
-release, which proves that the download arrived whole. It does not prove who made it: the installer
-is not signed, so your trust rests on GitHub and on the lumap repository. A version somebody built
-from the source with a number that is not <code>x.y.z</code> does not update.</p>
+<code>%LOCALAPPDATA%\lumap\updates</code>. It refuses to downgrade to an older version than the one installed
+and checks each installer against the SHA-256 file that comes with the release, which proves that
+the download arrived whole. It does not prove who made it: the installer is not signed, so your trust
+rests on GitHub and on the lumap repository. A version somebody built from the source with a number
+that is not <code>x.y.z</code> does not update.</p>
 <h2 id="one-lumap-at-a-time">One lumap at a time <a class="heading-link" href="#one-lumap-at-a-time" aria-label="Link to: One lumap at a time"><span aria-hidden="true">#</span></a></h2>
 <p>Only one lumap runs on a computer at a time, so two never fight over the projectors. If you start a
 second one, it says <em>lumap is open already on this computer, so this second one has closed</em>. Use the
@@ -441,7 +451,7 @@ older show format migrates it up to the current schema automatically.</li>
             <a class="prev" rel="prev" href="wall-sim.html"><span>Previous</span>Wall Sim</a>
             <a class="next" rel="next" href="../rig/projectors.html"><span>Next</span>Projectors and displays</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/files.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Files%2C%20settings%20and%20updates&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffiles.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -450,7 +460,7 @@ older show format migrates it up to the current schema automatically.</li>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

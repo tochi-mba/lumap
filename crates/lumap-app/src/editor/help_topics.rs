@@ -4,7 +4,7 @@
 
 use crate::editor::panels::shell::Workspace;
 use crate::editor::Editor;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 
 pub use lumap_core::terms::DOCS_SITE_ROOT;

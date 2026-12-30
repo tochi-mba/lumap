@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details open><summary>Make</summary><ul>
-            <li><a href="index.html" aria-current="page">Make your own</a></li>
-            <li><a href="01-remix.html">Change one I like</a></li>
-            <li><a href="02-describe.html">Say what I want</a></li>
-            <li><a href="03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="05-blocks.html">Build from blocks</a></li>
-            <li><a href="06-write.html">Write the instructions</a></li>
-            <li><a href="07-program.html">Bring another program</a></li>
-            <li><a href="safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details open><summary>Make</summary><ul>
+            <li><a href="index.html" aria-current="page">Make your own</a></li>
+            <li><a href="01-remix.html">Change one I like</a></li>
+            <li><a href="02-describe.html">Say what I want</a></li>
+            <li><a href="03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="05-blocks.html">Build from blocks</a></li>
+            <li><a href="06-write.html">Write the instructions</a></li>
+            <li><a href="07-program.html">Bring another program</a></li>
+            <li><a href="safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -211,7 +213,8 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
-          <li class="level-2"><a href="#the-seven-steps">The seven steps</a></li>
+          <li class="level-2"><a href="#available-today-in-lumap-0171">Available today in lumap 0.17.1</a></li>
+          <li class="level-2"><a href="#the-seven-pathways">The seven pathways</a></li>
           <li class="level-2"><a href="#shared-room-inputs">Shared room inputs</a></li>
           <li class="level-2"><a href="#saved-files-and-safety">Saved files and safety</a></li>
         </ul>
@@ -219,45 +222,53 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#make">Make</a></li><li aria-current="page">Make your own</li></ol></nav>
 <h1 id="make-your-own">Make your own</h1>
-<p>One door for making your own look, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, mask, game, or Wall app, with a step for every
+<p>One door for making your own look, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, mask, game, or Wall app, with a way in for every
 comfort level.</p>
-<p>Every made thing uses the same saved form (<code>crates/lumap-core/src/made/</code>), shares the same room
-inputs, and obeys the same output safety limits (<a href="safety.html">Keeping made things safe</a>). Nothing
-you make can change a live show until you keep it.</p>
-<h2 id="the-seven-steps">The seven steps <a class="heading-link" href="#the-seven-steps" aria-label="Link to: The seven steps"><span aria-hidden="true">#</span></a></h2>
-<p>Each step is shown in plain words, plainest first. You can jump straight to any step, and once you
-make something at one step you can choose <strong>Open at the next step</strong> to carry it forward.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The seven steps"><table class="api-table">
-<thead><tr><th scope="col">Step</th><th scope="col">What you see</th><th scope="col">What you do</th><th scope="col">Kinds</th><th scope="col">Next step</th></tr></thead>
-<tbody>
-<tr><td>1</td><td><a href="01-remix.html">Change one I like</a></td><td>Move three sliders - a minute</td><td>All</td><td>5</td></tr>
-<tr><td>2</td><td><a href="02-describe.html">Say what I want</a></td><td>Tell the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> in plain words - a minute</td><td>All</td><td>5</td></tr>
-<tr><td>3</td><td><a href="03-sentence.html">Fill in a sentence</a></td><td>Choose words to finish a sentence - two minutes</td><td>All</td><td>5</td></tr>
-<tr><td>4</td><td><a href="04-picture.html">Draw or bring a picture</a></td><td>Sketch or bring a picture - two minutes</td><td>Look, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, mask</td><td>5</td></tr>
-<tr><td>5</td><td><a href="05-blocks.html">Build from blocks</a></td><td>Snap simple pieces together - five minutes</td><td>All</td><td>6</td></tr>
-<tr><td>6</td><td><a href="06-write.html">Write the instructions</a></td><td>Edit a small text file - ten minutes</td><td>All</td><td>7</td></tr>
-<tr><td>7</td><td><a href="07-program.html">Bring another program</a></td><td>Connect another program you built - open ended</td><td>All</td><td>-</td></tr>
-</tbody></table></div>
-<p>In quick open (<kbd>Ctrl+K</kbd>), each kind has its own entry: <em>Make a look</em>, <em>Make a room effect</em>,
-<em>Make a mask</em>, <em>Make a game</em>, and <em>Make a Wall app</em>.</p>
-<h2 id="shared-room-inputs">Shared room inputs <a class="heading-link" href="#shared-room-inputs" aria-label="Link to: Shared room inputs"><span aria-hidden="true">#</span></a></h2>
-<p>Every step reads from the same named list of room inputs (<code>RoomInput::fields</code>):</p>
+<p>Every made thing uses one shared saved format, reads from the same room inputs, and obeys the same
+output safety limits (<a href="safety.html">Keeping made things safe</a>). Nothing you make can change a live
+show until you keep it.</p>
+<h2 id="available-today-in-lumap-0171">Available today in lumap 0.17.1 <a class="heading-link" href="#available-today-in-lumap-0171" aria-label="Link to: Available today in lumap 0.17.1"><span aria-hidden="true">#</span></a></h2>
+<p>Three ways to make or customise things are wired in the app today:</p>
 <ul>
-<li><strong>Scan layers</strong>: edges (<code>distance</code>, <code>outward_normal</code>, <code>projectable</code>, <code>anchors</code>), surfaces, and
-depth (<code>relief</code>, <code>occluders</code>) when the room has been scanned.</li>
+<li><strong>Change this</strong> on a <a class="term" data-term="library" href="../design/library.html">Library</a> tile opens quick plain-word remix sliders (<a href="01-remix.html">Change one I like</a>).</li>
+<li><strong>Make your own game</strong> on the Game card builds a playable room game from a sentence (<a class="term" data-term="make-your-own-game" href="../interactive/own-game.html">Make your own game</a>).</li>
+<li><strong>Make your own app</strong> in the Library's <strong><a class="term" data-term="wall-app" href="../design/wall-apps.html">Wall apps</a></strong> shelf builds a Wall app from a sentence (<a href="../interactive/own-app.html">Make your own app</a>).</li>
+</ul>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> the remaining pathways below describe the planned unified Make workflow. Their shared
+file format and safety checks exist underneath, while their dedicated editor screens and quick-open
+commands are not wired yet.</p>
+</div>
+<h2 id="the-seven-pathways">The seven pathways <a class="heading-link" href="#the-seven-pathways" aria-label="Link to: The seven pathways"><span aria-hidden="true">#</span></a></h2>
+<p>Each pathway is shown in plain words, plainest first.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The seven pathways"><table class="api-table">
+<thead><tr><th scope="col">#</th><th scope="col">Pathway</th><th scope="col">What you do</th><th scope="col">Kinds</th><th scope="col">Status in 0.17.1</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><a href="01-remix.html">Change one I like</a></td><td>Move three sliders - a minute</td><td>Looks, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a>, Wall apps</td><td>Available via <strong>Change this</strong></td></tr>
+<tr><td>2</td><td><a href="02-describe.html">Say what I want</a></td><td>Tell the Co-Pilot in plain words - a minute</td><td>All</td><td>Planned (use <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> today)</td></tr>
+<tr><td>3</td><td><a href="03-sentence.html">Fill in a sentence</a></td><td>Choose words to finish a sentence - two minutes</td><td>All</td><td>Games and <a class="term" data-term="wall-app" href="../design/wall-apps.html">Wall apps</a> available today</td></tr>
+<tr><td>4</td><td><a href="04-picture.html">Draw or bring a picture</a></td><td>Sketch or bring a picture - two minutes</td><td>Look, room effect, <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a></td><td>Planned</td></tr>
+<tr><td>5</td><td><a href="05-blocks.html">Build from blocks</a></td><td>Snap simple pieces together - five minutes</td><td>All</td><td>Planned</td></tr>
+<tr><td>6</td><td><a href="06-write.html">Write the instructions</a></td><td>Edit a small text file - ten minutes</td><td>All</td><td>Planned</td></tr>
+<tr><td>7</td><td><a href="07-program.html">Bring another program</a></td><td>Connect another program you built - open ended</td><td>All</td><td>Available via <a href="../developers/build-on-lumap.html">developer kits</a></td></tr>
+</tbody></table></div>
+<h2 id="shared-room-inputs">Shared room inputs <a class="heading-link" href="#shared-room-inputs" aria-label="Link to: Shared room inputs"><span aria-hidden="true">#</span></a></h2>
+<p>Made things read from one shared list of room inputs:</p>
+<ul>
+<li><strong>Scan layers</strong>: edges (distance, outward direction, projectable wall area, and anchors),
+surfaces, and depth (<a class="term" data-term="relief" href="../rig/scan.html#what-it-found">relief</a> and occluders) when the room has been scanned.</li>
 <li><strong>People and hands</strong>: silhouettes and hand positions when camera tracking is allowed.</li>
 <li><strong>Lamps</strong>: placed controllers and lamps (position and colour).</li>
 <li><strong>Music</strong>: loudness and beats from the show's music or system sound.</li>
 <li><strong>Time and mood</strong>: time of day and the <a class="term" data-term="companion" href="../interactive/companion.html">companion</a>'s mood.</li>
 </ul>
-<p>A made thing with no scan or no lamps still draws something useful, and its tile states plainly
-what it needs or what makes it better (<code>MadeThing::needs</code> and <code>MadeThing::better_with</code>).</p>
+<p>A made thing with no scan or no lamps still draws something useful, and states plainly what it
+needs or what makes it better.</p>
 <h2 id="saved-files-and-safety">Saved files and safety <a class="heading-link" href="#saved-files-and-safety" aria-label="Link to: Saved files and safety"><span aria-hidden="true">#</span></a></h2>
 <p>Each made thing lives in its own folder with <code>thing.toml</code>, <code>tile.png</code> (taken from the wall), and
 optional images in <code>assets/</code> (<code>png</code>, <code>jpg</code>, <code>jpeg</code>, or <code>webp</code> only). Drafts keep up to 64 undo
 steps and stay separate from a live show until you keep them.</p>
 <p>Every made or shared thing passes through the locked limits in <a href="safety.html">Keeping made things safe</a>:
-at most 3 flashes a second, large-area white cap (<code>0.85</code>), eye patches always on, and an 8 ms
+at most 3 flashes a second, a large-area white cap (<code>0.85</code>), eye patches always on, and an 8 ms
 frame-time guard.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -267,9 +278,10 @@ frame-time guard.</p>
             <li><a href="../design/room-effects.html">Room effects</a><span>Light, snow, water and shadows that follow the real shape of the room.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="../perform/when-something-fails.html"><span>Previous</span>When something fails in a show</a>
             <a class="next" rel="next" href="01-remix.html"><span>Next</span>Change one I like</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/index.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Make%20your%20own&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2Findex.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/index.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Make%20your%20own&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2Findex.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -278,7 +290,7 @@ frame-time guard.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

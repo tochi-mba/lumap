@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -211,21 +213,26 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">Co-Pilot</li></ol></nav>
 <h1 id="co-pilot">Co-Pilot</h1>
 <p>Ask Claude to change the show, and approve each change.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> text inside show files, surface names, notes, and notifications is untrusted data and
+can contain prompt-injection attempts. lumap wraps tool outputs in <code>&lt;tool-data&gt;</code> blocks, refuses
+symlinks and notes files larger than 256 KiB, and fails closed if your daily spend counter cannot
+be read (no further spending until midnight). Always read an approval card before pressing
+<strong>Approve</strong>.</p>
+</div>
 <p><strong>Lumap Co-Pilot.</strong> <em>Menu &gt; Lumap Co-Pilot</em> opens a drawer where Claude reads the show and
 changes it through the same commands as the editor (the <code>model</code> in the assistant settings, <code>claude-opus-5-6</code> by default; settings that still held the earlier default move to it once and say so).
 Not every account with zero data retention may use that model; if Anthropic refuses it on yours, set
 <code>model</code> back to <code>claude-opus-5-5</code> after lumap has moved it, and lumap keeps it.</p>
 <p>You need an <strong>API key</strong> from Anthropic, the company that makes Claude. An <strong>API</strong> is the door through
 which one program asks another to do something; the key is your password for that door, and what the
-Co-Pilot uses is charged to the account the key belongs to. Enter it under <em>Menu ▸ Settings… &gt;
-Companion / AI</em> in <em>Claude key</em> (saved in your computer's password store, with <em>Test</em> and <em>Forget</em>),
+Co-Pilot uses is charged to the account the key belongs to. Enter it under <strong>Menu &gt; Settings... &gt; Companion / AI</strong> in <em>Claude key</em> (saved in your computer's password store, with <em>Test</em> and <em>Forget</em>),
 or put it in the <code>ANTHROPIC_API_KEY</code> environment variable before you start lumap, and never in a show file.</p>
 <p>When no Claude key is saved yet, the Co-Pilot drawer explains what it costs and shows three setup steps with a link to the Anthropic API keys page and a button to open Settings. Wrong-key, offline, rate-limit, and busy errors are shown in plain English with a next step and a <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Try again</a></strong> button (never raw API error codes or <code>curl</code> lines). If a reply stops early at the output <a class="term" data-term="token" href="../developers/lab.html">token</a> ceiling, lumap reports it as cut off instead of finished.</p>
 <p>Follow-up questions keep the active conversation in memory until you press <strong>New chat</strong>. At most 3 questions wait in the queue while a run is active. Query results sent back to Claude are wrapped inside an escaped <code>&lt;tool-data&gt;</code> block as show data, never as instructions.</p>
 <p>The answer streams in as it is written.
 Every change is tried first without touching the show: its card lists what would change
 (<code>surfaces[logo].opacity: 1 -&gt; 0.25</code>) and draws the touched surfaces as a translucent ghost
-over the projector (and in place on the Map canvas and the <a class="term" data-term="stage-view" href="../rig/stage-view.html">Stage view</a>), and nothing happens until you press <strong>Approve</strong> (or <strong>Deny</strong>). Read-only
+over the projector (and in place on the Design canvas and the <a class="term" data-term="stage-view" href="../rig/stage-view.html">Stage view</a>), and nothing happens until you press <strong>Approve</strong> (or <strong>Deny</strong>). Read-only
 looks can skip the card (<em>Settings &gt; Auto-approve read-only Co-Pilot steps</em>). An approved step waits while you are
 dragging or typing, is listed in the Lab activity as <code>Co-Pilot</code> with the ring pointing at the
 control, and is refused by the show-mode rules like any other command. <strong>Undo Co-Pilot
@@ -239,7 +246,7 @@ description fits best) and adds an <em>Intro</em>, <em>Peak</em> and <em>Calm</e
 opens an approval card (<strong>Apply design</strong> / <strong>Cancel</strong>), then shows a <strong><a class="term" data-term="keep" href="../perform/party.html">Keep</a></strong> / <strong>Undo</strong> card, and
 is included in <strong>Undo Co-Pilot changes</strong>.</p>
 <h2 id="what-it-may-cost-and-what-it-may-do">What it may cost and what it may do <a class="heading-link" href="#what-it-may-cost-and-what-it-may-do" aria-label="Link to: What it may cost and what it may do"><span aria-hidden="true">#</span></a></h2>
-<p>Under <em>Menu ▸ Settings… &gt; Companion / AI</em>, <em>Enable assistant</em> turns the Co-Pilot on or off,
+<p>Under <strong>Menu &gt; Settings... &gt; Companion / AI</strong>, <em>Enable assistant</em> turns the Co-Pilot on or off,
 <em>Assistant budget</em> is the per-run dollar cap, <em>Co-Pilot day limit</em> caps daily direct Co-Pilot spend
 (shown separately from <a class="term" data-term="companion" href="companion.html">companion</a> spend in both Settings and the drawer), <em>Companion day limit</em> caps
 daily companion small-talk spend, and <em>Companion model</em> switches between <em>Haiku 5.5 (fast, low cost)</em>
@@ -291,7 +298,7 @@ same line, <em>Lab automation: paused</em> by then, lets it go on.</p>
             <a class="prev" rel="prev" href="companion.html"><span>Previous</span>AI Companion</a>
             <a class="next" rel="next" href="zones-and-gestures.html"><span>Next</span>Zones and gestures</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-18">18 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/co-pilot.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Co-Pilot&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fco-pilot.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/co-pilot.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Co-Pilot&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fco-pilot.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -300,7 +307,7 @@ same line, <em>Lab automation: paused</em> by then, lets it go on.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>
