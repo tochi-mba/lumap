@@ -78,6 +78,7 @@ jobs:
           ./target/debug/xtask check-em-dashes
           ./target/debug/xtask check-platforms
           ./target/debug/xtask check-docs
+          ./target/debug/xtask check-shelf
           ./target/debug/xtask check-platforms-isolation
           ./target/debug/xtask check-prints
           ./target/debug/xtask check-secrets

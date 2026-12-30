@@ -410,7 +410,6 @@ pub fn draw_identify(
 
 /// The size of the identify name: a sixth of the window's height, made smaller so a long name
 /// still fits inside the coloured frame (a proportional letter is about 0.6 of an em wide).
-#[allow(clippy::cast_precision_loss)]
 fn identify_text_size(rect: Rect, id: &str) -> f32 {
     let letters = id.chars().count().max(1) as f32;
     let by_width = (rect.width() - 48.0).max(0.0) / (letters * 0.6);

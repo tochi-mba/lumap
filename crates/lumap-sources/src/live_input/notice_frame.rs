@@ -86,7 +86,6 @@ pub struct Layout {
 /// The layout for a picture `pw` by `ph` on a band `band` pixels tall.
 #[must_use]
 pub fn layout(pw: u32, ph: u32, band: u32, look: &PictureFrame) -> Layout {
-    #[allow(clippy::cast_precision_loss)]
     let (band, aspect) = (band as f32, pw.max(1) as f32 / ph.max(1) as f32);
     let (lo, hi) = PICTURE_SCALE_RANGE;
     let scale = if look.picture_scale.is_finite() {
@@ -148,7 +147,6 @@ pub fn layout(pw: u32, ph: u32, band: u32, look: &PictureFrame) -> Layout {
         h: outer_h,
         r: mat.r + frame_w,
     };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let width = (outer_w + 2.0 * glow).ceil().max(1.0) as u32;
     Layout {
         width,
@@ -245,14 +243,12 @@ pub fn paint(
     };
     let pic = l.picture;
     for y in 0..height {
-        #[allow(clippy::cast_precision_loss)]
         let py = y as f32 + 0.5;
         for x in 0..l.width {
             let px = x0 + i64::from(x);
             if px < 0 || px >= i64::from(width) {
                 continue;
             }
-            #[allow(clippy::cast_precision_loss)]
             let fx = x as f32 + 0.5;
             let (mut colour, mut alpha) = ([0.0_f32; 3], 0.0_f32);
             if let Some((outer, mat, frame_rgb, mat_rgb)) = framed {
@@ -278,7 +274,6 @@ pub fn paint(
             if alpha <= 0.0 {
                 continue;
             }
-            #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
             let i = ((y * width) as usize + px as usize) * 4;
             put(i, colour, alpha);
         }
@@ -293,14 +288,11 @@ fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 /// sampled smoothly from `frame`.
 fn sample(frame: &Frame, pic: &Rect, px: f32, py: f32, cap: &[u8; 256]) -> ([f32; 3], f32) {
     let (w, h) = (frame.width.max(1), frame.height.max(1));
-    #[allow(clippy::cast_precision_loss)]
     let (fw, fh) = (w as f32, h as f32);
     let u = ((px - pic.x) / pic.w.max(1e-3) * fw - 0.5).clamp(0.0, fw - 1.0);
     let v = ((py - pic.y) / pic.h.max(1e-3) * fh - 0.5).clamp(0.0, fh - 1.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (x0, y0) = (u.floor() as u32, v.floor() as u32);
     let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
-    #[allow(clippy::cast_precision_loss)]
     let (tx, ty) = (u - x0 as f32, v - y0 as f32);
     let at = |x: u32, y: u32, k: usize| -> f32 {
         frame
@@ -314,13 +306,12 @@ fn sample(frame: &Frame, pic: &Rect, px: f32, py: f32, cap: &[u8; 256]) -> ([f32
         let bottom = at(x0, y1, k) + (at(x1, y1, k) - at(x0, y1, k)) * tx;
         *o = top + (bottom - top) * ty;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let rgb = [0, 1, 2].map(|k| f32::from(cap[out[k].round().clamp(0.0, 255.0) as usize]) / 255.0);
     (rgb, out[3] / 255.0)
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::cast_precision_loss, clippy::float_cmp)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
     use crate::sequence::Clip;

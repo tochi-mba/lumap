@@ -29,7 +29,6 @@ const WAIT_LISTENING: &str = "Wait until lumap has listened to the songs";
 /// Label for the follow-music checkbox, honest when music exceeds [`MAX_SECONDS`].
 fn music_length_label(music_whole: f64) -> String {
     if music_whole > MAX_SECONDS {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let mins = (MAX_SECONDS / 60.0).round() as u32;
         format!(
             "The first {mins} minutes (the music is {})",
@@ -135,7 +134,6 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
             );
         }
         if let Some(pos) = playing_pos {
-            #[allow(clippy::cast_possible_truncation)]
             let frac = if total_secs > 0.05 {
                 (pos / total_secs).clamp(0.0, 1.0) as f32
             } else {

@@ -219,6 +219,16 @@ pub fn installer_path(dir: &Path, pending: &Pending) -> PathBuf {
     dir.join(&pending.installer_name)
 }
 
+fn verify_expected_size(path: &Path, expected: u64) -> Result<(), String> {
+    if expected > 0 {
+        let actual = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+        if actual != expected {
+            return Err("The download did not arrive whole. Nothing was installed.".into());
+        }
+    }
+    Ok(())
+}
+
 /// Downloads the installer and its checksum into `dir`, verifies them stream-wise, and leaves
 /// only the verified installer behind. A verified installer already there is reused.
 ///
@@ -231,6 +241,24 @@ pub fn download(
     pending: &Pending,
     dir: &Path,
 ) -> Result<(PathBuf, String), String> {
+    download_for(fetcher, pending, dir, Version::running())
+}
+
+/// Same as [`download`], checking `pending.version()` is strictly newer than `current` when
+/// `current` is `Some`.
+pub fn download_for(
+    fetcher: &dyn Fetcher,
+    pending: &Pending,
+    dir: &Path,
+    current: Option<Version>,
+) -> Result<(PathBuf, String), String> {
+    if let Some(cur) = current {
+        if pending.version().is_none_or(|v| v <= cur) {
+            return Err(
+                "This update is older than the lumap you have. Nothing was installed.".into(),
+            );
+        }
+    }
     if !is_safe_installer_name(&pending.installer_name) {
         return Err("the installer filename is invalid".into());
     }
@@ -243,8 +271,10 @@ pub fn download(
     let checksum = fetcher.text(&pending.checksum_url)?;
     let target = installer_path(dir, pending);
     if target.is_file() {
-        if let Ok(hash) = verify_sha256_file(&target, &checksum, &pending.installer_name) {
-            return Ok((target, hash));
+        if verify_expected_size(&target, pending.size).is_ok() {
+            if let Ok(hash) = verify_sha256_file(&target, &checksum, &pending.installer_name) {
+                return Ok((target, hash));
+            }
         }
         let _ = std::fs::remove_file(&target);
     }
@@ -252,6 +282,7 @@ pub fn download(
     let result = fetcher
         .download(&pending.installer_url, &part)
         .and_then(|()| {
+            verify_expected_size(&part, pending.size)?;
             let hash = verify_sha256_file(&part, &checksum, &pending.installer_name)?;
             std::fs::rename(&part, &target).map_err(|e| e.to_string())?;
             Ok((target.clone(), hash))
@@ -343,18 +374,25 @@ impl Worker {
         });
     }
 
-    /// Starts a download unless a job is running.
+    /// Starts a download unless a job is running, enforcing anti-downgrade against
+    /// [`Version::running`].
     pub fn start_download(&mut self, pending: Pending, dir: PathBuf) {
+        self.start_download_for(pending, dir, Version::running());
+    }
+
+    /// Starts a download unless a job is running, enforcing anti-downgrade against `current`.
+    pub fn start_download_for(&mut self, pending: Pending, dir: PathBuf, current: Option<Version>) {
         if self.busy {
             return;
         }
         self.busy = true;
         let (tx, fetcher) = (self.tx.clone(), Arc::clone(&self.fetcher));
         self.spawn(move || {
-            let _ = tx.send(Event::Downloaded(download(
+            let _ = tx.send(Event::Downloaded(download_for(
                 fetcher.as_ref(),
                 &pending,
                 &dir,
+                current,
             )));
         });
     }
@@ -470,7 +508,7 @@ mod tests {
         let body = b"installer".to_vec();
         fake.files.lock().unwrap().insert(EXE.into(), body.clone());
         assert!(
-            download(&fake, &pending(), dir.path())
+            download_for(&fake, &pending(), dir.path(), Some(Version(0, 3, 0)))
                 .unwrap_err()
                 .contains("404"),
             "no checksum yet"
@@ -480,7 +518,8 @@ mod tests {
             Ok(format!("{}  lumap-Setup-0.4.0.exe\n", sha256_hex(&body))),
         );
 
-        let (path, hash) = download(&fake, &pending(), dir.path()).unwrap();
+        let (path, hash) =
+            download_for(&fake, &pending(), dir.path(), Some(Version(0, 3, 0))).unwrap();
         assert_eq!(path, dir.path().join("lumap-Setup-0.4.0.exe"));
         assert_eq!(hash, sha256_hex(&body));
         assert_eq!(std::fs::read(&path).unwrap(), body);
@@ -488,7 +527,7 @@ mod tests {
         assert_eq!(*fake.downloads.lock().unwrap(), 1);
 
         assert_eq!(
-            download(&fake, &pending(), dir.path()).unwrap(),
+            download_for(&fake, &pending(), dir.path(), Some(Version(0, 3, 0))).unwrap(),
             (path.clone(), hash)
         );
         assert_eq!(
@@ -498,7 +537,7 @@ mod tests {
         );
 
         std::fs::write(&path, b"tampered").unwrap();
-        download(&fake, &pending(), dir.path()).unwrap();
+        download_for(&fake, &pending(), dir.path(), Some(Version(0, 3, 0))).unwrap();
         assert_eq!(
             std::fs::read(&path).unwrap(),
             body,
@@ -510,16 +549,18 @@ mod tests {
             installer_name: "../evil.exe".into(),
             ..pending()
         };
-        assert!(download(&fake, &traversal, dir.path())
-            .unwrap_err()
-            .contains("filename is invalid"));
+        assert!(
+            download_for(&fake, &traversal, dir.path(), Some(Version(0, 3, 0)))
+                .unwrap_err()
+                .contains("filename is invalid")
+        );
 
         fake.files
             .lock()
             .unwrap()
             .insert(EXE.into(), b"wrong".to_vec());
         std::fs::remove_file(&path).unwrap();
-        let err = download(&fake, &pending(), dir.path()).unwrap_err();
+        let err = download_for(&fake, &pending(), dir.path(), Some(Version(0, 3, 0))).unwrap_err();
         assert!(err.contains("does not match"), "{err}");
         assert!(!path.exists());
         assert!(!dir.path().join("lumap-Setup-0.4.0.exe.part").exists());
@@ -528,9 +569,11 @@ mod tests {
             installer_url: "https://evil.example/x.exe".into(),
             ..pending()
         };
-        assert!(download(&fake, &foreign, dir.path())
-            .unwrap_err()
-            .contains("not hosted"));
+        assert!(
+            download_for(&fake, &foreign, dir.path(), Some(Version(0, 3, 0)))
+                .unwrap_err()
+                .contains("not hosted")
+        );
 
         std::fs::write(dir.path().join("lumap-Setup-0.3.0.exe"), b"old").unwrap();
         std::fs::write(dir.path().join("keep.txt"), b"x").unwrap();
@@ -714,11 +757,48 @@ mod tests {
                 ..pending()
             },
         ] {
-            let err = download(&fake, &p, dir.path()).unwrap_err();
+            let err = download_for(&fake, &p, dir.path(), Some(Version(0, 3, 0))).unwrap_err();
             assert!(err.contains("not hosted"), "{err}");
         }
         assert_eq!(*fake.downloads.lock().unwrap(), 0);
         assert!(!dir.path().join("lumap-Setup-0.4.0.exe").exists());
+    }
+
+    #[test]
+    fn download_refuses_file_whose_size_does_not_match_offer() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        let short = b"installe".to_vec();
+        fake.files.lock().unwrap().insert(EXE.into(), short.clone());
+        fake.texts.lock().unwrap().insert(
+            SHA.into(),
+            Ok(format!("{}  lumap-Setup-0.4.0.exe\n", sha256_hex(&short))),
+        );
+        let sized = Pending {
+            size: 9,
+            ..pending()
+        };
+        let err = download_for(&fake, &sized, dir.path(), Some(Version(0, 3, 0))).unwrap_err();
+        assert!(err.contains("did not arrive whole"), "{err}");
+        assert!(!dir.path().join("lumap-Setup-0.4.0.exe").exists());
+        assert!(!dir.path().join("lumap-Setup-0.4.0.exe.part").exists());
+    }
+
+    #[test]
+    fn download_refuses_downgrade_or_same_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::default();
+        for current in [Version(0, 4, 0), Version(0, 5, 0)] {
+            let err = download_for(&fake, &pending(), dir.path(), Some(current)).unwrap_err();
+            assert!(err.contains("older than the lumap you have"), "{err}");
+        }
+        let unparsed = Pending {
+            version: String::new(),
+            ..pending()
+        };
+        let err = download_for(&fake, &unparsed, dir.path(), Some(Version(0, 1, 0))).unwrap_err();
+        assert!(err.contains("older than the lumap you have"), "{err}");
+        assert_eq!(*fake.downloads.lock().unwrap(), 0);
     }
 
     #[test]

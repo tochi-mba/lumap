@@ -165,18 +165,45 @@ fn placing_is_off_in_a_show_and_the_button_says_why() {
     let mut t = Table::with(vec![gyro(0), gyro(1)], &[1]);
     t.editor().show_mode = true;
     settle(&mut t.h);
-    // The panel may be put away while live; where the button is drawn it is off.
-    let button = t.h.query_by_label(&place_label("Pad 2")).map(|b| {
-        b.hover();
-        b.accesskit_node().is_disabled()
-    });
-    if let Some(off) = button {
-        assert!(off);
-        t.h.run_steps(6);
-        assert!(t.says(OFF_IN_A_SHOW));
-    }
     assert!(!t.editor().start_placing_all());
     assert_eq!(t.h.state().editor.status, OFF_IN_A_SHOW);
+
+    let mut card_editor = Editor::new(demo_project(), None);
+    let lamp_id = t.pads[1].id();
+    card_editor.set_pads_at(&t.pads, t.now);
+    assert!(card_editor.bind_pad_role(&lamp_id, ControllerRole::RoomLamp));
+    card_editor.set_pads_at(&t.pads, t.now + Duration::from_millis(10));
+    card_editor.show_mode = true;
+    let pad = card_editor
+        .game
+        .pads
+        .pads
+        .iter()
+        .find(|p| p.id == lamp_id)
+        .cloned()
+        .unwrap();
+    let label = place_label(&pad.label);
+    let actions = crate::editor::panels::Actions::default();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(360.0, 220.0))
+        .build_ui_state(
+            move |ui, (ed, act): &mut (Editor, crate::editor::panels::Actions)| {
+                if ui.ctx().cumulative_frame_nr() == 0 {
+                    crate::theme::apply(ui.ctx());
+                }
+                crate::editor::panels::steps::pad_card::card(ui, ed, act, &pad, false);
+            },
+            (card_editor, actions),
+        );
+    h.run_steps(2);
+    let btn = h.get_by_label(&label);
+    assert!(btn.accesskit_node().is_disabled());
+    btn.hover();
+    h.run_steps(6);
+    assert!(h
+        .query_all_by_label_contains(OFF_IN_A_SHOW)
+        .next()
+        .is_some());
 }
 
 #[test]

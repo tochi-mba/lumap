@@ -349,8 +349,15 @@ pub(super) fn companion_view_response(
         }
         r
     };
-    if let Ok(h) = tiny_http::Header::from_bytes("Cache-Control", "no-store") {
-        response = response.with_header(h);
+    for (name, value) in [
+        ("Cache-Control", "no-store"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+        ("Referrer-Policy", "no-referrer"),
+    ] {
+        if let Ok(h) = tiny_http::Header::from_bytes(name, value) {
+            response = response.with_header(h);
+        }
     }
     response
 }

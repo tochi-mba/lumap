@@ -785,7 +785,6 @@ fn level_bar(ui: &mut egui::Ui, level: f64) {
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, crate::theme::LINE);
     let mut lit = rect;
-    #[allow(clippy::cast_possible_truncation)]
     lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
     painter.rect_filled(lit, 2.0, crate::theme::MUTED);
     response.on_hover_text(format!("Level {:.0} %", level * 100.0));

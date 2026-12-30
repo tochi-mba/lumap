@@ -74,7 +74,6 @@ impl RoomLightReading {
         let lo = samples.len() / 10;
         let hi = (samples.len() * 9 / 10).max(lo + 1).min(samples.len());
         let sum: f32 = samples[lo..hi].iter().sum();
-        #[allow(clippy::cast_precision_loss)]
         let mean = (sum / (hi - lo) as f32).clamp(0.0, 1.0);
         Self {
             luma: mean,
@@ -206,7 +205,6 @@ impl LightAdaptation {
             light[2] = (light[2] * b_warm).clamp(0.0, 1.0);
             // The alpha only grows when the light needs it to; dimmed light darkens the colour.
             let out_a = a.max(light[0]).max(light[1]).max(light[2]);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 px[0] = (light[0] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;
                 px[1] = (light[1] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;

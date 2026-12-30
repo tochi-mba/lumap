@@ -17,14 +17,14 @@ use std::time::Duration;
 const CHECKING_WORDS: &str = "Checking what this scan can measure...";
 
 /// Shows the cached trust verdict and camera lens note for `scan` without recomputing each frame.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, show_mode: bool, actions: &mut Actions) {
     let trust = scan.trust();
     let lens = scan.lens_outcome();
     draw(ui, &trust, &lens, &scan.projector, show_mode, actions);
 }
 
-/// Non-blocking version of [`show`] for live UI panels: returns flat-wall and sparse answers on
+/// Non-blocking version of `show` for live UI panels: returns flat-wall and sparse answers on
 /// frame one, and asks `scan.poll_trust()` to run full face-and-edge checks off the render thread.
 pub(super) fn show_async(
     ui: &mut egui::Ui,

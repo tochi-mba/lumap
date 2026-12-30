@@ -329,7 +329,6 @@ fn live_view(ui: &mut egui::Ui, pad: &PadView, dz: f32) {
     stick(rect.min + Vec2::new(20.0, 20.0), s.left_x, s.left_y);
     stick(rect.min + Vec2::new(60.0, 20.0), s.right_x, s.right_y);
     for (i, v) in [s.lt, s.rt].into_iter().enumerate() {
-        #[allow(clippy::cast_precision_loss)]
         let x0 = rect.min.x + 90.0 + i as f32 * 44.0;
         let bar = Rect::from_min_size(Pos2::new(x0, rect.min.y + 14.0), Vec2::new(38.0, 12.0));
         p.rect(

@@ -99,7 +99,9 @@ dbg_macro = "warn"
 todo = "warn"
 print_stdout = "warn"
 print_stderr = "warn"
-# Pedantic lints that fight idiomatic graphics code.
+# Pedantic lints that fight idiomatic graphics code. Because these four are allowed across the
+# whole workspace (and every crate inherits `[lints] workspace = true`), items do not need their
+# own `#[allow(clippy::cast_...)]` attributes.
 cast_precision_loss = "allow"
 cast_possible_truncation = "allow"
 cast_sign_loss = "allow"

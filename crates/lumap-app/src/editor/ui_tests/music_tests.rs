@@ -426,7 +426,6 @@ fn strip_point(h: &mut Harness<'static, LumapApp>, at: f64) -> egui::Pos2 {
         .next()
         .unwrap()
         .rect();
-    #[allow(clippy::cast_possible_truncation)]
     let x = rect.left() + rect.width() * (at / 60.0) as f32;
     egui::pos2(x, rect.center().y)
 }

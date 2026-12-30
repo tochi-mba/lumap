@@ -217,9 +217,7 @@ fn eye_ties_best(
     let Some(cam_pt) = eye.map.reading(mpx, mpy) else {
         return false;
     };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let cx = cam_pt.x.floor().clamp(0.0, f64::from(eye.corr.cam_w - 1)) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let cy = cam_pt.y.floor().clamp(0.0, f64::from(eye.corr.cam_h - 1)) as u32;
     let c_idx = cy as usize * eye.corr.cam_w as usize + cx as usize;
     let white = eye.white.at(i64::from(cx), i64::from(cy));
@@ -248,9 +246,7 @@ pub fn spot_coverage_quality(scan: &ScanData, camera: &str, norm_pos: Vec2) -> f
     let u = norm_pos.x.clamp(0.0, 1.0);
     let v = norm_pos.y.clamp(0.0, 1.0);
     if let Some(merged) = scan.merged() {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let px = (u * f64::from(merged.proj_w.saturating_sub(1))).round() as u32;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let py = (v * f64::from(merged.proj_h.saturating_sub(1))).round() as u32;
         let radius = (merged.proj_w / scan.corr.cam_w.max(1))
             .max(merged.proj_h / scan.corr.cam_h.max(1))
@@ -289,9 +285,7 @@ pub fn spot_coverage_quality(scan: &ScanData, camera: &str, norm_pos: Vec2) -> f
         return 0.0;
     };
     let corr = eye.corr;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let cx = (u * f64::from(corr.cam_w.saturating_sub(1))).round() as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let cy = (v * f64::from(corr.cam_h.saturating_sub(1))).round() as u32;
     let idx = cy as usize * corr.cam_w as usize + cx as usize;
     corr.confidence

@@ -6,10 +6,11 @@
 //! limit that had a tenth of a cent left. So before sending, the most the request could cost is
 //! worked out: its input counted high (three characters to a token, priced as a prompt-cache
 //! write, the dearest way input is billed, and each picture by its size) plus `max_tokens` of
-//! output, at the model's prices from [`price_per_million`]. `max_tokens` is lowered until
+//! output, at the model's prices from [`model_price_for_prompt`]. `max_tokens` is lowered until
 //! that worst case fits; when even [`SMALLEST_ANSWER_TOKENS`] does not, nothing is sent.
 
-use super::assistant_loop::{model_price, price_per_million, TurnMessage};
+use super::assistant_loop::TurnMessage;
+use super::assistant_prices::model_price_for_prompt;
 use serde_json::Value;
 
 /// Characters per token assumed for the worst case: fewer than the usual four, so the input is
@@ -55,7 +56,7 @@ pub fn input_tokens(system: &str, messages: &[TurnMessage], tools: &[Value]) -> 
 #[must_use]
 pub fn worst_input_usd(model: &str, input_tokens: u64) -> f64 {
     // Every input token written to the cache: the dearest way input is billed.
-    input_tokens as f64 * model_price(model).cache_write / 1_000_000.0
+    input_tokens as f64 * model_price_for_prompt(model, input_tokens).cache_write / 1_000_000.0
 }
 
 /// The `max_tokens` a request on `model` with `input_tokens` of input may ask for so its worst
@@ -74,15 +75,13 @@ pub fn sized_max_tokens(
     if room.is_nan() || room <= 0.0 {
         return None;
     }
-    let (_, out_per_m) = price_per_million(model);
+    let out_per_m = model_price_for_prompt(model, input_tokens).output;
     let affordable = (room * 1_000_000.0 / out_per_m).floor();
     let chosen = if affordable >= f64::from(configured) {
         configured
     } else {
         // Below `configured`, which is a u32, so it fits.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let affordable = affordable as u32;
-        affordable
+        affordable as u32
     };
     (chosen >= floor).then_some(chosen)
 }
@@ -149,5 +148,28 @@ mod tests {
         // 30 + 300 + 4 ("user") characters, a third of that, and 2 000 for the picture.
         assert_eq!(tokens, 112 + 2_000);
         assert!(too_little_sentence(-1.0).starts_with("Only $0.0000 is left"));
+    }
+
+    #[test]
+    fn haiku_5_long_prompts_budget_at_the_higher_tier() {
+        let short_in = worst_input_usd("claude-haiku-5-5", 100_000);
+        let long_in = worst_input_usd("claude-haiku-5-5", 100_001);
+        assert!((short_in - 0.0125).abs() < 1e-12, "{short_in}");
+        assert!(
+            (long_in - (100_001.0 * 0.625 / 1_000_000.0)).abs() < 1e-12,
+            "{long_in}"
+        );
+
+        // With $0.05 left, 100k tokens fits comfortably; 100,001 tokens crosses the 5x tier.
+        assert!(sized_max_tokens("claude-haiku-5-5", 4_000, 100_000, 0.05).is_some());
+        assert_eq!(
+            sized_max_tokens("claude-haiku-5-5", 4_000, 100_001, 0.05),
+            None
+        );
+
+        // With $0.067 left, output fits under the $0.067 ceiling at the 5x tier.
+        let sized = sized_max_tokens("claude-haiku-5-5", 2_000, 100_001, 0.067).unwrap();
+        let worst = long_in + f64::from(sized) * 2.50 / 1_000_000.0;
+        assert!(worst <= 0.067 + 1e-12, "{worst}");
     }
 }

@@ -102,7 +102,6 @@ impl LampPad {
     }
 
     /// Writes `/game/lamp/<n>/...`. `None`: unknown address. `Some(false)`: a wrong value.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn apply(&mut self, rest: &[&str], value: &ParamValue, room: [u8; 3]) -> Option<bool> {
         match rest {
             ["follow"] => Some(

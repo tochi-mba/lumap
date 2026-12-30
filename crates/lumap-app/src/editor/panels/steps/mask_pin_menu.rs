@@ -182,7 +182,6 @@ fn jump(ctx: &egui::Context, editor: &mut Editor, id: &str, name: &str) {
     };
     let at = surface.warp.uv_to_output(pin.at);
     let output = surface.output.clone();
-    #[allow(clippy::cast_possible_truncation)]
     let point = [at.x as f32, at.y as f32];
     ctx.data_mut(|d| d.insert_temp(jump_id(), (output, point)));
     editor.selection = Selection::Surface {

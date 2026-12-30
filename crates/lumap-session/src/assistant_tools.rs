@@ -588,13 +588,13 @@ pub fn notes_path(project_path: Option<&Path>) -> Option<PathBuf> {
     Some(dir.join(format!("{stem}.assistant")).join("notes.md"))
 }
 
-/// Loads saved `<show>.assistant/notes.md` text (empty string when absent).
+/// Loads saved `<show>.assistant/notes.md` text (empty string when absent or oversized).
 #[must_use]
 pub fn load_notes(project_path: Option<&Path>) -> String {
     let Some(path) = notes_path(project_path) else {
         return String::new();
     };
-    std::fs::read_to_string(path).unwrap_or_default()
+    crate::assistant_notes::read_bounded_text(&path).unwrap_or_default()
 }
 
 /// Appends one note line to `<show>.assistant/notes.md` and returns the written file path.

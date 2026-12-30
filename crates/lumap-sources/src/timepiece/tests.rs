@@ -32,7 +32,6 @@ fn wide_digits_fill_a_wide_picture_and_are_not_squashed() {
     let (mut x0, mut x1, mut y0, mut y1) = (u32::MAX, 0, u32::MAX, 0);
     for (i, p) in f.rgba.chunks(4).enumerate() {
         if p[3] > 0 {
-            #[allow(clippy::cast_possible_truncation)]
             let (x, y) = (i as u32 % f.width, i as u32 / f.width);
             (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
         }
@@ -80,7 +79,6 @@ fn a_glow_surrounds_the_strokes_and_never_outshines_them() {
 
 /// Alpha at a point given in units of the picture's side.
 fn lit(f: &Frame, x: f64, y: f64) -> u8 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (px, py) = (
         (x * f64::from(f.width)) as u32,
         (y * f64::from(f.height)) as u32,

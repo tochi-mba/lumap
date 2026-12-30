@@ -2,11 +2,7 @@
 //! motion blur frames, lens distortion, a leaning/squashed projector, stray corners, and a
 //! standing-still fallback.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
+#![allow(clippy::unwrap_used)]
 
 use super::*;
 use crate::carry_tags::{CarrySession, MAX_KEPT_VIEWS, MAX_POINTS_PER_VIEW, ONE_PLACE_ONLY_LINE};

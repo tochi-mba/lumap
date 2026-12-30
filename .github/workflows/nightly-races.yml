@@ -181,6 +181,10 @@ jobs:
           set -euo pipefail
           python3 -c '
           import glob, json, os
+          def sanitize_md(s, limit=180):
+              s = str(s).replace("\r", " ").replace("\n", " ").replace("\t", " ")
+              s = s.replace("`", "").replace("<", "").replace(">", "")
+              return s[:limit].replace("|", "\\|")
           rows = []
           leaks_by_os = {}
           for path in sorted(glob.glob("reports/races-*.json")):
@@ -200,9 +204,9 @@ jobs:
               lines.append("| OS | Test | Failures | Panic line |")
               lines.append("| --- | --- | --- | --- |")
               for r in sorted(rows, key=lambda x: (-x["count"], x["os"], x["test"])):
-                  panic = r["panic"].replace("|", "\\|")[:180]
-                  r_os = r["os"]
-                  r_test = r["test"]
+                  panic = sanitize_md(r["panic"], 180)
+                  r_os = sanitize_md(r["os"], 40)
+                  r_test = sanitize_md(r["test"], 200)
                   r_count = r["count"]
                   lines.append(f"| {r_os} | `{r_test}` | {r_count} | `{panic}` |")
           else:
@@ -212,9 +216,9 @@ jobs:
               lines.append("## Leaky tests")
               for os_name, names in sorted(leaks_by_os.items()):
                   lines.append("")
-                  lines.append(f"### {os_name} ({len(names)})")
+                  lines.append(f"### {sanitize_md(os_name, 40)} ({len(names)})")
                   for n in names:
-                      lines.append(f"- `{n}`")
+                      lines.append(f"- `{sanitize_md(n, 200)}`")
           open("issue-body.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
           '
           TITLE="Nightly flaky tests"

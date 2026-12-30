@@ -218,7 +218,6 @@ impl Editor {
     #[must_use]
     pub fn countdown_seconds(&self, now: f64) -> Option<u32> {
         let (left, ..) = self.countdown_remaining(now)?;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         Some(left.ceil().clamp(1.0, 3600.0) as u32)
     }
 

@@ -19,7 +19,6 @@ pub const PLAYER_COLOURS: [[u8; 3]; 4] = [
 /// The colour of the player in seat `seat` (from 1). Past the fourth they are hues as far apart
 /// as they come, however many play.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn player_rgb(seat: u8) -> [u8; 3] {
     let first = PLAYER_COLOURS.get(usize::from(seat.max(1)) - 1);
     first.copied().unwrap_or_else(|| {
@@ -87,7 +86,6 @@ pub fn mark_rgba(seat: u8, side: u32) -> Vec<u8> {
 
 /// How many can play `kind` at once, each with a controller of their own.
 #[must_use]
-#[allow(clippy::cast_possible_truncation)]
 pub const fn most_players(kind: GameKind) -> u8 {
     match kind {
         // Pass it on is one controller in turn, whoever holds it.

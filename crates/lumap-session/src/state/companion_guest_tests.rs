@@ -182,15 +182,21 @@ fn guest_words_do_not_use_owners_open_question_or_context() {
         1.0,
     );
     let q_before = e.companion.tell.context.open_question.clone();
-    let turns_before = e.companion.tell.turns.len();
+    assert!(
+        q_before.is_some(),
+        "owner's phrase must leave an open question"
+    );
     // A guest replying with the surface name cannot see or resolve the owner's context.
     let body = serde_json::json!({ "text": surface_id }).to_string();
     let cmd = parse_guest(Some("phone-ctx"), &body);
     let res = e.run_remote_command(cmd, 2.0);
-    if let Err(msg) = &res {
-        assert!(msg.contains("Guests can ask questions"), "{msg}");
-    }
+    assert_eq!(
+        res,
+        Ok(true),
+        "guest bare surface name must be treated as NotMine without resolving owner's open question"
+    );
     assert_eq!(e.companion.tell.context.open_question, q_before);
+    assert!(e.project.ambient.pieces.is_empty());
     // Any guest turns recorded (when answered as NotMine/question) carry GuestPhone attribution.
     let mut e2 = guest_room();
     let q_cmd = parse_guest(Some("phone-q"), r#"{"text":"what time is it"}"#);
@@ -201,7 +207,6 @@ fn guest_words_do_not_use_owners_open_question_or_context() {
     assert_eq!(new_turns[0].asker, Some(CompanionAsker::GuestPhone));
     assert_eq!(new_turns[1].speaker, TellSpeaker::Companion);
     assert_eq!(new_turns[1].asker, Some(CompanionAsker::GuestPhone));
-    let _ = turns_before;
 }
 
 #[test]

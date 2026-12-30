@@ -168,7 +168,6 @@ impl Seen {
 }
 
 /// The whole seconds of a time.
-#[allow(clippy::cast_possible_truncation)]
 fn whole(utc: f64) -> i64 {
     utc.floor() as i64
 }

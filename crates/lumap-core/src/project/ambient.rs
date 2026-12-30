@@ -111,7 +111,6 @@ impl Hours {
             } else {
                 0.0
             };
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let minutes = minutes as u32 % 1440;
             format!("{}:{:02}", minutes / 60, minutes % 60)
         };

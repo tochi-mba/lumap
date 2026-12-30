@@ -183,7 +183,6 @@ pub fn words(n: &Notice) -> String {
 }
 
 /// The letters' size in pixels.
-#[allow(clippy::cast_precision_loss)]
 pub(super) fn letters_px() -> f32 {
     HEIGHT as f32 * LETTERS
 }
@@ -228,7 +227,6 @@ struct Plan<'a> {
 fn plan<'a>(fonts: &'a Fonts, look: &Look, n: &Notice) -> Plan<'a> {
     let px = letters_px();
     let scaled = fonts.bold.as_scaled(PxScale::from(px));
-    #[allow(clippy::cast_precision_loss)]
     let baseline = (HEIGHT as f32 + scaled.ascent() + scaled.descent()) / 2.0;
     let cap_mid = baseline - CAP * px / 2.0;
     let run = |text: String, font, px, track, x, role| Run {
@@ -341,9 +339,7 @@ pub(super) fn lead(look: &Look, picture: Option<&Picture>) -> u32 {
 
 /// The words' width in whole pixels.
 fn text_width(total: f32) -> u32 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let w = total.ceil().max(1.0) as u32;
-    w
+    total.ceil().max(1.0) as u32
 }
 
 /// The whole strip's width for `n`, exactly as [`lay_out`] draws it.
@@ -399,15 +395,12 @@ pub(super) fn lay_out(fonts: &Fonts, look: &Look, n: &Notice) -> Strip {
             if let Some(outline) = r.font.outline_glyph(glyph_at) {
                 let b = outline.px_bounds();
                 outline.draw(|gx, gy, cov| {
-                    #[allow(clippy::cast_possible_truncation)]
                     let (px, py) = (
                         b.min.x as i64 + i64::from(gx),
                         b.min.y as i64 + i64::from(gy),
                     );
                     if px >= 0 && py >= 0 && px < i64::from(width) && py < i64::from(HEIGHT) {
-                        #[allow(clippy::cast_sign_loss)]
                         let i = (py as u32 * width + px as u32) as usize;
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                         let v = (cov.clamp(0.0, 1.0) * 255.0).round() as u8;
                         mask[i] = mask[i].max(v);
                     }
@@ -438,7 +431,6 @@ pub(super) fn lay_out(fonts: &Fonts, look: &Look, n: &Notice) -> Strip {
 
 /// Marks the columns `from..to` as part `r`, letter `g`.
 fn mark((from, to): (f32, f32), r: Role, g: u16, role: &mut [Role], glyph: &mut [u16]) {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (a, b) = (from.max(0.0).floor() as usize, to.max(0.0).ceil() as usize);
     let end = b.min(role.len());
     for c in a..end {

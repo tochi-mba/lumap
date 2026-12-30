@@ -64,9 +64,7 @@ fn at(x: f64, age: f64) -> Moment {
 /// The column at the middle of a strip's picture.
 fn picture_middle(s: &Strip) -> u32 {
     let pic = s.picture.as_ref().unwrap().1.layout.picture;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let x = (pic.x + pic.w / 2.0) as u32 + s.head;
-    x
+    (pic.x + pic.w / 2.0) as u32 + s.head
 }
 
 #[test]

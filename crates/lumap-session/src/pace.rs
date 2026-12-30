@@ -53,11 +53,6 @@ pub fn percentile(sorted: &[f32], p: f32) -> Option<f32> {
     if n == 0 {
         return None;
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
     let rank = (p.clamp(0.0, 100.0) / 100.0 * n as f32).ceil() as usize;
     Some(sorted[rank.clamp(1, n) - 1])
 }

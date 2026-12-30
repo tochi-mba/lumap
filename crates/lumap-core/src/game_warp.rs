@@ -338,7 +338,6 @@ fn rasterize_output_surfaces(
 
 /// Renders a 16-bit split `(u_hi, u_lo, v_hi, v_lo)` RGBA8 displacement map for `output_id`.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn render_uv_displacement_rgba(
     project: &Project,
     output_id: &str,
@@ -361,7 +360,6 @@ pub fn render_uv_displacement_rgba(
 
 /// Renders an 8-bit grayscale edge-blend + surface coverage mask for `output_id`.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn render_edge_blend_mask_l8(
     project: &Project,
     output_id: &str,

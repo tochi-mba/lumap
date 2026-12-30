@@ -190,11 +190,7 @@ impl Rumble {
                 return (0, 0);
             }
         }
-        let byte = |v: f32| {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let b = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            b
-        };
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         (byte(self.left), byte(self.right))
     }
 }

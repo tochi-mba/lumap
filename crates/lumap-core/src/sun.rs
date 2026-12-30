@@ -233,7 +233,6 @@ pub fn day_parts_for_sun(sun: SunTimes) -> [DayPart; 8] {
 
 /// Formats a decimal hour (`0.0..24.0`) as `HH:MM`.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn format_hour(hour: f64) -> String {
     let mins = if hour.is_finite() {
         (hour.rem_euclid(24.0) * 60.0).round() as u32 % 1440

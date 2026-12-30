@@ -369,7 +369,6 @@ pub fn synth_clip(sfx: ArcadeSfx, voice: usize) -> PcmClip {
 }
 
 /// As [`synth_wav`], in the voice of a player: `voice` is a place in [`VOICES`].
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
     let samples: Vec<i16> = synth_samples(sfx, voice, SAMPLE_RATE)
         .into_iter()

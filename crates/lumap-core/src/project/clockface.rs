@@ -208,11 +208,9 @@ pub(super) fn apply_clock(
         ["seconds"] => value.as_bool().map(|v| *seconds = v).is_some(),
         ["hours24"] => value.as_bool().map(|v| *hours24 = v).is_some(),
         ["wide"] => value.as_bool().map(|v| *wide = v).is_some(),
-        #[allow(clippy::cast_possible_truncation)]
         ["glow"] => num().map(|v| *glow = v.clamp(0.0, 1.0) as f32).is_some(),
         ["color", part] => {
             let i = rgba_part(part)?;
-            #[allow(clippy::cast_possible_truncation)]
             num().map(|v| color[i] = v.clamp(0.0, 1.0) as f32).is_some()
         }
         _ => return None,
@@ -225,7 +223,6 @@ fn face_at(index: f64) -> Option<ClockFace> {
     if !index.is_finite() || index < -0.5 {
         return None;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     ClockFace::ALL.get(index.round() as usize).copied()
 }
 

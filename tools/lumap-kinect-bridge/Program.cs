@@ -170,7 +170,11 @@ namespace LumapKinectBridge
                 for (int i = 0; i < fallbackPaths.Length; i++)
                 {
                     string path = fallbackPaths[i];
-                    if (string.IsNullOrEmpty(path))
+                    if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path))
+                    {
+                        continue;
+                    }
+                    if (!string.Equals(Path.GetFileName(path), "Microsoft.Kinect.dll", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -179,11 +183,12 @@ namespace LumapKinectBridge
                         if (File.Exists(path))
                         {
                             AssemblyName candidateName = AssemblyName.GetAssemblyName(path);
-                            if (!HasMicrosoftPublicKeyToken(candidateName))
+                            if (!string.Equals(candidateName.Name, "Microsoft.Kinect", StringComparison.OrdinalIgnoreCase)
+                                || !HasMicrosoftPublicKeyToken(candidateName))
                             {
                                 Console.Error.WriteLine(string.Format(
                                     CultureInfo.InvariantCulture,
-                                    "Skipped Kinect assembly with unexpected PublicKeyToken: {0}",
+                                    "Skipped unexpected Kinect assembly: {0}",
                                     path));
                                 continue;
                             }

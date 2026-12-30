@@ -57,7 +57,6 @@ pub struct PostMemo {
 
 /// The shimmer of a pack moves with time; a pack without shimmer looks the same at any time.
 /// Shimmer is redrawn at most thirty times a second.
-#[allow(clippy::cast_possible_truncation)]
 fn tick(pack: Option<&PackStyle>, time: f64) -> i64 {
     match pack {
         Some(p) if p.shimmer_amp > 0.0 => (time * 30.0).floor() as i64,

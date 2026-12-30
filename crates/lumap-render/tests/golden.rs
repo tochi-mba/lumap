@@ -23,6 +23,38 @@ fn require_gpu() -> bool {
     std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty())
 }
 
+/// Parses `UPDATE_GOLDENS`: only unset, empty, or `"1"` are accepted so typos fail loudly.
+fn parse_update_goldens(val: Option<&std::ffi::OsStr>) -> Result<bool, String> {
+    let Some(val) = val else {
+        return Ok(false);
+    };
+    match val.to_str() {
+        Some("") => Ok(false),
+        Some("1") => Ok(true),
+        _ => Err(format!(
+            "UPDATE_GOLDENS must be unset, empty, or \"1\" (got {})",
+            val.display()
+        )),
+    }
+}
+
+fn update_goldens() -> bool {
+    parse_update_goldens(std::env::var_os("UPDATE_GOLDENS").as_deref())
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn update_goldens_only_accepts_unset_empty_or_1() {
+    use std::ffi::OsStr;
+    assert_eq!(parse_update_goldens(None), Ok(false));
+    assert_eq!(parse_update_goldens(Some(OsStr::new(""))), Ok(false));
+    assert_eq!(parse_update_goldens(Some(OsStr::new("1"))), Ok(true));
+    for bad in ["0", "false", "true"] {
+        let err = parse_update_goldens(Some(OsStr::new(bad))).unwrap_err();
+        assert!(err.contains("UPDATE_GOLDENS"), "{bad}: {err}");
+    }
+}
+
 const GOLDEN_W: u32 = 256;
 const GOLDEN_H: u32 = 144;
 const FULL_HD_W: u32 = 1920;
@@ -120,7 +152,7 @@ fn the_graphics_adapter_is_of_the_kind_lumap_asks_for() {
 
 #[test]
 fn software_matches_goldens() {
-    let update = std::env::var_os("UPDATE_GOLDENS").is_some();
+    let update = update_goldens();
     let mut failures = Vec::new();
     for (name, project) in cases() {
         if lumap_render::room::wanted(&project) {
@@ -198,7 +230,7 @@ fn gpu_matches_software_oracle() {
 /// resolution-only bugs.
 #[test]
 fn full_hd_post_matches_golden_and_gpu() {
-    let update = std::env::var_os("UPDATE_GOLDENS").is_some();
+    let update = update_goldens();
     let path = golden_dir().join(format!("cases/{FULL_HD_CASE}.lumap.toml"));
     let project = Project::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     assert!(

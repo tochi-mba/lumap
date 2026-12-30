@@ -8,7 +8,7 @@
 //! takes back is ever a flash, at any speed. The only brighter things are the small beads.
 
 #[path = "steam_alphabet.rs"]
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub(super) mod alphabet;
 
 use super::super::canvas::{off_line, smoothstep, Canvas};
@@ -286,7 +286,7 @@ fn mist(c: &Canvas, u: f64, v: f64) -> f64 {
     MIST.0 + (MIST.1 - MIST.0) * (0.7 * cloud + 0.3 * grain)
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 type TextPlan = (Vec<Stroke>, f64, Vec<char>);
 
 /// Every stroke for a custom message on `c`, in writing order, along with its stroke half-width
@@ -294,7 +294,7 @@ type TextPlan = (Vec<Stroke>, f64, Vec<char>);
 ///
 /// # Errors
 /// Returns [`alphabet::TOO_LONG_MESSAGE`] if strokes would fall below 4 projector pixels.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub(super) fn plan_text(text: &str, c: &Canvas) -> Result<Option<TextPlan>, &'static str> {
     let Some(layout) = alphabet::layout_words(text, c)? else {
         return Ok(None);
@@ -326,7 +326,7 @@ pub(super) fn plan_text(text: &str, c: &Canvas) -> Result<Option<TextPlan>, &'st
 ///
 /// # Errors
 /// Returns [`alphabet::TOO_LONG_MESSAGE`] if `text` would produce strokes thinner than 4 px.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub(super) fn draw_text(
     t: f64,
     c: Canvas,

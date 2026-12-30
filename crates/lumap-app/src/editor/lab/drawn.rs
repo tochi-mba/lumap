@@ -508,7 +508,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::cast_possible_truncation)]
     fn lab_tree_hides_picker_window_title_and_click_at_selects_row() {
         use lumap_control::lab::UiEvent;
         use lumap_session::displays::MonitorInfo;

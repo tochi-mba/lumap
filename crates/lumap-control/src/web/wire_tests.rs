@@ -651,3 +651,26 @@ fn aim_overlay_serializes_when_present_and_omits_when_none() {
         assert_eq!(wire_state(&state, role)["aim"], Value::Null);
     }
 }
+
+#[test]
+fn only_full_role_receives_host_screen_names() {
+    let state = RemoteState {
+        screens: vec![super::super::types::RemoteScreenSummary {
+            id: "scr-1".into(),
+            name: "Private Window".into(),
+            covered: false,
+        }],
+        ..RemoteState::default()
+    };
+    let full = wire_state(&state, RemoteRole::Full);
+    assert_eq!(full["screens"].as_array().unwrap().len(), 1);
+    assert_eq!(full["screens"][0]["name"], "Private Window");
+    for role in [
+        RemoteRole::Room,
+        RemoteRole::Show,
+        RemoteRole::Guest,
+        RemoteRole::Game,
+    ] {
+        assert_eq!(wire_state(&state, role)["screens"], json!([]), "{role:?}");
+    }
+}

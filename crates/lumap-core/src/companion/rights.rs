@@ -271,7 +271,6 @@ pub const fn spend_right(estimated_cost_cents: u32) -> CompanionRight {
 /// Rounds a cost in US dollars up to whole cents, the unit [`RightContext::estimated_cost_cents`]
 /// and [`spend_right`] use, so 1.2 cents counts as 2 ("over a cent") and exactly 1 stays 1.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn cents_rounded_up(usd: f64) -> u32 {
     if !usd.is_finite() || usd <= 0.0 {
         return 0;

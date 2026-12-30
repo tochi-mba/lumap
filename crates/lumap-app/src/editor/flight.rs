@@ -633,7 +633,6 @@ impl LumapApp {
                 .and_then(|o| super::displays::placed_on_index(o, &self.monitors))
                 .and_then(|(_, m)| refresh_mhz(&m.name));
             if let Some(mhz) = mhz {
-                #[allow(clippy::cast_precision_loss)]
                 rates_hz.push(mhz as f32 / 1000.0);
             }
             let refresh = refresh_of(mhz);

@@ -146,7 +146,6 @@ pub fn paint(painter: &egui::Painter, rect: Rect, state: &LightBridgeState, mix:
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn rgba(rgb: [u8; 3], alpha: f32) -> Color32 {
     let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
     Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], a)

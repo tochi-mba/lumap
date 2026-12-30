@@ -57,6 +57,12 @@ pub trait SseTransport: Send {
     /// Hands the transport the run's stop flag: once it is set, the request in flight ends
     /// (curl is killed, the connection closes) and `post_stream` returns [`STOPPED`].
     fn set_cancel(&mut self, _cancel: Arc<AtomicBool>) {}
+
+    /// Scrubs any secret held by this transport (such as an API key) from `text`.
+    #[must_use]
+    fn redact_error(&self, text: &str) -> String {
+        text.to_string()
+    }
 }
 
 /// `curl` from the PATH, fed its whole configuration (headers, key, body) on standard input.
@@ -138,6 +144,10 @@ impl<T: SseTransport> SseTransport for &mut T {
 
     fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
         (*self).set_cancel(cancel);
+    }
+
+    fn redact_error(&self, text: &str) -> String {
+        (**self).redact_error(text)
     }
 }
 
@@ -293,7 +303,11 @@ impl SseTransport for CurlTransport {
                 if is_set(self.cancel.as_ref()) {
                     break;
                 }
-                on_line(&line);
+                if !self.api_key.is_empty() && line.contains(&self.api_key) {
+                    on_line(&redact(&line, &self.api_key));
+                } else {
+                    on_line(&line);
+                }
             }
         }
         done.store(true, Ordering::Relaxed);
@@ -323,6 +337,10 @@ impl SseTransport for CurlTransport {
                 redact(err.trim(), &self.api_key)
             ))
         }
+    }
+
+    fn redact_error(&self, text: &str) -> String {
+        redact(text, &self.api_key)
     }
 }
 
@@ -886,7 +904,7 @@ impl<T: SseTransport> ModelClient for AnthropicClient<T> {
             (_, Ok(turn)) => Ok(turn),
             (Err(e), Err(_)) | (Ok(()), Err(e)) => {
                 self.spent = billed;
-                Err(e)
+                Err(self.transport.redact_error(&e))
             }
         }
     }
@@ -903,3 +921,18 @@ impl<T: SseTransport> ModelClient for AnthropicClient<T> {
 #[cfg(test)]
 #[path = "assistant_anthropic_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod redaction_tests {
+    use super::{CurlTransport, SseTransport};
+
+    #[test]
+    fn curl_transport_redacts_api_key_in_error_messages() {
+        let secret = "example-test-token-987654321";
+        let transport = CurlTransport::new(secret);
+        let raw = format!("authentication_error: invalid x-api-key {secret}");
+        let scrubbed = transport.redact_error(&raw);
+        assert!(scrubbed.contains("<redacted>"), "{scrubbed}");
+        assert!(!scrubbed.contains(secret), "{scrubbed}");
+    }
+}

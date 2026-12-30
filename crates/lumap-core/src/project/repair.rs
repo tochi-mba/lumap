@@ -133,7 +133,6 @@ impl Project {
                 f64::from(hi),
                 f64::from(default),
             );
-            #[allow(clippy::cast_possible_truncation)] // in range, held there, or the default
             let back = wide as f32;
             *v = back;
         }

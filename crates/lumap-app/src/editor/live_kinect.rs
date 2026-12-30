@@ -78,7 +78,10 @@ impl KinectState {
     }
 
     /// Returns an accumulated metric depth snapshot, optionally aligned to camera space.
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "groundwork: scan-kinect-metric-depth-fusion reads it"
+    )]
     pub(crate) fn metric_depth_snapshot(
         &self,
         aligned_to_camera: bool,

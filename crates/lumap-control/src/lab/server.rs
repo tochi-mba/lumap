@@ -506,6 +506,9 @@ fn respond(request: tiny_http::Request, reply: Reply) {
     for header in [
         format!("Content-Type: {mime}"),
         "Cache-Control: no-store".into(),
+        "X-Content-Type-Options: nosniff".into(),
+        "X-Frame-Options: DENY".into(),
+        "Referrer-Policy: no-referrer".into(),
     ]
     .into_iter()
     .chain(extra)

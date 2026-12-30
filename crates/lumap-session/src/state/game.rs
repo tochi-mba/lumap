@@ -267,7 +267,6 @@ impl Default for GameRuntime {
             shared_control: super::game_input::SharedControl::default(),
             sfx_muted: false,
             pulse: true,
-            #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
             sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
             sfx_route_note: None,
@@ -671,7 +670,6 @@ impl Editor {
             glow: self.lamp_glow(time_s),
             pace: self.wall_breath_pace(),
         };
-        #[allow(clippy::cast_possible_truncation)]
         let raw = resolve_lamp_moving(
             self.project.blackout,
             reactive,
@@ -699,7 +697,6 @@ impl Editor {
         {
             return;
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let pct = (f32::from(self.project.game.vibration_percent) * self.power.rumble_scale)
             .round()
             .clamp(0.0, 100.0) as u8;
@@ -759,7 +756,6 @@ impl Editor {
     /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`,
     /// or `Text("clip:<name>")` to play a haptic clip on Player 1: one
     /// saved with the show, else a preset ([`lumap_core::haptics::CLIP_PRESETS`]).
-    #[allow(clippy::cast_possible_truncation)]
     pub fn game_rumble_control(&mut self, value: &ParamValue) -> bool {
         let pulse = match value {
             ParamValue::Bool(false) => Some(RumblePulse::STOP),

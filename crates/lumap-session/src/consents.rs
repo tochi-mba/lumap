@@ -737,6 +737,7 @@ impl Keeper {
     pub fn note_changes(&mut self, before: &ShowConsents, now: &ShowConsents) {
         self.touched.camera_view |= before.camera_view != now.camera_view;
         self.touched.microphone |= before.microphone != now.microphone;
+        self.touched.room_ear |= before.room_ear != now.room_ear;
         let changed: Vec<String> = before
             .internet
             .symmetric_difference(&now.internet)
@@ -894,3 +895,31 @@ pub fn agreed_now(path: &Path, dir: &Path) -> Option<ShowConsents> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+
+#[cfg(test)]
+mod room_ear_tests {
+    use super::{Keeper, ShowConsents};
+    use lumap_core::project::Project;
+
+    #[test]
+    fn opting_out_of_room_ear_persists_across_put_back() {
+        let before = ShowConsents {
+            room_ear: true,
+            ..ShowConsents::default()
+        };
+        let now = ShowConsents::default();
+        let mut keeper = Keeper {
+            file_said: before.clone(),
+            ..Keeper::default()
+        };
+        keeper.note_changes(&before, &now);
+        assert!(keeper.touched.room_ear);
+
+        let mut project = Project {
+            room_ear: false,
+            ..Project::default()
+        };
+        keeper.put_back(&mut project);
+        assert!(!project.room_ear);
+    }
+}

@@ -155,7 +155,7 @@ pub enum AssistantEvent {
 }
 
 /// Command sent from the editor to the assistant sidecar.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SidecarRequest {
     /// Start a new prompt run with explicit model, budget, photo consent, and show-mode lock.

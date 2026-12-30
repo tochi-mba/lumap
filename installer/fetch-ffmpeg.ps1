@@ -8,10 +8,9 @@
 # Pin only the last build of a month: those are kept for two years, every other daily build is
 # deleted after 14 days (the "Release Retention Policy" in the builds' README), which is how an
 # earlier pin went missing. This one lasts until about the end of October 2028. The builds moved
-# from github.com/BtbN/FFmpeg-Builds to the FFmpeg-Builds organisation in November 2026.
-# The builds moved from github.com/BtbN/FFmpeg-Builds to the FFmpeg-Builds organisation in
-# November 2026. Owner confirmation of that organisation move (from BtbN's own page) and whether
-# to attach the pinned source tarball to lumap's own releases remain open.
+# from github.com/BtbN/FFmpeg-Builds to the FFmpeg-Builds organisation in November 2026. Owner
+# confirmation of that organisation move (from BtbN's own page) and whether to attach the pinned
+# source tarball to lumap's own releases remain open.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Destination,

@@ -98,7 +98,6 @@ impl FrameHarmony {
         if !i.is_finite() || i < -0.5 {
             return None;
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let i = i.round() as usize;
         Self::ALL.get(i).copied()
     }
@@ -171,7 +170,6 @@ fn choose<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str, v: &ParamValue) 
         }
     }
     let i = v.as_f64().filter(|i| i.is_finite() && *i > -0.5)?;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     all.get(i.round() as usize).copied()
 }
 

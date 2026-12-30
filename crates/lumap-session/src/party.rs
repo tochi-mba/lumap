@@ -81,7 +81,6 @@ pub fn kept_party_name_now() -> String {
 }
 
 /// Converts Unix timestamp seconds to UTC `(day, month)` using civil-from-days arithmetic.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn utc_day_month(unix_secs: i64) -> (u32, u32) {
     let z = unix_secs.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);

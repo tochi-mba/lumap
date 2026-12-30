@@ -26,7 +26,6 @@ pub fn moment_cache_key(base_key: u64, progress: f64) -> u64 {
         0.0
     };
     let steps = (lumap_core::clock_hour_moment::MAX_HOUR_MOMENT_SECS * MOMENT_KEY_HZ).round();
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let step = (clamped * steps).round() as u64;
     base_key.wrapping_mul(128).wrapping_add(step + 1)
 }
@@ -50,16 +49,13 @@ pub fn apply_hour_moment(
         return;
     }
     let norm_boost = (moment.brightness_boost / MAX_MOMENT_BRIGHTNESS_BOOST).clamp(0.0, 1.0);
-    #[allow(clippy::cast_possible_truncation)]
     let max_boost = (MAX_MOMENT_BRIGHTNESS_BOOST * norm_boost) as f32;
-    #[allow(clippy::cast_possible_truncation)]
     let p = moment.progress.clamp(0.0, 1.0) as f32;
     let kind = moment.kind;
     let tint = [clamp01(color[0]), clamp01(color[1]), clamp01(color[2])];
     let geom = MomentGeom::new(w, h, p, style);
     let row_stride = w as usize * 4;
     for y in 0..h {
-        #[allow(clippy::cast_precision_loss)]
         let ny = (y as f32 + 0.5) / h as f32;
         let row_start = y as usize * row_stride;
         for x in 0..w {
@@ -68,7 +64,6 @@ pub fn apply_hour_moment(
             if a == 0 {
                 continue;
             }
-            #[allow(clippy::cast_precision_loss)]
             let nx = (x as f32 + 0.5) / w as f32;
             let spatial = spatial_weight(kind, geom, nx, ny);
             let boost = (max_boost * spatial).clamp(0.0, max_boost);
@@ -91,7 +86,6 @@ struct MomentGeom {
 }
 
 impl MomentGeom {
-    #[allow(clippy::cast_precision_loss)]
     fn new(w: u32, h: u32, progress: f32, style: HourMomentStyle) -> Self {
         let aspect = w as f32 / h.max(1) as f32;
         let angle = progress * TAU - PI * 0.5;
@@ -195,7 +189,6 @@ fn modulate_pixel(px: &mut [u8], boost: f32, tint: [f32; 3]) {
         let lifted = orig + (255.0 - orig) * 0.35 * tint[c];
         let target = lifted.min(WARM_CAP[c]);
         let out = orig + (target - orig) * mix;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         {
             px[c] = out.round().clamp(0.0, 255.0) as u8;
         }
@@ -203,7 +196,6 @@ fn modulate_pixel(px: &mut [u8], boost: f32, tint: [f32; 3]) {
     let alpha = f32::from(px[3]);
     if alpha < 235.0 {
         let next_a = alpha + (235.0 - alpha) * boost * 1.4;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         {
             px[3] = next_a.round().clamp(0.0, 255.0) as u8;
         }

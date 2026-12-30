@@ -511,7 +511,6 @@ impl FaceFollowTracker {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)]
 fn secs_to_f32(elapsed: f64) -> f32 {
     elapsed.clamp(0.005, 1.0) as f32
 }

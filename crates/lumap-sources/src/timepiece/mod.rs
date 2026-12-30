@@ -296,7 +296,6 @@ const SEGMENTS: [u8; 10] = [
 /// A twelve-hour clock shows 12 for midnight and noon and drops the leading zero (a blank,
 /// digit 10).
 fn glyphs(s: f64, seconds: bool, hours24: bool) -> Vec<Option<u8>> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let whole = s.rem_euclid(DAY).floor() as u32;
     let (mut h, m, sec) = (whole / 3600, whole / 60 % 60, whole % 60);
     let mut out = Vec::with_capacity(8);
@@ -546,12 +545,10 @@ fn draw_strokes(
         if let Some((radius, half)) = rim {
             cover = cover.max(shade(((p.0 - 0.5).hypot(p.1 - 0.5) - radius).abs() - half));
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let a = (alpha * cover).round() as u8;
         if a == 0 {
             return [0, 0, 0, 0];
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         [r as u8, g as u8, b as u8, a]
     });
     if let Some(light) = light {

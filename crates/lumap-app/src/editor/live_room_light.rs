@@ -27,7 +27,6 @@ pub(super) fn apply_ambient_room_light(
                 n += 1;
             }
             if n > 0 {
-                #[allow(clippy::cast_precision_loss)]
                 let luma = ((sum as f32 / n as f32) / 255.0).clamp(0.0, 1.0);
                 editor.room_light = Some(RoomLightReading {
                     luma,

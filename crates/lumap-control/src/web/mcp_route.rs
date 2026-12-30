@@ -489,8 +489,16 @@ fn json_reply(status: u16, response: Option<&Value>) -> Reply {
 /// A plain-text answer, for a call refused before it reaches the tools.
 pub(super) fn reply(status: u16, mime: &str, text: String) -> Reply {
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);
-    if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
-        response = response.with_header(h);
+    for (name, value) in [
+        ("Content-Type", mime),
+        ("Cache-Control", "no-store"),
+        ("Referrer-Policy", "no-referrer"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+    ] {
+        if let Ok(h) = tiny_http::Header::from_bytes(name, value) {
+            response = response.with_header(h);
+        }
     }
     response
 }
@@ -676,5 +684,35 @@ mod tests {
 
         dispatch.join().unwrap();
         assert_eq!(FULL_WRITERS.load(Ordering::SeqCst), MAX_LARGE_WRITERS);
+    }
+
+    #[test]
+    fn reply_sets_baseline_security_headers() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let addr = server.server_addr().to_ip().unwrap();
+        let dispatch = std::thread::spawn(move || {
+            if let Some(req) = server.incoming_requests().next() {
+                let _ = req.respond(reply(403, "text/plain", "denied".into()));
+            }
+        });
+        let mut client = TcpStream::connect(addr).unwrap();
+        client
+            .write_all(b"POST /api/companion/mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        let mut out = String::new();
+        client.read_to_string(&mut out).unwrap();
+        dispatch.join().unwrap();
+        let lower = out.to_ascii_lowercase();
+        for expected in [
+            "cache-control: no-store",
+            "referrer-policy: no-referrer",
+            "x-content-type-options: nosniff",
+            "x-frame-options: deny",
+        ] {
+            assert!(
+                lower.contains(expected),
+                "missing header {expected:?} in response:\n{out}"
+            );
+        }
     }
 }

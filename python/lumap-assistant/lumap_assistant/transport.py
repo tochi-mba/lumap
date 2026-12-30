@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from typing import Any, TextIO
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -31,6 +32,37 @@ class LabTransportError(RuntimeError):
         self.detail = message
 
 
+def _validate_loopback_url(url: str) -> str:
+    cleaned = url.rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme not in ("http", "https"):
+        raise LabTransportError(
+            0, f"Refusing non-HTTP lab server URL scheme: {parsed.scheme!r}"
+        )
+    if parsed.username is not None or parsed.password is not None:
+        raise LabTransportError(
+            0, "Refusing lab server URL with embedded credentials"
+        )
+    if parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise LabTransportError(
+            0, f"Refusing non-loopback lab server host: {parsed.hostname!r}"
+        )
+    return cleaned
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse HTTP redirects so lab tokens never leave the validated loopback host."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    _NoRedirectHandler(),
+)
+
+
 class HttpTransport:
     """HTTP/JSON client with `X-Lumap-Lab` auth and automatic 401 session refresh."""
 
@@ -46,7 +78,7 @@ class HttpTransport:
         self.session_file = session_file
         self.timeout = timeout
         if url is not None and token is not None:
-            self.url = url.rstrip("/")
+            self.url = _validate_loopback_url(url)
             self.token = token
         else:
             self.url, self.token = self._load_session()
@@ -59,7 +91,7 @@ class HttpTransport:
             raise LabTransportError(
                 0, f"Cannot read {path}; start `lumap --lab` first: {exc}"
             ) from exc
-        return str(data["url"]).rstrip("/"), str(data["token"])
+        return _validate_loopback_url(str(data["url"])), str(data["token"])
 
     def request(
         self,
@@ -83,7 +115,7 @@ class HttpTransport:
             method=method.upper(),
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with _OPENER.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
                 ctype = resp.headers.get_content_type()
                 if ctype == "application/json":

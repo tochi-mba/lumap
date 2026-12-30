@@ -176,6 +176,9 @@ pub(super) fn redirect_to_kept_role(request: tiny_http::Request, role: super::Re
     for (name, value) in [
         ("Location", location.as_str()),
         ("Cache-Control", "no-store"),
+        ("Referrer-Policy", "no-referrer"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
     ] {
         if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
             response = response.with_header(header);

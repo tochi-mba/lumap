@@ -309,7 +309,6 @@ pub(super) fn closing_ring(
 }
 
 /// Renders a dark-glass notification banner along the top edge of an active projector window.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(super) fn draw_wall_toast(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -391,7 +390,6 @@ pub(super) fn draw_wall_calm_dot(
 }
 
 /// Renders a dark-backdrop pre-show countdown ring + remaining seconds on projector outputs.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(super) fn draw_countdown(
     painter: &egui::Painter,
     rect: egui::Rect,

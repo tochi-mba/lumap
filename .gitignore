@@ -10,6 +10,10 @@ lab-runs/
 models/*.onnx
 # installer/build.ps1 writes the installer and portable zip here.
 dist/
+# Built Kinect bridge helper (installer/build.ps1 compiles it into dist/)
+tools/lumap-kinect-bridge/*.exe
+tools/lumap-kinect-bridge/bin/
+tools/lumap-kinect-bridge/obj/
 coverage.json
 # Local secrets; an example file without secrets may be tracked.
 .env*

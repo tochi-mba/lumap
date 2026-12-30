@@ -37,18 +37,18 @@ pub(super) fn parse_panel_route(
     state: &RemoteState,
     caller_seat: Option<u8>,
 ) -> Option<ParsedWebRequest> {
-    if let Some((status, mime, out, actions)) = parse_dock_route(method, path, body, state) {
-        if method == "POST" && !role.runs_the_room() {
+    if path == "/api/dock" {
+        if method != "GET" {
+            return Some(ParsedWebRequest {
+                status: 405,
+                mime: "application/json",
+                body: r#"{"error":"method not allowed"}"#.into(),
+                commands: Vec::new(),
+            });
+        }
+        if !role.may_read("/api/dock") {
             return Some(forbidden_json());
         }
-        return Some(ParsedWebRequest {
-            status,
-            mime,
-            body: out,
-            commands: actions.into_iter().map(RemoteCommand::Dock).collect(),
-        });
-    }
-    if path == "/api/dock" {
         let dock = state
             .dock
             .clone()
@@ -58,6 +58,17 @@ pub(super) fn parse_panel_route(
             mime: "application/json",
             body: serde_json::to_string(&dock).unwrap_or_else(|_| "{}".into()),
             commands: Vec::new(),
+        });
+    }
+    if let Some((status, mime, out, actions)) = parse_dock_route(method, path, body, state) {
+        if method == "POST" && !role.runs_the_room() {
+            return Some(forbidden_json());
+        }
+        return Some(ParsedWebRequest {
+            status,
+            mime,
+            body: out,
+            commands: actions.into_iter().map(RemoteCommand::Dock).collect(),
         });
     }
     if let Some(res) = parse_sketch_sound_and_shortcut_routes(role, method, path, body, state) {
@@ -205,6 +216,10 @@ pub(super) fn serve_public_shortcut(
         let Some((r, b)) = intake::read(request, false, served.gate) else {
             return;
         };
+        if !served.gate.complete(&r) {
+            served.gate.drop_addr(r.remote_addr().copied());
+            return;
+        }
         (r, b)
     } else {
         if !fixed_empty_body && !served.gate.complete(&request) {
@@ -278,4 +293,33 @@ pub(super) fn dispatch_inbound_hook(
         r#"{"ok":true}"#.into(),
         None,
     );
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dock_route_enforces_get_and_role_check() {
+        let state = RemoteState::default();
+        for role in [RemoteRole::Guest, RemoteRole::Game, RemoteRole::Show] {
+            for method in ["POST", "DELETE"] {
+                let res = parse_panel_route(role, method, "/api/dock", "{}", &state, None).unwrap();
+                assert_eq!(res.status, 405, "{role:?} {method} /api/dock");
+                assert!(res.commands.is_empty());
+            }
+            let get_res = parse_panel_route(role, "GET", "/api/dock", "", &state, None).unwrap();
+            assert_eq!(get_res.status, 403, "{role:?} GET /api/dock");
+            assert!(get_res.commands.is_empty());
+        }
+        for role in [RemoteRole::Full, RemoteRole::Room] {
+            let get_res = parse_panel_route(role, "GET", "/api/dock", "", &state, None).unwrap();
+            assert_eq!(get_res.status, 200, "{role:?} GET /api/dock");
+            for method in ["POST", "DELETE"] {
+                let res = parse_panel_route(role, method, "/api/dock", "{}", &state, None).unwrap();
+                assert_eq!(res.status, 405, "{role:?} {method} /api/dock");
+            }
+        }
+    }
 }

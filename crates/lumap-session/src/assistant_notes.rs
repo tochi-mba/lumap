@@ -24,6 +24,9 @@ pub const BOOK_FILE: &str = "assistant-notes.toml";
 /// eat a run's budget.
 pub const READ_CAP: usize = 4096;
 
+/// Maximum accepted size of `notes.md` on disk before reading (256 KiB).
+pub const MAX_NOTES_FILE_BYTES: u64 = 256 * 1024;
+
 /// The longest single note, in characters: one sentence.
 pub const NOTE_CAP: usize = 280;
 
@@ -79,6 +82,33 @@ fn digest(text: &str) -> String {
     crate::update::offer::sha256_hex(text.as_bytes())
 }
 
+/// Reads a regular UTF-8 notes file up to [`MAX_NOTES_FILE_BYTES`], refusing symlinks,
+/// non-regular files, and oversized files before reading (and bounding the read against TOCTOU
+/// growth).
+pub(crate) fn read_bounded_text(path: &Path) -> Result<String, String> {
+    use std::io::Read as _;
+    let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    let ft = meta.file_type();
+    if ft.is_symlink() || !ft.is_file() {
+        return Err("notes file must be a regular file, not a symlink".into());
+    }
+    if meta.len() > MAX_NOTES_FILE_BYTES {
+        return Err(format!(
+            "notes file exceeds {MAX_NOTES_FILE_BYTES} bytes ({} bytes)",
+            meta.len()
+        ));
+    }
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut buf = Vec::new();
+    file.take(MAX_NOTES_FILE_BYTES.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() as u64 > MAX_NOTES_FILE_BYTES {
+        return Err(format!("notes file exceeds {MAX_NOTES_FILE_BYTES} bytes"));
+    }
+    String::from_utf8(buf).map_err(|e| e.to_string())
+}
+
 /// Reads the notes at `file` for the model, trusting only what this computer wrote (as kept in
 /// the settings folder `dir`; no folder: nothing is trusted).
 #[must_use]
@@ -86,7 +116,7 @@ pub fn read(file: Option<&Path>, dir: Option<&Path>) -> Notes {
     let Some(file) = file else {
         return Notes::None;
     };
-    let Ok(text) = std::fs::read_to_string(file) else {
+    let Ok(text) = read_bounded_text(file) else {
         return Notes::None;
     };
     if text.trim().is_empty() {
@@ -236,5 +266,19 @@ mod tests {
         assert!(tidy(" \n ").is_err());
         assert!(tidy(&"x".repeat(NOTE_CAP + 1)).unwrap_err().contains("280"));
         assert!(tidy(&"x".repeat(NOTE_CAP)).is_ok());
+    }
+
+    #[test]
+    fn oversized_notes_file_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("demo.lumap.toml");
+        let file = crate::assistant_tools::notes_path(Some(&show)).unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let oversized = vec![b'a'; usize::try_from(MAX_NOTES_FILE_BYTES).unwrap() + 1];
+        std::fs::write(&file, oversized).unwrap();
+
+        assert!(read_bounded_text(&file).is_err());
+        assert_eq!(read(Some(&file), Some(dir.path())), Notes::None);
+        assert_eq!(crate::assistant_tools::load_notes(Some(&show)), "");
     }
 }

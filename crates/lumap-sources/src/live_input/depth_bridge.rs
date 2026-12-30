@@ -26,6 +26,7 @@ pub const MAX_OSC_PACKET_BYTES: usize = 4096;
 const IO_POLL: Duration = Duration::from_millis(15);
 const TCP_READ_TIMEOUT: Duration = Duration::from_millis(50);
 const TCP_FRAME_DEADLINE: Duration = Duration::from_secs(2);
+const TCP_IDLE_DEADLINE: Duration = Duration::from_secs(10);
 const FRAME_MAGIC: [u8; 4] = *b"LMDP";
 
 /// Drained bridge payloads returned by [`DepthBridgeReceiver::poll`].
@@ -222,12 +223,32 @@ fn read_tcp_client(mut stream: TcpStream, inbox: &Mutex<Inbox>, stop: &AtomicBoo
 
 fn read_exact_until_stop(
     stream: &mut TcpStream,
+    dst: &mut [u8],
+    stop: &AtomicBool,
+    deadline: Option<Instant>,
+    wait_for_first_byte: bool,
+) -> Option<Instant> {
+    read_exact_until_stop_with_idle(
+        stream,
+        dst,
+        stop,
+        deadline,
+        wait_for_first_byte,
+        TCP_IDLE_DEADLINE,
+    )
+}
+
+fn read_exact_until_stop_with_idle(
+    stream: &mut TcpStream,
     mut dst: &mut [u8],
     stop: &AtomicBool,
     mut deadline: Option<Instant>,
     wait_for_first_byte: bool,
+    idle_timeout: Duration,
 ) -> Option<Instant> {
     let mut read_any = !wait_for_first_byte;
+    let idle_limit =
+        (wait_for_first_byte && deadline.is_none()).then(|| Instant::now() + idle_timeout);
     while !dst.is_empty() {
         if stop.load(Ordering::Relaxed) {
             return None;
@@ -235,6 +256,11 @@ fn read_exact_until_stop(
         if let Some(limit) = deadline {
             if Instant::now() >= limit {
                 log::debug!("depth TCP frame read exceeded {TCP_FRAME_DEADLINE:?} deadline");
+                return None;
+            }
+        } else if let Some(limit) = idle_limit {
+            if !read_any && Instant::now() >= limit {
+                log::debug!("depth TCP client idle for {idle_timeout:?}; disconnecting");
                 return None;
             }
         }
@@ -423,5 +449,30 @@ mod tests {
         let poll = rx.poll();
         assert!(poll.latest_frame.is_none());
         assert!(poll.osc_packets.is_empty());
+    }
+
+    #[test]
+    fn idle_zero_byte_tcp_peer_disconnects_after_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _client = TcpStream::connect(addr).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        configure_accepted_stream(&server).unwrap();
+
+        let stop = AtomicBool::new(false);
+        let mut len_buf = [0u8; 4];
+        let started = Instant::now();
+        let result = read_exact_until_stop_with_idle(
+            &mut server,
+            &mut len_buf,
+            &stop,
+            None,
+            true,
+            Duration::from_millis(80),
+        );
+        let elapsed = started.elapsed();
+        assert!(result.is_none());
+        assert!(elapsed >= Duration::from_millis(60), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
     }
 }

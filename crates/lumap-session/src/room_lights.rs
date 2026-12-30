@@ -173,7 +173,6 @@ impl Editor {
         Some(self.light_in_hand(&id, color, light, time_s))
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn light_in_hand(&self, id: &str, color: [f32; 4], light: LightSettings, t: f64) -> [u8; 3] {
         let evening = self.evening();
         let share = (self.light_on_the_wall(id) * self.project.master) as f32 * evening.cap;

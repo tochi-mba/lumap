@@ -80,7 +80,6 @@ mod tests {
 
     /// A recorded-looking shake: readings every 10 ms from `t0`, swinging between about
     /// 0.3 g and 2.4 g at `hz` swings a second for `secs`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn shake(d: &mut ShakeDetector, t0: f64, hz: f64, secs: f64) -> Vec<f64> {
         let mut fired = Vec::new();
         let steps = (secs * 100.0).round() as u32;

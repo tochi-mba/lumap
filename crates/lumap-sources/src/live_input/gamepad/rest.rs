@@ -122,7 +122,6 @@ impl RestSampler {
         self.count += 1;
         if now.saturating_duration_since(self.started) >= SAMPLE_FOR && self.count >= MIN_SAMPLES {
             let n = f64::from(self.count);
-            #[allow(clippy::cast_possible_truncation)]
             let mean = self
                 .sum
                 .map(|s| ((s / n) as f32).clamp(-MAX_REST, MAX_REST));

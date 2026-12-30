@@ -228,7 +228,6 @@ pub fn mark_lyric(ctx: &egui::Context, app: &mut LumapApp, clock: f64) {
     });
     marks.push(at);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(LYRIC_MARKS_KEY), marks));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let whole = at.floor() as u64;
     let mins = whole / 60;
     let secs = whole % 60;

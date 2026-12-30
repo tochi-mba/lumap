@@ -351,7 +351,6 @@ fn header_words(editor: &Editor, several: bool) -> String {
 /// line (small text, the pills' margins and the spacing between them).
 #[must_use]
 pub fn header_width(words: &str, pills: &[String]) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
     let text = |t: &str| t.chars().count() as f32 * 7.0;
     let pills: f32 = pills.iter().map(|p| text(p) + 16.0 + 8.0).sum();
     8.0 + 8.0 + text(words) + 16.0 + pills

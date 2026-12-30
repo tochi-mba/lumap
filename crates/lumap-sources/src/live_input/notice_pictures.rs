@@ -132,12 +132,10 @@ fn thumb_size(w: u32, h: u32) -> (u32, u32) {
     let k = (f64::from(THUMB) / h)
         .min(f64::from(THUMB * THUMB_WIDE) / w)
         .min(1.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let size = (
+    (
         ((w * k).round() as u32).max(1),
         ((h * k).round() as u32).max(1),
-    );
-    size
+    )
 }
 
 /// See [`Picture::thumb`]. Every frame's lift is about the first frame's mean lightness, so a
@@ -222,9 +220,7 @@ fn fitted(w: u32, h: u32) -> (u32, u32) {
         return (w.max(1), h.max(1));
     }
     let scale = |v: u32| (u64::from(v) * u64::from(LONGEST) / u64::from(long)).max(1);
-    #[allow(clippy::cast_possible_truncation)]
-    let out = (scale(w) as u32, scale(h) as u32);
-    out
+    (scale(w) as u32, scale(h) as u32)
 }
 
 /// Shrinks a frame to [`fitted`]'s size, smoothly.

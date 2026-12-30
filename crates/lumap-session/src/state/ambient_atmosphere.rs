@@ -62,7 +62,7 @@ pub fn lay_atmosphere(
 /// come between shows (its hours following the sun when the atmosphere's do), and the room
 /// lamp takes the atmosphere's shade, mode and effect while it shows. Returns how many pieces
 /// it made.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn lay_atmosphere_when(
     p: &mut Project,
     preset: AmbientPreset,
@@ -76,7 +76,7 @@ pub fn lay_atmosphere_when(
 
 /// Like [`lay_atmosphere_when`], assigning backdrop and widgets from scan-informed
 /// [`lumap_core::autoshow::SurfacePart`]s so hidden and `KeepDark` surfaces stay unused.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn lay_atmosphere_with_parts(
     p: &mut Project,
     preset: AmbientPreset,
@@ -88,7 +88,7 @@ pub fn lay_atmosphere_with_parts(
     lay_atmosphere_with_cards_and_parts(p, preset, sharp, when, &cards, parts)
 }
 
-/// Like [`lay_atmosphere_with_parts`], accepting scan-measured
+/// Like `lay_atmosphere_with_parts`, accepting scan-measured
 /// [`lumap_core::autoshow::SurfaceCard`]s directly so flatness, light return, sharpness, and
 /// clutter guide placement.
 pub fn lay_atmosphere_with_cards_and_parts(

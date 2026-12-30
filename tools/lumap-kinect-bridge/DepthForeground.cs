@@ -57,12 +57,13 @@ namespace LumapKinectBridge
             int height,
             float wallPlaneZM)
         {
-            if (depthMm == null || outSilhouette == null || width <= 0 || height <= 0)
+            if (depthMm == null || outSilhouette == null || width <= 0 || height <= 0
+                || width > (int)WireProtocol.MaxFrameWidth || height > (int)WireProtocol.MaxFrameHeight)
             {
                 LastForegroundCount = 0;
                 return;
             }
-            int px = width * height;
+            int px = checked(width * height);
             if (depthMm.Length < px || outSilhouette.Length < px)
             {
                 LastForegroundCount = 0;
@@ -168,11 +169,12 @@ namespace LumapKinectBridge
             zM = 0.0f;
             pinch = false;
 
-            if (depthMm == null || silhouette == null || width <= 0 || height <= 0)
+            if (depthMm == null || silhouette == null || width <= 0 || height <= 0
+                || width > (int)WireProtocol.MaxFrameWidth || height > (int)WireProtocol.MaxFrameHeight)
             {
                 return false;
             }
-            int px = width * height;
+            int px = checked(width * height);
             if (depthMm.Length < px || silhouette.Length < px)
             {
                 return false;

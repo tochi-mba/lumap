@@ -28,7 +28,6 @@ pub fn brightness(scan: &ScanData, surface: &Surface) -> Option<f64> {
             if x < 0.0 || y < 0.0 || x >= f64::from(w) || y >= f64::from(h) {
                 return None;
             }
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let cam = scan.map.get(x as u32, y as u32)?;
             let inside = |g: &lumap_vision::Gray| {
                 cam.x >= 0.0

@@ -24,7 +24,6 @@ pub fn frame_for_hz(max_hz: Option<f32>, eco: bool) -> Duration {
         return FRAME;
     };
     let clamped = hz.clamp(30.0, 240.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let period_us = (1_000_000.0 / f64::from(clamped)).round() as u64;
     Duration::from_micros(period_us.saturating_sub(500).max(1_000))
 }

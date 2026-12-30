@@ -146,7 +146,7 @@ impl Stack {
         best.map(|(_, piece, col, bottom)| (piece, col, bottom))
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     fn clear_full_lines(&mut self) -> Option<usize> {
         let mut last = None;
         let mut row = 0;

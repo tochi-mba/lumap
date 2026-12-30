@@ -8,6 +8,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [0.17.1] - 2026-12-30
 
+### Security
+
+- The Shelf checker and generator (`cargo xtask shelf` and `check-shelf`) now refuse symbolic links anywhere under `shelf/` or `site/shelf/` before writing or deleting files, cap each download file at 10 MB and `thing.toml` at 256 KB, and cap the total Shelf size at 256 MB.
+- The updater now refuses installers whose version is not newer than the running lumap (preventing downgrade via an edited settings file) and refuses downloads whose byte size does not match the release metadata.
+- The phone remote enforces `GET` and role checks on `/api/dock`, restricts host screen names in `/api/state` and SSE diffs to `Full` links, rejects unauthorized/oversized `/api/cast/upload` requests before claiming an upload slot or reading bytes (and deletes temp files on deadline expiry), completes upload-deadline checks on shortcut `POST` routes, and sends baseline security headers across MCP, companion view, SSE, redirect, and lab responses.
+- Companion system prompts now sanitize `companion.name` and include the `<tool-data>` untrusted-data rule; Co-Pilot daily spend caps are enforced on hand-over runs and fail closed when settings fields are damaged; Haiku 5 long-prompt (>100k token) budgeting uses the higher price tier; `SidecarRequest` debug output and SSE error lines redact API keys; `notes.md` reads refuse symlinks and files over 256 KiB; opting out of `room_ear` persists across save; and the Kinect bridge verifies rooted `Microsoft.Kinect.dll` metadata, uses checked pixel counts, saturating mask growth, and a TCP idle timeout for 0-byte stalled peers.
+- The Python assistant (`lumap-assistant`) restricts `HttpTransport` URLs to loopback without credentials, handles malformed/non-object JSON-RPC input cleanly, and replaces an `assert` in `dispatch` with an explicit `ValueError`.
+- Added `.github/PULL_REQUEST_TEMPLATE.md`, expanded `.github/CODEOWNERS` for security/licensing/non-Rust surfaces, added `check-shelf` to CI lint, sanitized markdown in nightly race issue reports, ignored compiled Kinect bridge `.exe` outputs, and tightened `UPDATE_GOLDENS` to accept only `1`.
+- The Camera pill now refreshes its kept scan photo list immediately when the set of loaded scan folders changes, instead of serving a stale empty list for up to 2 seconds.
+
 ### Added
 
 - Plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) depth sensor support on Windows, with automatic detection and helper startup, missing-driver and power guidance on the Camera card, **Show depth view** toggle, **Wall distance** calibration, Kinect v1 **Tilt** / **Level** controls, dark-room presence and beam dimming, and Game Mode OSC for skeleton joints, viewer eye pose, depth hands, and wall-plane touches (`/lumap/stage/touch/<id>`).

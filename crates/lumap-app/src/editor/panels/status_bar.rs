@@ -82,7 +82,6 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         ));
                     }
                     if let Some(dim) = editor.power.controller_dim {
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                         let pct = (dim.factor * 100.0).round() as u32;
                         ui.label(format!("Controller lightbar dimmed to {pct}%"));
                     }

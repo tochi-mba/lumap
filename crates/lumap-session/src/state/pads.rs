@@ -332,7 +332,6 @@ impl PadRoster {
     pub fn clip_motors(&mut self, now: Instant) -> Option<(f32, f32)> {
         let play = self.clip.as_ref()?;
         let t = now.saturating_duration_since(play.started);
-        #[allow(clippy::cast_precision_loss)]
         let ms = t.as_millis() as f32;
         if ms > play.clip.length_ms() as f32 {
             self.clip = None;
@@ -612,11 +611,9 @@ impl Editor {
 
     /// The vibration percent after the power saver (`0..=100`).
     fn rumble_percent(&self, saver: f32) -> u8 {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let pct = (f32::from(self.project.game.vibration_percent) * saver)
+        (f32::from(self.project.game.vibration_percent) * saver)
             .round()
-            .clamp(0.0, 100.0) as u8;
-        pct
+            .clamp(0.0, 100.0) as u8
     }
 
     /// The power saver's share for what goes to `target`: each pad's own battery counts.

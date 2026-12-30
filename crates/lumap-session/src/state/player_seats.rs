@@ -681,7 +681,6 @@ impl Editor {
                     let silent = now
                         .saturating_duration_since(st.last_heartbeat)
                         .as_secs_f32();
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                     let left = (PHONE_SEAT_RELEASE_SECS - silent).max(0.0).ceil() as u64;
                     (seat, st.seat_id.clone(), st.display_name(seat), left)
                 })

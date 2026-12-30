@@ -23,8 +23,8 @@ pub const CAUTIOUS_BUDGET_USD: f64 = 0.10;
 pub const CAUTIOUS_DAY_LIMIT_USD: f64 = 0.05;
 
 /// The settings that have a cautious side, by dotted name, in the order they are applied (the
-/// daily limit comes before the spending of the day, which is set to it).
-pub const CAUTIONS: [&str; 20] = [
+/// daily limits come before the spending of the day, which is set to them).
+pub const CAUTIONS: [&str; 22] = [
     "osc_lan",
     "osc_port",
     "osc_feedback",
@@ -44,7 +44,9 @@ pub const CAUTIONS: [&str; 20] = [
     "assistant.companion_use_full_model",
     "assistant.max_budget_usd",
     "assistant.companion_day_limit_usd",
+    "assistant.copilot_day_limit_usd",
     "assistant.today_cost_usd",
+    "assistant.copilot_today_cost_usd",
 ];
 
 /// Sets the setting called `name` (one of [`CAUTIONS`], or `assistant.today_day`) to its
@@ -76,6 +78,9 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
         "assistant.companion_day_limit_usd" => {
             settings.assistant.companion_day_limit_usd = CAUTIOUS_DAY_LIMIT_USD;
         }
+        "assistant.copilot_day_limit_usd" => {
+            settings.assistant.copilot_day_limit_usd = CAUTIOUS_DAY_LIMIT_USD;
+        }
         "assistant.today_cost_usd" | "assistant.today_day" => {
             // Today counts as spent up to the daily limit, so nothing more is spent before
             // midnight. A limit of nothing is the person's own choice of no daily limit.
@@ -86,6 +91,31 @@ fn apply(settings: &mut Settings, name: &str, today: u64) {
             } else {
                 0.0
             };
+            if name == "assistant.today_day" {
+                let copilot_limit = settings.assistant.copilot_day_limit_usd;
+                if !copilot_limit.is_finite() || copilot_limit < 0.0 {
+                    settings.assistant.copilot_day_limit_usd = CAUTIOUS_DAY_LIMIT_USD;
+                    settings.assistant.copilot_today_cost_usd = CAUTIOUS_DAY_LIMIT_USD;
+                } else if copilot_limit > 0.0 {
+                    settings.assistant.copilot_today_cost_usd = copilot_limit;
+                } else {
+                    settings.assistant.copilot_today_cost_usd = 0.0;
+                }
+            }
+        }
+        "assistant.copilot_today_cost_usd" => {
+            // Today counts as spent up to the Co-Pilot daily limit, so nothing more is spent
+            // before midnight. Only an exact 0.0 is the person's own choice of no daily limit.
+            let limit = settings.assistant.copilot_day_limit_usd;
+            settings.assistant.today_day = today;
+            if !limit.is_finite() || limit < 0.0 {
+                settings.assistant.copilot_day_limit_usd = CAUTIOUS_DAY_LIMIT_USD;
+                settings.assistant.copilot_today_cost_usd = CAUTIOUS_DAY_LIMIT_USD;
+            } else if limit > 0.0 {
+                settings.assistant.copilot_today_cost_usd = limit;
+            } else {
+                settings.assistant.copilot_today_cost_usd = 0.0;
+            }
         }
         _ => {}
     }
@@ -164,5 +194,35 @@ mod tests {
         assert!(!s.assistant.auto_approve_read_only);
         assert_eq!(s.assistant.today_day, 20_000);
         assert!((s.assistant.today_cost_usd - CAUTIOUS_DAY_LIMIT_USD).abs() < 1e-12);
+        assert!((s.assistant.copilot_day_limit_usd - CAUTIOUS_DAY_LIMIT_USD).abs() < 1e-12);
+        assert!((s.assistant.copilot_today_cost_usd - CAUTIOUS_DAY_LIMIT_USD).abs() < 1e-12);
+    }
+
+    #[test]
+    fn dropped_copilot_limit_or_spend_fails_closed() {
+        let mut s = Settings::default();
+        s.assistant.copilot_day_limit_usd = 3.0;
+        s.assistant.copilot_today_cost_usd = 0.0;
+        let dropped = after_dropping(&mut s, &["assistant.copilot_today_cost_usd".into()], 20_100);
+        assert_eq!(
+            dropped,
+            vec!["assistant.copilot_today_cost_usd".to_string()]
+        );
+        assert_eq!(s.assistant.today_day, 20_100);
+        assert!((s.assistant.copilot_today_cost_usd - 3.0).abs() < 1e-12);
+
+        let mut s = Settings::default();
+        s.assistant.copilot_day_limit_usd = 5.0;
+        let dropped = after_dropping(&mut s, &["assistant.copilot_day_limit_usd".into()], 20_100);
+        assert_eq!(dropped, vec!["assistant.copilot_day_limit_usd".to_string()]);
+        assert!((s.assistant.copilot_day_limit_usd - CAUTIOUS_DAY_LIMIT_USD).abs() < 1e-12);
+
+        let mut s = Settings::default();
+        s.assistant.copilot_day_limit_usd = 4.0;
+        s.assistant.copilot_today_cost_usd = 0.1;
+        let dropped = after_dropping(&mut s, &["assistant.today_day".into()], 20_101);
+        assert_eq!(dropped, vec!["assistant.today_day".to_string()]);
+        assert_eq!(s.assistant.today_day, 20_101);
+        assert!((s.assistant.copilot_today_cost_usd - 4.0).abs() < 1e-12);
     }
 }

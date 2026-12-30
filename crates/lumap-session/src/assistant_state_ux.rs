@@ -102,29 +102,50 @@ impl AssistantState {
         true
     }
 
-    /// Checks the Co-Pilot daily spending cap when `cap_usd` is `None`.
-    /// Returns the remaining budget allowed for this run, or `Err` if already capped.
+    /// Checks the Co-Pilot daily spending cap and returns the remaining budget allowed for this
+    /// run (capped by `settings.max_budget_usd` and any explicit `cap_usd`), or `Err` if the
+    /// daily cap is already reached.
     pub(super) fn copilot_run_budget(
         &mut self,
         settings: &AssistantSettings,
         cap_usd: Option<f64>,
     ) -> Result<f64, String> {
-        let run_cap = settings.max_budget_usd.max(0.05);
-        if let Some(cap) = cap_usd {
-            return Ok(run_cap.min(cap));
-        }
+        let run_cap = if settings.max_budget_usd.is_finite() {
+            settings.max_budget_usd.max(0.05)
+        } else {
+            0.05
+        };
         self.roll_to_today();
         let day_limit = settings.copilot_day_limit_usd;
-        if day_limit > 0.0 {
+        if !day_limit.is_finite() || day_limit < 0.0 || !self.copilot_today_cost_usd.is_finite() {
+            let msg = daily_cap_reached_sentence(self.copilot_today_cost_usd, day_limit);
+            self.last_error = Some(msg.clone());
+            return Err(msg);
+        }
+        let remaining_day = if day_limit > 0.0 {
             let left = day_limit - self.copilot_today_cost_usd;
-            if left <= 0.0 {
+            if !left.is_finite() || left <= 0.0 {
                 let msg = daily_cap_reached_sentence(self.copilot_today_cost_usd, day_limit);
                 self.last_error = Some(msg.clone());
                 return Err(msg);
             }
-            return Ok(run_cap.min(left));
+            Some(left)
+        } else {
+            None
+        };
+        let mut budget = run_cap;
+        if let Some(left) = remaining_day {
+            budget = budget.min(left);
         }
-        Ok(run_cap)
+        if let Some(cap) = cap_usd {
+            if !cap.is_finite() || cap <= 0.0 {
+                let msg = daily_cap_reached_sentence(self.copilot_today_cost_usd, day_limit);
+                self.last_error = Some(msg.clone());
+                return Err(msg);
+            }
+            budget = budget.min(cap);
+        }
+        Ok(budget)
     }
 
     /// Prepares a design-from-prompt approval card instead of rewriting surfaces immediately.
@@ -175,6 +196,114 @@ impl AssistantState {
     }
 }
 
+impl std::fmt::Debug for super::SidecarRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Start {
+                prompt,
+                model,
+                max_budget_usd,
+                allow_photos,
+                read_only,
+                effort,
+                fix_scan,
+                notes_file,
+                companion,
+                system_prompt,
+                history,
+                max_turns,
+                max_tokens,
+                api_key,
+            } => f
+                .debug_struct("Start")
+                .field("prompt", prompt)
+                .field("model", model)
+                .field("max_budget_usd", max_budget_usd)
+                .field("allow_photos", allow_photos)
+                .field("read_only", read_only)
+                .field("effort", effort)
+                .field("fix_scan", fix_scan)
+                .field("notes_file", notes_file)
+                .field("companion", companion)
+                .field("system_prompt", system_prompt)
+                .field("history", history)
+                .field("max_turns", max_turns)
+                .field("max_tokens", max_tokens)
+                .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
+                .finish(),
+            Self::Approve { id, allow } => f
+                .debug_struct("Approve")
+                .field("id", id)
+                .field("allow", allow)
+                .finish(),
+            Self::Stop => f.write_str("Stop"),
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "assistant_state_ux_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod copilot_cap_tests {
+    use super::*;
+
+    #[test]
+    fn exhausted_copilot_daily_cap_refuses_even_with_explicit_cap_usd() {
+        let mut state = AssistantState::default();
+        let settings = AssistantSettings {
+            copilot_day_limit_usd: 1.0,
+            max_budget_usd: 2.0,
+            ..AssistantSettings::default()
+        };
+        state.today_day = crate::assistant_day::current_epoch_day_or(None);
+        state.copilot_today_cost_usd = 1.0;
+
+        let err = state
+            .copilot_run_budget(&settings, Some(0.50))
+            .expect_err("exhausted daily cap must refuse explicit cap_usd");
+        assert!(err.contains("spending limit"), "{err}");
+        assert_eq!(state.last_error.as_deref(), Some(err.as_str()));
+
+        state.copilot_today_cost_usd = 0.85;
+        let ok = state
+            .copilot_run_budget(&settings, Some(0.50))
+            .expect("remaining daily budget should allow bounded run");
+        assert!((ok - 0.15).abs() < 1e-12, "{ok}");
+
+        // Non-finite or negative limits/spend/caps must fail closed, never disable the cap.
+        let mut nan_limit = settings.clone();
+        nan_limit.copilot_day_limit_usd = f64::NAN;
+        assert!(state.copilot_run_budget(&nan_limit, Some(0.50)).is_err());
+        state.copilot_today_cost_usd = f64::NAN;
+        assert!(state.copilot_run_budget(&settings, Some(0.50)).is_err());
+        state.copilot_today_cost_usd = 0.0;
+        assert!(state.copilot_run_budget(&settings, Some(f64::NAN)).is_err());
+    }
+
+    #[test]
+    fn sidecar_request_debug_redacts_api_key() {
+        let secret = "example-secret-token-value-12345";
+        let req = super::super::SidecarRequest::Start {
+            prompt: "hi".into(),
+            model: "claude-haiku-5-5".into(),
+            max_budget_usd: 0.10,
+            allow_photos: false,
+            read_only: true,
+            effort: None,
+            fix_scan: false,
+            notes_file: None,
+            companion: true,
+            system_prompt: None,
+            history: Vec::new(),
+            max_turns: Some(1),
+            max_tokens: Some(64),
+            api_key: Some(secret.into()),
+        };
+        let rendered = format!("{req:?}");
+        assert!(rendered.contains("<redacted>"), "{rendered}");
+        assert!(!rendered.contains(secret), "{rendered}");
+    }
+}

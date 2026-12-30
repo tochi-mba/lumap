@@ -571,13 +571,9 @@ pub(super) fn surface_projector_box(
         x1 = x1.max(px);
         y1 = y1.max(py);
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let left = (x0.floor() as u32).min(out.width.saturating_sub(16));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let top = (y0.floor() as u32).min(out.height.saturating_sub(16));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let right = x1.ceil() as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let bottom = y1.ceil() as u32;
     Some((
         s.output.clone(),

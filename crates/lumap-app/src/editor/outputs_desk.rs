@@ -190,13 +190,9 @@ pub fn surface_desk_crop(
     }
     let fw = f64::from(output_w);
     let fh = f64::from(output_h);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let x = (cx0 * fw).floor().clamp(0.0, fw) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let y = (cy0 * fh).floor().clamp(0.0, fh) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let x1 = (cx1 * fw).ceil().clamp(0.0, fw) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let y1 = (cy1 * fh).ceil().clamp(0.0, fh) as u32;
     let width = x1.saturating_sub(x);
     let height = y1.saturating_sub(y);

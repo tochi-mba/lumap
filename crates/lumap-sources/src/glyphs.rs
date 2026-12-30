@@ -28,11 +28,6 @@ pub fn bold(c: char, cap: f32) -> Option<Glyph> {
     letter(&banner::font()?, c, cap)
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
 fn letter(font: &FontRef<'_>, c: char, cap: f32) -> Option<Glyph> {
     let id = font.glyph_id(c);
     if id.0 == 0 || !cap.is_finite() || !(1.0..=1000.0).contains(&cap) {

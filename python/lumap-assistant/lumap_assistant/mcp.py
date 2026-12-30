@@ -90,7 +90,34 @@ def serve_stdio(
         line = raw.strip()
         if not line:
             continue
-        msg = json.loads(line)
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            out_stream.write(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": "Parse error"},
+                    }
+                )
+                + "\n"
+            )
+            out_stream.flush()
+            continue
+        if not isinstance(msg, dict):
+            out_stream.write(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32600, "message": "Invalid Request"},
+                    }
+                )
+                + "\n"
+            )
+            out_stream.flush()
+            continue
         if active_transport is None and msg.get("method") == "tools/call":
             op_name = (msg.get("params") or {}).get("name", "")
             if op_name in OPS and not OPS[op_name].local:

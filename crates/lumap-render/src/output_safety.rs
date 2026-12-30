@@ -192,7 +192,6 @@ fn apply_eye_patches(img: &mut RgbaImage, eye_patches: &[EyePatchZone]) {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn scale_channel(value: u8, scale: f64) -> u8 {
     let s = if scale.is_finite() {
         scale.clamp(0.0, 1.0)

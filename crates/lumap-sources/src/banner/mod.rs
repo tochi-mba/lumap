@@ -87,13 +87,7 @@ impl Look {
         } else {
             4.0
         };
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            clippy::cast_precision_loss
-        )]
-        let w = (HEIGHT as f32 * wide).round() as u32;
-        w
+        (HEIGHT as f32 * wide).round() as u32
     }
 
     /// The look a source kind asks for, if it is a banner.
@@ -265,7 +259,6 @@ impl FrameSource for BannerSource {
         if last {
             fade = fade.min((left / FADE).min(1.0));
         }
-        #[allow(clippy::cast_possible_truncation)]
         let fade = fade.clamp(0.0, 1.0) as f32;
         let moment = Moment {
             x,
@@ -324,11 +317,5 @@ impl FrameSource for BannerSource {
 mod tests;
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::float_cmp
-)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod rich_tests;

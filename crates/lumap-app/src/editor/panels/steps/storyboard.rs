@@ -832,7 +832,6 @@ fn surface_quad_points(slice: Rect, warp: &WarpKind) -> Vec<Pos2> {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn to_color32(rgb: [f64; 3]) -> Color32 {
     Color32::from_rgb(
         (rgb[0].clamp(0.0, 1.0) * 255.0).round() as u8,

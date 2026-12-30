@@ -42,7 +42,6 @@ pub struct LampEval {
 
 /// Smoothly maps a local clock hour (`0.0..24.0`) across the 8 room day parts (dawn through night).
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn day_cycle_rgb(hour: f64) -> [u8; 3] {
     const STOPS: &[(f64, [u8; 3])] = &[
         (0.0, [48, 56, 140]),    // Midnight / Night
@@ -191,7 +190,6 @@ pub fn resolve_lamp_heard(
 /// [`resolve_lamp_heard`] with everything that moves the lamp: the music glow and the rhythm
 /// of the Breath pacer on the wall ([`LampMotion`]).
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn resolve_lamp_moving(
     blackout: bool,
     game_reactive: Option<[u8; 3]>,
@@ -300,7 +298,6 @@ pub fn apply_power_dim(mut eval: LampEval, dim: Option<PowerDimConfig>) -> LampE
     eval
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
     [0, 1, 2].map(|i| {
@@ -310,7 +307,6 @@ fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     })
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(super) fn scale_rgb(rgb: [u8; 3], factor: f32) -> [u8; 3] {
     let k = factor.clamp(0.0, 1.0);
     rgb.map(|c| (f32::from(c) * k).round().clamp(0.0, 255.0) as u8)

@@ -73,7 +73,6 @@ pub fn seat_rgb(seat: u8) -> [u8; 3] {
     player_rgb(seat).map(|c| level(c, SEAT_LEVEL))
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn level(c: u8, share: f32) -> u8 {
     (f32::from(c) * share.clamp(0.0, 1.0)).round() as u8
 }

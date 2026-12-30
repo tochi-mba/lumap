@@ -163,7 +163,6 @@ pub(super) fn apply_colour(
         return Some(false);
     };
     let mut c = colour.rgba().unwrap_or(AUTO_BASE);
-    #[allow(clippy::cast_possible_truncation)]
     {
         c[i] = v.clamp(0.0, 1.0) as f32;
     }

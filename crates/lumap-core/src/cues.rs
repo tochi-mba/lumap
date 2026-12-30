@@ -222,7 +222,6 @@ fn parse_hex_rgb(s: &str) -> Option<[u8; 3]> {
 ///
 /// Numbers interpolate linearly, booleans switch at the midpoint, and `#rrggbb` hex colour
 /// strings interpolate smoothly in RGB. `"room"` or non-hex strings fall back cleanly to `to`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn blend_value(from: &ParamValue, to: &ParamValue, t: f64) -> ParamValue {
     let t = t.clamp(0.0, 1.0);
     match (from, to) {

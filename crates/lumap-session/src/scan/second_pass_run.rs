@@ -12,8 +12,8 @@ use crate::state::Editor;
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_vision::second_pass::{
     check_flicker_safe, check_pair_sum, plan_second_pass, render_shot, shots_for_plan,
-    should_run_next_round, wishes_from_wb, CellWish, SecondPassPlan, SecondPassShot, MAX_ROUNDS,
-    MAX_SECOND_PASS_PHOTOS, MIN_CHANGE_HOLD_MS, MOVED_ONCE_LINE, PROGRESS_LINE,
+    wishes_from_wb, CellWish, SecondPassPlan, SecondPassShot, MAX_ROUNDS, MAX_SECOND_PASS_PHOTOS,
+    MIN_CHANGE_HOLD_MS, MOVED_ONCE_LINE, PROGRESS_LINE,
 };
 use lumap_vision::Gray;
 use std::sync::Arc;
@@ -209,9 +209,9 @@ impl SecondPassState {
     }
 
     /// Decides whether another automatic round may run after the current round finishes.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(super) fn may_run_next_round(&self, improved_area_px: f64, lit_area_px: f64) -> bool {
-        should_run_next_round(self.round, improved_area_px, lit_area_px)
+        lumap_vision::second_pass::should_run_next_round(self.round, improved_area_px, lit_area_px)
     }
 
     /// Advances the active second pass by one frame.

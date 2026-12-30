@@ -188,7 +188,7 @@ fn wire_state_inner(state: &RemoteState, role: RemoteRole, is_paired: bool) -> V
             role,
             is_paired,
         ),
-        "screens": state.screens,
+        "screens": if role == RemoteRole::Full { state.screens.as_slice() } else { &[] },
         "window": state.window.wire(role),
         "allow_phone_pointer": role == RemoteRole::Full && state.couch_policy.allow_phone_pointer,
         "allow_remote_keyboard": room && state.couch_policy.allow_remote_keyboard,

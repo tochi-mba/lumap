@@ -195,8 +195,9 @@ pub struct LiveState {
     pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
     /// Cached perceptual wall colour `(scan_ptr, RoomColour)` for `sync_ambient_room_light`.
     pub(crate) room_colour_cache: Option<(usize, RoomColour)>,
-    /// Cached kept scan photos list and when it was last scanned on disk.
+    /// Cached kept scan photos list, the scan folders it reflects, and when it was last scanned.
     kept_photos: Vec<std::path::PathBuf>,
+    kept_photos_folders: Vec<std::path::PathBuf>,
     kept_photos_at: Option<Instant>,
     pub(crate) kinect: live_kinect::KinectState,
     /// Last show identity `(machine_id, show_key, show_dir)` pushed to `widget::files`.
@@ -746,18 +747,26 @@ impl LumapApp {
         if panels::camera_pill::take_handover_put_back(ctx) {
             self.editor.stage.put_back_asked = true;
         }
-        if self
-            .live
-            .kept_photos_at
-            .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(2))
+        let ready_folders: Vec<std::path::PathBuf> = self
+            .editor
+            .scans
+            .ready()
+            .into_iter()
+            .map(|s| s.folder.clone())
+            .collect();
+        if self.live.kept_photos_folders != ready_folders
+            || self
+                .live
+                .kept_photos_at
+                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(2))
         {
             self.live.kept_photos_at = Some(now);
+            self.live.kept_photos_folders = ready_folders;
             self.live.kept_photos = self
-                .editor
-                .scans
-                .ready()
-                .into_iter()
-                .map(|s| s.folder.join("camera.png"))
+                .live
+                .kept_photos_folders
+                .iter()
+                .map(|folder| folder.join("camera.png"))
                 .filter(|p| p.exists())
                 .collect();
         }

@@ -19,7 +19,6 @@ pub const WEEKDAYS: [&str; 7] = [
 
 /// The weekday of a local day counted from 1970-01-01 (a Thursday).
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn weekday_name(local_day: i64) -> &'static str {
     WEEKDAYS[(local_day + 3).rem_euclid(7) as usize]
 }
@@ -59,7 +58,6 @@ impl SunWatch {
 /// The event of a local minute that has passed ([`crate::room_clock::RoomClock`] gives each one
 /// once), with its weekday.
 #[must_use]
-#[allow(clippy::cast_possible_truncation)]
 pub fn clock_tick(at: Passed) -> RuleEvent {
     let minute = at.minute % 1440;
     RuleEvent::ClockTick {
@@ -119,7 +117,6 @@ pub struct RoomWatch {
 impl RoomWatch {
     /// Takes the time, whether the camera is watching the room at all, and whether anyone
     /// is moving in it now. A room nobody watches is never said to be empty.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn tick(&mut self, now: f64, watching: bool, active: bool) -> Option<RuleEvent> {
         self.last = Some(now).filter(|t| t.is_finite());
         if !watching || !now.is_finite() {
@@ -180,7 +177,6 @@ impl MusicWatch {
 /// If `trigger` is a `Schedule` that fell in the skipped sleep window `(prev_total_min .. now_total_min - still_runs]`
 /// (capped at 24h), returns how many minutes late it was at `now_total_min`.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn missed_schedule_minutes(
     trigger: &super::RuleTrigger,
     prev_total_min: i64,

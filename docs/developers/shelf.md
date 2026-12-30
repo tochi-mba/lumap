@@ -18,10 +18,12 @@ command makes the pages from those folders: the list, and a page for each thing 
 | `thing.toml` | What the thing says about itself |
 | `poster.jpg` | A still picture, 1280 by 720, at most 80 KB |
 | `clip.mp4` | A short film without sound, at most 1.5 MB |
-| the file named by `file` | What a person gets |
+| the file named by `file` | What a person gets, at most 10 MB |
 
 The folder's name is the thing's id: lower-case words joined by `-`. It is in the thing's address,
 so it never changes. Anything else in the folder, such as what the film was made from, is left alone.
+All things on the Shelf together may be at most 256 MB (pictures, films and download files).
+Symbolic links anywhere in `shelf/` or `site/shelf/` are refused.
 
 ## thing.toml
 
@@ -117,7 +119,7 @@ cargo xtask shelf
 
 writes everything in `site/shelf/`; commit it with the thing. `cargo xtask check-shelf`, which is part
 of `cargo xtask ci`, fails when a page is out of date or missing, and names everything that is wrong with
-a thing: a missing picture, film or licence, a checksum that does not fit, or a show that does
+a thing: a missing picture, film or licence, a file over the size limit, a symbolic link, a checksum that does not fit, or a show that does
 not open. It does not look inside the file of any other kind yet, so a person has to.
 
 The button on a thing's page links to the file on the release with the tag `shelf` of this repository, under the

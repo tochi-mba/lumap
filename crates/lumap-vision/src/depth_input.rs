@@ -154,9 +154,11 @@ impl DepthMaskFrame {
                 if self.silhouette[sy * sw + (ox * sw) / ow] == 0 {
                     continue;
                 }
-                for yy in oy.saturating_sub(grow_px)..=(oy + grow_px).min(oh - 1) {
+                for yy in oy.saturating_sub(grow_px)..=oy.saturating_add(grow_px).min(oh - 1) {
                     let r = yy * ow;
-                    out[r + ox.saturating_sub(grow_px)..=r + (ox + grow_px).min(ow - 1)].fill(255);
+                    let x0 = ox.saturating_sub(grow_px);
+                    let x1 = ox.saturating_add(grow_px).min(ow - 1);
+                    out[r + x0..=r + x1].fill(255);
                 }
             }
         }
@@ -729,6 +731,14 @@ fn upsert<T>(vec: &mut Vec<T>, item: T, cap: usize, same: impl Fn(&T) -> bool) {
     }
 }
 
+fn upsert_seen<K: PartialEq>(seen: &mut Vec<(K, f64)>, key: K, now_s: f64, cap: usize) {
+    if let Some((_, t)) = seen.iter_mut().find(|(k, _)| *k == key) {
+        *t = now_s;
+    } else if seen.len() < cap {
+        seen.push((key, now_s));
+    }
+}
+
 fn is_stale(seen_s: f64, now_s: f64) -> bool {
     (now_s - seen_s) >= WATCHDOG_TIMEOUT_SECS
 }
@@ -776,13 +786,9 @@ impl DepthIngestState {
                     return;
                 }
                 self.mark_data_seen(now_s);
-                upsert(&mut self.hands, hand, MAX_BRIDGE_HANDS, |h| h.id == hand.id);
-                upsert(
-                    &mut self.hand_seen_s,
-                    (hand.id, now_s),
-                    MAX_BRIDGE_HANDS,
-                    |(id, _)| *id == hand.id,
-                );
+                let id = hand.id;
+                upsert(&mut self.hands, hand, MAX_BRIDGE_HANDS, |h| h.id == id);
+                upsert_seen(&mut self.hand_seen_s, id, now_s, MAX_BRIDGE_HANDS);
                 self.hands.sort_by_key(|h| h.id);
             }
             BridgePacket::BodyJoint(j) => {
@@ -793,18 +799,11 @@ impl DepthIngestState {
                     return;
                 }
                 self.mark_data_seen(now_s);
-                upsert(
-                    &mut self.joints,
-                    j,
-                    MAX_BRIDGE_BODIES * MAX_JOINTS_PER_BODY,
-                    |x| (x.body_id, x.joint_index) == key,
-                );
-                upsert(
-                    &mut self.joint_seen_s,
-                    (key, now_s),
-                    MAX_BRIDGE_BODIES * MAX_JOINTS_PER_BODY,
-                    |(k, _)| *k == key,
-                );
+                let c = MAX_BRIDGE_BODIES * MAX_JOINTS_PER_BODY;
+                upsert(&mut self.joints, j, c, |x| {
+                    (x.body_id, x.joint_index) == key
+                });
+                upsert_seen(&mut self.joint_seen_s, key, now_s, c);
             }
             BridgePacket::Touch(t) => {
                 let id = t.id.clone();
@@ -815,12 +814,7 @@ impl DepthIngestState {
                 }
                 self.mark_data_seen(now_s);
                 upsert(&mut self.touches, t, MAX_BRIDGE_TOUCHES, |x| x.id == id);
-                upsert(
-                    &mut self.touch_seen_s,
-                    (id.clone(), now_s),
-                    MAX_BRIDGE_TOUCHES,
-                    |(k, _)| *k == id,
-                );
+                upsert_seen(&mut self.touch_seen_s, id, now_s, MAX_BRIDGE_TOUCHES);
             }
         }
     }
@@ -836,24 +830,18 @@ impl DepthIngestState {
             self.latest_mask = None;
             self.last_mask_seen_s = None;
         }
-        self.hand_seen_s.retain(|(_, t)| !is_stale(*t, now_s));
-        let fresh_hands = &self.hand_seen_s;
-        self.hands
-            .retain(|h| fresh_hands.iter().any(|(id, _)| *id == h.id));
-
-        self.joint_seen_s.retain(|(_, t)| !is_stale(*t, now_s));
-        let fresh_joints = &self.joint_seen_s;
-        self.joints.retain(|j| {
-            fresh_joints
-                .iter()
-                .any(|(k, _)| *k == (j.body_id, j.joint_index))
-        });
-
-        self.touch_seen_s.retain(|(_, t)| !is_stale(*t, now_s));
-        let fresh_touches = &self.touch_seen_s;
-        self.touches
-            .retain(|t| fresh_touches.iter().any(|(id, _)| *id == t.id));
-
+        let (hs, js, ts) = (
+            &mut self.hand_seen_s,
+            &mut self.joint_seen_s,
+            &mut self.touch_seen_s,
+        );
+        hs.retain(|(_, t)| !is_stale(*t, now_s));
+        js.retain(|(_, t)| !is_stale(*t, now_s));
+        ts.retain(|(_, t)| !is_stale(*t, now_s));
+        self.hands.retain(|h| hs.iter().any(|(i, _)| *i == h.id));
+        self.joints
+            .retain(|j| js.iter().any(|(k, _)| *k == (j.body_id, j.joint_index)));
+        self.touches.retain(|t| ts.iter().any(|(i, _)| *i == t.id));
         if self.viewer_seen_s.is_some_and(|t| is_stale(t, now_s)) {
             self.viewer = None;
             self.viewer_seen_s = None;
@@ -998,3 +986,11 @@ mod depth_input_fusion;
 #[cfg(test)]
 #[path = "depth_input_tests.rs"]
 mod tests;
+#[cfg(test)]
+mod grow_px_tests {
+    #[test]
+    fn dimming_mask_handles_max_grow_px() {
+        let f = super::DepthMaskFrame::new(2, 2, vec![255, 0, 0, 0]);
+        assert_eq!(f.to_beam_dimming_mask(4, 4, usize::MAX), vec![255; 16]);
+    }
+}

@@ -7,7 +7,6 @@
 //! the editor streams that to the controller a frame at a time.
 
 // Times are milliseconds under `MAX_RUMBLE_MS` and sample counts are small: exact in `f32`.
-#![allow(clippy::cast_precision_loss)]
 
 use super::{RumblePulse, MAX_RATE_HZ, MAX_RUMBLE_MS};
 use serde::{Deserialize, Serialize};

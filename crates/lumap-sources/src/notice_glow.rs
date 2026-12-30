@@ -164,13 +164,10 @@ fn radial_map() -> &'static [(u16, f64)] {
         let max_d = std::f64::consts::SQRT_2;
         let mut m = Vec::with_capacity(n * n);
         for y in 0..n {
-            #[allow(clippy::cast_precision_loss)]
             let dy = (y as f64 + 0.5 - half) / half;
             for x in 0..n {
-                #[allow(clippy::cast_precision_loss)]
                 let dx = (x as f64 + 0.5 - half) / half;
                 let pos = (dx.hypot(dy) / max_d * 256.0).clamp(0.0, 255.999_9);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let idx = pos.floor() as u16;
                 m.push((idx, pos - f64::from(idx)));
             }
@@ -404,7 +401,6 @@ impl NoticeGlowSource {
         }
         let peak = f64::from(self.look.peak.clamp(0.0, 1.0))
             * f64::from(self.look.color[3].clamp(0.0, 1.0));
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let rgb = self
             .look
             .color
@@ -413,7 +409,6 @@ impl NoticeGlowSource {
         let map = radial_map();
         let mut lut = [0.0_f64; 257];
         for (i, slot) in lut.iter_mut().enumerate() {
-            #[allow(clippy::cast_precision_loss)]
             let d = (i as f64 / 256.0) * std::f64::consts::SQRT_2;
             *slot = self.level(t, d) * peak;
         }
@@ -422,7 +417,6 @@ impl NoticeGlowSource {
             let i = usize::from(idx);
             let v = lut[i] + (lut[i + 1] - lut[i]) * frac;
             px[0..3].copy_from_slice(&rgb[..3]);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 px[3] = (v * 255.0).round() as u8;
             }
@@ -503,12 +497,7 @@ impl FrameSource for NoticeGlowSource {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::float_cmp
-)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
 

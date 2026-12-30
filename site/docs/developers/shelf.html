@@ -234,10 +234,12 @@ command makes the pages from those folders: the list, and a page for each thing 
 <tr><td><code>thing.toml</code></td><td>What the thing says about itself</td></tr>
 <tr><td><code>poster.jpg</code></td><td>A still picture, 1280 by 720, at most 80 KB</td></tr>
 <tr><td><code>clip.mp4</code></td><td>A short film without sound, at most 1.5 MB</td></tr>
-<tr><td>the file named by <code>file</code></td><td>What a person gets</td></tr>
+<tr><td>the file named by <code>file</code></td><td>What a person gets, at most 10 MB</td></tr>
 </tbody></table></div>
 <p>The folder's name is the thing's id: lower-case words joined by <code>-</code>. It is in the thing's address,
-so it never changes. Anything else in the folder, such as what the film was made from, is left alone.</p>
+so it never changes. Anything else in the folder, such as what the film was made from, is left alone.
+All things on the Shelf together may be at most 256 MB (pictures, films and download files).
+Symbolic links anywhere in <code>shelf/</code> or <code>site/shelf/</code> are refused.</p>
 <h2 id="thingtoml">thing.toml <a class="heading-link" href="#thingtoml" aria-label="Link to: thing.toml"><span aria-hidden="true">#</span></a></h2>
 
 <div class="code-block"><button class="copy-button" type="button" data-copy="name = &quot;Paper lanterns&quot;&#10;kind = &quot;room-effect&quot;&#10;line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;&#10;about = &quot;Paper lanterns rise slowly from the floor. They like the light and stay near it.&quot;&#10;alt = &quot;Paper lanterns rising over a dark wall&quot;&#10;needs = [&quot;lamps&quot;]&#10;without = { lamps = &quot;The lanterns drift by themselves.&quot; }&#10;uses = []&#10;does = [&quot;Gathers round a lamp&quot;]&#10;settings = [&quot;Colour&quot;, &quot;How many&quot;]&#10;heavy = false&#10;flashes = false&#10;made_by = &quot;lumap&quot;&#10;licence = &quot;CC0-1.0&quot;&#10;version = 1&#10;needs_lumap = &quot;0.16.0&quot;&#10;added = &quot;2026-12-22&quot;&#10;file = &quot;paper-lanterns.toml&quot;&#10;sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;">Copy</button><pre tabindex="0"><code class="language-toml">name = &quot;Paper lanterns&quot;
@@ -315,7 +317,7 @@ why = &quot;It flashed and did not say so.&quot;</code></pre></div>
 <div class="code-block"><button class="copy-button" type="button" data-copy="cargo xtask shelf">Copy</button><pre tabindex="0"><code class="language-sh">cargo xtask shelf</code></pre></div>
 <p>writes everything in <code>site/shelf/</code>; commit it with the thing. <code>cargo xtask check-shelf</code>, which is part
 of <code>cargo xtask ci</code>, fails when a page is out of date or missing, and names everything that is wrong with
-a thing: a missing picture, film or licence, a checksum that does not fit, or a show that does
+a thing: a missing picture, film or licence, a file over the size limit, a symbolic link, a checksum that does not fit, or a show that does
 not open. It does not look inside the file of any other kind yet, so a person has to.</p>
 <p>The button on a thing's page links to the file on the release with the tag <code>shelf</code> of this repository, under the
 thing's id and version: <code>paper-lanterns-1.toml</code>. Put the file there before the page is published.

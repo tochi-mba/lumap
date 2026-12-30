@@ -346,7 +346,6 @@ pub fn usable_area(
     } else {
         0.0
     };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let clear_px = if clear > 0 && min_x.is_finite() {
         let w = f64::from(output.width);
         let h = f64::from(output.height);
@@ -370,7 +369,6 @@ pub fn usable_area(
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn clamp_u32(v: f64, max: u32) -> u32 {
     v.clamp(0.0, f64::from(max)) as u32
 }

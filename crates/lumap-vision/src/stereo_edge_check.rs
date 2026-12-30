@@ -263,7 +263,6 @@ fn extract_face_planes(pairs: &[(Vec2, [f64; 3])]) -> Vec<([f64; 3], Vec<Vec2>)>
     let mut depths: Vec<f64> = pairs.iter().map(|(_, w)| len3(*w)).collect();
     depths.sort_by(f64::total_cmp);
     let tol = (depths[depths.len() / 2] * 0.015).max(1e-5);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let min_keep = MIN_PLANE_POINTS.max((pairs.len() as f64 * MIN_FACE_SHARE) as usize);
 
     let mut remaining = pairs.to_vec();

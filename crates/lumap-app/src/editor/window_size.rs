@@ -33,7 +33,6 @@ pub struct Opening {
 
 /// How to open the window on `display`, given the size it was last given there or elsewhere.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // sizes and places on a screen
 pub fn opening(last: Option<WindowSize>, display: &MonitorInfo) -> Opening {
     let scale = if display.scale > 0.0 {
         display.scale
@@ -116,7 +115,6 @@ impl SizeWatch {
 
 /// The main window's size in points of its display, unless it is minimised or full screen. A
 /// maximised window keeps the size it goes back to from `last`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a window's size
 fn size_now(ctx: &egui::Context, last: Option<WindowSize>) -> Option<WindowSize> {
     let zoom = ctx.zoom_factor();
     ctx.input(|i| {
@@ -194,7 +192,6 @@ mod tests {
     }
 
     /// The window's bottom edge and right edge on `d`, title bar included, in points.
-    #[allow(clippy::cast_precision_loss)]
     fn far_corner(o: &Opening, d: &MonitorInfo) -> [f64; 2] {
         [
             (f64::from(o.at[0] - d.x) + f64::from(o.size[0])) / d.scale,

@@ -234,9 +234,7 @@ fn surface_output_bounds(surface: &lumap_core::project::Surface) -> [f64; 4] {
 }
 
 fn output_to_room_rect(out_idx: usize, n_outputs: usize, local: [f64; 4]) -> [f64; 4] {
-    #[allow(clippy::cast_precision_loss)]
     let denom = n_outputs.max(1) as f64;
-    #[allow(clippy::cast_precision_loss)]
     let idx = out_idx as f64;
     [
         ((idx + local[0]) / denom).clamp(0.0, 1.0),
@@ -314,7 +312,6 @@ impl Editor {
 
     /// Candidate mapped walls scored by [`lumap_core::spatial_grab::solve_magnetic_snap`].
     #[must_use]
-    #[allow(clippy::cast_possible_truncation)]
     pub fn grab_candidates(&self) -> Vec<SnapCandidate> {
         let n_out = self.project.outputs.len().max(1);
         let companion_out = self.companion_projector();
@@ -443,9 +440,7 @@ impl Editor {
         let events = with_grab_mut(self.session_id, |rt| {
             let dt_ms = rt.last_tick_s.map_or(0, |prev| {
                 let secs = (now - prev).clamp(0.0, 1.0);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let ms = (secs * 1000.0).round() as u32;
-                ms
+                (secs * 1000.0).round() as u32
             });
             rt.last_tick_s = Some(now);
             let pad = rt.pad_tracker.sample(pad_state, deadzone_pct, now);
@@ -492,7 +487,6 @@ impl Editor {
             .iter()
             .position(|o| &o.id == out_id)
             .unwrap_or(0);
-        #[allow(clippy::cast_precision_loss)]
         let room_x = ((out_idx as f64 + pos.x.clamp(0.0, 1.0)) / n_out as f64).clamp(0.0, 1.0);
         Some(([room_x, pos.y.clamp(0.0, 1.0)], *pinch))
     }

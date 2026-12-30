@@ -98,12 +98,15 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
                 r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
                 "{w}x{h_px}: {tab} overflowed ({r:?})"
             );
-            if let Some(canvas_rect) = h.state().canvas.last_rect {
-                assert!(
-                    canvas_rect.width() >= 180.0 && canvas_rect.height() >= 100.0,
-                    "{w}x{h_px}: {tab} crushed canvas to {canvas_rect:?}"
-                );
-            }
+            let canvas_rect = h
+                .state()
+                .canvas
+                .last_rect
+                .unwrap_or_else(|| panic!("{w}x{h_px}: {tab} drew no canvas"));
+            assert!(
+                canvas_rect.width() >= 180.0 && canvas_rect.height() >= 100.0,
+                "{w}x{h_px}: {tab} crushed canvas to {canvas_rect:?}"
+            );
         }
 
         // Open Settings and verify its top control and footer button stay within the viewport.
@@ -120,19 +123,23 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
 
         // Open Go live and verify the sheet stays inside the viewport.
         click(&mut h, "Go live");
-        if let Some(go_btn) = h.query_by_label("Go live anyway") {
-            let gr = go_btn.rect();
-            assert!(
-                gr.min.x >= 0.0 && gr.max.x <= w + 1.0 && gr.max.y <= h_px + 1.0,
-                "{w}x{h_px}: Go live modal overflowed ({gr:?})"
-            );
-        } else if let Some(cancel) = h.query_by_label("Cancel") {
-            let cr = cancel.rect();
-            assert!(
-                cr.min.x >= 0.0 && cr.max.x <= w + 1.0 && cr.max.y <= h_px + 1.0,
-                "{w}x{h_px}: Go live cancel overflowed ({cr:?})"
-            );
-        }
+        let go_btn = h
+            .query_by_label("Go live anyway")
+            .or_else(|| h.query_by_label("Go live now"))
+            .unwrap_or_else(|| panic!("{w}x{h_px}: Go live modal missing primary Go live button"));
+        let gr = go_btn.rect();
+        assert!(
+            gr.min.x >= 0.0 && gr.max.x <= w + 1.0 && gr.max.y <= h_px + 1.0,
+            "{w}x{h_px}: Go live modal overflowed ({gr:?})"
+        );
+        let not_yet = h
+            .query_by_label("Not yet")
+            .unwrap_or_else(|| panic!("{w}x{h_px}: Go live modal missing \"Not yet\" button"));
+        let nr = not_yet.rect();
+        assert!(
+            nr.min.x >= 0.0 && nr.max.x <= w + 1.0 && nr.max.y <= h_px + 1.0,
+            "{w}x{h_px}: Go live \"Not yet\" overflowed ({nr:?})"
+        );
     }
 }
 

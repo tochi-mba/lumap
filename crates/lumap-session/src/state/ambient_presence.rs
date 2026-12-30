@@ -703,7 +703,6 @@ impl Editor {
 
     /// One [`RuleEvent::RoomEmpty`] for each whole minute of the empty spell not sent yet.
     fn room_empty_minutes(&mut self, quiet: f64, now: f64) {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let minutes = (quiet / 60.0).floor().clamp(0.0, f64::from(u32::MAX - 1)) as u32;
         if minutes < self.presence.empty_minutes {
             // Somebody came: a new spell starts.
