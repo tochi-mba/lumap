@@ -24,7 +24,7 @@ lumap-session = { path = "crates/lumap-session" }
 # Serialisation and project files
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-schemars = "0.8"
+schemars = "1.2"
 toml = "0.9"
 
 # Errors and logging
@@ -38,7 +38,7 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # Graphics
 wgpu = "30.0"
 bytemuck = { version = "1.25", features = ["derive"] }
-pollster = "0.4"
+pollster = "1.0"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "ico"] }
 
 # Vision: ONNX inference in pure Rust for the hand tracker (lumap-vision's `hands` feature).
@@ -55,13 +55,13 @@ eframe = { version = "0.37", default-features = false, features = ["accesskit", 
 rosc = "0.11"
 midir = "0.11"
 tiny_http = "0.12"
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 getrandom = "0.3"
 # The phone remote's https door (Hold to talk and the Wake Lock need a secure page): rustls on
 # the ring provider (aws-lc-rs needs CMake and NASM on Windows), a self-signed certificate
 # made by rcgen at first start, and time for its dates.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
 time = { version = "0.3", default-features = false }
 
 # CLI and desktop integration
@@ -69,7 +69,7 @@ clap = { version = "4.5", features = ["derive"] }
 rfd = "0.16"
 dirs = "7.0"
 # Free disk space, for the recorder (std has no way to read it).
-fs4 = "0.13"
+fs4 = "1.1"
 # An action camera's connection bound to one network adapter (std cannot bind a TCP connection
 # before making it). Already in the tree through the windowing crates.
 rustix = { version = "1.1", default-features = false, features = ["std", "net", "event"] }
