@@ -299,3 +299,29 @@ fn needs_xbox_360_sdk_shows_full_sdk_guidance_and_download_button() {
         Some(KinectAction::OpenDriverPage(KinectModel::V1))
     );
 }
+
+#[test]
+fn set_wall_here_row_stays_present_and_disabled_when_center_depth_is_missing() {
+    let mut h = card_harness(no_cameras());
+    let (w, ht) = (64u32, 48u32);
+    let mask = DepthMaskFrame {
+        width: w,
+        height: ht,
+        silhouette: vec![0u8; (w * ht) as usize],
+        depth_mm: Some(vec![0u16; (w * ht) as usize]),
+        sensor: SensorKind::KinectV1,
+        timestamp_ms: 500,
+    };
+    let k = &mut h.state_mut().panels.kinect;
+    k.readiness = KinectReadiness::Ready {
+        model: KinectModel::V1,
+    };
+    k.report.active = true;
+    k.report.status = "Kinect v1 depth sensor active (dark-room tracking)".into();
+    k.report.mask = Some(Arc::new(mask));
+    settle_card(&mut h);
+
+    assert!(h.query_by_label("Set wall here").is_some());
+    assert!(h.query_by_label("Center: --").is_some());
+    assert_eq!(h.state().actions.kinect, None);
+}

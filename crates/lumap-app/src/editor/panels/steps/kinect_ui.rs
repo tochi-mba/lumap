@@ -30,6 +30,8 @@ const SILHOUETTE_MINT: [u8; 3] = [64, 240, 165];
 const PINCH_AMBER: Color32 = Color32::from_rgb(240, 180, 41);
 /// White marker colour for open tracked hands.
 const HAND_WHITE: Color32 = Color32::WHITE;
+/// Hold duration for the last valid centre wall depth across brief IR dropouts.
+const WALL_DEPTH_HOLD_MS: u64 = 1_500;
 
 /// Actions emitted by the Kinect controls inside the Camera card.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +79,8 @@ pub struct KinectPanelState {
     pub show_depth_preview: bool,
     /// Cached egui texture paired with the `DepthMaskFrame::timestamp_ms` it came from.
     pub depth_tex: Option<(u64, egui::TextureHandle)>,
+    /// Last valid centre wall depth paired with the `DepthMaskFrame::timestamp_ms` it came from.
+    pub cached_wall_depth: Option<(u64, f32)>,
 }
 
 impl Default for KinectPanelState {
@@ -93,6 +97,7 @@ impl Default for KinectPanelState {
             is_room_camera: false,
             show_depth_preview: false,
             depth_tex: None,
+            cached_wall_depth: None,
         }
     }
 }
@@ -479,7 +484,7 @@ pub fn center_wall_depth_m(mask: &DepthMaskFrame) -> Option<f32> {
     if w == 0 || h == 0 || depth.len() < w * h {
         return None;
     }
-    let half = 8usize;
+    let half = 32usize;
     let cx = w / 2;
     let cy = h / 2;
     let x0 = cx.saturating_sub(half);
@@ -539,8 +544,30 @@ fn draw_depth_preview(ui: &mut egui::Ui, state: &mut KinectPanelState) {
     }
 }
 
+fn stable_wall_depth_m(state: &mut KinectPanelState) -> Option<f32> {
+    if !state.report.active {
+        state.cached_wall_depth = None;
+        return None;
+    }
+    let Some(mask) = state.report.mask.as_deref() else {
+        state.cached_wall_depth = None;
+        return None;
+    };
+    if let Some(m) = center_wall_depth_m(mask) {
+        state.cached_wall_depth = Some((mask.timestamp_ms, m));
+        return Some(m);
+    }
+    if let Some((ts, m)) = state.cached_wall_depth {
+        if mask.timestamp_ms >= ts && mask.timestamp_ms.saturating_sub(ts) <= WALL_DEPTH_HOLD_MS {
+            return Some(m);
+        }
+    }
+    state.cached_wall_depth = None;
+    None
+}
+
 fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut Actions) {
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         let mut wall = state.settings.wall_distance_m;
         let wall_resp = ui.add(
             egui::Slider::new(&mut wall, MIN_WALL_DISTANCE_M..=MAX_WALL_DISTANCE_M)
@@ -552,12 +579,24 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
             state.settings.wall_distance_m = wall;
             actions.kinect = Some(KinectAction::SetWallDistance(wall));
         }
-        if let Some(measured_m) = state.report.mask.as_deref().and_then(center_wall_depth_m) {
-            if ui.small_button("Set wall here").clicked() {
-                state.settings.wall_distance_m = measured_m;
-                actions.kinect = Some(KinectAction::SetWallDistance(measured_m));
+    });
+    let measured_m = stable_wall_depth_m(state);
+    ui.horizontal(|ui| {
+        let btn = ui.add_enabled(
+            measured_m.is_some(),
+            egui::Button::new("Set wall here").small(),
+        );
+        if let Some(m) = measured_m {
+            if btn.clicked() {
+                state.settings.wall_distance_m = m;
+                actions.kinect = Some(KinectAction::SetWallDistance(m));
             }
-            ui.label(RichText::new(format!("{measured_m:.2} m")).weak().small());
+            ui.label(RichText::new(format!("Center: {m:.2} m")).weak().small());
+        } else {
+            btn.on_disabled_hover_text(
+                "Aim the Kinect at a clear surface between 0.5 m and 8.0 m away.",
+            );
+            ui.label(RichText::new("Center: --").weak().small());
         }
     });
     let is_v1 = matches!(
@@ -572,7 +611,7 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
             .as_deref()
             .is_some_and(|m| m.sensor == SensorKind::KinectV1);
     if is_v1 {
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             let mut tilt = state.settings.tilt_degrees;
             let tilt_resp = ui.add(
                 egui::Slider::new(&mut tilt, MIN_TILT_DEGREES..=MAX_TILT_DEGREES)
@@ -860,5 +899,32 @@ mod tests {
         let hand_y = (0.5 * 179.0_f32).round() as usize;
         assert_eq!(img.pixels[hand_y * 240 + open_hand_x], HAND_WHITE);
         assert_eq!(img.pixels[hand_y * 240 + pinch_hand_x], PINCH_AMBER);
+    }
+
+    #[test]
+    fn stable_wall_depth_holds_across_brief_dropout_and_expires() {
+        use std::sync::Arc;
+        let frame = |timestamp_ms: u64, depth_val: u16| {
+            Arc::new(DepthMaskFrame {
+                width: 64,
+                height: 64,
+                silhouette: vec![0u8; 64 * 64],
+                depth_mm: Some(vec![depth_val; 64 * 64]),
+                sensor: SensorKind::KinectV1,
+                timestamp_ms,
+            })
+        };
+        let mut state = KinectPanelState::default();
+        state.report.active = true;
+        state.report.mask = Some(frame(1_000, 1_800));
+        assert_eq!(stable_wall_depth_m(&mut state), Some(1.8));
+
+        // Brief dropout within WALL_DEPTH_HOLD_MS keeps the last valid reading.
+        state.report.mask = Some(frame(1_800, 0));
+        assert_eq!(stable_wall_depth_m(&mut state), Some(1.8));
+
+        // Prolonged dropout beyond WALL_DEPTH_HOLD_MS clears the cached reading.
+        state.report.mask = Some(frame(3_000, 0));
+        assert_eq!(stable_wall_depth_m(&mut state), None);
     }
 }
