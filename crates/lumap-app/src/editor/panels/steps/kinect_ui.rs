@@ -53,6 +53,7 @@ pub enum KinectAction {
 }
 
 /// Transient UI and mirrored status state for the Kinect section of the Camera card.
+#[allow(clippy::struct_excessive_bools)]
 pub struct KinectPanelState {
     /// Latest evaluated hardware/driver/power readiness state.
     pub readiness: KinectReadiness,
