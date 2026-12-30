@@ -111,7 +111,7 @@ jobs:
         with:
           shared-key: default-features
           cache-on-failure: true
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: nextest
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev lld
@@ -236,7 +236,7 @@ jobs:
           # The built libraries are good whether or not a test then fails. Without this a pull
           # request whose tests fail builds the ones that changed on it again at every push.
           cache-on-failure: true
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: nextest
       - name: ffmpeg for the video tests (macOS)
@@ -361,7 +361,7 @@ jobs:
           shared-key: coverage
           cache-directories: target/llvm-cov-target
           cache-on-failure: true
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: cargo-llvm-cov,nextest
       - name: Install a software Vulkan driver (lavapipe) and test packages
