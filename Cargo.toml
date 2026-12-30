@@ -61,7 +61,7 @@ getrandom = "0.3"
 # the ring provider (aws-lc-rs needs CMake and NASM on Windows), a self-signed certificate
 # made by rcgen at first start, and time for its dates.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
 time = { version = "0.3", default-features = false }
 
 # CLI and desktop integration
