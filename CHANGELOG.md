@@ -6,7 +6,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
-## [0.17.0] - 2026-12-29
+## [0.17.1] - 2026-12-30
 
 ### Added
 
