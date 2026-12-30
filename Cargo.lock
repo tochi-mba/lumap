@@ -2468,7 +2468,7 @@ dependencies = [
  "log",
  "lumap-core",
  "lumap-sources",
- "pollster 0.4.0",
+ "pollster 1.0.1",
  "proptest",
  "thiserror 2.0.21",
  "wgpu",
