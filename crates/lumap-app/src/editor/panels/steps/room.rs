@@ -390,7 +390,7 @@ pub fn controls(
             }
             if i == PaintInput::Controller {
                 ui.label(
-                    egui::RichText::new("Uses each controller's lightbar colour")
+                    RichText::new("Uses each controller's lightbar colour")
                         .small()
                         .color(crate::theme::MUTED),
                 );

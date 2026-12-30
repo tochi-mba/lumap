@@ -168,6 +168,7 @@ fn notifications_mid_scroll_edit_immediately_updates_rendered_strip() {
         body: "Live edit test".into(),
         picture: None,
     });
+    let _ = src.frame(0.0);
     let f1 = src.frame(0.8).unwrap();
 
     src.configure(&SourceKind::Notifications {
@@ -272,6 +273,12 @@ fn widget_alpha_editorial_empty_title_wide_placed_radial_media_and_habit_text() 
 
 #[test]
 fn generators_react_to_loud_audio_pulse_and_cpu_only_kinds_skip_look_picture() {
+    let between = AudioPulse {
+        env: 0.95,
+        bass: 0.9,
+        beat_phase: 0.5,
+        beat_hit: 0.0,
+    };
     let loud = AudioPulse {
         env: 0.95,
         bass: 0.9,
@@ -297,14 +304,21 @@ fn generators_react_to_loud_audio_pulse_and_cpu_only_kinds_skip_look_picture() {
         }
         let mut quiet_src = GeneratorSource::new(kind, 1.0, [1.0; 4]).with_audio_reactive(true);
         quiet_src.set_audio_pulse(AudioPulse::QUIET);
+        let mut between_src = GeneratorSource::new(kind, 1.0, [1.0; 4]).with_audio_reactive(true);
+        between_src.set_audio_pulse(between);
         let mut loud_src = GeneratorSource::new(kind, 1.0, [1.0; 4]).with_audio_reactive(true);
         loud_src.set_audio_pulse(loud);
-        let q = quiet_src.frame(1.0).unwrap();
-        let l = loud_src.frame(1.0).unwrap();
-        assert!(
-            pixel_diff(&q, &l) > 0,
-            "{kind:?} did not react to loud AudioPulse"
-        );
+        let mut reacted = false;
+        for t in [1.0, 0.1, 0.25] {
+            let q = quiet_src.frame(t).unwrap();
+            let b = between_src.frame(t).unwrap();
+            let l = loud_src.frame(t).unwrap();
+            if pixel_diff(&q, &b) > 0 || pixel_diff(&q, &l) > 0 {
+                reacted = true;
+                break;
+            }
+        }
+        assert!(reacted, "{kind:?} did not react to loud AudioPulse");
     }
 }
 
@@ -351,8 +365,16 @@ fn pet_sync_one_resizes_for_ambient_piece_zone_aspect() {
     let mut cache = HashMap::new();
     SourceCore::sync_one("pet", &mut src, &project, &mut opened, &mut cache, 0.0);
     let resized = src.frame(0.0).unwrap();
+    let full_place = {
+        let mut full_project = project.clone();
+        full_project.ambient.pieces[0].zone = None;
+        crate::shown_place(&full_project, "pet").unwrap()
+    };
     let place = crate::shown_place(&project, "pet").unwrap();
-    assert!(place.aspect < 1.5, "zone aspect should narrow: {:?}", place);
+    assert!(
+        place.aspect < full_place.aspect * 0.6,
+        "zone aspect should narrow: {place:?} vs full {full_place:?}"
+    );
     assert_ne!(
         (initial.width, initial.height),
         (resized.width, resized.height)

@@ -83,31 +83,7 @@ pub fn clock_controls(
     .on_disabled_hover_text(
         "Only Digits, Pulse, Split flap and Bauhaus can spread wide; the other faces stay square.",
     );
-    let mut halo = *glow;
-    let halo_resp = ui
-        .horizontal(|ui| {
-            let label = ui.label("Clock glow");
-            ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id)
-                .on_hover_text(format!("OSC: /source/{id}/glow"))
-        })
-        .inner;
-    param_menu(
-        &halo_resp,
-        editor,
-        &format!("/source/{id}/glow"),
-        Some((0.0, 1.0)),
-        plain,
-    );
-    hold(&halo_resp, &mut halo, *glow);
-    let mut c = *color;
-    let color_resp = ui
-        .horizontal(|ui| {
-            let label = ui.label("Clock colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut c)
-                .labelled_by(label.id)
-        })
-        .inner;
+    let (halo_resp, halo, color_resp, c) = clock_color_and_glow(ui, editor, id, *glow, *color);
     let moved = c
         .iter()
         .zip(color.iter())
@@ -132,6 +108,41 @@ pub fn clock_controls(
     super::text_places_ui::offer(ui, editor, id, 48);
     clock_piece_audio_hook(ui, editor, id);
     people_policy_controls(ui, editor, id, state);
+}
+
+fn clock_color_and_glow(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    glow: f32,
+    color: [f32; 4],
+) -> (egui::Response, f32, egui::Response, [f32; 4]) {
+    let mut halo = glow;
+    let halo_resp = ui
+        .horizontal(|ui| {
+            let label = ui.label("Clock glow");
+            ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
+                .labelled_by(label.id)
+                .on_hover_text(format!("OSC: /source/{id}/glow"))
+        })
+        .inner;
+    param_menu(
+        &halo_resp,
+        editor,
+        &format!("/source/{id}/glow"),
+        Some((0.0, 1.0)),
+        plain,
+    );
+    hold(&halo_resp, &mut halo, glow);
+    let mut c = color;
+    let color_resp = ui
+        .horizontal(|ui| {
+            let label = ui.label("Clock colour");
+            ui.color_edit_button_rgba_unmultiplied(&mut c)
+                .labelled_by(label.id)
+        })
+        .inner;
+    (halo_resp, halo, color_resp, c)
 }
 
 /// Step-aside controls for an ambient piece (not shown for items mapped only to a show surface).

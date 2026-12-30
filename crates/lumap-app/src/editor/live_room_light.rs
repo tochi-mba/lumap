@@ -12,7 +12,7 @@ use lumap_sources::Frame;
 /// when the ambient scene is actually showing.
 pub(super) fn apply_ambient_room_light(
     editor: &mut Editor,
-    dark_frame: Option<Frame>,
+    dark_frame: Option<std::sync::Arc<Frame>>,
     room_colour_cache: &mut Option<(usize, RoomColour)>,
 ) {
     if let Some(f) = dark_frame {

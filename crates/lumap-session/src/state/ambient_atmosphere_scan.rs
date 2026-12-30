@@ -1,7 +1,7 @@
 //! Scan-aware Room FX layers, 16x16 obstacle-aware sharpness grids, and scan-based initial
 //! surface quads for ambient atmospheres.
 
-use super::ambient_recipes::{AmbientPreset, Backdrop, When, PIECE_IDS};
+use super::super::ambient_recipes::{AmbientPreset, Backdrop, When, PIECE_IDS};
 use crate::scan::ScanData;
 use lumap_core::ambient::zones::Sharpness;
 use lumap_core::geom::Vec2;
@@ -28,8 +28,7 @@ pub fn attach_room_fx_layers(
     }
     let recipe = preset.recipe();
     let count = recipe.backdrop.pieces();
-    for i in 0..count {
-        let piece_id = PIECE_IDS[i];
+    for (i, &piece_id) in PIECE_IDS.iter().enumerate().take(count) {
         let effect = match (preset, recipe.backdrop, i) {
             (AmbientPreset::SeasonalHearth, _, _) => Some(when.season.room_fx()),
             (_, Backdrop::DayNight { .. }, 1) => recipe.night_room_fx,

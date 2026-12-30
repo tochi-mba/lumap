@@ -294,7 +294,11 @@ impl FrameSource for BannerSource {
             if look.width() != prev.width() {
                 self.empty = empty(look.width());
             }
-            let layout_changed = look.color != prev.color
+            let layout_changed = look
+                .color
+                .iter()
+                .zip(prev.color)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
                 || look.images != prev.images
                 || look.picture != prev.picture
                 || look.banner != prev.banner;

@@ -181,6 +181,7 @@ impl KinectState {
         self.latest_report = DepthReport::default();
         self.depth_acc.clear();
         self.last_acc_ts = None;
+        self.last_advertised_cameras.clear();
         self.start_error = None;
         lumap_sources::live_input::kinect_camera::clear_color_frames();
     }

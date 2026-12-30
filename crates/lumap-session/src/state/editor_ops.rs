@@ -86,6 +86,25 @@ impl Editor {
         self.poll_sources_with(everything, true);
     }
 
+    fn add_ambient_pieces_at<'a>(
+        project: &'a lumap_core::project::Project,
+        shown: &mut std::collections::HashSet<&'a str>,
+        at_hour: Option<f64>,
+        sun: Option<lumap_core::sun::SunTimes>,
+    ) {
+        let pieces = project.ambient_pieces_at_with_sun(at_hour, sun);
+        for (piece, _) in pieces {
+            shown.insert(piece.source.as_str());
+            shown.extend(
+                piece
+                    .layers
+                    .iter()
+                    .filter(|l| l.visible && l.opacity > 0.0)
+                    .map(|l| l.source.as_str()),
+            );
+        }
+    }
+
     fn poll_sources_with(&mut self, everything: bool, wait: bool) {
         // Nothing fetches on a yes that was not ticked.
         if self.only_ticks_turn_on() {
@@ -110,19 +129,12 @@ impl Editor {
                 .map(|s| s.source.as_str())
                 .collect();
             if self.ambient.showing() {
-                let pieces = self
-                    .project
-                    .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
-                for (piece, _) in pieces {
-                    shown.insert(piece.source.as_str());
-                    shown.extend(
-                        piece
-                            .layers
-                            .iter()
-                            .filter(|l| l.visible && l.opacity > 0.0)
-                            .map(|l| l.source.as_str()),
-                    );
-                }
+                Self::add_ambient_pieces_at(
+                    &self.project,
+                    &mut shown,
+                    self.ambient_drawn_hour(),
+                    sun,
+                );
             }
             let arriving = self.ambient_arriving_sources();
             shown.extend(arriving.iter().map(String::as_str));
@@ -134,19 +146,7 @@ impl Editor {
                 shown.insert(src.as_str());
             }
             if self.preview_hour.is_some() {
-                let pieces = self
-                    .project
-                    .ambient_pieces_at_with_sun(self.preview_hour, sun);
-                for (piece, _) in pieces {
-                    shown.insert(piece.source.as_str());
-                    shown.extend(
-                        piece
-                            .layers
-                            .iter()
-                            .filter(|l| l.visible && l.opacity > 0.0)
-                            .map(|l| l.source.as_str()),
-                    );
-                }
+                Self::add_ambient_pieces_at(&self.project, &mut shown, self.preview_hour, sun);
             }
             if self.project.companion.enabled {
                 shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);

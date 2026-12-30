@@ -715,7 +715,7 @@ impl CreatureMinds {
                 has_widget: env.has_widget,
                 hands_near: None,
                 person_present: false,
-                peers: &env.peers,
+                peers: env.peers,
                 in_show: env.in_show,
                 cue_pose: None,
                 blackout: env.blackout,

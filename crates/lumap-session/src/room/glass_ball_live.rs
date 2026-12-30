@@ -139,13 +139,15 @@ impl FrameSource for GlassBallSource {
     }
 }
 
+type ScanAssets = (usize, (u32, u32), LedgeBounds, Arc<Rgba>, Arc<RoomFields>);
+
 /// Manages live Glass Ball sources owned by [`super::super::Runtime`].
 #[derive(Default)]
 pub struct GlassBalls {
     epoch: Option<u64>,
     active: HashMap<String, Arc<Mutex<BallInputs>>>,
     /// Cached `(scan_ptr, size, bounds, photo)` so we don't clone scan photos every frame.
-    scan_cache: HashMap<String, (usize, (u32, u32), LedgeBounds, Arc<Rgba>, Arc<RoomFields>)>,
+    scan_cache: HashMap<String, ScanAssets>,
 }
 
 impl GlassBalls {
@@ -201,9 +203,10 @@ impl GlassBalls {
             .filter(|_| glass_ball_trouble(&editor.project, id).is_none());
         let output = target.map_or("", |s| s.output.as_str());
         let size = picture_size(&editor.project, output);
-        let fallback = target
-            .map(|s| fallback_ledge_for_outline(&surface_outline(&s.warp), size))
-            .unwrap_or_else(|| LedgeBounds::default_for_frame(size.0, size.1));
+        let fallback = target.map_or_else(
+            || LedgeBounds::default_for_frame(size.0, size.1),
+            |s| fallback_ledge_for_outline(&surface_outline(&s.warp), size),
+        );
         let scan = editor.scans.get(output);
         let (bounds, room_photo, fields) = match scan.as_ref() {
             Some(scan) => {

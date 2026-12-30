@@ -44,11 +44,10 @@ fn every_atmosphere_has_a_name_a_line_a_lamp_and_looks_lumap_has() {
         // Its widgets each have their own piece id, apart from the looks'.
         let mut ids: Vec<&str> = PIECE_IDS[..preset.recipe().backdrop.pieces()].to_vec();
         ids.extend(preset.recipe().widgets.iter().map(|w| w.0.id()));
-        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        let unique: HashSet<_> = ids.iter().collect();
         assert_eq!(unique.len(), ids.len(), "{preset:?}");
     }
-    let labels: std::collections::HashSet<_> =
-        AmbientPreset::ALL.iter().map(|p| p.label()).collect();
+    let labels: HashSet<_> = AmbientPreset::ALL.iter().map(|p| p.label()).collect();
     assert_eq!(labels.len(), AmbientPreset::ALL.len());
     // Every built-in sound is some atmosphere's; the listening room keeps quiet for the music.
     for scape in Soundscape::ALL {
@@ -652,7 +651,7 @@ fn widgets_dodge_unreached_tvs_keep_dark_clutter_and_ledges() {
         ],
     });
     // Mark right half of the unreached mask (TV) dark, plus a keep-dark feature and sure ledge.
-    let (mw, mh) = (scan.map.cam_w.max(8), scan.map.cam_h.max(8));
+    let (mw, mh) = (scan.corr.cam_w.max(8), scan.corr.cam_h.max(8));
     scan.unreached.mask = Gray::from_fn(mw, mh, |x, _| if x > mw / 2 { 255 } else { 0 });
     scan.features.push(RoomFeature::from_outline(
         "clutter-1",
@@ -684,7 +683,7 @@ fn widgets_dodge_unreached_tvs_keep_dark_clutter_and_ledges() {
     // Obstacle cell inside the clutter box must be hard-blocked at 0.0, not SOFT.
     assert_eq!(grid.at(Vec2::new(0.8, 0.3)), 0.0);
     assert_eq!(grid.at(Vec2::new(0.7, 0.5)), 0.0);
-    let want = lumap_core::ambient::zones::Want {
+    let want = Want {
         w: 0.2,
         h: 0.2,
         anchor: Vec2::new(0.8, 0.3),

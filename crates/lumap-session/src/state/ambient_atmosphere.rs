@@ -13,7 +13,9 @@
 
 #[path = "ambient_atmosphere_scan.rs"]
 mod scan_aware;
-pub use scan_aware::{attach_room_fx_layers, preferred_scan_surface_quad, ROOM_FX_LAYER};
+pub use scan_aware::attach_room_fx_layers;
+#[cfg(test)]
+pub use scan_aware::ROOM_FX_LAYER;
 
 use super::ambient_recipes::{day_and_night_spans, Backdrop, Placed, SEASON_LAYER};
 pub use super::ambient_recipes::{month_of_day, AmbientPreset, Season, When, PIECE_IDS};
@@ -60,6 +62,7 @@ pub fn lay_atmosphere(
 /// come between shows (its hours following the sun when the atmosphere's do), and the room
 /// lamp takes the atmosphere's shade, mode and effect while it shows. Returns how many pieces
 /// it made.
+#[allow(dead_code)]
 pub fn lay_atmosphere_when(
     p: &mut Project,
     preset: AmbientPreset,
@@ -73,6 +76,7 @@ pub fn lay_atmosphere_when(
 
 /// Like [`lay_atmosphere_when`], assigning backdrop and widgets from scan-informed
 /// [`lumap_core::autoshow::SurfacePart`]s so hidden and `KeepDark` surfaces stay unused.
+#[allow(dead_code)]
 pub fn lay_atmosphere_with_parts(
     p: &mut Project,
     preset: AmbientPreset,
@@ -233,8 +237,9 @@ impl Editor {
                 let sharp = self
                     .scans
                     .get(&s.output)
-                    .map(|scan| scan_aware::scan_surface_sharpness(&scan, s))
-                    .unwrap_or_else(Sharpness::flat);
+                    .map_or_else(Sharpness::flat, |scan| {
+                        scan_aware::scan_surface_sharpness(&scan, s)
+                    });
                 (s.id.clone(), sharp)
             })
             .collect()
@@ -308,7 +313,7 @@ impl Editor {
                     &fresh_cards,
                     &fresh_parts,
                 );
-                scan_aware::attach_room_fx_layers(p, preset, when, &ready_projectors);
+                attach_room_fx_layers(p, preset, when, &ready_projectors);
             });
             if done {
                 self.keep_room_ambient();
@@ -317,7 +322,7 @@ impl Editor {
         } else {
             self.edit_ambient_named(&label, |p| {
                 lay_atmosphere_with_cards_and_parts(p, preset, &sharp, when, &cards, &parts);
-                scan_aware::attach_room_fx_layers(p, preset, when, &ready_projectors);
+                attach_room_fx_layers(p, preset, when, &ready_projectors);
             });
             true
         };

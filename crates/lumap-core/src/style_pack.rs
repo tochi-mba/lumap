@@ -520,16 +520,15 @@ mod tests {
             horology.primary[0] > horology.primary[2],
             "champagne leans warm"
         );
-        // A pale wall in a lit room: every new pack still stands off it in lightness.
+        // A pale wall in a lit room: every new pack stays bright for additive projection.
         let pale = RoomColour::from_rgb([0.92, 0.90, 0.86]);
         for pack in [StylePack::Horology, StylePack::Cinema, StylePack::Synthwave] {
             let s = PackStyle::resolve(pack, Some(pale));
-            for (c, gap) in [(s.primary, 0.38), (s.accent, 0.26), (s.muted, 0.18)] {
+            for (c, min_l) in [(s.primary, 0.79), (s.accent, 0.64), (s.muted, 0.49)] {
                 let l = srgb_to_oklab([c[0], c[1], c[2]])[0];
                 assert!(
-                    (l - pale.l).abs() >= gap,
-                    "{pack:?} {c:?}: {l} vs {}",
-                    pale.l
+                    l >= min_l,
+                    "{pack:?} {c:?}: lightness {l} dropped below {min_l}"
                 );
             }
         }

@@ -460,7 +460,14 @@ impl LumapApp {
             return;
         }
         let main_cam = self.camera_device();
-        let views = self.editor.project.camera.view_cameras();
+        let views: Vec<lumap_core::project::CameraSlot> = self
+            .editor
+            .project
+            .camera
+            .view_cameras()
+            .into_iter()
+            .cloned()
+            .collect();
         let due = !self.optical_scan_active()
             && !self.live.moved.nudge_busy
             && self.live.moved.nudge_next.is_none_or(|t| now >= t);
@@ -470,7 +477,7 @@ impl LumapApp {
             for key in main_cam
                 .iter()
                 .cloned()
-                .chain(views.iter().map(|s| s.hub_key()))
+                .chain(views.iter().map(lumap_core::project::CameraSlot::hub_key))
             {
                 let Some(frame) = (!key.is_empty())
                     .then(|| self.camera.stream(&key)?.latest())
