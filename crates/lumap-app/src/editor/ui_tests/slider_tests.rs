@@ -186,9 +186,7 @@ fn source_inspector_edits_test_pattern_and_spout_sender() {
     h.get_all_by_label("Grey ramp")
         .last()
         .unwrap()
-        .scroll_to_me();
-    settle(&mut h);
-    h.get_all_by_label("Grey ramp").last().unwrap().click();
+        .click_accesskit();
     settle(&mut h);
     assert_eq!(
         h.state().editor.project.source(&tp_id).unwrap().kind,

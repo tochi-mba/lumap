@@ -278,19 +278,24 @@ fn placed_game_sounds_over_osc_play_on_the_rooms_one_mixer() {
 
 #[test]
 fn placed_game_sound_plays_once_while_builtin_game_runs() {
-    let (mut e, from, port) = listening();
+    let mut e = Editor::new(demo_project(), None);
     let decoder: ClipDecoder = Arc::new(|_| Err("no files in this test".to_string()));
     let mixer = Arc::new(MixedAudioOut::headless(decoder));
     e.use_room_mixer(Arc::clone(&mixer));
     e.start_builtin_game();
     let _ = e.take_game_sfx();
-    send(
-        &mut e,
-        &from,
-        port,
-        &osc_text("/game/sound/place", "brick 0.2 0.5 1"),
-    );
-    assert_eq!(last_refusal(&e), None);
+    e.dispatch_with_context(
+        CommandEnvelope::new(
+            Actor::Osc,
+            Command::SetParam {
+                address: "/game/sound/place".into(),
+                value: ParamValue::Text("brick 0.2 0.5 1".into()),
+            },
+        ),
+        lumap_core::recording_consent::ActorContext::local_osc(),
+        1.0,
+    )
+    .unwrap();
     assert_eq!((mixer.active_channels(), e.take_game_sfx().len()), (1, 0));
 }
 

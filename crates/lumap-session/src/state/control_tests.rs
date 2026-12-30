@@ -825,7 +825,7 @@ fn a_taken_secure_port_moves_over_and_a_failed_door_leaves_the_plain_link() {
     );
 }
 
-fn send_osc_float(port: u16, addr: &str, val: f32) {
+fn send_osc_float(e: &mut Editor, port: u16, addr: &str, val: f32) {
     let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let mut msg = addr.as_bytes().to_vec();
     msg.push(0);
@@ -835,7 +835,18 @@ fn send_osc_float(port: u16, addr: &str, val: f32) {
     msg.extend_from_slice(b",f\0\0");
     msg.extend_from_slice(&val.to_be_bytes());
     sender.send_to(&msg, ("127.0.0.1", port)).unwrap();
-    std::thread::sleep(Duration::from_millis(40));
+    assert_eq!(poll_for_osc(e), 1);
+}
+
+pub(super) fn poll_for_osc(e: &mut Editor) -> usize {
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let applied = e.poll_osc();
+        if applied != 0 || std::time::Instant::now() >= deadline {
+            return applied;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -876,11 +887,9 @@ fn cue_stop_ignores_off_from_control_midi_and_osc() {
     let port = e.start_ephemeral_osc();
     assert!(e.handle_control(&patch("/cue/go", ParamValue::Bool(true)), 20.0));
     assert!(e.cues.is_fading());
-    send_osc_float(port, "/cue/stop", 0.0);
-    assert_eq!(e.poll_osc(), 1);
+    send_osc_float(&mut e, port, "/cue/stop", 0.0);
     assert!(e.cues.is_fading());
-    send_osc_float(port, "/cue/stop", 1.0);
-    assert_eq!(e.poll_osc(), 1);
+    send_osc_float(&mut e, port, "/cue/stop", 1.0);
     assert!(!e.cues.is_fading());
 }
 
@@ -932,11 +941,9 @@ fn paint_clear_ignores_off_from_control_midi_and_osc() {
     );
     assert!(!e.can_bring_paint_back());
     let port = e.start_ephemeral_osc();
-    send_osc_float(port, &clear_addr, 0.0);
-    assert_eq!(e.poll_osc(), 1);
+    send_osc_float(&mut e, port, &clear_addr, 0.0);
     assert!(!e.can_bring_paint_back());
-    send_osc_float(port, &clear_addr, 1.0);
-    assert_eq!(e.poll_osc(), 1);
+    send_osc_float(&mut e, port, &clear_addr, 1.0);
     assert!(e.can_bring_paint_back());
 }
 

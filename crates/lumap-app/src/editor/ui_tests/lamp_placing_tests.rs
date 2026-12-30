@@ -363,7 +363,8 @@ fn an_effect_that_plays_round_controllers_offers_to_place_one() {
     settle(&mut t.h);
     assert!(t.says("none has a place yet"));
     // With none connected it can still be given its place on the canvas.
-    click(&mut t.h, "Place a controller");
+    t.h.get_by_label("Place a controller").click_accesskit();
+    settle(&mut t.h);
     assert!(t.says("No controller is connected."));
     let wall = t.h.state().canvas.last_rect.unwrap();
     click_at(&mut t.h, wall.lerp_inside(egui::vec2(0.6, 0.5)));
