@@ -311,6 +311,7 @@ fn ambient_piece_layers_are_polled_when_visible() {
 
     let mut e = Editor::new(lumap_core::project::demo_project(), None);
     let surf_id = e.project.surfaces[0].id.clone();
+    let base_source_id = e.project.sources[0].id.clone();
     let layer_calls = Arc::new(AtomicU32::new(0));
     let hidden_calls = Arc::new(AtomicU32::new(0));
     e.sources.insert(
@@ -324,7 +325,7 @@ fn ambient_piece_layers_are_polled_when_visible() {
     e.project.ambient.pieces.push(lumap_core::project::Piece {
         id: "layered".into(),
         surface: surf_id,
-        source: "nonexistent-base".into(),
+        source: base_source_id,
         opacity: 1.0,
         blend_mode: lumap_core::project::BlendMode::Normal,
         visible: true,
