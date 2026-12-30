@@ -267,7 +267,7 @@ mod tests {
         fn latest(&self) -> Option<Arc<Frame>> {
             Some(Arc::clone(&self.frame.lock().unwrap()))
         }
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "mock"
         }
         fn error(&self) -> Option<String> {

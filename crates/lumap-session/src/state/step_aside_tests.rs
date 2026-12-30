@@ -18,6 +18,10 @@ fn blocked_everywhere_map() -> SafeMap {
     SafeMap::build(&cfg, &[], None, None)
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper mirrors PieceAsideState::step"
+)]
 fn step_range(
     st: &mut PieceAsideState,
     t_start: f64,
@@ -77,9 +81,11 @@ fn thirty_percent_block_for_three_seconds_moves_once_and_returns_after_ten_secon
         Some(&map),
     );
     assert_eq!(st.phase, AsidePhase::Aside);
-    assert_ne!(st.position, st.home);
+    assert!(
+        (st.position[0] - st.home[0]).abs() > 1e-6 || (st.position[1] - st.home[1]).abs() > 1e-6
+    );
     assert!(st.effective_opacity(0.8, false) <= 0.8 + 1e-6);
-    assert_eq!(st.effective_opacity(0.8, true), 0.0);
+    assert!(st.effective_opacity(0.8, true).abs() < 1e-6);
 
     // Home clears for 10.5 s + fade back: returns home once.
     step_range(
@@ -94,7 +100,9 @@ fn thirty_percent_block_for_three_seconds_moves_once_and_returns_after_ten_secon
         Some(&map),
     );
     assert_eq!(st.phase, AsidePhase::Home);
-    assert_eq!(st.position, st.home);
+    assert!(
+        (st.position[0] - st.home[0]).abs() < 1e-6 && (st.position[1] - st.home[1]).abs() < 1e-6
+    );
     assert_eq!(st.return_count, 1);
     assert_eq!(st.status_text(), None);
 }
@@ -226,7 +234,10 @@ fn no_free_spot_stays_at_full_light_and_cooldown_and_message_limits_hold() {
     // Turn off switch: returns home at once.
     let _ = clk.step(4.5, 0.25, Some(0.40), false, true, false, Some(&map));
     assert_eq!(clk.phase, AsidePhase::Home);
-    assert_eq!(clk.position, clk.home);
+    assert!(
+        (clk.position[0] - clk.home[0]).abs() < 1e-6
+            && (clk.position[1] - clk.home[1]).abs() < 1e-6
+    );
     // Re-enable at t = 5 s (still inside 20 s cooldown): no second move.
     step_range(
         &mut clk,
@@ -244,7 +255,7 @@ fn no_free_spot_stays_at_full_light_and_cooldown_and_message_limits_hold() {
 
 #[test]
 fn blocked_share_measures_rect_and_fade_meets_calm_rule() {
-    assert!(FADE_SECS >= 0.4);
+    const { assert!(FADE_SECS >= 0.4) };
     let mut mask = Gray::new(10, 10);
     for y in 0..10 {
         for x in 0..3 {

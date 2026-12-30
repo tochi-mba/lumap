@@ -136,6 +136,7 @@ impl DepthBridgeReceiver {
     /// Signals background listener threads to stop.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
+        super::kinect_camera::clear_color_frames();
     }
 }
 
@@ -187,8 +188,8 @@ fn read_tcp_client(mut stream: TcpStream, inbox: &Mutex<Inbox>, stop: &AtomicBoo
             {
                 return;
             }
-            if magic != FRAME_MAGIC {
-                log::debug!("rejecting non-LMDP large TCP depth frame ({len} bytes)");
+            if magic != FRAME_MAGIC && magic != super::kinect_camera::COLOR_MAGIC {
+                log::debug!("rejecting non-LMDP/LMCF large TCP frame ({len} bytes)");
                 return;
             }
             let mut buf = vec![0u8; len];
@@ -206,6 +207,12 @@ fn read_tcp_client(mut stream: TcpStream, inbox: &Mutex<Inbox>, stop: &AtomicBoo
             }
             buf
         };
+        if payload.starts_with(&super::kinect_camera::COLOR_MAGIC) {
+            if let Some((model, frame)) = super::kinect_camera::decode_color_frame(&payload) {
+                super::kinect_camera::publish_color_frame(model, frame);
+            }
+            continue;
+        }
         inbox
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

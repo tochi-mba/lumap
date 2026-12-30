@@ -140,8 +140,9 @@ fn sentence_row(ui: &mut egui::Ui, app: &mut OwnApp, has_camera: bool, has_pad: 
 
 fn who_display(who: AppWho, has_camera: bool, has_pad: bool) -> String {
     match who {
-        AppWho::Hand if !has_camera => format!("{} (needs the camera)", who.label()),
-        AppWho::TwoHands if !has_camera => format!("{} (needs the camera)", who.label()),
+        AppWho::Hand | AppWho::TwoHands if !has_camera => {
+            format!("{} (needs the camera)", who.label())
+        }
         AppWho::Controller if !has_pad => format!("{} (none connected)", who.label()),
         _ => who.label().to_string(),
     }

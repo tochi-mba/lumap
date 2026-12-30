@@ -790,6 +790,8 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, source: &WatchSource, ho
                         show_scene: None,
                     },
                 );
+                // Force the next camera frame to be judged for this newly watched projector.
+                last_frame = None;
             }
             let Some(k) = kept.get_mut(&w.projector) else {
                 continue;
@@ -822,6 +824,10 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, source: &WatchSource, ho
             k.scene = w.scene;
             k.show_scene = show_scene;
         }
+        if kept.is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        }
         let count = stream.frames_seen();
         let Some(frame) = (count != seen).then(|| stream.latest()).flatten() else {
             std::thread::sleep(Duration::from_millis(5));
@@ -829,7 +835,12 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, source: &WatchSource, ho
         };
         seen = count;
         // A phone that froze sends its last picture again and again: that says nothing.
-        if last_frame.as_ref().is_some_and(|f| f.rgba == frame.rgba) {
+        let all_judged_once = {
+            let j = shared.judged.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.iter()
+                .all(|(id, k)| k.judge.is_none() || j.contains_key(id))
+        };
+        if all_judged_once && last_frame.as_ref().is_some_and(|f| f.rgba == frame.rgba) {
             continue;
         }
         let at = Instant::now();

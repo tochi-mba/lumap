@@ -157,6 +157,10 @@ fn suggestions_section(
     kept_note
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "renders suggestion card controls in one frame"
+)]
 fn suggestion_card_ui(
     ui: &mut egui::Ui,
     editor: &mut Editor,

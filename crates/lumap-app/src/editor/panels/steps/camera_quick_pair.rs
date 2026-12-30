@@ -84,7 +84,10 @@ fn unused_cameras(editor: &Editor, main_key: &str, names: &[String]) -> Vec<Unus
         })
         .map(|name| UnusedCamera {
             name: name.clone(),
-            delay_ms: editor.scans.timing(name).map(|t| t.as_ms()),
+            delay_ms: editor
+                .scans
+                .timing(name)
+                .map(lumap_session::scan::times::Timing::as_ms),
             allowed: editor.asked_camera(name).is_none(),
         })
         .collect()
@@ -100,7 +103,10 @@ pub(super) fn row(
     names: &[String],
 ) {
     let main_key = editor.project.camera.main_camera();
-    let main_delay_ms = editor.scans.timing(&main_key).map(|t| t.as_ms());
+    let main_delay_ms = editor
+        .scans
+        .timing(&main_key)
+        .map(lumap_session::scan::times::Timing::as_ms);
     let main_coverage = editor.scans.ready().first().map(|s| s.coverage());
 
     if let Some((slot_id, before_ms)) = ui
@@ -230,7 +236,10 @@ fn show_measured_result(
     before_ms: Option<u64>,
     main_coverage: Option<f64>,
 ) {
-    let after_ms = editor.scans.timing(&slot.hub_key()).map(|t| t.as_ms());
+    let after_ms = editor
+        .scans
+        .timing(&slot.hub_key())
+        .map(lumap_session::scan::times::Timing::as_ms);
     if after_ms.is_none() && main_coverage.is_none() {
         return;
     }

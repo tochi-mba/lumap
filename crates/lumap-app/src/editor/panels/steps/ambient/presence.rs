@@ -115,6 +115,10 @@ fn badge(ui: &mut egui::Ui, editor: &Editor) {
 }
 
 /// The Presence card: compact single-row toggle when off; badge and sensitivity when on.
+#[allow(
+    clippy::too_many_lines,
+    reason = "presence card toggle, badge, and sensitivity layout"
+)]
 pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.ambient.presence.clone();
     crate::theme::card_frame().show(ui, |ui| {

@@ -306,7 +306,19 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
-        let cameras = self.devices.list_checked()?;
+        let mut cameras = self.devices.list_checked()?;
+        if self.scope() == 0 {
+            let kinect = super::kinect_camera::available_kinect_camera_infos();
+            for info in kinect {
+                if !cameras.iter().any(|c| c.name == info.name) {
+                    let insert_at = cameras
+                        .iter()
+                        .position(|c| parse::is_ir_login_camera(&c.name))
+                        .unwrap_or(cameras.len());
+                    cameras.insert(insert_at, info);
+                }
+            }
+        }
         for camera in &cameras {
             names::remember(&camera.name);
         }
@@ -318,6 +330,9 @@ impl CameraBackend for CompositeCameraBackend {
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        if super::kinect_camera::is_kinect_bridge_camera(device) {
+            return super::kinect_camera::open_kinect_camera_stream(device);
+        }
         if is_netcam_key(device) {
             return self.netcam.open_in(self.scope(), device, settings);
         }
@@ -333,21 +348,30 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn controls(&self, device: &str) -> Option<Arc<dyn CameraControls>> {
-        if is_netcam_key(device) || is_actioncam_key(device) {
+        if is_netcam_key(device)
+            || is_actioncam_key(device)
+            || super::kinect_camera::is_kinect_bridge_camera(device)
+        {
             return None;
         }
         self.devices.controls(device)
     }
 
     fn offers(&self, device: &str) -> Vec<Offer> {
-        if is_netcam_key(device) || is_actioncam_key(device) {
+        if is_netcam_key(device)
+            || is_actioncam_key(device)
+            || super::kinect_camera::is_kinect_bridge_camera(device)
+        {
             return Vec::new();
         }
         self.devices.offers(device)
     }
 
     fn settings_window(&self, device: &str) -> Option<std::process::Command> {
-        if is_netcam_key(device) || is_actioncam_key(device) {
+        if is_netcam_key(device)
+            || is_actioncam_key(device)
+            || super::kinect_camera::is_kinect_bridge_camera(device)
+        {
             return None;
         }
         self.devices.settings_window(device)

@@ -700,13 +700,13 @@ impl LumapApp {
 
 /// Starts a background `ffmpeg` conversion respecting cancel and reporting `-progress pipe:1`.
 fn spawn_film_convert(
-    input_path: PathBuf,
+    input_path: &Path,
     output_path: PathBuf,
     duration_secs: Option<f64>,
     place: Place,
 ) -> Result<ConvertingFilm, String> {
     let tools = lumap_sources::video::Tools::from_env();
-    let cmd = drop_check::build_convert_command(&tools.ffmpeg, &input_path, &output_path)
+    let cmd = drop_check::build_convert_command(&tools.ffmpeg, input_path, &output_path)
         .map_err(|e| format!("Cannot convert this film: {e:?}"))?;
     let cancel = Arc::new(AtomicBool::new(false));
     let cancel_thread = Arc::clone(&cancel);
@@ -826,7 +826,7 @@ impl LumapApp {
         } else if let Some((input_path, output_path)) = choice.start_convert {
             self.files.drop_notices.remove(0);
             match spawn_film_convert(
-                input_path,
+                &input_path,
                 output_path,
                 pending.duration_secs,
                 pending.place,
@@ -921,7 +921,7 @@ fn draw_verdict_modal(ctx: &egui::Context, pending: &PendingFilmDrop) -> Verdict
                                 input_path,
                                 output_path,
                             } => {
-                                if crate::theme::primary_button(ui, *label).clicked() {
+                                if crate::theme::primary_button(ui, label).clicked() {
                                     choice.start_convert =
                                         Some((input_path.clone(), output_path.clone()));
                                 }

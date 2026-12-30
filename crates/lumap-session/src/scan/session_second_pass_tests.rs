@@ -58,7 +58,7 @@ fn second_pass_shows_progress_line_eta_caps_at_20_photos_and_completes() {
     let mut finished = false;
     for _ in 0..200 {
         cam.advance();
-        *val.lock().unwrap() = if s.second_pass_photos().0 % 2 == 0 {
+        *val.lock().unwrap() = if s.second_pass_photos().0.is_multiple_of(2) {
             140
         } else {
             120

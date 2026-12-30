@@ -153,11 +153,13 @@ fn room_harness(tag: &str) -> Harness<'static, RoomState> {
     editor.scans.put(scan);
     let scan_arc = editor.scans.get("left").unwrap();
     editor.select_surface("door", false);
-    let mut canvas = CanvasState::default();
-    canvas.view = CanvasView::WholeRoom;
-    canvas.seen_from = SeenFrom::MainCamera;
+    let mut canvas = CanvasState {
+        view: CanvasView::WholeRoom,
+        seen_from: SeenFrom::MainCamera,
+        magnifier: false,
+        ..Default::default()
+    };
     canvas.handles.snap = true;
-    canvas.magnifier = false;
     let mut h = Harness::builder()
         .with_size(egui::vec2(1000.0, 500.0))
         .build_ui_state(

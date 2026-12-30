@@ -212,7 +212,7 @@ fn focus_duration_row(
     cfg: &lumap_core::focus::FocusConfig,
 ) {
     let quiet = editor.quiet_hours();
-    let morning = format_morning_hour(&quiet);
+    let morning = format_morning_hour(quiet);
     let current = cfg
         .effective_choice()
         .unwrap_or(FocusChoice::UntilTurnedOff);

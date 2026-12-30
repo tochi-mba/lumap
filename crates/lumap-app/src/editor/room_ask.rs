@@ -160,12 +160,9 @@ pub(crate) fn is_asked(session_id: u64) -> bool {
 }
 
 /// Connects `moved::Watch::wall_looks_different()` to the room confirmation card.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "room-changed prompt awaiting display/move trigger wiring"
-    )
+#[allow(
+    dead_code,
+    reason = "room-changed prompt awaiting display/move trigger wiring"
 )]
 pub(crate) fn note_moved_unsure(
     editor: &Editor,
@@ -317,13 +314,20 @@ pub(crate) fn show(ui: &mut egui::Ui, editor: &mut Editor) {
         ui.label(RichText::new(reason).small().color(crate::theme::MUTED));
         match &mut st.step {
             Step::Ask => {
-                keep = show_ask_buttons(ui, editor, &st, &label);
+                keep = Some(show_ask_buttons(ui, editor, &st, &label));
             }
             Step::NewName { .. } => {
-                keep = show_new_name(ui, editor, &mut st, &label, &known, &settings_dir);
+                keep = Some(show_new_name(
+                    ui,
+                    editor,
+                    &mut st,
+                    &label,
+                    &known,
+                    &settings_dir,
+                ));
             }
             Step::PickKnown => {
-                keep = show_pick_known(ui, editor, &st, &known, &settings_dir);
+                keep = Some(show_pick_known(ui, editor, &st, &known, &settings_dir));
             }
             Step::Done { .. } => {}
         }
@@ -336,12 +340,7 @@ pub(crate) fn show(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-fn show_ask_buttons(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    st: &State,
-    label: &str,
-) -> Option<State> {
+fn show_ask_buttons(ui: &mut egui::Ui, editor: &mut Editor, st: &State, label: &str) -> State {
     let mut next = st.clone();
     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
     ui.horizontal_wrapped(|ui| {
@@ -364,7 +363,7 @@ fn show_ask_buttons(
             next.step = Step::PickKnown;
         }
     });
-    Some(next)
+    next
 }
 
 fn show_new_name(
@@ -374,9 +373,9 @@ fn show_new_name(
     old_label: &str,
     known: &[String],
     settings_dir: &Path,
-) -> Option<State> {
+) -> State {
     let Step::NewName { draft, error } = &mut st.step else {
-        return Some(st.clone());
+        return st.clone();
     };
     let lbl = ui.label("What do you call this room?");
     let resp = ui
@@ -412,7 +411,7 @@ fn show_new_name(
             }
         }
     }
-    Some(st.clone())
+    st.clone()
 }
 
 fn show_pick_known(
@@ -421,7 +420,7 @@ fn show_pick_known(
     st: &State,
     known: &[String],
     settings_dir: &Path,
-) -> Option<State> {
+) -> State {
     let mut next = st.clone();
     ui.horizontal_wrapped(|ui| {
         for id in known {
@@ -444,7 +443,7 @@ fn show_pick_known(
             }
         }
     });
-    Some(next)
+    next
 }
 
 #[cfg(test)]

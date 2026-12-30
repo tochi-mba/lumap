@@ -23,10 +23,10 @@ pub mod webhook;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use rosc::{OscPacket, OscType};
+use std::collections::VecDeque;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -212,9 +212,46 @@ pub enum OscRecv {
     },
 }
 
-const MAX_OSC_QUEUE: usize = 4096;
+const MAX_OSC_QUEUE: usize = 8192;
 const MAX_MSGS_PER_DATAGRAM: usize = 256;
 const MAX_INVALID_ADDR_CHARS: usize = 128;
+
+fn is_priority_osc(item: &OscRecv) -> bool {
+    match item {
+        OscRecv::Patch(inc) => inc
+            .patch
+            .address
+            .segments()
+            .first()
+            .is_some_and(|s| s == "show" || s == "cue"),
+        OscRecv::Invalid { .. } => false,
+    }
+}
+
+#[derive(Debug, Default)]
+struct OscInbox {
+    queue: VecDeque<OscRecv>,
+    closed: bool,
+}
+
+fn push_osc_item(inbox: &Mutex<OscInbox>, wake: &Condvar, item: OscRecv) -> bool {
+    let mut guard = inbox.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.closed {
+        return false;
+    }
+    if guard.queue.len() >= MAX_OSC_QUEUE {
+        if let Some(evict_at) = guard.queue.iter().position(|x| !is_priority_osc(x)) {
+            guard.queue.remove(evict_at);
+        } else if is_priority_osc(&item) {
+            guard.queue.pop_front();
+        } else {
+            return true;
+        }
+    }
+    guard.queue.push_back(item);
+    wake.notify_all();
+    true
+}
 
 fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut Vec<OscRecv>) {
     if depth > MAX_BUNDLE_DEPTH || out.len() >= MAX_MSGS_PER_DATAGRAM {
@@ -292,7 +329,7 @@ pub struct OscServer {
     pub wake: InputWake,
     local_addr: SocketAddr,
     send_socket: UdpSocket,
-    rx: Receiver<OscRecv>,
+    inbox: Arc<(Mutex<OscInbox>, Condvar)>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -311,7 +348,8 @@ impl OscServer {
         let send_socket = socket
             .try_clone()
             .map_err(|e| ControlError::Bind(shown, e))?;
-        let (tx, rx) = mpsc::sync_channel(MAX_OSC_QUEUE);
+        let inbox = Arc::new((Mutex::new(OscInbox::default()), Condvar::new()));
+        let rx_inbox = Arc::clone(&inbox);
         let stop = Arc::new(AtomicBool::new(false));
         let wake = InputWake::default();
         let signal = wake.clone();
@@ -325,16 +363,10 @@ impl OscServer {
                         Ok((len, from)) => match recv_from_datagram(&buf[..len], from) {
                             Ok(items) => {
                                 for item in items.into_iter().take(MAX_MSGS_PER_DATAGRAM) {
-                                    match tx.try_send(item) {
-                                        Ok(()) => signal.notify(),
-                                        Err(mpsc::TrySendError::Full(_)) => {
-                                            log::debug!(
-                                                "OSC queue full ({MAX_OSC_QUEUE}); dropping message from {from}"
-                                            );
-                                            break;
-                                        }
-                                        Err(mpsc::TrySendError::Disconnected(_)) => return,
+                                    if !push_osc_item(&rx_inbox.0, &rx_inbox.1, item) {
+                                        return;
                                     }
+                                    signal.notify();
                                 }
                             }
                             Err(e) => log::debug!("bad OSC packet from {from}: {e}"),
@@ -357,7 +389,7 @@ impl OscServer {
             wake,
             local_addr,
             send_socket,
-            rx,
+            inbox,
             stop,
             thread: Some(thread),
         })
@@ -386,13 +418,13 @@ impl OscServer {
 
     /// Takes every incoming item (patches and invalid messages) received since the last call.
     pub fn drain_incoming(&self) -> Vec<OscRecv> {
-        let mut out = Vec::new();
-        loop {
-            match self.rx.try_recv() {
-                Ok(item) => out.push(item),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return out,
-            }
-        }
+        self.inbox
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .queue
+            .drain(..)
+            .collect()
     }
 
     /// Takes every valid patch received since the last call.
@@ -409,12 +441,23 @@ impl OscServer {
     /// Blocks up to `timeout` for the next valid patch.
     pub fn recv_timeout(&self, timeout: Duration) -> Option<ParamPatch> {
         let deadline = std::time::Instant::now() + timeout;
+        let mut guard = self.inbox.0.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
-            let left = deadline.checked_duration_since(std::time::Instant::now())?;
-            match self.rx.recv_timeout(left).ok()? {
-                OscRecv::Patch(p) => return Some(p.patch),
-                OscRecv::Invalid { .. } => {}
+            while let Some(item) = guard.queue.pop_front() {
+                if let OscRecv::Patch(p) = item {
+                    return Some(p.patch);
+                }
             }
+            if guard.closed {
+                return None;
+            }
+            let left = deadline.checked_duration_since(std::time::Instant::now())?;
+            let (next, _) = self
+                .inbox
+                .1
+                .wait_timeout(guard, left)
+                .unwrap_or_else(PoisonError::into_inner);
+            guard = next;
         }
     }
 }
@@ -422,6 +465,11 @@ impl OscServer {
 impl Drop for OscServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        {
+            let mut guard = self.inbox.0.lock().unwrap_or_else(PoisonError::into_inner);
+            guard.closed = true;
+            self.inbox.1.notify_all();
+        }
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }

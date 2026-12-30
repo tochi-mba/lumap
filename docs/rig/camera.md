@@ -362,7 +362,7 @@ Any standard webcam works on Windows, macOS and Linux with nothing extra to inst
 and 3D body tracking, lumap supports plug-and-play Kinect depth sensors on Windows through the bundled helper
 (`lumap-kinect-bridge.exe` beside `lumap.exe`):
 
-- **Kinect v1 (Xbox 360 / Microsoft 1414):** needs its 12V power adapter and the **Kinect for Windows SDK v1.8**.
+- **Kinect v1 (Xbox 360 / Microsoft 1414):** needs its 12V power adapter and the full **Kinect for Windows SDK v1.8** (not the Runtime-only installer, which rejects Xbox 360 sensors with `DeviceNotSupported`).
   Includes control for the **tilt motor**.
 - **Kinect v2 (Xbox One):** needs a USB 3.0 controller/adapter and the **Kinect for Windows SDK v2.0**.
 
@@ -372,9 +372,12 @@ helper stops or refuses to start, lumap keeps the helper's last error line, retr
 waits between tries (2, 4, 8, and 16 seconds), and then stops until you press **Check again**, naming unknown sensors
 (*This depth sensor is not one lumap knows.*) and version mismatches directly.
 
-Once connected, toggle **Show depth view** on the Camera card to see the live depth preview. The sensor feeds:
+Once connected, the sensor also appears in the camera list as `Kinect v1 Camera` or `Kinect v2 Camera` so you can
+look through its RGB camera and scan the room. On the **Camera** card, choose **Use as room camera** or toggle
+**Show depth view** to see the live depth preview. The sensor feeds:
 
-- **Wall distance** calibration for detecting hand touches near mapped surfaces (`/lumap/stage/touch/<id>`).
+- **Wall distance** calibration for detecting hand touches near mapped surfaces (`/lumap/stage/touch/<id>`), with
+  **Set wall here** beside the slider to snap to the live centre depth.
 - **Dark-room presence and beam dimming** in total darkness without room lights.
 - **Tilt** and **Level** controls on the Camera card when a Kinect v1 sensor is attached.
 - **Game Mode OSC** for skeleton joints (`/lumap/stage/body/<id>/joint/<idx>`), viewer eye position and head aim

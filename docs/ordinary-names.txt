@@ -1872,6 +1872,7 @@ Sees the wall: not checked
 Select a projector
 Select a surface
 Select a surface first
+Selected as room camera
 Selected: Surface S1
 Send
 Send ambient away
@@ -1900,6 +1901,7 @@ Set the camera for the film
 Set up
 Set up a camera or phone
 Set up my room
+Set wall here
 Set zone follower pin
 Setting
 Setting the camera: focus
@@ -2359,6 +2361,7 @@ Updates
 Upload face image...
 Urgent Alert -> Loud Buzz
 Use as a lamp
+Use as room camera
 Use current window position
 Use it as
 Use it for

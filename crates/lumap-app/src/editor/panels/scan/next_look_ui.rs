@@ -93,7 +93,7 @@ fn draw_at(
             *put_away = true;
         } else {
             ui.ctx()
-                .request_repaint_after((timeout - elapsed).min(Duration::from_secs(1)));
+                .request_repaint_after(timeout.saturating_sub(elapsed).min(Duration::from_secs(1)));
         }
     }
     if *put_away {

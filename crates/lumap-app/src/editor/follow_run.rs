@@ -712,6 +712,10 @@ mod tests {
     }
 
     #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "verifies all three bump choices in one test"
+    )]
     fn all_three_bump_answers_keep_manual_hidden_piece_off_and_respect_blackout() {
         use lumap_core::bumped_pieces::BumpChoice;
         for choice in [

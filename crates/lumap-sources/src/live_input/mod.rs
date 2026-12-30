@@ -14,6 +14,7 @@ pub mod feed;
 pub mod gamepad;
 pub mod input_inject;
 pub mod kinect;
+pub mod kinect_camera;
 pub mod kinect_probe;
 pub mod localtime;
 pub mod newest;

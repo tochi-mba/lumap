@@ -40,6 +40,8 @@ pub enum KinectAction {
     TryAgain,
     /// Open the official Microsoft driver download page for a Kinect model.
     OpenDriverPage(KinectModel),
+    /// Select the Kinect's RGB camera as the room camera and show its preview.
+    UseAsRoomCamera(KinectModel),
     /// Change the bridge activation mode (`Auto`, `On`, or `Off`).
     SetMode(KinectMode),
     /// Choose which Kinect generation to use (`Auto`, `V1`, or `V2`).
@@ -68,6 +70,8 @@ pub struct KinectPanelState {
     pub settings: KinectSettings,
     /// True when the active show has a room scan to map Kinect hands into room space.
     pub has_scan: bool,
+    /// True when the Kinect RGB camera is currently selected as the room camera.
+    pub is_room_camera: bool,
     /// Whether the inline depth heatmap preview is expanded.
     pub show_depth_preview: bool,
     /// Cached egui texture paired with the `DepthMaskFrame::timestamp_ms` it came from.
@@ -85,6 +89,7 @@ impl Default for KinectPanelState {
             report: DepthReport::default(),
             settings: KinectSettings::default(),
             has_scan: false,
+            is_room_camera: false,
             show_depth_preview: false,
             depth_tex: None,
         }
@@ -170,6 +175,9 @@ fn section_body(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut A
         } => {
             needs_driver_body(ui, model, also_check_power, actions);
         }
+        KinectReadiness::NeedsXbox360Sdk => {
+            needs_xbox360_sdk_body(ui, actions);
+        }
         KinectReadiness::NeedsPower { model } => {
             needs_power_body(ui, model, actions);
         }
@@ -222,6 +230,40 @@ fn needs_driver_body(
     ui.horizontal_wrapped(|ui| {
         if ui.button(driver_button_label(model)).clicked() {
             actions.kinect = Some(KinectAction::OpenDriverPage(model));
+        }
+        if ui.button("Check again").clicked() {
+            actions.kinect = Some(KinectAction::CheckAgain);
+        }
+    });
+}
+
+fn needs_xbox360_sdk_body(ui: &mut egui::Ui, actions: &mut Actions) {
+    status_header(ui, "Driver needed", PillTone::Warning);
+    ui.add(
+        egui::Label::new(
+            RichText::new(
+                "Detected an Xbox 360 Kinect with only the Runtime v1.8 package installed. \
+                 The Runtime-only installer rejects Xbox 360 sensors with DeviceNotSupported; \
+                 the full Kinect for Windows SDK v1.8 (KinectSDK-v1.8-Setup.exe) is required.",
+            )
+            .small(),
+        )
+        .wrap(),
+    );
+    ui.add(
+        egui::Label::new(
+            RichText::new(
+                "Unplug the Kinect USB cable, uninstall Kinect for Windows Runtime v1.8, \
+                 install KinectSDK-v1.8-Setup.exe, then reconnect and press Check again.",
+            )
+            .weak()
+            .small(),
+        )
+        .wrap(),
+    );
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(driver_button_label(KinectModel::V1)).clicked() {
+            actions.kinect = Some(KinectAction::OpenDriverPage(KinectModel::V1));
         }
         if ui.button("Check again").clicked() {
             actions.kinect = Some(KinectAction::CheckAgain);
@@ -392,13 +434,73 @@ fn active_body(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut Ac
     } else {
         "Show depth view"
     };
-    if ui.button(toggle_label).clicked() {
-        state.show_depth_preview = !state.show_depth_preview;
-    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(toggle_label).clicked() {
+            state.show_depth_preview = !state.show_depth_preview;
+        }
+        if state.is_room_camera {
+            ui.label(RichText::new("Selected as room camera").weak().small());
+        } else if ui.button("Use as room camera").clicked() {
+            actions.kinect = Some(KinectAction::UseAsRoomCamera(active_model(state)));
+        }
+    });
     if state.show_depth_preview {
         draw_depth_preview(ui, state);
     }
     active_controls(ui, state, actions);
+}
+
+fn active_model(state: &KinectPanelState) -> KinectModel {
+    if state
+        .report
+        .mask
+        .as_deref()
+        .is_some_and(|m| m.sensor == SensorKind::KinectV2)
+        || matches!(
+            state.readiness,
+            KinectReadiness::Ready {
+                model: KinectModel::V2
+            }
+        )
+        || state.settings.sensor == KinectSensorChoice::V2
+    {
+        KinectModel::V2
+    } else {
+        KinectModel::V1
+    }
+}
+
+/// Computes the median centre depth in metres rounded to `0.05 m`, clamped to wall bounds.
+#[must_use]
+pub fn center_wall_depth_m(mask: &DepthMaskFrame) -> Option<f32> {
+    let depth = mask.depth_mm.as_deref()?;
+    let (w, h) = (mask.width as usize, mask.height as usize);
+    if w == 0 || h == 0 || depth.len() < w * h {
+        return None;
+    }
+    let half = 8usize;
+    let cx = w / 2;
+    let cy = h / 2;
+    let x0 = cx.saturating_sub(half);
+    let x1 = (cx + half).min(w);
+    let y0 = cy.saturating_sub(half);
+    let y1 = (cy + half).min(h);
+    let mut samples = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let mm = depth[y * w + x];
+            if (500..=8000).contains(&mm) {
+                samples.push(mm);
+            }
+        }
+    }
+    if samples.is_empty() {
+        return None;
+    }
+    samples.sort_unstable();
+    let median_mm = samples[samples.len() / 2];
+    let rounded = (f32::from(median_mm) / 1000.0 * 20.0).round() / 20.0;
+    Some(rounded.clamp(MIN_WALL_DISTANCE_M, MAX_WALL_DISTANCE_M))
 }
 
 fn draw_depth_preview(ui: &mut egui::Ui, state: &mut KinectPanelState) {
@@ -448,6 +550,13 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
         if wall_resp.changed() {
             state.settings.wall_distance_m = wall;
             actions.kinect = Some(KinectAction::SetWallDistance(wall));
+        }
+        if let Some(measured_m) = state.report.mask.as_deref().and_then(center_wall_depth_m) {
+            if ui.small_button("Set wall here").clicked() {
+                state.settings.wall_distance_m = measured_m;
+                actions.kinect = Some(KinectAction::SetWallDistance(measured_m));
+            }
+            ui.label(RichText::new(format!("{measured_m:.2} m")).weak().small());
         }
     });
     let is_v1 = matches!(

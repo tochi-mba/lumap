@@ -200,7 +200,7 @@ fn slow_hands_and_wait_times_prevent_flicker() {
         hold.settle(
             HandSight::Seen,
             4.0,
-            t0 + WAIT_SLOW - Duration::from_millis(100)
+            t0 + WAIT_SLOW.saturating_sub(Duration::from_millis(100))
         ),
         HandSight::Seen
     );
@@ -217,7 +217,7 @@ fn slow_hands_and_wait_times_prevent_flicker() {
         hold.settle(
             HandSight::Seen,
             15.0,
-            t1 + WAIT_SLOW - Duration::from_millis(100)
+            t1 + WAIT_SLOW.saturating_sub(Duration::from_millis(100))
         ),
         HandSight::Slow
     );
@@ -236,7 +236,7 @@ fn slow_hands_and_wait_times_prevent_flicker() {
         hold.settle(
             HandSight::LensCovered,
             15.0,
-            t0 + WAIT_COVERED - Duration::from_millis(100)
+            t0 + WAIT_COVERED.saturating_sub(Duration::from_millis(100))
         ),
         HandSight::Dark
     );

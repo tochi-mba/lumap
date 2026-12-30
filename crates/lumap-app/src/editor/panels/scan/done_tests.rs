@@ -583,7 +583,7 @@ fn verdict_and_closing_check_render_word_sentence_and_details() {
             rms_before: 1.2,
             rms_after: 0.45,
             error: 0.0,
-            from: Default::default(),
+            from: lumap_vision::lens::LensSource::default(),
             rule: None,
         });
         let mut pointing = spots::Pointing::default();

@@ -106,10 +106,14 @@ fn follow_up_keeps_conversation_history_until_new_chat() {
 #[test]
 fn copilot_daily_cap_stops_run_with_plain_words() {
     let editor = Editor::new(demo_project(), None);
-    let mut settings = AssistantSettings::default();
-    settings.copilot_day_limit_usd = 0.50;
-    let mut assistant = AssistantState::default();
-    assistant.copilot_today_cost_usd = 0.50;
+    let settings = AssistantSettings {
+        copilot_day_limit_usd: 0.50,
+        ..AssistantSettings::default()
+    };
+    let mut assistant = AssistantState {
+        copilot_today_cost_usd: 0.50,
+        ..AssistantState::default()
+    };
     assistant.start_run(&editor, &settings, "Check the stage".into());
     assert!(!assistant.running);
     assert_eq!(

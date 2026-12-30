@@ -893,6 +893,7 @@ fn habit_controls(
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, reason = "test assertions")]
 mod tests {
     use super::*;
 

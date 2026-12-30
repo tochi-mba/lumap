@@ -43,7 +43,7 @@ impl Default for SleepHoursDialog {
 }
 
 impl SleepHoursDialog {
-    fn answer(&self) -> SleepHours {
+    fn answer(self) -> SleepHours {
         SleepHours {
             from: ClockTime::new(self.from_hour, self.from_minute),
             to: ClockTime::new(self.to_hour, self.to_minute),

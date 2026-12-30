@@ -196,14 +196,14 @@ fn summary(
     let head_label =
         ui.add(egui::Label::new(RichText::new(&head).strong().color(head_color)).wrap());
     head_label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &head));
-    if !stale && (proven.unsure_count > 0 || proven.proven_count == 0) {
-        if ui
+    if !stale
+        && (proven.unsure_count > 0 || proven.proven_count == 0)
+        && ui
             .button(LOOK_CLOSER_BUTTON)
             .on_hover_text("Check these outlines again to prove any unsure sides.")
             .clicked()
-        {
-            actions.align = Some(Ask::Again);
-        }
+    {
+        actions.align = Some(Ask::Again);
     }
     if report.applied {
         ui.label(
@@ -295,6 +295,10 @@ fn offset_text(check: &Check) -> String {
 }
 
 /// The photo of the wall chosen, with the sides drawn over it.
+#[allow(
+    clippy::too_many_lines,
+    reason = "draws alignment photo overlay and controls"
+)]
 fn photo(ui: &mut egui::Ui, align: &mut Align) {
     let Some(report) = &align.report else { return };
     if report.photos.is_empty() {

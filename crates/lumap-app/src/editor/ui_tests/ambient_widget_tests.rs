@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used, reason = "test assertions")]
+
 use super::super::panels::steps::ambient_widget_inspector::{
     APPLY_DATE_LABEL, AUTO_NEXT_LABEL, CELEBRATE_LABEL, INCLUDE_TIME_LABEL, INVALID_DATE_MSG,
     NEXT_MONTH_LABEL, PICK_DATE_LABEL, PREV_MONTH_LABEL, SHARE_WIDGET_LABEL, UNDO_FILE_TICK_LABEL,

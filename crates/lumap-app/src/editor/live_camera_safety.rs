@@ -236,12 +236,12 @@ impl LumapApp {
             true
         } else {
             let zones_active = !self.editor.project.camera.zones.is_empty();
-            if !zones_active {
-                true
-            } else {
+            if zones_active {
                 self.editor
                     .feed_zone_frame(clock, true, true)
                     .allows_trigger()
+            } else {
+                true
             }
         };
         let mut pressed = pressed;

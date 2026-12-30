@@ -833,7 +833,7 @@ fn send_osc_float(port: u16, addr: &str, val: f32) {
     let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let mut msg = addr.as_bytes().to_vec();
     msg.push(0);
-    while msg.len() % 4 != 0 {
+    while !msg.len().is_multiple_of(4) {
         msg.push(0);
     }
     msg.extend_from_slice(b",f\0\0");

@@ -137,6 +137,7 @@ struct Intent {
 }
 
 /// Draws the interactive Stage rig map.
+#[allow(clippy::too_many_lines, reason = "draws the interactive stage rig map")]
 pub fn show(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -747,7 +748,7 @@ pub(super) fn paint_trouble_mark(
     editor: &mut Editor,
     actions: &mut super::panels::Actions,
     trouble: &lumap_session::state::content_trouble::ContentTrouble,
-    place: TroublePlace<'_>,
+    place: &TroublePlace<'_>,
 ) -> bool {
     let accent = crate::theme::LIVE;
     let (icon_side, pad_x, pad_y, gap) = (14.0_f32, 6.0_f32, 4.0_f32, 5.0_f32);
@@ -866,7 +867,7 @@ fn draw_stage_trouble_marks(
                     clip,
                     draw: true,
                 };
-                clicked |= paint_trouble_mark(ui, painter, editor, actions, &trouble, place);
+                clicked |= paint_trouble_mark(ui, painter, editor, actions, &trouble, &place);
             }
         }
     }

@@ -25,6 +25,7 @@ namespace LumapKinectBridge
         private const int MinTiltDegrees = -27;
         private const int MaxTiltDegrees = 27;
         private const long TiltCooldownMs = 1200;
+        private const long ColorSendIntervalMs = 50;
         private const int MaxConsecutiveReadErrors = 30;
         private const long HealthCheckIntervalMs = 250;
 
@@ -36,6 +37,7 @@ namespace LumapKinectBridge
         private readonly float _touchMaxM;
         private readonly Stopwatch _tiltClock;
         private bool _tiltSentOnce;
+        private bool _tiltBusy;
         private bool _hasPendingTilt;
         private int _pendingTilt;
         private float _wallPlaneZM;
@@ -43,6 +45,7 @@ namespace LumapKinectBridge
         private Assembly _sdkAssembly;
         private object _sensor;
         private object _depthStream;
+        private object _colorStream;
         private object _skeletonStream;
         private object _coordinateMapper;
         private object _depthFormatValue;
@@ -50,6 +53,8 @@ namespace LumapKinectBridge
 
         private MethodInfo _depthOpenNextFrame;
         private MethodInfo _depthCopyPixelData;
+        private MethodInfo _colorOpenNextFrame;
+        private MethodInfo _colorCopyPixelData;
         private MethodInfo _skelOpenNextFrame;
         private MethodInfo _skelCopyData;
         private MethodInfo _mapSkeletonToDepth;
@@ -109,13 +114,13 @@ namespace LumapKinectBridge
                 {
                     return;
                 }
-                if (_tiltSentOnce && _tiltClock.ElapsedMilliseconds < TiltCooldownMs)
+                if (_tiltBusy || (_tiltSentOnce && _tiltClock.ElapsedMilliseconds < TiltCooldownMs))
                 {
                     _pendingTilt = clamped;
                     _hasPendingTilt = true;
                     return;
                 }
-                ApplyTiltLocked(clamped);
+                ScheduleTiltLocked(clamped);
             }
         }
 
@@ -123,7 +128,7 @@ namespace LumapKinectBridge
         {
             lock (_controlLock)
             {
-                if (!_hasPendingTilt || _sensor == null || _elevationAngleProp == null)
+                if (!_hasPendingTilt || _tiltBusy || _sensor == null || _elevationAngleProp == null)
                 {
                     return;
                 }
@@ -131,28 +136,42 @@ namespace LumapKinectBridge
                 {
                     return;
                 }
-                ApplyTiltLocked(_pendingTilt);
+                ScheduleTiltLocked(_pendingTilt);
             }
         }
 
-        private void ApplyTiltLocked(int clamped)
+        private void ScheduleTiltLocked(int clamped)
         {
             _hasPendingTilt = false;
-            try
+            _tiltBusy = true;
+            _tiltSentOnce = true;
+            _tiltClock.Restart();
+            object sensor = _sensor;
+            PropertyInfo prop = _elevationAngleProp;
+            ThreadPool.QueueUserWorkItem(delegate(object state)
             {
-                _elevationAngleProp.SetValue(_sensor, clamped, null);
-                _tiltSentOnce = true;
-                _tiltClock.Restart();
-            }
-            catch (Exception ex)
-            {
-                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
-                Console.Error.WriteLine(string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Kinect v1 tilt to {0} deg ignored: {1}",
-                    clamped,
-                    inner.Message));
-            }
+                try
+                {
+                    prop.SetValue(sensor, clamped, null);
+                }
+                catch (Exception ex)
+                {
+                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                    Console.Error.WriteLine(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Kinect v1 tilt to {0} deg ignored: {1}",
+                        clamped,
+                        inner.Message));
+                }
+                finally
+                {
+                    lock (_controlLock)
+                    {
+                        _tiltBusy = false;
+                        _tiltClock.Restart();
+                    }
+                }
+            });
         }
 
         public bool TryOpen()
@@ -245,6 +264,8 @@ namespace LumapKinectBridge
             short[] rawDepth = new short[px];
             byte[] silhouette = new byte[px];
             ushort[] depthMm = new ushort[px];
+            byte[] rawColor = new byte[px * 4];
+            byte[] rgbaColor = new byte[px * 4];
             Array skeletons = null;
 
             HashSet<string> prevJoints = new HashSet<string>();
@@ -255,6 +276,7 @@ namespace LumapKinectBridge
             Stopwatch clock = Stopwatch.StartNew();
             long lastPingMs = -500;
             long lastHealthMs = 0;
+            long lastColorSentMs = -ColorSendIntervalMs;
             int consecutiveErrors = 0;
 
             while (!ct.IsCancellationRequested)
@@ -291,6 +313,11 @@ namespace LumapKinectBridge
                             consecutiveErrors));
                         return false;
                     }
+                }
+
+                if (ProcessColorFrame(wire, clock, rawColor, rgbaColor, ref lastColorSentMs))
+                {
+                    didWork = true;
                 }
 
                 bool skelError;
@@ -396,6 +423,9 @@ namespace LumapKinectBridge
                 }
             }
             _depthStream = null;
+            _colorStream = null;
+            _colorOpenNextFrame = null;
+            _colorCopyPixelData = null;
             _skeletonStream = null;
             _coordinateMapper = null;
         }
@@ -433,6 +463,30 @@ namespace LumapKinectBridge
                 _jointTypeProp = jointType.GetProperty("JointType");
                 _jointTrackingStateProp = jointType.GetProperty("TrackingState");
                 _jointPositionProp = jointType.GetProperty("Position");
+
+                try
+                {
+                    PropertyInfo colorStreamProp = sensorType.GetProperty("ColorStream");
+                    if (colorStreamProp != null)
+                    {
+                        _colorStream = colorStreamProp.GetValue(_sensor, null);
+                        Type colorFormatType = _sdkAssembly.GetType("Microsoft.Kinect.ColorImageFormat", false);
+                        if (_colorStream != null && colorFormatType != null)
+                        {
+                            object rgbFmt = Enum.Parse(colorFormatType, "RgbResolution640x480Fps30");
+                            MethodInfo colorEnable = _colorStream.GetType().GetMethod("Enable", new Type[] { colorFormatType });
+                            colorEnable.Invoke(_colorStream, new object[] { rgbFmt });
+                            _colorOpenNextFrame = _colorStream.GetType().GetMethod("OpenNextFrame", new Type[] { typeof(int) });
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                    Console.Error.WriteLine("Kinect v1 color stream unavailable (depth still active): " + inner.Message);
+                    _colorStream = null;
+                    _colorOpenNextFrame = null;
+                }
 
                 MethodInfo startMethod = sensorType.GetMethod("Start", Type.EmptyTypes);
                 startMethod.Invoke(_sensor, null);
@@ -474,9 +528,11 @@ namespace LumapKinectBridge
                 for (int i = 0; i < px; i++)
                 {
                     short raw = rawDepth[i];
-                    int playerIndex = raw & 7;
+                    int depth = raw >> 3;
+                    bool validDepth = depth > 0 && depth < 4095;
+                    int playerIndex = validDepth ? (raw & 7) : 0;
                     silhouette[i] = playerIndex > 0 ? (byte)255 : (byte)0;
-                    depthMm[i] = (ushort)(((ushort)raw) >> 3);
+                    depthMm[i] = validDepth ? (ushort)depth : (ushort)0;
                 }
 
                 ulong tsMs = (ulong)clock.ElapsedMilliseconds;
@@ -488,6 +544,67 @@ namespace LumapKinectBridge
                 hadError = true;
                 Exception inner = ex.InnerException != null ? ex.InnerException : ex;
                 Console.Error.WriteLine("Kinect v1 depth frame error: " + inner.Message);
+                return false;
+            }
+            finally
+            {
+                IDisposable disp = frame as IDisposable;
+                if (disp != null)
+                {
+                    disp.Dispose();
+                }
+            }
+        }
+
+        private bool ProcessColorFrame(
+            WireProtocol wire,
+            Stopwatch clock,
+            byte[] rawColor,
+            byte[] rgbaColor,
+            ref long lastColorSentMs)
+        {
+            if (_colorStream == null || _colorOpenNextFrame == null)
+            {
+                return false;
+            }
+            object frame = null;
+            try
+            {
+                frame = _colorOpenNextFrame.Invoke(_colorStream, new object[] { 0 });
+                if (frame == null)
+                {
+                    return false;
+                }
+                long nowMs = clock.ElapsedMilliseconds;
+                if (nowMs - lastColorSentMs < ColorSendIntervalMs)
+                {
+                    return true;
+                }
+                if (_colorCopyPixelData == null)
+                {
+                    _colorCopyPixelData = frame.GetType().GetMethod("CopyPixelDataTo", new Type[] { typeof(byte[]) });
+                }
+                if (_colorCopyPixelData == null)
+                {
+                    return false;
+                }
+                _colorCopyPixelData.Invoke(frame, new object[] { rawColor });
+                int len = rawColor.Length;
+                for (int j = 0; j < len; j += 4)
+                {
+                    rgbaColor[j] = rawColor[j + 2];
+                    rgbaColor[j + 1] = rawColor[j + 1];
+                    rgbaColor[j + 2] = rawColor[j];
+                    rgbaColor[j + 3] = 255;
+                }
+                wire.SendColorFrame(SensorKind.KinectV1, DepthWidth, DepthHeight, (ulong)nowMs, rgbaColor);
+                lastColorSentMs = nowMs;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v1 color frame error: " + inner.Message);
                 return false;
             }
             finally
@@ -688,6 +805,10 @@ namespace LumapKinectBridge
 
         private static string ExplainStatus(string status)
         {
+            if (status == "DeviceNotSupported")
+            {
+                return "Xbox 360 Kinect requires the full Kinect for Windows SDK v1.8 (KinectSDK-v1.8-Setup.exe), not the Runtime-only installer.";
+            }
             if (status == "NotPowered")
             {
                 return "Kinect v1 needs its external 12V power adapter plugged in.";

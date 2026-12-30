@@ -62,7 +62,12 @@ pub(super) fn facts(
              stripes read, a place is known to within a band up to 32 projector pixels wide.",
         );
     }
-    if let Some(notice) = scan.stats.response.as_ref().and_then(|r| r.notice()) {
+    if let Some(notice) = scan
+        .stats
+        .response
+        .as_ref()
+        .and_then(lumap_session::scan::data::ResponseInfo::notice)
+    {
         ui.add(egui::Label::new(RichText::new(notice).weak().small()).wrap());
     }
     if let Some(edge) = about.cut {

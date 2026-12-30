@@ -138,6 +138,10 @@ fn draw_preview(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "draws camera aim guidance states in one panel"
+)]
 fn draw_guidance(
     ui: &mut egui::Ui,
     editor: &mut Editor,

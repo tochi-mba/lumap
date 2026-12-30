@@ -129,9 +129,8 @@ pub(in crate::editor) fn stop_active_wall_app(
     library: &mut super::LibraryState,
 ) -> bool {
     let (active, _) = library_menu::active_tile_for_targets(editor, targets);
-    let tile = match active {
-        Some(t @ (Tile::Paint(_) | Tile::BorrowColour)) => t,
-        _ => return false,
+    let Some(tile @ (Tile::Paint(_) | Tile::BorrowColour)) = active else {
+        return false;
     };
     if targets.is_empty() {
         return false;

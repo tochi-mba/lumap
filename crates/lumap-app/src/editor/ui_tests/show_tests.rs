@@ -461,6 +461,8 @@ fn file_flows_through_dialogs_and_unsaved_prompt() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::O);
     settle(&mut h);
     click(&mut h, "Save and open");
+    h.state_mut().editor.autosave =
+        crate::autosave::Autosave::new(std::time::Duration::from_hours(1));
     assert_eq!(h.state().editor.path.as_deref(), Some(other.as_path()));
     assert_eq!(
         lumap_core::project::Project::load(&path).unwrap().master,
@@ -479,6 +481,10 @@ fn file_flows_through_dialogs_and_unsaved_prompt() {
     h.state_mut().editor.recovery = Some(auto.clone());
     settle(&mut h);
     click(&mut h, "Discard");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while auto.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert!(!auto.exists());
     // Close with unsaved changes: cancelled, prompt, confirm.
     h.state_mut().editor.dirty = true;

@@ -931,4 +931,4 @@ pub(in crate::editor) fn press_tile(
 
 #[path = "content_actions.rs"]
 mod actions;
-use actions::*;
+use actions::{put_tile, toggle_off_hidden_strip};

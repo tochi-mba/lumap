@@ -314,7 +314,7 @@ fn vision_stamps_taken_time_from_delay_and_source() {
     drop(v);
 }
 
-fn test_detectors<'a>(shared: &'a Shared, started: Instant) -> VisionDetectors<'a> {
+fn test_detectors(shared: &Shared, started: Instant) -> VisionDetectors<'_> {
     VisionDetectors {
         shared,
         camera: "cam",

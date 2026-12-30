@@ -316,6 +316,10 @@ pub fn pill_and_popover(
         });
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "renders the full camera popover list in one layout pass"
+)]
 fn list(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions, live: bool) {
     if let Some(info) = ui
         .ctx()

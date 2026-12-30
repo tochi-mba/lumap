@@ -125,8 +125,8 @@ pub fn handle_tile_click(
     treatment: MediaTreatment,
     ctx: &egui::Context,
 ) {
-    let mut ui_state = load_state(ctx);
     use crate::editor::Selection;
+    let mut ui_state = load_state(ctx);
     let selected_image = match &editor.selection {
         Selection::Source(id) => Some(id.as_str()),
         Selection::Surface { id, .. } => editor.project.surface(id).map(|s| s.source.as_str()),

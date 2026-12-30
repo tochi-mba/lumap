@@ -1,6 +1,6 @@
 //! Tests for Vision OSC forwarding and bridge hand index isolation.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
 use crate::editor::Editor;
@@ -344,8 +344,10 @@ fn vision_osc_throttles_audio_emits_layout_on_change_and_places_sound() {
 
 #[test]
 fn bridge_hands_keep_their_own_index_and_require_a_scan() {
-    let mut seen = vision::Seen::default();
-    seen.size = (640, 360);
+    let mut seen = vision::Seen {
+        size: (640, 360),
+        ..Default::default()
+    };
     seen.depth.active = true;
     seen.depth.hands = vec![lumap_vision::depth_input::BridgeHand {
         id: 0,

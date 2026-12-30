@@ -429,6 +429,10 @@ fn another_display_of_the_same_size_at_the_same_place_drops_the_kept_sighting() 
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "checks every SightingMatch case in one fixture"
+)]
 fn missing_or_legacy_display_identity_never_authorizes_light_or_beam_masks() {
     use lumap_core::project::{DisplayMark, Placement, Standing};
     use lumap_core::sighting_display::SightingMatch;

@@ -92,6 +92,7 @@ fn step_label(i: usize, progress: [bool; 3]) -> (String, bool) {
 }
 
 /// Draws the start page over the whole window.
+#[allow(clippy::too_many_lines, reason = "top-level start page layout")]
 pub fn start_page(
     ui: &mut egui::Ui,
     ctx: &StartPageCtx<'_>,
@@ -604,6 +605,7 @@ fn spots_card(
     });
 }
 
+#[allow(clippy::too_many_lines, reason = "recent shows card layout")]
 fn recent_card(
     ui: &mut egui::Ui,
     monitors: &[MonitorInfo],

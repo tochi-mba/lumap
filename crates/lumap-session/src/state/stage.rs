@@ -502,6 +502,8 @@ mod tests {
 
     #[test]
     fn walk_area_caps_white_at_40_percent_without_camera_and_undoes() {
+        use lumap_core::warp::Warp as _;
+
         let mut e = Editor::new(demo_project(), None);
         let output = e.project.outputs[0].id.clone();
         let rect = vec![
@@ -517,7 +519,6 @@ mod tests {
         assert!((raster.pass(0.05, 0.05) - 1.0).abs() < 1e-12);
 
         // Render white through the software renderer with NO camera dimming.
-        use lumap_core::warp::Warp as _;
         let white = Frame::solid(1, 1, [255, 255, 255, 255]);
         let scene = lumap_render::Scene {
             output_id: output.clone(),

@@ -177,14 +177,32 @@ fn active_kinect_v1_without_scan_shows_controls_and_depth_preview() {
         .query_by_label("Scan the room so lumap knows where the Kinect's hands are.")
         .is_some());
     assert!(h.query_by_label("Show depth view").is_some());
-    assert!(h.query_by_label("Wall distance").is_some());
-    assert!(h.query_by_label("Tilt").is_some());
+    assert!(h
+        .query_by_role_and_label(egui::accesskit::Role::Slider, "Wall distance")
+        .is_some());
+    assert!(h
+        .query_by_role_and_label(egui::accesskit::Role::Slider, "Tilt")
+        .is_some());
     assert!(h.query_by_label("Level").is_some());
 
     click_card(&mut h, "Show depth view");
     assert!(h.state().panels.kinect.show_depth_preview);
     assert!(h.query_by_label("Hide depth view").is_some());
     assert!(h.query_by_label("Kinect depth preview").is_some());
+
+    click_card(&mut h, "Use as room camera");
+    assert_eq!(
+        h.state().actions.kinect,
+        Some(KinectAction::UseAsRoomCamera(KinectModel::V1))
+    );
+
+    h.state_mut().actions.kinect = None;
+    click_card(&mut h, "Set wall here");
+    assert_eq!(
+        h.state().actions.kinect,
+        Some(KinectAction::SetWallDistance(1.8))
+    );
+    assert!((h.state().panels.kinect.settings.wall_distance_m - 1.8).abs() < 1e-4);
 
     click_card(&mut h, "Level");
     assert_eq!(h.state().actions.kinect, Some(KinectAction::SetTilt(0)));
@@ -247,10 +265,35 @@ fn hidden_when_not_connected_and_disabled_and_more_row_is_available() {
     assert!(h.query_by_label("Stopped").is_none());
 
     click_card(&mut h, camera::MORE);
-    assert!(h.query_by_label("Depth sensor mode").is_some());
-    assert!(h.query_by_label("Which Kinect").is_some());
+    assert!(h
+        .query_by_role_and_label(egui::accesskit::Role::ComboBox, "Depth sensor mode")
+        .is_some());
+    assert!(h
+        .query_by_role_and_label(egui::accesskit::Role::ComboBox, "Which Kinect")
+        .is_some());
     assert!(h.query_by_label("Check for Kinect").is_some());
 
     click_card(&mut h, "Check for Kinect");
     assert_eq!(h.state().actions.kinect, Some(KinectAction::CheckAgain));
+}
+
+#[test]
+fn needs_xbox_360_sdk_shows_full_sdk_guidance_and_download_button() {
+    let mut h = card_harness(no_cameras());
+    h.state_mut().panels.kinect.readiness = KinectReadiness::NeedsXbox360Sdk;
+    settle_card(&mut h);
+
+    assert!(h.query_by_label("Driver needed").is_some());
+    assert!(h
+        .query_by_label_contains("KinectSDK-v1.8-Setup.exe")
+        .is_some());
+    assert!(h.query_by_label_contains("DeviceNotSupported").is_some());
+    assert!(h.query_by_label("Get Kinect v1.8 driver").is_some());
+    assert!(h.query_by_label("Check again").is_some());
+
+    click_card(&mut h, "Get Kinect v1.8 driver");
+    assert_eq!(
+        h.state().actions.kinect,
+        Some(KinectAction::OpenDriverPage(KinectModel::V1))
+    );
 }

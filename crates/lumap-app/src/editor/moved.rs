@@ -207,6 +207,10 @@ impl Watch {
 
     /// True once two checks in a row stayed unsure across every scan (a different wall).
     #[must_use]
+    #[allow(
+        dead_code,
+        reason = "used by note_moved_unsure awaiting trigger wiring"
+    )]
     pub fn wall_looks_different(&self) -> bool {
         self.unsure_checks >= 2
     }

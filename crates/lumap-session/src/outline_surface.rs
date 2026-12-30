@@ -690,7 +690,7 @@ mod tests {
         let radii = [12.0; 4];
         let mask = rounded_window_mask(&corners_px, &radii).unwrap();
         assert!(!mask.subtract);
-        assert_eq!(mask.feather, 0.0);
+        assert!(mask.feather.abs() < 1e-6);
 
         let mut project = Project::default();
         project.outputs.push(Output {

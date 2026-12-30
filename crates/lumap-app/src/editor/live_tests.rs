@@ -1,6 +1,6 @@
 //! The show's camera as the app opens it.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::camera::fakes::listed;
 use super::super::camera::CameraHub;

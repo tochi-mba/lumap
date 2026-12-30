@@ -727,9 +727,9 @@ mod tests {
         scan_at(&old.join("left"), "x");
         let now = SystemTime::now();
         // At day 20: no warning yet.
-        assert!(unsaved_warnings(&unsaved, &[], now + Duration::from_secs(20 * 86_400)).is_empty());
+        assert!(unsaved_warnings(&unsaved, &[], now + Duration::from_hours(20 * 24)).is_empty());
         // At day 24 (6 days left): warns with exact wording.
-        let warns = unsaved_warnings(&unsaved, &[], now + Duration::from_secs(24 * 86_400));
+        let warns = unsaved_warnings(&unsaved, &[], now + Duration::from_hours(24 * 24));
         assert_eq!(warns.len(), 1);
         assert!(warns[0]
             .message

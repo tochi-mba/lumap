@@ -731,9 +731,7 @@ fn ffmpeg_loopback_http_redirect_drops_credentials() {
 
     let url = format!("http://admin:secret-cam@127.0.0.1:{port1}/live");
     let mut args = build_ffmpeg_args(&url, None, None);
-    if let Some(at) = args.iter().position(|a| a == "-i") {
-        args.splice(at..at, ["-max_redirects".into(), "0".into()]);
-    }
+    ffmpeg_transport::stays_put(&mut args, ffmpeg_transport::knows_max_redirects(&tools));
     let mut child = crate::live_input::background(&tools.ffmpeg)
         .args(&args)
         .stdin(std::process::Stdio::null())

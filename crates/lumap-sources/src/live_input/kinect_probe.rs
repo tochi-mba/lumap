@@ -3,12 +3,15 @@
 //! All `cfg(target_os)` branches for `PnP` probing and opening driver download pages live here so
 //! higher crates stay platform-agnostic.
 
-/// Official Microsoft download page for Kinect for Windows SDK v1.8 (Kinect v1 / Xbox 360).
+/// Archived mirror of Microsoft's Authenticode-signed full Kinect for Windows SDK v1.8 installer.
+/// Full SDK v1.8 (not Runtime-only) is required so Xbox 360 Kinect sensors do not report `DeviceNotSupported`.
+/// Microsoft retired the legacy `download.microsoft.com` CDN domain.
 pub const KINECT_V1_DRIVER_URL: &str =
-    "https://www.microsoft.com/en-us/download/details.aspx?id=40277";
-/// Official Microsoft download page for Kinect for Windows SDK v2.0 (Kinect v2 / Xbox One).
+    "https://archive.org/download/Kinect-v1-Software-Drivers-SDK/STEP%201%20KinectSDK-v1.8-Setup.exe";
+/// Wayback mirror of Microsoft's Authenticode-signed Kinect SDK v2.0 installer (Xbox One).
+/// Microsoft retired the legacy `download.microsoft.com` CDN domain.
 pub const KINECT_V2_DRIVER_URL: &str =
-    "https://www.microsoft.com/en-us/download/details.aspx?id=44559";
+    "https://web.archive.org/web/20251127064338id_/https://download.microsoft.com/download/f/2/d/f2d1012e-3bc6-49c5-b8b3-5acff58af7b8/KinectSDK-v2.0_1409-Setup.exe";
 
 /// Supported Kinect hardware generations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,6 +98,8 @@ pub struct KinectHardwareProbe {
     pub devices: Vec<KinectUsbDevice>,
     /// True when the Kinect v1.8 runtime DLLs were found on this machine.
     pub runtime_v1: bool,
+    /// True when Kinect v1.8 runtime is present without the full SDK v1.8 installation.
+    pub v1_runtime_only: bool,
     /// True when the Kinect v2.0 runtime DLLs were found on this machine.
     pub runtime_v2: bool,
 }
@@ -127,6 +132,26 @@ impl KinectHardwareProbe {
         }
     }
 
+    /// True when connected v1 hardware is an Xbox 360 Kinect rather than commercial Kinect for Windows.
+    #[must_use]
+    pub fn is_xbox_360_v1(&self) -> bool {
+        let has_xbox_role = self.devices.iter().any(|d| {
+            d.model == KinectModel::V1
+                && matches!(
+                    d.role,
+                    KinectUsbRole::Camera | KinectUsbRole::Motor | KinectUsbRole::Audio
+                )
+        });
+        let has_commercial_pid = self.devices.iter().any(|d| {
+            if d.model != KinectModel::V1 {
+                return false;
+            }
+            let upper = d.instance_id.to_ascii_uppercase();
+            contains_pid(&upper, "PID_02BF") || contains_pid(&upper, "PID_02C2")
+        });
+        has_xbox_role && !has_commercial_pid
+    }
+
     fn needs_restart(&self, model: KinectModel) -> bool {
         self.devices.iter().any(|d| {
             d.model == model
@@ -149,6 +174,8 @@ pub enum KinectReadiness {
         /// True when a v1 sensor shows only the motor interface (hinting power may also be unplugged).
         also_check_power: bool,
     },
+    /// An Xbox 360 Kinect v1 is plugged in with only the Runtime package installed instead of SDK v1.8.
+    NeedsXbox360Sdk,
     /// Runtime is installed, but a v1 motor shows without its camera interface (power adapter missing).
     NeedsPower {
         /// Detected sensor generation.
@@ -308,6 +335,9 @@ pub fn evaluate_readiness(probe: &KinectHardwareProbe, bridge_installed: bool) -
             model: KinectModel::V1,
         };
     }
+    if model == KinectModel::V1 && probe.v1_runtime_only && probe.is_xbox_360_v1() {
+        return KinectReadiness::NeedsXbox360Sdk;
+    }
     if !bridge_installed {
         return KinectReadiness::NeedsBridgeBinary { model };
     }
@@ -317,12 +347,15 @@ pub fn evaluate_readiness(probe: &KinectHardwareProbe, bridge_installed: bool) -
 #[cfg(any(target_os = "windows", test))]
 fn parse_probe_script_output(text: &str) -> KinectHardwareProbe {
     let mut runtime_v1 = false;
+    let mut v1_runtime_only = false;
     let mut runtime_v2 = false;
     let mut pnp_lines = String::new();
     for line in text.lines() {
         let trimmed = line.trim();
         if let Some(val) = trimmed.strip_prefix("RUNTIME_V1|") {
             runtime_v1 = val.trim().eq_ignore_ascii_case("true");
+        } else if let Some(val) = trimmed.strip_prefix("RUNTIME_V1_ONLY|") {
+            v1_runtime_only = val.trim().eq_ignore_ascii_case("true");
         } else if let Some(val) = trimmed.strip_prefix("RUNTIME_V2|") {
             runtime_v2 = val.trim().eq_ignore_ascii_case("true");
         } else if !trimmed.is_empty() {
@@ -333,6 +366,7 @@ fn parse_probe_script_output(text: &str) -> KinectHardwareProbe {
     KinectHardwareProbe {
         devices: parse_kinect_pnp_output(&pnp_lines),
         runtime_v1,
+        v1_runtime_only,
         runtime_v2,
     }
 }
@@ -353,13 +387,17 @@ pub fn probe_kinect_hardware() -> KinectHardwareProbe {
     #[cfg(target_os = "windows")]
     {
         let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
-            $v1 = (Test-Path 'C:\\Windows\\System32\\Kinect10.dll') -or \
-                  (Test-Path 'C:\\Program Files\\Microsoft SDKs\\Kinect\\v1.8\\Assemblies\\Microsoft.Kinect.dll') -or \
+            $v1_sdk = (Test-Path 'C:\\Program Files\\Microsoft SDKs\\Kinect\\v1.8\\Assemblies\\Microsoft.Kinect.dll') -or \
+                      (($env:KINECTSDK10_DIR) -and (Test-Path (Join-Path $env:KINECTSDK10_DIR 'Assemblies\\Microsoft.Kinect.dll'))); \
+            $v1 = $v1_sdk -or \
+                  (Test-Path 'C:\\Windows\\System32\\Kinect10.dll') -or \
                   (Test-Path 'C:\\Windows\\Microsoft.NET\\assembly\\GAC_MSIL\\Microsoft.Kinect\\v4.0_1.8.0.0__31bf3856ad364e35\\Microsoft.Kinect.dll'); \
+            $v1_only = $v1 -and (-not $v1_sdk); \
             $v2 = (Test-Path 'C:\\Windows\\System32\\Kinect20.dll') -or \
                   (Test-Path 'C:\\Program Files\\Microsoft SDKs\\Kinect\\v2.0_1409\\Assemblies\\Microsoft.Kinect.dll') -or \
                   (Test-Path 'C:\\Windows\\Microsoft.NET\\assembly\\GAC_MSIL\\Microsoft.Kinect\\v4.0_2.0.0.0__31bf3856ad364e35\\Microsoft.Kinect.dll'); \
             \"RUNTIME_V1|$v1\"; \
+            \"RUNTIME_V1_ONLY|$v1_only\"; \
             \"RUNTIME_V2|$v2\"; \
             Get-PnpDevice -ErrorAction SilentlyContinue | \
                 Where-Object { $_.InstanceId -like '*VID_045E*' } | \
@@ -421,6 +459,7 @@ OK|CM_PROB_NONE|Some Mouse|USB\\VID_045E&PID_00CB\\0001
         let probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(text),
             runtime_v1: false,
+            v1_runtime_only: false,
             runtime_v2: false,
         };
         assert_eq!(probe.devices.len(), 1);
@@ -442,6 +481,7 @@ OK|CM_PROB_NONE|Some Mouse|USB\\VID_045E&PID_00CB\\0001
         let probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(text),
             runtime_v1: true,
+            v1_runtime_only: false,
             runtime_v2: false,
         };
         assert_eq!(
@@ -461,6 +501,7 @@ Error|CM_PROB_FAILED_INSTALL|Xbox NUI Camera|USB\\VID_045E&PID_02AE\\2
         let probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(text),
             runtime_v1: false,
+            v1_runtime_only: false,
             runtime_v2: false,
         };
         assert_eq!(
@@ -482,6 +523,7 @@ OK|CM_PROB_NONE|Xbox NUI Audio|USB\\VID_045E&PID_02AD\\3
         let probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(text),
             runtime_v1: true,
+            v1_runtime_only: false,
             runtime_v2: false,
         };
         assert_eq!(
@@ -498,6 +540,7 @@ OK|CM_PROB_NONE|Xbox NUI Audio|USB\\VID_045E&PID_02AD\\3
         let restart_probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(restart_text),
             runtime_v1: false,
+            v1_runtime_only: false,
             runtime_v2: false,
         };
         assert_eq!(
@@ -514,6 +557,7 @@ OK|CM_PROB_NONE|Xbox NUI Camera|USB\\VID_045E&PID_02AE\\2
         let no_bridge_probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(ready_text),
             runtime_v1: true,
+            v1_runtime_only: false,
             runtime_v2: false,
         };
         assert_eq!(
@@ -530,6 +574,7 @@ OK|CM_PROB_NONE|Xbox NUI Camera|USB\\VID_045E&PID_02AE\\2
         let v2_probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(v2_text),
             runtime_v1: false,
+            v1_runtime_only: false,
             runtime_v2: true,
         };
         assert_eq!(v2_probe.primary_model(), Some(KinectModel::V2));
@@ -559,6 +604,7 @@ OK|CM_PROB_NONE|Kinect v2 Sensor|USB\\VID_045E&PID_02D8\\2
         let both_probe = KinectHardwareProbe {
             devices: parse_kinect_pnp_output(both_text),
             runtime_v1: true,
+            v1_runtime_only: false,
             runtime_v2: true,
         };
         assert_eq!(
@@ -590,12 +636,49 @@ OK|CM_PROB_NONE|Kinect v2 Sensor|USB\\VID_045E&PID_02D8\\2
                  Error|CM_PROB_NEED_RESTART|Kinect v2 Sensor|USB\\VID_045E&PID_02D8\\2\n",
             ),
             runtime_v1: true,
+            v1_runtime_only: false,
             runtime_v2: true,
         };
         assert_eq!(
             evaluate_readiness(&both_v2_restart, true),
             KinectReadiness::NeedsRestart {
                 model: KinectModel::V2,
+            }
+        );
+    }
+
+    #[test]
+    fn xbox_360_v1_with_runtime_only_needs_full_sdk_but_commercial_is_ready() {
+        let xbox_output = "\
+RUNTIME_V1|True
+RUNTIME_V1_ONLY|True
+RUNTIME_V2|False
+OK|CM_PROB_NONE|Kinect for Windows Camera|USB\\VID_045E&PID_02AE\\B00365215148114B
+OK|CM_PROB_NONE|Kinect for Windows Device|USB\\VID_045E&PID_02B0\\6&14249081&0&2
+OK|CM_PROB_NONE|USB Composite Device|USB\\VID_045E&PID_02BB\\B44883104456114B
+";
+        let xbox_probe = parse_probe_script_output(xbox_output);
+        assert!(xbox_probe.v1_runtime_only);
+        assert!(xbox_probe.is_xbox_360_v1());
+        assert_eq!(
+            evaluate_readiness(&xbox_probe, true),
+            KinectReadiness::NeedsXbox360Sdk
+        );
+
+        let commercial_output = "\
+RUNTIME_V1|True
+RUNTIME_V1_ONLY|True
+RUNTIME_V2|False
+OK|CM_PROB_NONE|Kinect for Windows Camera|USB\\VID_045E&PID_02AE\\1
+OK|CM_PROB_NONE|Kinect for Windows Device|USB\\VID_045E&PID_02BF\\2
+";
+        let commercial_probe = parse_probe_script_output(commercial_output);
+        assert!(commercial_probe.v1_runtime_only);
+        assert!(!commercial_probe.is_xbox_360_v1());
+        assert_eq!(
+            evaluate_readiness(&commercial_probe, true),
+            KinectReadiness::Ready {
+                model: KinectModel::V1,
             }
         );
     }

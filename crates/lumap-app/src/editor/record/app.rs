@@ -368,10 +368,9 @@ impl LumapApp {
         }
         let active = self.record.active();
         let action = match ask {
-            Ask::Start => RecordingAction::Start,
             Ask::Stop => RecordingAction::Stop,
             Ask::Toggle if active => RecordingAction::Stop,
-            Ask::Toggle => RecordingAction::Start,
+            Ask::Start | Ask::Toggle => RecordingAction::Start,
         };
         if self.record.phase() == Phase::Finishing {
             if ask == Ask::Start {

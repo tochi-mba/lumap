@@ -370,10 +370,8 @@ fn controls(ui: &mut egui::Ui, editor: &Editor, state: &mut EndlessCanvasUiState
     });
     ui.checkbox(&mut state.music_breathe, MUSIC_LABEL);
     ui.horizontal_wrapped(|ui| {
-        if ui.button(UNDO_LABEL).clicked() {
-            if state.canvas.undo() {
-                persist_if_open(editor, state);
-            }
+        if ui.button(UNDO_LABEL).clicked() && state.canvas.undo() {
+            persist_if_open(editor, state);
         }
         if ui.button(RESET_LABEL).clicked() {
             state.start_reset();

@@ -409,8 +409,7 @@ fn query_results_are_fenced_as_tool_data() {
         .1
         .iter()
         .find(|m| m.tool_use_id.as_deref() == Some("q1"))
-        .map(|m| m.content.as_str())
-        .unwrap_or("");
+        .map_or("", |m| m.content.as_str());
     assert!(reply.contains("<tool-data>\n"));
     assert!(reply.contains("\n</tool-data>"));
 }

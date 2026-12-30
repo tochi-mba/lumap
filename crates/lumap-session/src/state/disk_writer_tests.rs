@@ -1,5 +1,7 @@
 //! Tests for the single ordered background writer thread (`crate::disk_writer`).
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use crate::autosave::{self, Autosave};
 use crate::disk_writer::{safety_copy_failed_status, WriteHooks};
 use crate::state::keep::SETTLE_SECONDS;

@@ -198,6 +198,7 @@ fn retry_delay(failures: u32) -> std::time::Duration {
 }
 
 fn format_stopped_status(detail: &str) -> String {
+    let detail = detail.trim_end_matches('.');
     format!(
         "The Kinect helper stopped: {detail}. Check that the Kinect is plugged in and has power, then Try again."
     )
@@ -272,12 +273,14 @@ impl KinectBridgeController {
             self.attempts = 0;
             self.gave_up = false;
             self.retry_after = None;
+            self.last_error = None;
             self.state = BridgeSupervisorState::Disabled;
             self.status = "Using standard webcam tracking".to_string();
         } else if turning_on {
             self.attempts = 0;
             self.gave_up = false;
             self.retry_after = None;
+            self.last_error = None;
         }
     }
 
@@ -481,11 +484,26 @@ impl KinectBridgeController {
         &self.state
     }
 
-    /// Drops piped stdin, then terminates and reaps the child process so no USB device stays locked.
+    /// Sends `QUIT`, closes piped stdin, and waits briefly before terminating so the sensor IR
+    /// projector shuts off cleanly and no USB device stays locked.
     pub fn stop(&mut self) {
-        self.stdin = None;
+        if let Some(mut stdin) = self.stdin.take() {
+            let _ = stdin.write_all(b"QUIT\n");
+            let _ = stdin.flush();
+        }
         if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(450);
+            let mut exited = false;
+            while std::time::Instant::now() < deadline {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    exited = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+            if !exited {
+                let _ = child.kill();
+            }
             let _ = child.wait();
         }
         self.stderr = None;

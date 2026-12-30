@@ -1,4 +1,4 @@
-use super::*;
+use super::{apply_tile_to_surfaces, targets, CanvasState, Editor, Tile};
 
 pub(super) fn toggle_off_hidden_strip(
     editor: &mut Editor,

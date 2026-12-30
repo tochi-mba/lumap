@@ -284,7 +284,7 @@ fn render_calendar(ui: &mut egui::Ui, picker: &mut PickerState) -> Option<i64> {
                     if resp.on_hover_text(&iso).clicked() {
                         picked_day = Some(day);
                     }
-                    if (lead + dom as usize) % 7 == 0 {
+                    if (lead + dom as usize).is_multiple_of(7) {
                         ui.end_row();
                     }
                 }

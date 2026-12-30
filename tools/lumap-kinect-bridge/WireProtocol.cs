@@ -24,6 +24,7 @@ namespace LumapKinectBridge
     {
         public const ushort ProtocolVersion = 1;
         public const int HeaderBytes = 32;
+        public const int ColorHeaderBytes = 24;
         public const byte FlagSilhouette = 1 << 0;
         public const byte FlagDepthMm = 1 << 1;
         public const uint MaxFrameWidth = 1920;
@@ -31,9 +32,12 @@ namespace LumapKinectBridge
         public const int MaxPayloadBytes = 8 * 1024 * 1024;
         public const int MaxOscPacketBytes = 4096;
         private const int ReconnectCooldownMs = 500;
+        private const int TcpSendBufferBytes = 4 * 1024 * 1024;
 
         private static readonly byte[] Magic = new byte[] { (byte)'L', (byte)'M', (byte)'D', (byte)'P' };
+        private static readonly byte[] ColorMagic = new byte[] { (byte)'L', (byte)'M', (byte)'C', (byte)'F' };
 
+        private readonly object _tcpLock = new object();
         private readonly IPEndPoint _tcpEndpoint;
         private readonly IPEndPoint _udpEndpoint;
         private readonly UdpClient _udp;
@@ -64,6 +68,19 @@ namespace LumapKinectBridge
             int frameLen = ValidateFrameArgs(width, height, silhouette, depthMm);
             byte[] frame = new byte[frameLen];
             WriteDepthFrameInto(frame, 0, sensor, width, height, timestampMs, silhouette, depthMm);
+            return frame;
+        }
+
+        public static byte[] EncodeColorFrame(
+            SensorKind sensor,
+            uint width,
+            uint height,
+            ulong timestampMs,
+            byte[] rgba)
+        {
+            int frameLen = ValidateColorArgs(width, height, rgba);
+            byte[] frame = new byte[frameLen];
+            WriteColorFrameInto(frame, 0, sensor, width, height, timestampMs, rgba);
             return frame;
         }
 
@@ -116,14 +133,43 @@ namespace LumapKinectBridge
         {
             int frameLen = ValidateFrameArgs(width, height, silhouette, depthMm);
             int packetLen = 4 + frameLen;
-            if (_txBuffer.Length < packetLen)
+            lock (_tcpLock)
             {
-                _txBuffer = new byte[packetLen];
+                if (_txBuffer.Length < packetLen)
+                {
+                    _txBuffer = new byte[packetLen];
+                }
+
+                WriteUInt32LE(_txBuffer, 0, (uint)frameLen);
+                WriteDepthFrameInto(_txBuffer, 4, sensor, width, height, timestampMs, silhouette, depthMm);
+                SendTcpBufferLocked(packetLen, "Depth TCP send failed: ");
             }
+        }
 
-            WriteUInt32LE(_txBuffer, 0, (uint)frameLen);
-            WriteDepthFrameInto(_txBuffer, 4, sensor, width, height, timestampMs, silhouette, depthMm);
+        public void SendColorFrame(
+            SensorKind sensor,
+            uint width,
+            uint height,
+            ulong timestampMs,
+            byte[] rgba)
+        {
+            int frameLen = ValidateColorArgs(width, height, rgba);
+            int packetLen = 4 + frameLen;
+            lock (_tcpLock)
+            {
+                if (_txBuffer.Length < packetLen)
+                {
+                    _txBuffer = new byte[packetLen];
+                }
 
+                WriteUInt32LE(_txBuffer, 0, (uint)frameLen);
+                WriteColorFrameInto(_txBuffer, 4, sensor, width, height, timestampMs, rgba);
+                SendTcpBufferLocked(packetLen, "Color TCP send failed: ");
+            }
+        }
+
+        private void SendTcpBufferLocked(int packetLen, string errorPrefix)
+        {
             try
             {
                 EnsureTcp();
@@ -136,7 +182,7 @@ namespace LumapKinectBridge
             {
                 if (!_tcpFailedLogged)
                 {
-                    Console.Error.WriteLine("Depth TCP send failed: " + ex.Message);
+                    Console.Error.WriteLine(errorPrefix + ex.Message);
                     _tcpFailedLogged = true;
                 }
                 ResetTcp();
@@ -158,8 +204,54 @@ namespace LumapKinectBridge
 
         public void Dispose()
         {
-            ResetTcp();
+            lock (_tcpLock)
+            {
+                ResetTcp();
+            }
             _udp.Close();
+        }
+
+        private static int ValidateColorArgs(uint width, uint height, byte[] rgba)
+        {
+            if (width == 0 || height == 0 || width > MaxFrameWidth || height > MaxFrameHeight)
+            {
+                throw new ArgumentOutOfRangeException("width", "Color frame dimensions out of allowed range.");
+            }
+            if (rgba == null)
+            {
+                throw new ArgumentNullException("rgba");
+            }
+            int px = checked((int)(width * height));
+            int expected = checked(px * 4);
+            if (rgba.Length != expected)
+            {
+                throw new ArgumentException("RGBA length must equal width * height * 4.", "rgba");
+            }
+            int total = checked(ColorHeaderBytes + expected);
+            if (total > MaxPayloadBytes)
+            {
+                throw new ArgumentException("Encoded color frame exceeds maximum payload size.");
+            }
+            return total;
+        }
+
+        private static void WriteColorFrameInto(
+            byte[] dst,
+            int offset,
+            SensorKind sensor,
+            uint width,
+            uint height,
+            ulong timestampMs,
+            byte[] rgba)
+        {
+            Buffer.BlockCopy(ColorMagic, 0, dst, offset, 4);
+            WriteUInt16LE(dst, offset + 4, ProtocolVersion);
+            dst[offset + 6] = (byte)sensor;
+            dst[offset + 7] = 0;
+            WriteUInt32LE(dst, offset + 8, width);
+            WriteUInt32LE(dst, offset + 12, height);
+            WriteUInt64LE(dst, offset + 16, timestampMs);
+            Buffer.BlockCopy(rgba, 0, dst, offset + ColorHeaderBytes, rgba.Length);
         }
 
         private static int ValidateFrameArgs(uint width, uint height, byte[] silhouette, ushort[] depthMm)
@@ -254,18 +346,22 @@ namespace LumapKinectBridge
             try
             {
                 client.NoDelay = true;
-                client.SendTimeout = 250;
+                client.SendBufferSize = TcpSendBufferBytes;
+                client.SendTimeout = 2000;
                 IAsyncResult ar = client.BeginConnect(_tcpEndpoint.Address, _tcpEndpoint.Port, null, null);
-                bool connected;
-                using (WaitHandle waitHandle = ar.AsyncWaitHandle)
+                WaitHandle waitHandle = ar.AsyncWaitHandle;
+                try
                 {
-                    connected = waitHandle.WaitOne(200, false);
+                    if (!waitHandle.WaitOne(500, false))
+                    {
+                        throw new SocketException((int)SocketError.TimedOut);
+                    }
+                    client.EndConnect(ar);
                 }
-                if (!connected)
+                finally
                 {
-                    throw new SocketException((int)SocketError.TimedOut);
+                    waitHandle.Close();
                 }
-                client.EndConnect(ar);
                 _stream = client.GetStream();
                 _tcp = client;
                 if (_tcpFailedLogged)

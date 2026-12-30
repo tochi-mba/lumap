@@ -689,6 +689,10 @@ struct ViewGrab {
 /// Draws the handles of one surface and takes drags of them. Gives back whether one was used,
 /// and whether every one has a place in this view.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "draws surface view corner and side handles in one pass"
+)]
 fn draw_surface_view_handles(
     ui: &mut egui::Ui,
     painter: &egui::Painter,
@@ -724,9 +728,11 @@ fn draw_surface_view_handles(
         true,
     );
     let snap_on = canvas.handles.snap && !ui.input(|i| i.modifiers.alt);
-    let others = snap_on
-        .then(|| edit::sibling_points(editor, out_id, sid))
-        .unwrap_or_default();
+    let others = if snap_on {
+        edit::sibling_points(editor, out_id, sid)
+    } else {
+        Vec::new()
+    };
     for (idx, (p, read)) in seen.into_iter().enumerate() {
         let guessed = read.is_none();
         let from_sheet = || sheet.as_ref().and_then(|s| through_sheet(s, p, false));

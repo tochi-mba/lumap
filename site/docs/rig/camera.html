@@ -535,7 +535,7 @@ opened, and the command says so.</li>
 and 3D body tracking, lumap supports plug-and-play Kinect depth sensors on Windows through the bundled helper
 (<code>lumap-kinect-bridge.exe</code> beside <code>lumap.exe</code>):</p>
 <ul>
-<li><strong>Kinect v1 (Xbox 360 / Microsoft 1414):</strong> needs its 12V power adapter and the <strong>Kinect for Windows SDK v1.8</strong>.
+<li><strong>Kinect v1 (Xbox 360 / Microsoft 1414):</strong> needs its 12V power adapter and the full <strong>Kinect for Windows SDK v1.8</strong> (not the Runtime-only installer, which rejects Xbox 360 sensors with <code>DeviceNotSupported</code>).
 Includes control for the <strong>tilt motor</strong>.</li>
 <li><strong>Kinect v2 (Xbox One):</strong> needs a USB 3.0 controller/adapter and the <strong>Kinect for Windows SDK v2.0</strong>.</li>
 </ul>
@@ -544,9 +544,12 @@ direct guidance for missing drivers, 12V power, or restarting the sensor, along 
 helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with four growing
 waits between tries (2, 4, 8, and 16 seconds), and then stops until you press <strong>Check again</strong>, naming unknown sensors
 (<em>This depth sensor is not one lumap knows.</em>) and version mismatches directly.</p>
-<p>Once connected, toggle <strong>Show depth view</strong> on the Camera card to see the live depth preview. The sensor feeds:</p>
+<p>Once connected, the sensor also appears in the camera list as <code>Kinect v1 Camera</code> or <code>Kinect v2 Camera</code> so you can
+look through its RGB camera and scan the room. On the <strong>Camera</strong> card, choose <strong>Use as room camera</strong> or toggle
+<strong>Show depth view</strong> to see the live depth preview. The sensor feeds:</p>
 <ul>
-<li><strong>Wall distance</strong> <a class="term" data-term="calibration" href="calibration-studio.html">calibration</a> for detecting hand touches near mapped surfaces (<code>/lumap/stage/touch/&lt;id&gt;</code>).</li>
+<li><strong>Wall distance</strong> <a class="term" data-term="calibration" href="calibration-studio.html">calibration</a> for detecting hand touches near mapped surfaces (<code>/lumap/stage/touch/&lt;id&gt;</code>), with
+<strong>Set wall here</strong> beside the slider to snap to the live centre depth.</li>
 <li><strong>Dark-room presence and beam dimming</strong> in total darkness without room lights.</li>
 <li><strong>Tilt</strong> and <strong>Level</strong> controls on the Camera card when a Kinect v1 sensor is attached.</li>
 <li><strong>Game Mode OSC</strong> for skeleton joints (<code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code>), viewer eye position and head aim

@@ -120,7 +120,7 @@ pub fn build_ffmpeg_args(url: &str, rtsp_transport: Option<&str>, fps: Option<u3
 
 /// Makes `args`, for an HTTP camera, follow no redirect. `ffmpeg` builds from before the option
 /// refuse to start with it, so it is given only to one that `knows` it.
-fn stays_put(args: &mut Vec<String>, knows: bool) {
+pub(super) fn stays_put(args: &mut Vec<String>, knows: bool) {
     let http = args.iter().any(|a| a == "-rw_timeout");
     if let Some(at) = args
         .iter()
@@ -133,7 +133,7 @@ fn stays_put(args: &mut Vec<String>, knows: bool) {
 
 /// True when this `ffmpeg` can be told to follow no redirect. Asked once for each program, on the
 /// opener's thread.
-fn knows_max_redirects(tools: &Tools) -> bool {
+pub(super) fn knows_max_redirects(tools: &Tools) -> bool {
     static KNOWN: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
     let known = KNOWN.get_or_init(Mutex::default);
     if let Some(known) = lock(known).get(&tools.ffmpeg) {

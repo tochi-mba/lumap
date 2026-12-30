@@ -171,6 +171,10 @@ struct SideGrab {
 
 /// Draws the four side bars of `sid` in the room view and handles clicking/dragging them.
 #[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "draws all four surface side handles and drag logic"
+)]
 pub(super) fn draw_surface_view_sides(
     ui: &mut egui::Ui,
     painter: &egui::Painter,
@@ -185,9 +189,11 @@ pub(super) fn draw_surface_view_sides(
 ) -> bool {
     let mut interacted = false;
     let snap_on = canvas.handles.snap && !ui.input(|i| i.modifiers.alt);
-    let others = snap_on
-        .then(|| sibling_points(editor, output_id, sid))
-        .unwrap_or_default();
+    let others = if snap_on {
+        sibling_points(editor, output_id, sid)
+    } else {
+        Vec::new()
+    };
     let viewpoints = editor.project.viewpoints.clone();
     for i in 0..4 {
         let mid_proj = sides::along(warp, i, 0.5);
@@ -377,7 +383,7 @@ fn paint_side_bar(
     );
     let dir = match (a, b) {
         (Some(p0), Some(p1)) if p0.distance(p1) > 1e-3 => (p1 - p0).normalized(),
-        _ if side_idx % 2 == 0 => egui::vec2(1.0, 0.0),
+        _ if side_idx.is_multiple_of(2) => egui::vec2(1.0, 0.0),
         _ => egui::vec2(0.0, 1.0),
     };
     let off = dir * HALF_BAR;

@@ -1,6 +1,8 @@
 //! Interactive's Wall Residents: Mote and the 3D illusions added and set up beside the AI
 //! Companion, and Mote's path dragged on the canvas.
 
+#![allow(clippy::expect_used, reason = "test assertions")]
+
 use super::*;
 use crate::editor::panels::steps::pet_canvas::waypoint_label;
 use crate::editor::panels::steps::residents::{ADD_ILLUSION, ADD_PET, CREATURES, HEADING, SHOW_ON};

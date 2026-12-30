@@ -88,9 +88,10 @@ impl Default for WifiTools {
             probe_remembered: |scope, url, bind_addr| {
                 probe_remembered(scope, url, bind_addr, |_| {})
             },
-            discover_lan: |bind| match bind {
-                Some(ip) => discover_lan_cameras(Some(ip)),
-                None => {
+            discover_lan: |bind| {
+                if let Some(ip) = bind {
+                    discover_lan_cameras(Some(ip))
+                } else {
                     let lan_ips: Vec<Ipv4Addr> = lumap_control::web::nics::lan_interfaces()
                         .into_iter()
                         .filter(|nic| nic.kind == lumap_control::web::nics::NicKind::Lan)

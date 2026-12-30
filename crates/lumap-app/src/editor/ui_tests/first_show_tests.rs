@@ -42,7 +42,7 @@ fn first_show_tutorial_walks_from_welcome_to_cues_go_and_live_mode() {
             q.corners[0] = Vec2::new(q.corners[0].x + 0.03, q.corners[0].y + 0.02);
             WarpKind::Quad(q)
         }
-        other => other,
+        other @ WarpKind::Bezier(_) => other,
     };
     h.state_mut().editor.project.surface_mut(&sid).unwrap().warp = moved.clone();
     assert_eq!(h.state().editor.project.surface(&sid).unwrap().warp, moved);

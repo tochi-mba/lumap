@@ -8,11 +8,15 @@ use lumap_sources::live_input::depth_bridge::DepthBridgeReceiver;
 use lumap_sources::live_input::kinect::{
     kinect_bridge_path, KinectBridgeConfig, KinectBridgeController, KinectSensorArg,
 };
+use lumap_sources::live_input::kinect_camera::{
+    camera_name_for_model, is_kinect_bridge_camera, kinect_camera_wanted,
+    set_available_kinect_cameras,
+};
 use lumap_sources::live_input::kinect_probe::{
     evaluate_readiness, open_kinect_driver_page, probe_kinect_hardware, KinectHardwareProbe,
-    KinectReadiness,
+    KinectModel, KinectReadiness,
 };
-use lumap_vision::depth_input::{DepthIngestState, DepthReport};
+use lumap_vision::depth_input::{DepthIngestState, DepthReport, SensorKind};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -33,6 +37,7 @@ pub(crate) struct KinectState {
     started_at: Instant,
     last_sent_wall_z: Option<f32>,
     last_sent_tilt: Option<i8>,
+    last_advertised_cameras: Vec<KinectModel>,
     pub(crate) start_error: Option<String>,
 }
 
@@ -51,6 +56,7 @@ impl Default for KinectState {
             started_at: Instant::now(),
             last_sent_wall_z: None,
             last_sent_tilt: None,
+            last_advertised_cameras: Vec::new(),
             start_error: None,
         }
     }
@@ -146,6 +152,7 @@ impl LumapApp {
                 self.live.kinect.readiness,
                 KinectReadiness::NotConnected
                     | KinectReadiness::NeedsDriver { .. }
+                    | KinectReadiness::NeedsXbox360Sdk
                     | KinectReadiness::NeedsPower { .. }
             );
             let due = !self.live.kinect.initial_probed
@@ -160,16 +167,68 @@ impl LumapApp {
             }
         }
         let clamped = self.settings.kinect.clamped();
-        let want_running = KinectState::should_run(
+        let chosen = self.editor.project.camera.main_camera();
+        let using_kinect_cam = is_kinect_bridge_camera(&chosen)
+            || (chosen.is_empty()
+                && self
+                    .camera
+                    .devices()
+                    .first()
+                    .is_some_and(|d| is_kinect_bridge_camera(&d.name)));
+        let optical_scan_blocks = self.optical_scan_active() && !using_kinect_cam;
+        let mut want_running = KinectState::should_run(
             clamped.mode,
             clamped.sensor,
             &self.live.kinect.readiness,
             self.live.camera_busy,
-            self.optical_scan_active(),
+            optical_scan_blocks,
         );
+        if !self.live.camera_busy
+            && !optical_scan_blocks
+            && clamped.mode != KinectMode::Off
+            && !cfg!(test)
+            && kinect_camera_wanted()
+        {
+            want_running = true;
+        }
         self.sync_kinect_supervisor(want_running, &clamped, now);
         self.poll_kinect_ingest(now);
+        self.sync_advertised_kinect_cameras(&clamped);
         self.sync_kinect_panel(clamped);
+    }
+
+    fn sync_advertised_kinect_cameras(&mut self, clamped: &KinectSettings) {
+        if cfg!(test) {
+            return;
+        }
+        let models = if clamped.mode == KinectMode::Off {
+            Vec::new()
+        } else {
+            match self.live.kinect.readiness {
+                KinectReadiness::Ready { model } => vec![model],
+                KinectReadiness::MultipleDetected => vec![KinectModel::V1, KinectModel::V2],
+                _ if self.live.kinect.latest_report.active => {
+                    let is_v2 = self
+                        .live
+                        .kinect
+                        .latest_report
+                        .mask
+                        .as_deref()
+                        .is_some_and(|m| m.sensor == SensorKind::KinectV2);
+                    vec![if is_v2 {
+                        KinectModel::V2
+                    } else {
+                        KinectModel::V1
+                    }]
+                }
+                _ => Vec::new(),
+            }
+        };
+        set_available_kinect_cameras(&models);
+        if models != self.live.kinect.last_advertised_cameras {
+            self.live.kinect.last_advertised_cameras = models;
+            self.camera.refresh();
+        }
     }
 
     fn sync_kinect_supervisor(
@@ -236,7 +295,9 @@ impl LumapApp {
         {
             self.live.kinect.last_sent_wall_z = Some(clamped.wall_distance_m);
         }
+        // Avoid jerking the physical tilt motor to 0 deg unasked on startup.
         if self.live.kinect.last_sent_tilt != Some(clamped.tilt_degrees)
+            && (clamped.tilt_degrees != 0 || self.live.kinect.last_sent_tilt.is_some())
             && self.live.kinect.controller.send_tilt(clamped.tilt_degrees)
         {
             self.live.kinect.last_sent_tilt = Some(clamped.tilt_degrees);
@@ -268,6 +329,15 @@ impl LumapApp {
     }
 
     fn sync_kinect_panel(&mut self, clamped: KinectSettings) {
+        let chosen = self.editor.project.camera.main_camera();
+        let is_room_camera = if chosen.is_empty() {
+            self.camera
+                .devices()
+                .first()
+                .is_some_and(|d| is_kinect_bridge_camera(&d.name))
+        } else {
+            is_kinect_bridge_camera(&chosen)
+        };
         let k = &self.live.kinect;
         let p = &mut self.panels.kinect;
         p.readiness = k.readiness.clone();
@@ -281,11 +351,12 @@ impl LumapApp {
         p.report = k.latest_report.clone();
         p.settings = clamped;
         p.has_scan = !self.editor.scans.ready().is_empty();
+        p.is_room_camera = is_room_camera;
     }
 
     /// Handles a user action emitted by the Kinect controls in the Camera card.
-    pub(crate) fn handle_kinect_action(&mut self, action: KinectAction, now: Instant) {
-        match action {
+    pub(crate) fn handle_kinect_action(&mut self, action: &KinectAction, now: Instant) {
+        match *action {
             KinectAction::CheckAgain => {
                 self.live.kinect.start_probe(now);
             }
@@ -295,6 +366,14 @@ impl LumapApp {
             }
             KinectAction::OpenDriverPage(model) => {
                 open_kinect_driver_page(model);
+            }
+            KinectAction::UseAsRoomCamera(model) => {
+                let cam_name = camera_name_for_model(model).to_string();
+                self.camera.refresh();
+                self.editor
+                    .edit(move |p| p.camera.choose_main_camera(cam_name));
+                self.panels.camera_preview = true;
+                self.panels.kinect.is_room_camera = true;
             }
             KinectAction::SetMode(mode) => {
                 self.settings.kinect.mode = mode;
@@ -489,18 +568,18 @@ mod tests {
         app.run_lab_check_actions(&actions, now);
         assert_eq!(app.live.kinect.start_error, None);
 
-        app.handle_kinect_action(KinectAction::SetMode(KinectMode::On), now);
+        app.handle_kinect_action(&KinectAction::SetMode(KinectMode::On), now);
         assert_eq!(app.settings.kinect.mode, KinectMode::On);
 
-        app.handle_kinect_action(KinectAction::SetSensor(KinectSensorChoice::V2), now);
+        app.handle_kinect_action(&KinectAction::SetSensor(KinectSensorChoice::V2), now);
         assert_eq!(app.settings.kinect.sensor, KinectSensorChoice::V2);
 
-        app.handle_kinect_action(KinectAction::SetWallDistance(99.0), now);
+        app.handle_kinect_action(&KinectAction::SetWallDistance(99.0), now);
         assert!((app.settings.kinect.wall_distance_m - 8.0).abs() < 1e-5);
-        app.handle_kinect_action(KinectAction::SetWallDistance(f32::NAN), now);
+        app.handle_kinect_action(&KinectAction::SetWallDistance(f32::NAN), now);
         assert!((app.settings.kinect.wall_distance_m - 2.2).abs() < 1e-5);
 
-        app.handle_kinect_action(KinectAction::SetTilt(-45), now);
+        app.handle_kinect_action(&KinectAction::SetTilt(-45), now);
         assert_eq!(app.settings.kinect.tilt_degrees, -27);
     }
 
@@ -561,6 +640,7 @@ mod tests {
             let step = Instant::now();
             app.tick_kinect(step);
             if app.live.kinect.latest_report().active
+                && app.live.kinect.latest_report().mask.is_some()
                 && !app.live.kinect.latest_report().touches.is_empty()
             {
                 break step;

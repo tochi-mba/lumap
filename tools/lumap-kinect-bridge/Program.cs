@@ -580,7 +580,43 @@ namespace LumapKinectBridge
                 return 1;
             }
 
-            Console.WriteLine("lumap-kinect-bridge self-test OK (LMDP v1 + TCP framing + OSC BE float).");
+            // 4. Verify LMCF v1 color frame layout byte-for-byte.
+            byte[] rgba = new byte[]
+            {
+                255, 0, 0, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 10, 20, 30, 255,
+            };
+            byte[] colorFrame = WireProtocol.EncodeColorFrame(SensorKind.KinectV1, 2, 2, 99, rgba);
+            if (colorFrame.Length != WireProtocol.ColorHeaderBytes + 16)
+            {
+                Console.Error.WriteLine("self-test failed: unexpected color frame length " + colorFrame.Length);
+                return 1;
+            }
+            if (colorFrame[0] != (byte)'L' || colorFrame[1] != (byte)'M' || colorFrame[2] != (byte)'C' || colorFrame[3] != (byte)'F')
+            {
+                Console.Error.WriteLine("self-test failed: bad color magic");
+                return 1;
+            }
+            if (ReadUInt16LE(colorFrame, 4) != 1 || colorFrame[6] != (byte)SensorKind.KinectV1 || colorFrame[7] != 0)
+            {
+                Console.Error.WriteLine("self-test failed: bad color header version/sensor");
+                return 1;
+            }
+            if (ReadUInt32LE(colorFrame, 8) != 2 || ReadUInt32LE(colorFrame, 12) != 2 || ReadUInt64LE(colorFrame, 16) != 99)
+            {
+                Console.Error.WriteLine("self-test failed: bad color dimensions/timestamp");
+                return 1;
+            }
+            for (int i = 0; i < rgba.Length; i++)
+            {
+                if (colorFrame[WireProtocol.ColorHeaderBytes + i] != rgba[i])
+                {
+                    Console.Error.WriteLine("self-test failed: bad color payload byte at " + i);
+                    return 1;
+                }
+            }
+
+            Console.WriteLine("lumap-kinect-bridge self-test OK (LMDP v1 + LMCF v1 + TCP framing + OSC BE float).");
             return 0;
         }
 
@@ -614,7 +650,7 @@ namespace LumapKinectBridge
                         {
                             break;
                         }
-                        HandleControlLine(line);
+                        HandleControlLine(line, cts);
                     }
                 }
                 catch
@@ -627,7 +663,7 @@ namespace LumapKinectBridge
             reader.Start();
         }
 
-        private static void HandleControlLine(string rawLine)
+        private static void HandleControlLine(string rawLine, CancellationTokenSource cts)
         {
             string line = rawLine.Trim();
             if (line.Length == 0)
@@ -635,6 +671,11 @@ namespace LumapKinectBridge
                 return;
             }
             string[] parts = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 1 && string.Equals(parts[0], "QUIT", StringComparison.OrdinalIgnoreCase))
+            {
+                SafeCancel(cts);
+                return;
+            }
             if (parts.Length < 2)
             {
                 return;

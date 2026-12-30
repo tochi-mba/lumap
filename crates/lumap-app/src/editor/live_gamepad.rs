@@ -340,7 +340,7 @@ impl LumapApp {
             }
             self.lend_cameras();
         }
-        if let Some(ka) = actions.kinect.clone() {
+        if let Some(ka) = &actions.kinect {
             self.handle_kinect_action(ka, now);
         }
         if let Some((sid, slow)) = &actions.closeup_surface {

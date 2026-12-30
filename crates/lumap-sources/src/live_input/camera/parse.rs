@@ -51,6 +51,16 @@ fn push_unique(out: &mut Vec<CameraInfo>, name: &str, id: &str) {
     }
 }
 
+/// True for Windows Hello IR login webcams that appear black in normal preview.
+#[must_use]
+pub fn is_ir_login_camera(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    !lower.contains("kinect")
+        && (lower.contains("ir camera")
+            || lower.contains("ir webcam")
+            || lower.contains("windows hello"))
+}
+
 /// Cameras in the stderr of `ffmpeg -list_devices true -f dshow -i dummy`.
 ///
 /// Reads both layouts ffmpeg has used: the current one, where each device line ends in its
@@ -86,6 +96,7 @@ pub fn parse_dshow(stderr: &str) -> Vec<CameraInfo> {
             }
         }
     }
+    out.sort_by_key(|c| is_ir_login_camera(&c.name));
     out
 }
 

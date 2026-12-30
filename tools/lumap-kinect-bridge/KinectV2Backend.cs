@@ -17,6 +17,11 @@ namespace LumapKinectBridge
     {
         public const int DepthWidth = 512;
         public const int DepthHeight = 424;
+        private const int ColorSrcWidth = 1920;
+        private const int ColorSrcHeight = 1080;
+        public const int ColorWidth = 960;
+        public const int ColorHeight = 540;
+        private const long ColorSendIntervalMs = 50;
         private const int MaxBodies = 6;
         private const int MaxJoints = 25;
         private const int JointHead = 3;
@@ -39,6 +44,8 @@ namespace LumapKinectBridge
         private object _depthReader;
         private object _bodyIndexReader;
         private object _bodyReader;
+        private object _colorReader;
+        private object _colorFormatRgba;
         private object _coordinateMapper;
         private Type _bodyType;
         private int _bodyCount;
@@ -49,6 +56,8 @@ namespace LumapKinectBridge
         private MethodInfo _bodyIndexCopyToArray;
         private MethodInfo _bodyAcquire;
         private MethodInfo _bodyGetAndRefresh;
+        private MethodInfo _colorAcquire;
+        private MethodInfo _colorCopyConverted;
         private MethodInfo _mapCameraToDepth;
 
         private PropertyInfo _isAvailableProp;
@@ -194,6 +203,8 @@ namespace LumapKinectBridge
             ushort[] depthMm = new ushort[px];
             byte[] bodyIndexRaw = new byte[px];
             byte[] silhouette = new byte[px];
+            byte[] fullRgba = _colorReader != null ? new byte[ColorSrcWidth * ColorSrcHeight * 4] : null;
+            byte[] halfRgba = _colorReader != null ? new byte[ColorWidth * ColorHeight * 4] : null;
             Array bodies = Array.CreateInstance(_bodyType, _bodyCount);
 
             HashSet<string> prevJoints = new HashSet<string>();
@@ -204,6 +215,7 @@ namespace LumapKinectBridge
             Stopwatch clock = Stopwatch.StartNew();
             long lastPingMs = -500;
             long lastHealthMs = 0;
+            long lastColorSentMs = -ColorSendIntervalMs;
             int consecutiveErrors = 0;
 
             while (!ct.IsCancellationRequested)
@@ -256,6 +268,11 @@ namespace LumapKinectBridge
                             consecutiveErrors));
                         return false;
                     }
+                }
+
+                if (ProcessColorFrame(wire, clock, fullRgba, halfRgba, ref lastColorSentMs))
+                {
+                    didWork = true;
                 }
 
                 bool bodyError;
@@ -321,9 +338,13 @@ namespace LumapKinectBridge
 
         public void Dispose()
         {
+            SafeDispose(_colorReader);
             SafeDispose(_bodyReader);
             SafeDispose(_bodyIndexReader);
             SafeDispose(_depthReader);
+            _colorReader = null;
+            _colorAcquire = null;
+            _colorCopyConverted = null;
             _bodyReader = null;
             _bodyIndexReader = null;
             _depthReader = null;
@@ -373,6 +394,30 @@ namespace LumapKinectBridge
                 _mapCameraToDepth = _coordinateMapper.GetType().GetMethod(
                     "MapCameraPointToDepthSpace",
                     new Type[] { camPointType });
+
+                try
+                {
+                    PropertyInfo colorSrcProp = sensorType.GetProperty("ColorFrameSource");
+                    Type colorFormatType = _sdkAssembly.GetType("Microsoft.Kinect.ColorImageFormat", false);
+                    if (colorSrcProp != null && colorFormatType != null)
+                    {
+                        object colorSource = colorSrcProp.GetValue(_sensor, null);
+                        if (colorSource != null)
+                        {
+                            _colorReader = colorSource.GetType().GetMethod("OpenReader", Type.EmptyTypes).Invoke(colorSource, null);
+                            _colorAcquire = _colorReader.GetType().GetMethod("AcquireLatestFrame", Type.EmptyTypes);
+                            _colorFormatRgba = Enum.Parse(colorFormatType, "Rgba");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                    Console.Error.WriteLine("Kinect v2 color reader unavailable (depth still active): " + inner.Message);
+                    SafeDispose(_colorReader);
+                    _colorReader = null;
+                    _colorAcquire = null;
+                }
 
                 return true;
             }
@@ -451,6 +496,86 @@ namespace LumapKinectBridge
             finally
             {
                 SafeDispose(frame);
+            }
+        }
+
+        private bool ProcessColorFrame(
+            WireProtocol wire,
+            Stopwatch clock,
+            byte[] fullRgba,
+            byte[] halfRgba,
+            ref long lastColorSentMs)
+        {
+            if (_colorReader == null || _colorAcquire == null || fullRgba == null || halfRgba == null)
+            {
+                return false;
+            }
+            object frame = null;
+            try
+            {
+                frame = _colorAcquire.Invoke(_colorReader, null);
+                if (frame == null)
+                {
+                    return false;
+                }
+                long nowMs = clock.ElapsedMilliseconds;
+                if (nowMs - lastColorSentMs < ColorSendIntervalMs)
+                {
+                    return true;
+                }
+                if (_colorCopyConverted == null)
+                {
+                    Type colorFormatType = _sdkAssembly.GetType("Microsoft.Kinect.ColorImageFormat", false);
+                    if (colorFormatType != null)
+                    {
+                        _colorCopyConverted = frame.GetType().GetMethod(
+                            "CopyConvertedFrameDataToArray",
+                            new Type[] { typeof(byte[]), colorFormatType });
+                    }
+                }
+                if (_colorCopyConverted == null)
+                {
+                    return false;
+                }
+                _colorCopyConverted.Invoke(frame, new object[] { fullRgba, _colorFormatRgba });
+                Downscale2x2(fullRgba, halfRgba);
+                wire.SendColorFrame(SensorKind.KinectV2, ColorWidth, ColorHeight, (ulong)nowMs, halfRgba);
+                lastColorSentMs = nowMs;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v2 color frame error: " + inner.Message);
+                return false;
+            }
+            finally
+            {
+                SafeDispose(frame);
+            }
+        }
+
+        private static void Downscale2x2(byte[] src, byte[] dst)
+        {
+            int srcStride = ColorSrcWidth * 4;
+            int di = 0;
+            for (int y = 0; y < ColorHeight; y++)
+            {
+                int row0 = (y * 2) * srcStride;
+                int row1 = row0 + srcStride;
+                for (int x = 0; x < ColorWidth; x++)
+                {
+                    int col = x * 8;
+                    int a = row0 + col;
+                    int b = a + 4;
+                    int c = row1 + col;
+                    int d = c + 4;
+                    dst[di] = (byte)((src[a] + src[b] + src[c] + src[d]) >> 2);
+                    dst[di + 1] = (byte)((src[a + 1] + src[b + 1] + src[c + 1] + src[d + 1]) >> 2);
+                    dst[di + 2] = (byte)((src[a + 2] + src[b + 2] + src[c + 2] + src[d + 2]) >> 2);
+                    dst[di + 3] = 255;
+                    di += 4;
+                }
             }
         }
 

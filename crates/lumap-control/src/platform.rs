@@ -136,8 +136,10 @@ fn tool_output(mut command: std::process::Command) -> String {
 fn system_powershell() -> std::path::PathBuf {
     let root = std::env::var_os("SystemRoot")
         .filter(|v| !v.is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+        .map_or_else(
+            || std::path::PathBuf::from(r"C:\Windows"),
+            std::path::PathBuf::from,
+        );
     root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
 }
 

@@ -838,7 +838,7 @@ fn attach_projector_trouble_marks(
                 clip,
                 draw: false,
             };
-            super::stage::paint_trouble_mark(ui, painter, editor, actions, &trouble, place);
+            super::stage::paint_trouble_mark(ui, painter, editor, actions, &trouble, &place);
         }
     }
 }
@@ -923,7 +923,7 @@ fn paint_room_trouble_marks(
                     clip: avail,
                     draw: true,
                 };
-                super::stage::paint_trouble_mark(ui, &painter, editor, actions, &trouble, place);
+                super::stage::paint_trouble_mark(ui, &painter, editor, actions, &trouble, &place);
             }
         }
     }

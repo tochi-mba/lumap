@@ -527,6 +527,10 @@ fn collect_bridge_hand_samples(
 impl LumapApp {
     /// Streams camera zones, light spots, multi-hand poses, wall touches, and viewer pose over
     /// UDP OSC to the active game, and steers the built-in game's paddle/cursor when one runs.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "streams zones, light, hands, touches, and viewer OSC in one pass"
+    )]
     pub(super) fn stream_game_vision_impl(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
         if self.editor.camera_plays_game() && w > 0.0 {
