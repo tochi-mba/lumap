@@ -1,7 +1,7 @@
 //! Project source registry and frame polling.
 
 #[path = "source_set_core.rs"]
-mod core;
+pub(crate) mod core;
 pub(crate) use core::{camera_shown, SourceCore};
 
 use crate::content_thread::{ContentCmd, ContentMirror, SyncStamp, TickRequest};

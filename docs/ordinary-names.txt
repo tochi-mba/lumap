@@ -3323,3 +3323,9 @@ Using standard
 Waiting for a depth frame...
 Wall distance
 Which Kinect
+Center: --
+Drawing webcam picture
+Enhanced with 3D depth
+Evening wind-down on
+Turn off wind-down
+Uses each controller's lightbar colour

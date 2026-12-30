@@ -5,7 +5,11 @@
 //! Mirrors [`crate::room::snow_dome`]: the project stores a black `STAND_IN` source so any
 //! non-live render never lights the wall.
 
+#[path = "glass_ball_live.rs"]
+mod live;
+
 use crate::Editor;
+pub use live::{GlassBallSource, GlassBalls};
 use lumap_core::glass_ball::{
     read_glass_ball, remove_glass_ball, write_glass_ball, GlassBallConfig, GlassBallTint,
     NO_SCAN_MESSAGE,

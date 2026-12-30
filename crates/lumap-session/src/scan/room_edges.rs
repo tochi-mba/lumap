@@ -4,12 +4,121 @@
 //! [`lumap_vision::reach`]).
 
 use super::ScanData;
+use lumap_core::geom::Vec2;
+use lumap_vision::correspondence::Correspondence;
+use lumap_vision::facets::joins::{extract_joins, solve_three_crease_corner, JoinKind, SharedEdge};
+use lumap_vision::facets::Planes;
 use lumap_vision::reach::{camera_px, decoded, Reach, Sight};
 use lumap_vision::room_features::{self, Scanned};
+use lumap_vision::room_fields::Crease;
 use lumap_vision::Rgba;
 
 /// The room left round what the projector lights when its part of the photo is shown.
 const MARGIN: f64 = 0.04;
+/// Maximum number of crease edges considered when searching for three-crease corners.
+const MAX_CORNER_CREASES: usize = 24;
+/// Maximum number of solved three-crease corners kept on a scan.
+const MAX_PLANE_CORNERS: usize = 16;
+
+/// Maps a camera-space point into normalized `[0, 1]^2` projector coordinates via `corr`.
+fn to_proj_norm(corr: &Correspondence, p: Vec2) -> Option<[f32; 2]> {
+    let q = corr.sample(p)?;
+    let (pw, ph) = (f64::from(corr.proj_w), f64::from(corr.proj_h));
+    if pw <= 0.0 || ph <= 0.0 {
+        return None;
+    }
+    let u = (q.x / pw).clamp(0.0, 1.0) as f32;
+    let v = (q.y / ph).clamp(0.0, 1.0) as f32;
+    (u.is_finite() && v.is_finite()).then_some([u, v])
+}
+
+/// Extracts shared plane creases/step seams and three-crease corners from an already computed
+/// [`Planes::find`] result, reusing it without re-running plane fitting.
+pub(super) fn extract_plane_creases(
+    planes: Option<&Planes>,
+    corr: &Correspondence,
+) -> (Vec<Crease>, Vec<[f32; 2]>) {
+    let Some(planes) = planes else {
+        return (Vec::new(), Vec::new());
+    };
+    let joins = extract_joins(planes, 0.0, 1.0);
+    let mut creases = Vec::new();
+    let mut crease_edges: Vec<&SharedEdge> = Vec::new();
+    for edge in &joins {
+        let is_step = match edge.kind {
+            JoinKind::Crease => false,
+            JoinKind::Step { .. } => true,
+            JoinKind::OnePlane | JoinKind::Unknown => continue,
+        };
+        if !is_step && crease_edges.len() < MAX_CORNER_CREASES {
+            crease_edges.push(edge);
+        }
+        let (Some(a), Some(b)) = (to_proj_norm(corr, edge.p0), to_proj_norm(corr, edge.p1)) else {
+            continue;
+        };
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len < 1e-4 {
+            continue;
+        }
+        let strength = (1.0 / (1.0 + edge.uncertainty_px.max(0.0))).clamp(0.1, 1.0) as f32;
+        creases.push(Crease {
+            a,
+            b,
+            normal: [-dy / len, dx / len],
+            strength,
+            is_step,
+        });
+    }
+    let plane_corners = find_three_crease_corners(&crease_edges, corr);
+    (creases, plane_corners)
+}
+
+fn find_three_crease_corners(edges: &[&SharedEdge], corr: &Correspondence) -> Vec<[f32; 2]> {
+    let mut corners: Vec<[f32; 2]> = Vec::new();
+    let n = edges.len();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            for k in (j + 1)..n {
+                if !shares_three_faces(edges[i], edges[j], edges[k]) {
+                    continue;
+                }
+                let Some(cam_corner) = solve_three_crease_corner([edges[i], edges[j], edges[k]])
+                else {
+                    continue;
+                };
+                let Some(at) = to_proj_norm(corr, cam_corner) else {
+                    continue;
+                };
+                if corners
+                    .iter()
+                    .all(|p| (p[0] - at[0]).hypot(p[1] - at[1]) >= 0.02)
+                {
+                    corners.push(at);
+                    if corners.len() >= MAX_PLANE_CORNERS {
+                        return corners;
+                    }
+                }
+            }
+        }
+    }
+    corners
+}
+
+fn shares_three_faces(e0: &SharedEdge, e1: &SharedEdge, e2: &SharedEdge) -> bool {
+    let mut faces = [
+        e0.a_face, e0.b_face, e1.a_face, e1.b_face, e2.a_face, e2.b_face,
+    ];
+    faces.sort_unstable();
+    let mut unique = 1usize;
+    for pair in faces.windows(2) {
+        if pair[0] != pair[1] {
+            unique += 1;
+        }
+    }
+    unique == 3
+}
 
 impl ScanData {
     /// Finds the edges worth lighting in what the scan knows now.
@@ -25,6 +134,7 @@ impl ScanData {
             sharp: sharp.then_some(&self.sharp),
             reach: Some(&reach),
             lens: lens.as_ref(),
+            metric_depth: self.metric_analysis.as_ref(),
         });
     }
 

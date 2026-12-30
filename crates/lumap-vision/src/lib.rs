@@ -62,6 +62,7 @@ pub mod letters;
 pub mod line_rule_check;
 pub mod many_eyes;
 pub mod merge;
+pub mod metric_depth;
 pub mod motion;
 pub mod moved_surface_fit;
 pub mod next_look;

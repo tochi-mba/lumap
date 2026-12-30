@@ -317,6 +317,7 @@ fn camera_strip(ui: &mut egui::Ui, session: &ScanSession) {
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(lag) = session.lag() {
+                delays(ui, session.lags());
                 let uneven = if session.jitter().as_millis() >= 200 {
                     ", uneven"
                 } else {
@@ -324,10 +325,10 @@ fn camera_strip(ui: &mut egui::Ui, session: &ScanSession) {
                 };
                 ui.label(
                     RichText::new(format!("camera {:.1} s behind{uneven}", lag.as_secs_f64()))
+                        .monospace()
                         .small()
                         .weak(),
                 );
-                delays(ui, session.lags());
             }
         });
     });

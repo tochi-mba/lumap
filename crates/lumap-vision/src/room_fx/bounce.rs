@@ -193,6 +193,7 @@ impl Bounce {
         self.bloom.finish(out, 1.0);
         cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 
     /// The beat, the triggers and the burst.

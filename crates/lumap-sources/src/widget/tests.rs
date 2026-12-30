@@ -302,8 +302,8 @@ fn all_fifteen_widgets_keep_black_margins_and_stay_under_their_peak() {
                 let (w, h) = widget_size(&cfg);
                 let f = render_widget_frame_live(&cfg, w, h, &time, None, font.as_ref(), &live);
                 let brightest = f.rgba.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0);
-                // 0.4 of the usual 0.88: at most 90 of 255.
-                assert!(brightest <= 90, "{kind:?} {mode} lit to {brightest}");
+                // 0.4 of the usual 0.96: at most 98 of 255.
+                assert!(brightest <= 98, "{kind:?} {mode} lit to {brightest}");
                 assert!(lit(&f) > 50, "{kind:?} {mode} drew nothing");
                 for y in 0..h {
                     for x in (0..4).chain(w - 4..w) {

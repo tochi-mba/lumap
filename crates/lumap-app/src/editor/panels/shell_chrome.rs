@@ -208,6 +208,29 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     active_wall_mode_bar_in(ui, editor, None, ws);
 }
 
+/// Turns off evening wind-down and clears its schedule if the schedule is currently keeping it on.
+pub(super) fn turn_off_wind_down(editor: &mut Editor) {
+    let was_enabled = editor.project.night_mode.enabled;
+    let was_active = editor.night_status().active;
+    if was_active && !was_enabled && editor.project.night_mode.schedule_enabled {
+        editor.edit_night_mode("Turn off wind-down", |cfg| {
+            cfg.enabled = false;
+            cfg.schedule_enabled = false;
+        });
+        editor.set_night_mode(false);
+        return;
+    }
+    if was_enabled {
+        editor.set_night_mode(false);
+        if editor.night_status().active && editor.project.night_mode.schedule_enabled {
+            editor.edit_night_mode("Turn off wind-down", |cfg| {
+                cfg.enabled = false;
+                cfg.schedule_enabled = false;
+            });
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn active_wall_mode_bar_in(
     ui: &mut egui::Ui,
@@ -217,6 +240,7 @@ fn active_wall_mode_bar_in(
 ) {
     use crate::editor::state::stage::WallOwner;
     let stage = editor.stage_state();
+    let night_on = editor.night_status().active || editor.project.night_mode.enabled;
     egui::Frame::new()
         .fill(crate::theme::RAISED)
         .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
@@ -226,6 +250,20 @@ fn active_wall_mode_bar_in(
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 wall_line(ui, editor);
+                if night_on {
+                    crate::theme::pill_tone(
+                        ui,
+                        "Evening wind-down on",
+                        crate::theme::PillTone::Warning,
+                    );
+                    if ui
+                        .small_button("Turn off wind-down")
+                        .on_hover_text("Restore full brightness and neutral colour on the wall")
+                        .clicked()
+                    {
+                        turn_off_wind_down(editor);
+                    }
+                }
                 if let Some(st) = state {
                     super::looks_wrong::trigger_button(ui, st);
                 }

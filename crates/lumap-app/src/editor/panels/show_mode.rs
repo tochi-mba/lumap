@@ -128,10 +128,34 @@ fn lock_bar(
                 crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
                 bring_paint_back(ui, editor);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let unlock_min_w = egui::WidgetText::from(
+                        RichText::new("Tap again to unlock editor")
+                            .family(crate::theme::strong_family()),
+                    )
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Button,
+                    )
+                    .size()
+                    .x + 2.0 * ui.spacing().button_padding.x;
                     let unlock = if armed {
-                        crate::theme::danger_button(ui, "Tap again to unlock editor")
+                        ui.add(
+                            egui::Button::new(
+                                RichText::new("Tap again to unlock editor")
+                                    .color(crate::theme::DANGER_FG)
+                                    .family(crate::theme::strong_family()),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+                            .min_size(egui::vec2(unlock_min_w, 0.0)),
+                        )
                     } else {
-                        ui.button("Unlock editor")
+                        ui.add(
+                            egui::Button::new("Unlock editor")
+                                .min_size(egui::vec2(unlock_min_w, 0.0)),
+                        )
                     };
                     if unlock
                         .on_hover_text("Press Escape twice, or tap twice for touchscreens")
@@ -178,6 +202,7 @@ fn lock_bar(
                     super::camera_pill::pill_and_popover(ui, state, actions, true);
                 });
             });
+            hands_pill::slow_banner(ui, editor);
             ui.horizontal_wrapped(|ui| super::shell::wall_line(ui, editor));
             if state.scan_waits {
                 ui.label(RichText::new(super::scan::places::SHOW_ON).color(crate::theme::WARNING));
@@ -472,9 +497,22 @@ fn status(
         } else {
             crate::theme::MUTED
         };
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
+            let mut hover = crate::editor::flight::numbers(pace, now);
+            let heavy = editor.sources.heaviest_sources(3);
+            if !heavy.is_empty() {
+                let list: Vec<String> = heavy
+                    .into_iter()
+                    .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+                    .collect();
+                hover.push_str("\nHeaviest sources: ");
+                hover.push_str(&list.join(", "));
+            }
             ui.label(RichText::new(fps_line).color(fps_color).small())
-                .on_hover_text(crate::editor::flight::numbers(pace, now));
+                .on_hover_text(hover);
+            if let Some(msg) = pace.busy_message() {
+                crate::theme::pill(ui, &msg, true);
+            }
             super::status_bar::slow_look_pill(ui, editor);
             crate::editor::trouble_marks::status(ui, editor);
             osc_refused_ui::status(ui, editor);
@@ -487,35 +525,24 @@ fn status(
                     .color(crate::theme::MUTED),
             );
             if !editor.status.is_empty() {
-                ui.label(
-                    RichText::new(&editor.status)
-                        .small()
-                        .color(crate::theme::MUTED),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&editor.status)
+                            .small()
+                            .color(crate::theme::MUTED),
+                    )
+                    .truncate(),
                 );
             }
             if state.lab.active {
                 if let Some(line) = &state.lab.last_line {
-                    ui.label(RichText::new(line).small().color(crate::theme::SIGNAL));
+                    ui.add(
+                        egui::Label::new(RichText::new(line).small().color(crate::theme::SIGNAL))
+                            .truncate(),
+                    );
                 }
             }
         });
-        if let Some(msg) = pace.busy_message() {
-            ui.horizontal_wrapped(|ui| {
-                crate::theme::pill(ui, &msg, true);
-                let heavy = editor.sources.heaviest_sources(3);
-                if !heavy.is_empty() {
-                    let list: Vec<String> = heavy
-                        .into_iter()
-                        .map(|(id, ms)| format!("{id} {ms:.1} ms"))
-                        .collect();
-                    ui.label(
-                        RichText::new(format!("Heaviest sources: {}", list.join(", ")))
-                            .small()
-                            .color(crate::theme::LIVE),
-                    );
-                }
-            });
-        }
     });
 }
 
@@ -544,9 +571,10 @@ fn stage(
             }
             crate::theme::section_header(ui, "Projectors");
             let avail = ui.available_size();
-            let per_row = if avail.x > 620.0 { shown.min(2) } else { 1 };
+            let usable_x = (avail.x - ui.spacing().scroll.allocated_width()).max(0.0);
+            let per_row = if usable_x > 620.0 { shown.min(2) } else { 1 };
             let rows = shown.div_ceil(per_row);
-            let by_width = (avail.x / per_row as f32 - 16.0) * 9.0 / 16.0;
+            let by_width = (usable_x / per_row as f32 - 16.0) * 9.0 / 16.0;
             let by_height = avail.y / rows as f32 - 16.0;
             let height = by_width.min(by_height).clamp(60.0, 420.0);
             egui::ScrollArea::vertical()

@@ -158,7 +158,9 @@ fn backdrop_score(card: &SurfaceCard, part: SurfacePart) -> f64 {
     };
     let clutter_pen = card.clutter * 40.0;
     let size_bonus = card.share.clamp(0.0, 1.0) * 30.0;
-    base + size_bonus - clutter_pen
+    let flat_bonus = card.flat.unwrap_or(0.5).clamp(0.0, 1.0) * 12.0;
+    let return_bonus = card.gives_back.unwrap_or(0.5).clamp(0.0, 1.0) * 10.0;
+    base + size_bonus + flat_bonus + return_bonus - clutter_pen
 }
 
 fn widget_score(card: &SurfaceCard, part: SurfacePart, readable: bool) -> f64 {
@@ -185,12 +187,16 @@ fn widget_score(card: &SurfaceCard, part: SurfacePart, readable: bool) -> f64 {
     };
     let sharp = card.sharp.unwrap_or(0.5);
     let sharp_bonus = if readable { sharp * 25.0 } else { sharp * 6.0 };
+    let flat_bonus = card.flat.unwrap_or(0.5).clamp(0.0, 1.0) * if readable { 18.0 } else { 8.0 };
+    let return_bonus =
+        card.gives_back.unwrap_or(0.5).clamp(0.0, 1.0) * if readable { 14.0 } else { 8.0 };
     let reads_bonus = match (readable, card.reads) {
         (true, Some(true)) => 20.0,
         (true, Some(false)) => -45.0,
         _ => 0.0,
     };
-    base + sharp_bonus + reads_bonus + card.share.clamp(0.0, 1.0) * 10.0 - card.clutter * 40.0
+    base + sharp_bonus + flat_bonus + return_bonus + reads_bonus + card.share.clamp(0.0, 1.0) * 10.0
+        - card.clutter * 40.0
 }
 
 fn best_backdrop<'a>(

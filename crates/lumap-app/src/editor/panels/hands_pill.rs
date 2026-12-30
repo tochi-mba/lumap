@@ -45,20 +45,7 @@ pub fn pill(ui: &mut egui::Ui, editor: &mut Editor, clock: f64) {
             let (icon_rect, _) =
                 ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
             paint_hand_icon(ui.painter(), icon_rect, on);
-            let pill_resp = interactive_pill(ui, label, tone);
-            if slow {
-                let note = ui.label(
-                    RichText::new(SLOW_NOTE)
-                        .color(crate::theme::WARNING)
-                        .small(),
-                );
-                ui.ctx().accesskit_node_builder(note.id, |node| {
-                    node.set_role(egui::accesskit::Role::Status);
-                    node.set_live(egui::accesskit::Live::Polite);
-                    node.set_label(SLOW_NOTE);
-                });
-            }
-            pill_resp
+            interactive_pill(ui, label, tone)
         })
         .inner
         .on_hover_text(hover);
@@ -74,6 +61,29 @@ pub fn pill(ui: &mut egui::Ui, editor: &mut Editor, clock: f64) {
     if resp.clicked() {
         editor.toggle_hands(clock);
     }
+}
+
+/// Renders [`SLOW_NOTE`] on its own non-jittering row beneath the lock bar controls when hands
+/// are active and slow, keeping the live status visible to screen readers and tests.
+pub fn slow_banner(ui: &mut egui::Ui, editor: &Editor) {
+    let slow = editor.hands_enabled()
+        && ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(slow_key()))
+            .unwrap_or(false);
+    if !slow {
+        return;
+    }
+    let note = ui.label(
+        RichText::new(SLOW_NOTE)
+            .color(crate::theme::WARNING)
+            .small(),
+    );
+    ui.ctx().accesskit_node_builder(note.id, |node| {
+        node.set_role(egui::accesskit::Role::Status);
+        node.set_live(egui::accesskit::Live::Polite);
+        node.set_label(SLOW_NOTE);
+    });
 }
 
 /// Simple painted palm outline with a diagonal slash when hand signs are off.

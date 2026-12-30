@@ -216,7 +216,8 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         egui::Button::new(
                             crate::theme::mono_text(format!("{:.0}%", canvas.zoom * 100.0)).weak(),
                         )
-                        .frame(false),
+                        .frame(false)
+                        .min_size(egui::vec2(48.0, 0.0)),
                     )
                     .on_hover_text(
                         "Click or press 0 to reset zoom, scroll to zoom, middle-drag to pan",
@@ -243,7 +244,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                         "kept, not saved yet".to_string()
                     } else {
                         let secs = editor.autosave_due_in(now).as_secs();
-                        format!("not saved yet · kept in {secs}s")
+                        format!("not saved yet · kept in {secs:2}s")
                     };
                     if ui
                         .add(
@@ -260,7 +261,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 } else {
                     ui.label(RichText::new("saved").weak());
                 }
-                if vp_w >= 1100.0 && ui.available_width() >= 510.0 {
+                if vp_w >= 1180.0 {
                     keymap_hints(ui, workspace, selection);
                 }
                 // Last, so it is cut to the room the rest leaves and never runs under it.
@@ -320,9 +321,9 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
     let fps = pace.fps();
     let label = if let Some(costs) = pace.costs() {
         let (part, ms) = costs.bottleneck();
-        format!("{fps:.0} fps · {part} {ms:.0} ms")
+        format!("{fps:3.0} fps · {part:<7} {ms:3.0} ms")
     } else {
-        format!("{fps:.0} fps")
+        format!("{fps:3.0} fps")
     };
     let text = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
         crate::theme::mono_text(label).color(crate::theme::DANGER_FG)
@@ -331,7 +332,14 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
     } else {
         crate::theme::mono_text(label).weak()
     };
-    let resp = ui.label(text);
+    let slot = egui::vec2(188.0, ui.spacing().interact_size.y);
+    let resp = ui
+        .allocate_ui_with_layout(
+            slot,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| ui.label(text),
+        )
+        .inner;
     resp.on_hover_ui(|ui| {
         let mut tip = if let Some(c) = pace.costs() {
             use crate::editor::pace::Part;

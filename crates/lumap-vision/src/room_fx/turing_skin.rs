@@ -75,12 +75,14 @@ impl TuringSkin {
         let mut u = vec![1.0_f32; n];
         let mut v = vec![0.0_f32; n];
         let wall_mean_luma = mean_albedo(fields);
+        let has_creases = fields.crease_dt.data.iter().any(|&d| d <= 0.5);
+        let has_struct = fields.structural_edge_dt.data.iter().any(|&d| d <= 0.5);
         let has_edges = fields.edge_dt.data.iter().any(|&d| d <= 0.5);
 
         for gy in 0..gh {
             for gx in 0..gw {
                 let idx = gy * gw + gx;
-                if is_barrier(fields, gx, gy, gw, gh, has_edges) {
+                if is_barrier(fields, gx, gy, gw, gh, has_creases, has_struct, has_edges) {
                     continue;
                 }
                 wall[idx] = true;
@@ -346,6 +348,8 @@ fn is_barrier(
     gy: usize,
     gw: usize,
     gh: usize,
+    has_creases: bool,
+    has_struct: bool,
     has_edges: bool,
 ) -> bool {
     if gx == 0 || gy == 0 || gx + 1 >= gw || gy + 1 >= gh {
@@ -354,7 +358,14 @@ fn is_barrier(
     if sample_field(&fields.steps_proj, gx, gy, gw, gh, 0.0) >= 0.5 {
         return true;
     }
-    if has_edges && sample_field(&fields.edge_dt, gx, gy, gw, gh, 1.0) <= 0.5 {
+    if has_creases && sample_field(&fields.crease_dt, gx, gy, gw, gh, 1.0) <= 0.5 {
+        return true;
+    }
+    if has_struct {
+        if sample_field(&fields.structural_edge_dt, gx, gy, gw, gh, 1.0) <= 0.5 {
+            return true;
+        }
+    } else if has_edges && sample_field(&fields.edge_dt, gx, gy, gw, gh, 1.0) <= 0.5 {
         return true;
     }
     sample_field(&fields.clutter_keep, gx, gy, gw, gh, 1.0) <= 0.05

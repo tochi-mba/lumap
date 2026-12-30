@@ -469,6 +469,8 @@ pub struct PanelState {
     pub camera_preview: bool,
     /// The camera picture's texture and when it was made.
     pub camera_tex: Option<(f64, egui::TextureHandle)>,
+    /// Device key that produced `camera_tex`, so switching cameras never flashes the old picture.
+    pub camera_tex_device: Option<String>,
     /// A panel showed the camera picture this frame, so the app keeps it fresh.
     pub want_camera: bool,
     /// The newest camera picture, for panels that show it.
@@ -696,6 +698,7 @@ impl Default for PanelState {
             locate_after_scan: true,
             camera_preview: false,
             camera_tex: None,
+            camera_tex_device: None,
             want_camera: false,
             camera_frame: None,
             seen: None,

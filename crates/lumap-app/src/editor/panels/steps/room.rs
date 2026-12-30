@@ -388,23 +388,31 @@ pub fn controls(
                     }
                 });
             }
-            let mut c = *color;
-            ui.horizontal(|ui| {
-                let label = ui.label("Colour");
-                let cr = ui
-                    .color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id);
-                #[allow(clippy::float_cmp)]
-                if cr.changed() && c != *color {
-                    edit_kin(editor, id, false, |k| {
-                        if let SourceKind::Paint { color, .. } = k {
-                            *color = c;
-                        }
-                    });
-                }
-                super::super::finish_drag(editor, &cr);
-                crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
-            });
+            if i == PaintInput::Controller {
+                ui.label(
+                    egui::RichText::new("Uses each controller's lightbar colour")
+                        .small()
+                        .color(crate::theme::MUTED),
+                );
+            } else {
+                let mut c = *color;
+                ui.horizontal(|ui| {
+                    let label = ui.label("Colour");
+                    let cr = ui
+                        .color_edit_button_rgba_unmultiplied(&mut c)
+                        .labelled_by(label.id);
+                    #[allow(clippy::float_cmp)]
+                    if cr.changed() && c != *color {
+                        edit_kin(editor, id, false, |k| {
+                            if let SourceKind::Paint { color, .. } = k {
+                                *color = c;
+                            }
+                        });
+                    }
+                    super::super::finish_drag(editor, &cr);
+                    crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
+                });
+            }
             let mut s = *size;
             ui.horizontal(|ui| {
                 let r = ui.add(egui::Slider::new(&mut s, 2.0..=80.0).text("Width (px)"));
@@ -631,7 +639,27 @@ fn drawing_camera(
         .small(),
     );
     let now = std::time::Instant::now();
+    let tex_matches = state.camera_tex_device.as_deref() == Some(device.as_str());
     let Some(stream) = camera.ensure(&device, now) else {
+        if !camera.is_lent(&device) && tex_matches {
+            if let Some((_, tex)) = &state.camera_tex {
+                let size = tex.size_vec2();
+                let w = ui.available_width().clamp(160.0, 320.0);
+                let h = w * size.y / size.x.max(1.0);
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+                super::camera_light::paint(
+                    ui,
+                    (rect, &response),
+                    tex.id(),
+                    Some("Reconnecting..."),
+                    "Drawing webcam picture",
+                );
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(250));
+                return;
+            }
+        }
         // The webcam opens on a thread of its own: the picture is a few frames away.
         if camera.starting(&device) {
             ui.label(RichText::new("Starting the drawing webcam…").weak());
@@ -659,11 +687,13 @@ fn drawing_camera(
     } else {
         None
     };
-    if (seeing || state.camera_tex.is_none())
-        && state
-            .camera_tex
-            .as_ref()
-            .is_none_or(|(at, _)| t - *at >= 0.08)
+    let mut updated = tex_matches;
+    if (seeing || !tex_matches || state.camera_tex.is_none())
+        && (!tex_matches
+            || state
+                .camera_tex
+                .as_ref()
+                .is_none_or(|(at, _)| t - *at >= 0.08))
     {
         if let Some(frame) = stream.latest() {
             let image =
@@ -679,11 +709,17 @@ fn drawing_camera(
                 );
                 state.camera_tex = Some((t, texture));
             }
+            state.camera_tex_device = Some(device.clone());
+            updated = true;
         }
     }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(80));
-    let Some((_, texture)) = &state.camera_tex else {
+    let Some((_, texture)) = (if updated {
+        state.camera_tex.as_ref()
+    } else {
+        None
+    }) else {
         ui.label(RichText::new("Starting the drawing webcam…").weak());
         return;
     };

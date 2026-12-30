@@ -775,21 +775,15 @@ fn run(
         let frame = (!waiting).then(|| stream.latest()).flatten();
         let Some(frame) = frame else {
             // Poll depth and advance its 1.5 s watchdog on its own clock even with no webcam frame.
-            if depth_polled.elapsed() >= depth_poll::DEPTH_POLL_EVERY {
-                depth_polled = Instant::now();
-                depth_poll::poll_depth_at(
-                    &mut det,
-                    wants.presence,
-                    started.elapsed().as_secs_f64(),
-                );
-            }
+            let t = started.elapsed().as_secs_f64();
+            depth_poll::maybe_poll_depth_at(&mut det, &mut depth_polled, wants.presence, t);
             std::thread::sleep(Duration::from_millis(5));
             continue;
         };
         rested = Instant::now();
-        depth_polled = rested;
         last = seen;
         if process_vision_frame(&mut det, &frame, &wants) {
+            depth_polled = rested;
             count += 1;
             let dt = window.elapsed().as_secs_f32();
             if dt >= 1.0 {
@@ -797,6 +791,9 @@ fn run(
                 count = 0;
                 window = Instant::now();
             }
+        } else {
+            let t = started.elapsed().as_secs_f64();
+            depth_poll::maybe_poll_depth_at(&mut det, &mut depth_polled, wants.presence, t);
         }
     }
 }
@@ -947,7 +944,16 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             }
             None => &det.rgba,
         };
-        let people: Vec<&Gray> = report.shadows.values().map(AsRef::as_ref).collect();
+        let depth_gray = report
+            .depth
+            .mask
+            .as_deref()
+            .filter(|_| report.depth.active)
+            .map(|m| m.to_gray(frame.width, frame.height));
+        let mut people: Vec<&Gray> = report.shadows.values().map(AsRef::as_ref).collect();
+        if let Some(dg) = &depth_gray {
+            people.push(dg);
+        }
         report.hands = det
             .hands
             .follow(&det.rgba, search, &people, t_det, det.models);
@@ -958,16 +964,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         report.look = det.looker.look(&det.grey, &report.hands, t_det);
     }
     report.fps = det.fps;
-    det.webcam_presence = report.presence;
-    det.webcam_cannot_see = report.cannot_see;
-    let (joined_presence, joined_cannot_see) = depth_poll::join_presence(
-        wants.presence,
-        det.webcam_presence,
-        det.webcam_cannot_see,
-        det.depth.fallback_presence(),
-    );
-    report.presence = joined_presence;
-    report.cannot_see = joined_cannot_see;
+    depth_poll::finalize_depth_fusion(det, &mut report, wants);
     *det.shared
         .seen
         .lock()

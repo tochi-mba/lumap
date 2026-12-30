@@ -172,6 +172,28 @@ fn perches(fields: &RoomFields, rng: &mut Rng) -> Vec<[f32; 2]> {
             out.push(c.at);
         }
     }
+    for crease in &fields.anchors.creases {
+        let len = (crease.b[0] - crease.a[0]).hypot(crease.b[1] - crease.a[1]);
+        if (crease.b[0] - crease.a[0]).abs() >= (crease.b[1] - crease.a[1]).abs() && len > 1.0 {
+            let n = (len / SLOT_GAP).floor() as usize;
+            for k in 0..=n {
+                if out.len() < SLOTS {
+                    let t = k as f32 / n.max(1) as f32;
+                    let x = crease.a[0] + (crease.b[0] - crease.a[0]) * t;
+                    let y = crease.a[1] + (crease.b[1] - crease.a[1]) * t;
+                    out.push([x.clamp(0.0, (w as f32 - 0.5).max(0.0)), (y - 1.5).max(0.0)]);
+                }
+            }
+        }
+    }
+    for a in fields.occluder_anchors(SLOT_GAP.max(6.0), 32) {
+        if out.len() < SLOTS {
+            out.push([
+                (a.at[0] + a.out[0] * 1.5).clamp(0.0, (w as f32 - 0.5).max(0.0)),
+                (a.at[1] + a.out[1] * 1.5).clamp(0.0, (h as f32 - 0.5).max(0.0)),
+            ]);
+        }
+    }
     if out.is_empty() {
         let step = (SLOT_GAP as u32).max(1);
         for y in (0..h).step_by(step as usize) {

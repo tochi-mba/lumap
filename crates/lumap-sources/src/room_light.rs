@@ -148,8 +148,8 @@ impl LightAdaptation {
             stroke_scale: 1.0 + 0.55 * bright,
             floor: 0.18 * bright,
             contrast: 1.0 + 0.35 * bright,
-            peak: 1.0 - 0.62 * dark,
-            warmth: 0.35 * dark,
+            peak: 1.0 - 0.28 * dark,
+            warmth: 0.10 * dark,
             drop_fine_detail: l >= 0.55,
         }
     }
@@ -238,8 +238,8 @@ mod tests {
         let dark = RoomLightReading::from_black_frame(&dark_frame);
         assert!(dark.luma < 0.05);
         let a_dark = LightAdaptation::for_luma(dark.luma);
-        assert!(a_dark.peak < 0.6);
-        assert!(a_dark.warmth > 0.2);
+        assert!(a_dark.peak >= 0.72 && a_dark.peak < 0.85);
+        assert!(a_dark.warmth > 0.05 && a_dark.warmth <= 0.11);
         assert_eq!(a_dark.stroke_scale, 1.0);
         assert!(!a_dark.drop_fine_detail);
     }
@@ -265,7 +265,10 @@ mod tests {
         let white = Frame::solid(4, 4, [255, 255, 255, 255]);
         let mut dark_out = white;
         LightAdaptation::for_luma(0.02).apply_to_frame(&mut dark_out);
-        assert!(thrown(&dark_out) < 160, "dark room peak fell");
+        assert!(
+            thrown(&dark_out) >= 180 && thrown(&dark_out) < 220,
+            "dark room peak gently fell"
+        );
         assert!(
             dark_out.rgba[0] > dark_out.rgba[2],
             "dark room warmed output toward amber"

@@ -176,6 +176,10 @@ pub struct Editor {
     pub show_mode: bool,
     /// Autosave timer.
     pub autosave: Autosave,
+    /// Snapshot written by the last completed non-immediate autosave.
+    last_autosaved_project: Option<Project>,
+    /// Snapshot queued for the currently in-flight non-immediate autosave.
+    pending_autosave_project: Option<Project>,
     /// OSC server when enabled.
     pub osc: Option<OscServer>,
     /// Last status line.
@@ -566,6 +570,8 @@ impl Editor {
             dirty: false,
             show_mode: false,
             autosave: Autosave::new(autosave::DEFAULT_INTERVAL),
+            last_autosaved_project: None,
+            pending_autosave_project: None,
             osc: None,
             status,
             problem: None,
@@ -984,15 +990,5 @@ pub struct ScanShown {
 }
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod folder_tests {
-    use super::folder_of;
-    #[test]
-    fn a_show_opened_by_its_bare_name_looks_for_its_content_in_an_absolute_folder() {
-        for path in [Some(std::path::Path::new("show.lumap.toml")), None] {
-            let base = folder_of(path);
-            assert!(base.is_absolute() && base == std::path::absolute(".").unwrap());
-        }
-        let nested = folder_of(Some(std::path::Path::new("shows/a.lumap.toml")));
-        assert!(nested.is_absolute() && nested.ends_with("shows"));
-    }
-}
+#[path = "folder_tests.rs"]
+mod folder_tests;

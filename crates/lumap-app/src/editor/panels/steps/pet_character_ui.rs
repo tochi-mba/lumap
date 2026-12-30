@@ -5,7 +5,7 @@
 use super::super::super::Editor;
 use super::super::param_menu::{moved, param_menu, plain};
 use eframe::egui::{self, RichText};
-use lumap_core::pet::{PetCharacter, PetConfig, PetInteraction, PetLook, NAME_MAX};
+use lumap_core::pet::{PetCharacter, PetConfig, PetInteraction};
 
 /// Accessible name for the energy slider.
 pub const LAZY_TO_LIVELY: &str = "Lazy to lively";
@@ -71,30 +71,6 @@ pub fn controls(
         .id_salt(("pet-character", id))
         .default_open(true)
         .show(ui, |ui| {
-            let mut pet_name = cfg
-                .look
-                .as_ref()
-                .map(|l| l.name.clone())
-                .unwrap_or_default();
-            let nr = ui
-                .horizontal(|ui| {
-                    let lbl = ui.label("Name");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut pet_name)
-                            .char_limit(NAME_MAX)
-                            .desired_width(140.0),
-                    )
-                    .labelled_by(lbl.id)
-                })
-                .inner;
-            if nr.changed() {
-                cfg.look.get_or_insert_with(PetLook::default).name = pet_name;
-                out.changed = true;
-            }
-            if nr.lost_focus() {
-                out.named = true;
-            }
-
             let mut ch = cfg.character.unwrap_or_default();
             let mut touched = false;
             for (key, title, low, high, val) in [
@@ -135,6 +111,7 @@ pub fn controls(
                         .add_enabled(on_surface, egui::Button::new(action.label()))
                         .on_disabled_hover_text(PUT_ON_SURFACE);
                     if btn.clicked() {
+                        lumap_session::room::creatures::queue_pet_interaction(id, action);
                         editor.status = action.reaction(cfg.called());
                     }
                 }

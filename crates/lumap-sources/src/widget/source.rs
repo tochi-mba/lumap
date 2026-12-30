@@ -143,7 +143,8 @@ impl WidgetSource {
         let kind = self.config.kind;
         let mut fresh = false;
         let wants_track = kind == WidgetKind::KineticType
-            || (kind == WidgetKind::AudioScope && self.config.mode_name() == "vinyl");
+            || (kind == WidgetKind::AudioScope
+                && matches!(self.config.mode_name(), "vinyl" | "radial"));
         if wants_track {
             let feed = self
                 .media
@@ -228,8 +229,15 @@ impl WidgetSource {
 
     /// The size it is drawn at now.
     fn size(&self) -> (u32, u32) {
-        self.shown
-            .map_or_else(|| widget_size(&self.config), ShownPlace::picture)
+        match self.shown {
+            Some(place) if self.config.wide && place.aspect < 2.5 => ShownPlace {
+                aspect: 2.5,
+                short: place.short,
+            }
+            .picture(),
+            Some(place) => place.picture(),
+            None => widget_size(&self.config),
+        }
     }
 
     /// The widget as it is at `time`: the same picture as the last when nothing is different.

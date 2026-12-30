@@ -267,6 +267,7 @@ pub fn battery_pill(state: &GamepadState) -> Option<(&'static str, PillTone)> {
 }
 
 /// The light it shows, its name, what it does, and a battery that is low or charging.
+/// The Pressed pill sits in a dedicated fixed-height slot below so card height never jumps.
 fn head(ui: &mut egui::Ui, pad: &PadView, light: [u8; 3], pressed: bool) {
     ui.horizontal_wrapped(|ui| {
         let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
@@ -292,10 +293,17 @@ fn head(ui: &mut egui::Ui, pad: &PadView, light: [u8; 3], pressed: bool) {
             let name = format!("{}: {words}", pad.label);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
         }
-        if pressed {
-            crate::theme::pill_tone(ui, PRESSED, PillTone::Signal);
-        }
     });
+    let slot_h = ui.text_style_height(&egui::TextStyle::Small) + 6.0;
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), slot_h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            if pressed {
+                crate::theme::pill_tone(ui, PRESSED, PillTone::Signal);
+            }
+        },
+    );
 }
 
 /// What is wrong with it, each with the way forward. They go by themselves when it is put

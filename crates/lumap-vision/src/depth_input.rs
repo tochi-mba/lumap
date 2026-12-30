@@ -953,7 +953,6 @@ impl DepthIngestState {
         }
     }
 }
-
 /// Snapshot of external depth/body input published per vision frame.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DepthReport {
@@ -994,7 +993,8 @@ impl DepthReport {
         (!bytes.is_empty()).then_some(bytes)
     }
 }
-
+#[path = "depth_input_fusion.rs"]
+mod depth_input_fusion;
 #[cfg(test)]
 #[path = "depth_input_tests.rs"]
 mod tests;

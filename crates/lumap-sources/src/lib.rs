@@ -302,6 +302,11 @@ pub trait FrameSource: Send {
     fn configure(&mut self, _kind: &SourceKind) {}
     /// Updates project-level state that sources such as [`illusion::IllusionSource`] read.
     fn configure_project(&mut self, _project: &Project) {}
+    /// Updates project-level state and reports whether cached static frames must be redrawn.
+    fn configure_project_changed(&mut self, project: &Project) -> bool {
+        self.configure_project(project);
+        false
+    }
     /// Told how many times as wide as it is tall the place it is shown in is (see
     /// [`shown_aspect`]; `None` when nothing shows it). A source that can draw its picture at
     /// any shape (a generator, the alignment grid) draws it at this one, and says `true` when
@@ -574,6 +579,9 @@ mod source_set_late;
 mod source_set_sync;
 pub use source_set::{missing_frame, SourceSet};
 
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
+mod live_sync_tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
 #[path = "tests.rs"]

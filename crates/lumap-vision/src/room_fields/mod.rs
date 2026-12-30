@@ -17,7 +17,7 @@
 //! colour every spot gives back.
 
 mod anchors;
-mod clean_mask;
+pub mod clean_mask;
 mod distance;
 mod field;
 mod gives_back;
@@ -26,7 +26,7 @@ pub mod light_fade;
 mod tests;
 pub mod wall_return;
 
-pub use anchors::{peaks, Anchor, OccluderAnchor, Peak, Rail, RoomAnchors};
+pub use anchors::{peaks, Anchor, Crease, OccluderAnchor, Peak, Rail, RoomAnchors};
 pub use distance::{distance, Distance};
 pub use field::{Field, VecField};
 pub use gives_back::{ColourPhotos, GivesBack};
@@ -118,6 +118,13 @@ pub struct RoomFields {
     /// How far the projector smears its picture there, in the frame's pixels (0 where it is
     /// sharp or was not measured).
     pub blur_px: Field,
+    /// How far the nearest geometric crease is (the frame's width plus height when none).
+    pub crease_dt: Field,
+    /// The unit direction from the nearest geometric crease to each pixel.
+    pub crease_grad: VecField,
+    /// Distance transform of structural room boundaries (creases, vouched rails, `steps_proj`,
+    /// and `unreached_edges`). Falls back to `edge_dt` when the structural mask is empty.
+    pub structural_edge_dt: Field,
     /// The ledges, lips, corners and peaks to hold on to.
     pub anchors: RoomAnchors,
     /// The projector's reach at this size: how far each pixel is from its border, and how much
@@ -249,18 +256,184 @@ fn darkness(luma: &Field, radius: u32) -> Field {
     out
 }
 
+/// Drops any 4-connected component of `mask` whose pixels all lie within `reach.margin` of
+/// the reach border. No-op when `reach.whole` is true or sizes disagree.
+fn drop_border_unreached(mask: &mut Gray, reach: &Reach) {
+    if reach.whole
+        || mask.width == 0
+        || mask.height == 0
+        || reach.dt.width != mask.width
+        || reach.dt.height != mask.height
+        || reach.dt.data.len() != mask.data.len()
+    {
+        return;
+    }
+    let (w, h) = (mask.width as usize, mask.height as usize);
+    let mut seen = vec![false; w * h];
+    let mut queue = Vec::new();
+    let mut comp = Vec::new();
+    for start in 0..w * h {
+        if mask.data[start] == 0 || seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        queue.clear();
+        comp.clear();
+        queue.push(start);
+        let mut all_in_margin = true;
+        let mut head = 0;
+        while head < queue.len() {
+            let idx = queue[head];
+            head += 1;
+            comp.push(idx);
+            if reach.dt.data[idx] > reach.margin {
+                all_in_margin = false;
+            }
+            let (x, y) = (idx % w, idx / w);
+            for (nx, ny) in [
+                (x.wrapping_sub(1), y),
+                (x + 1, y),
+                (x, y.wrapping_sub(1)),
+                (x, y + 1),
+            ] {
+                if nx < w && ny < h {
+                    let ni = ny * w + nx;
+                    if !seen[ni] && mask.data[ni] > 0 {
+                        seen[ni] = true;
+                        queue.push(ni);
+                    }
+                }
+            }
+        }
+        if all_in_margin {
+            for &idx in &comp {
+                mask.data[idx] = 0;
+            }
+        }
+    }
+}
+
+/// Rasterizes a finite line segment `(a, b)` into `mask` at value 255.
+fn rasterize_segment(mask: &mut Gray, a: [f32; 2], b: [f32; 2]) {
+    if !a[0].is_finite() || !a[1].is_finite() || !b[0].is_finite() || !b[1].is_finite() {
+        return;
+    }
+    let (w, h) = (mask.width as f32, mask.height as f32);
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let steps = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).ceil().max(1.0) as u32;
+    for k in 0..=steps {
+        let t = k as f32 / steps as f32;
+        let x = a[0] + (b[0] - a[0]) * t;
+        let y = a[1] + (b[1] - a[1]) * t;
+        if x >= 0.0 && y >= 0.0 && x < w && y < h {
+            mask.set(x as u32, y as u32, 255);
+        }
+    }
+}
+
+/// Filters `creases` to valid finite segments in frame coordinates.
+fn valid_creases(creases: &[Crease], size: (u32, u32)) -> Vec<Crease> {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    creases
+        .iter()
+        .copied()
+        .filter(|c| {
+            c.a[0].is_finite()
+                && c.a[1].is_finite()
+                && c.b[0].is_finite()
+                && c.b[1].is_finite()
+                && c.strength.is_finite()
+                && c.strength > 0.0
+                && (c.b[0] - c.a[0]).hypot(c.b[1] - c.a[1]) >= 0.5
+        })
+        .map(|mut c| {
+            c.a = [c.a[0].clamp(0.0, w), c.a[1].clamp(0.0, h)];
+            c.b = [c.b[0].clamp(0.0, w), c.b[1].clamp(0.0, h)];
+            let nl = c.normal[0].hypot(c.normal[1]);
+            c.normal = if nl.is_finite() && nl > 1e-6 {
+                [c.normal[0] / nl, c.normal[1] / nl]
+            } else {
+                [0.0, 0.0]
+            };
+            c
+        })
+        .collect()
+}
+
+/// Builds the structural distance field from creases, vouched rails, `steps`, and `unreached_rim`,
+/// falling back to `edge_dt` when the combined structural mask is empty.
+fn structural_dt(
+    crease_mask: &Gray,
+    anchors: &RoomAnchors,
+    steps: &Gray,
+    unreached_rim: &Gray,
+    edge_dt: &Field,
+) -> Field {
+    let mut mask = crease_mask.clone();
+    for rail in anchors.rails() {
+        rasterize_segment(&mut mask, rail.a, rail.b);
+    }
+    for (m, (&s, &u)) in mask
+        .data
+        .iter_mut()
+        .zip(steps.data.iter().zip(&unreached_rim.data))
+    {
+        if s > 0 || u > 0 {
+            *m = 255;
+        }
+    }
+    if mask.data.iter().any(|&v| v > 0) {
+        distance(&mask).dt
+    } else {
+        edge_dt.clone()
+    }
+}
+
+/// Computes the projector blur field in frame pixels.
+fn blur_field(layers: &Layers<'_>) -> Field {
+    let (w, h) = layers.size;
+    let per = if layers.projector_per_px.is_finite() && layers.projector_per_px > 0.0 {
+        layers.projector_per_px
+    } else {
+        1.0
+    };
+    Field::from_fn(w, h, |x, y| {
+        let (u, v) = (
+            (f64::from(x) + 0.5) / f64::from(w.max(1)),
+            (f64::from(y) + 0.5) / f64::from(h.max(1)),
+        );
+        layers
+            .blur
+            .and_then(|b| b.at(u, v))
+            .filter(|b| b.is_finite())
+            .map_or(0.0, |b| b.max(0.0) / per)
+    })
+}
+
 impl RoomFields {
     /// Works every field out from a scan's `layers`. A few milliseconds for a frame a third of
     /// a projector's size: do it once per scan, off the render loop's hot path.
     #[must_use]
     pub fn compute(layers: &Layers<'_>) -> Self {
+        Self::compute_with_geometry(layers, &[], &[])
+    }
+
+    /// Works every field out from `layers` enriched with geometric `creases` and
+    /// `extra_corners` (both in `layers.size` pixel coordinates).
+    #[must_use]
+    pub fn compute_with_geometry(
+        layers: &Layers<'_>,
+        creases: &[Crease],
+        extra_corners: &[[f32; 2]],
+    ) -> Self {
         let (w, h) = layers.size;
         let short = w.min(h) as f32;
         let reach = layers
             .reach
             .filter(|r| (r.width, r.height) == layers.size)
             .map_or_else(|| Reach::whole(w, h), Reach::clone);
-        // The edges again without the border of the reach, whoever found them.
         let edges = distance(&reach.keep_room_edges(&sized(layers.edges, layers.size)));
         let mut off = if layers.off_wall.width == w
             && layers.off_wall.height == h
@@ -270,7 +443,6 @@ impl RoomFields {
         } else {
             Field::new(w, h)
         };
-        // Outside the reach the scan read nothing: what it says there is a guess.
         for (o, d) in off.data.iter_mut().zip(&reach.dt.data) {
             if *d <= 0.0 {
                 *o = 0.0;
@@ -279,12 +451,12 @@ impl RoomFields {
         let smooth = ((short * RELIEF_SMOOTH).round() as u32).max(1);
         let relief = off.blurred(smooth).blurred(smooth);
         let relief_grad = relief.gradient();
-        let unreached_mask =
+        let mut unreached_mask =
             clean_mask::clean_unreached_mask(&sized(layers.unreached, layers.size));
-        // A patch's rim that runs along the border of the reach is where the light ends, not a
-        // shadow's edge; one that runs across it (a shadow down to the floor) is kept.
+        drop_border_unreached(&mut unreached_mask, &reach);
         let unreached_rim = reach.keep_room_edges(&rim(&unreached_mask));
         let unreached_at = distance(&unreached_rim);
+        let steps_clean = reach.keep_room_edges(&sized(layers.steps, layers.size));
         let clutter = distance(&clutter_mask(layers.features, layers.size));
         let feather = (short * CLUTTER_FEATHER).max(2.0);
         let mut clutter_keep = clutter.dt;
@@ -293,27 +465,29 @@ impl RoomFields {
         }
         let albedo_luma = luma(layers.photo, layers.size);
         let darkness_pref = darkness(&albedo_luma, smooth * 4);
-        let per = if layers.projector_per_px.is_finite() && layers.projector_per_px > 0.0 {
-            layers.projector_per_px
-        } else {
-            1.0
-        };
-        let blur_px = Field::from_fn(w, h, |x, y| {
-            let (u, v) = (
-                (f64::from(x) + 0.5) / f64::from(w.max(1)),
-                (f64::from(y) + 0.5) / f64::from(h.max(1)),
-            );
-            layers
-                .blur
-                .and_then(|b| b.at(u, v))
-                .filter(|b| b.is_finite())
-                .map_or(0.0, |b| b.max(0.0) / per)
-        });
+        let blur_px = blur_field(layers);
+        let kept_creases = valid_creases(creases, layers.size);
+        let mut crease_mask = Gray::new(w, h);
+        for c in &kept_creases {
+            rasterize_segment(&mut crease_mask, c.a, c.b);
+        }
+        if !reach.whole {
+            crease_mask = reach.keep_room_edges(&crease_mask);
+        }
+        let crease_dist = distance(&crease_mask);
         let mut anchors = RoomAnchors::from_features(layers.features, layers.size);
+        anchors.creases = kept_creases;
         anchors.peaks = peaks(&relief)
             .into_iter()
             .filter(|p| clutter_keep.sample(p.at[0], p.at[1]) >= 0.5)
             .collect();
+        let structural_edge_dt = structural_dt(
+            &crease_mask,
+            &anchors,
+            &steps_clean,
+            &unreached_rim,
+            &edges.dt,
+        );
         let mut out = Self {
             width: w,
             height: h,
@@ -321,10 +495,7 @@ impl RoomFields {
             edge_grad: edges.grad,
             relief,
             relief_grad,
-            steps_proj: ones(
-                &reach.keep_room_edges(&sized(layers.steps, layers.size)),
-                layers.size,
-            ),
+            steps_proj: ones(&steps_clean, layers.size),
             unreached_mask: ones(&unreached_mask, layers.size),
             unreached_edges: ones(&unreached_rim, layers.size),
             unreached_dt: unreached_at.dt,
@@ -333,10 +504,14 @@ impl RoomFields {
             albedo_luma,
             darkness_pref,
             blur_px,
+            crease_dt: crease_dist.dt,
+            crease_grad: crease_dist.grad,
+            structural_edge_dt,
             anchors,
             reach,
         };
         out.orient_rails((short * 0.06).max(6.0));
+        out.enrich_corners(extra_corners);
         out
     }
 

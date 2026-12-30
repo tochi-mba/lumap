@@ -332,6 +332,7 @@ fn top_controls_items(
             editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
+        let bo_min_w = button_room(ui, END_BLACKOUT) - ui.spacing().item_spacing.x;
         let bo_btn = if blackout {
             egui::Button::new(
                 RichText::new(END_BLACKOUT)
@@ -340,10 +341,12 @@ fn top_controls_items(
             )
             .fill(crate::theme::DANGER)
             .stroke(egui::Stroke::NONE)
+            .min_size(egui::vec2(bo_min_w, 0.0))
         } else {
             egui::Button::new(RichText::new("Blackout").color(crate::theme::DANGER_FG))
                 .fill(crate::theme::RAISED)
                 .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+                .min_size(egui::vec2(bo_min_w, 0.0))
         };
         let bo_r = ui.add(bo_btn).on_hover_text(if blackout {
             "The picture comes back on every projector (B)"

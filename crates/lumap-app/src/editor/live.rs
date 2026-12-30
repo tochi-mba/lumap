@@ -8,7 +8,7 @@ use super::{panels, LumapApp};
 use eframe::egui;
 use lumap_core::cammap::{CamEvent, Presses};
 use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
-use lumap_core::style_pack::{PackStyle, RoomColour};
+use lumap_core::style_pack::RoomColour;
 use lumap_core::words::count;
 use lumap_sources::live_input::awake::{Awake, Keeper};
 use lumap_sources::live_input::camera::actioncam;
@@ -21,6 +21,8 @@ mod borrow_ring;
 mod lent_cameras;
 #[path = "live_kinect.rs"]
 pub(crate) mod live_kinect;
+#[path = "live_room_light.rs"]
+mod live_room_light;
 
 /// What a use of the camera hears while it is held off.
 pub const BUSY: &str = lumap_core::camera_recording_truth::LAB_BUSY_USER_MSG;
@@ -193,6 +195,9 @@ pub struct LiveState {
     pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
     /// Cached perceptual wall colour `(scan_ptr, RoomColour)` for `sync_ambient_room_light`.
     pub(crate) room_colour_cache: Option<(usize, RoomColour)>,
+    /// Cached kept scan photos list and when it was last scanned on disk.
+    kept_photos: Vec<std::path::PathBuf>,
+    kept_photos_at: Option<Instant>,
     pub(crate) kinect: live_kinect::KinectState,
     /// Last show identity `(machine_id, show_key, show_dir)` pushed to `widget::files`.
     widget_files_ctx: Option<(String, String, String)>,
@@ -397,12 +402,15 @@ impl LumapApp {
         self.extinguish_controller_lightbar();
         let root = self.editor.scan_root();
         self.panels.scan_ui = panels::scan::ScanUi::default();
+        let using_kinect_cam =
+            lumap_sources::live_input::kinect_camera::is_kinect_bridge_camera(&device);
         self.scan = Some(
             ScanSession::start(kind, &self.editor, &ids, &device, root, now)
                 .carefully(careful)
                 .keeping_photos(self.settings.keep_scan_photos && self.panels.tapes.keep)
                 .behind(self.editor.seen_delay(&device))
-                .set_the_camera(self.own_camera_settings()),
+                .set_the_camera(self.own_camera_settings())
+                .with_metric_depth(self.live.kinect.metric_depth_snapshot(using_kinect_cam)),
         );
         self.live.outcome = None;
         self.live.settled = false;
@@ -726,6 +734,7 @@ impl LumapApp {
                 }
                 self.editor.scans.clear_camera_preview(&s.folder);
             }
+            self.live.kept_photos_at = None;
             self.editor.status = format!("Deleted {} of your room.", count(removed, "kept photo"));
         }
         if let Some(path) = panels::camera_pill::take_show_photo(ctx) {
@@ -737,15 +746,26 @@ impl LumapApp {
         if panels::camera_pill::take_handover_put_back(ctx) {
             self.editor.stage.put_back_asked = true;
         }
-        let kept_photos: Vec<std::path::PathBuf> = self
-            .editor
-            .scans
-            .ready()
-            .into_iter()
-            .map(|s| s.folder.join("camera.png"))
-            .filter(|p| p.exists())
-            .collect();
-        panels::camera_pill::set_scan_photos(ctx, kept_photos, self.settings.keep_scan_photos);
+        if self
+            .live
+            .kept_photos_at
+            .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(2))
+        {
+            self.live.kept_photos_at = Some(now);
+            self.live.kept_photos = self
+                .editor
+                .scans
+                .ready()
+                .into_iter()
+                .map(|s| s.folder.join("camera.png"))
+                .filter(|p| p.exists())
+                .collect();
+        }
+        panels::camera_pill::set_scan_photos(
+            ctx,
+            self.live.kept_photos.clone(),
+            self.settings.keep_scan_photos,
+        );
         self.set_up_cameras();
         self.tick_lab(ctx, now);
         self.tick_scan(now);
@@ -908,79 +928,27 @@ impl LumapApp {
 
     /// Updates `editor.room_light` from dark main wall-camera photos or scan black frames.
     pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
-        use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
         if self.optical_scan_active() {
             return;
         }
         let dark = self.editor.project.blackout || self.editor.open_outputs.is_empty();
-        if self.editor.scan_pattern.is_none() && !self.live.camera_busy && dark {
-            let wall_cam = self.camera_device().filter(|d| {
-                self.editor.project.camera.looks_at(d) == lumap_core::project::LooksAt::Wall
-                    && self.editor.sees_wall(d) != lumap_session::sighting::Sees::No
-            });
-            if let Some(f) = wall_cam
-                .and_then(|d| self.camera.stream(&d))
-                .and_then(|s| s.latest())
-                .filter(|f| !super::lab::warm::cold(Some(f)))
-            {
-                self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
-            }
-        }
-        if self.editor.room_light.is_none() {
-            if let Some(scan) = self.editor.scans.ready().into_iter().next() {
-                let (mut sum, mut n) = (0u64, 0u64);
-                let step = (scan.black.data.len() / 256).max(1);
-                for &v in scan.black.data.iter().step_by(step) {
-                    sum += u64::from(v);
-                    n += 1;
-                }
-                if n > 0 {
-                    #[allow(clippy::cast_precision_loss)]
-                    let luma = ((sum as f32 / n as f32) / 255.0).clamp(0.0, 1.0);
-                    self.editor.room_light = Some(RoomLightReading {
-                        luma,
-                        source: LightSource::CameraBlack,
-                    });
-                }
-            }
-        }
-        let adapt = self
-            .editor
-            .project
-            .ambient
-            .adapt_to_room_light
-            .then_some(self.editor.room_light)
-            .flatten()
-            .map(|r| LightAdaptation::for_luma(r.luma));
-        self.editor.sources.set_room_light(adapt);
-
-        let room_colour = self.editor.scans.ready().into_iter().next().and_then(|s| {
-            let ptr = std::sync::Arc::as_ptr(&s) as usize;
-            if let Some((_, colour)) = self.live.room_colour_cache.filter(|(c, _)| *c == ptr) {
-                return Some(colour);
-            }
-            let computed = RoomColour::from_rgba_slice(&s.photo.data)?;
-            self.live.room_colour_cache = Some((ptr, computed));
-            Some(computed)
-        });
-        let scene_pack = self
-            .editor
-            .project
-            .ambient
-            .style_pack
-            .map(|sp| PackStyle::resolve(sp, room_colour));
-        let overrides = self
-            .editor
-            .project
-            .ambient
-            .pieces
-            .iter()
-            .filter_map(|p| {
-                p.style_pack
-                    .map(|ov| (p.source.clone(), PackStyle::resolve(ov, room_colour)))
+        let dark_frame = (self.editor.scan_pattern.is_none() && !self.live.camera_busy && dark)
+            .then(|| {
+                let wall_cam = self.camera_device().filter(|d| {
+                    self.editor.project.camera.looks_at(d) == lumap_core::project::LooksAt::Wall
+                        && self.editor.sees_wall(d) != lumap_session::sighting::Sees::No
+                });
+                wall_cam
+                    .and_then(|d| self.camera.stream(&d))
+                    .and_then(|s| s.latest())
+                    .filter(|f| !super::lab::warm::cold(Some(f)))
             })
-            .collect();
-        self.editor.sources.set_style_pack(scene_pack, overrides);
+            .flatten();
+        live_room_light::apply_ambient_room_light(
+            &mut self.editor,
+            dark_frame,
+            &mut self.live.room_colour_cache,
+        );
     }
 }
 

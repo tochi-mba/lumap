@@ -409,17 +409,6 @@ fn verify(
     }
     let has_scan = editor.scans.get(&surface.output).is_some();
     crate::theme::section_header(ui, "Verify & refine");
-    if has_scan {
-        // Of the whole picture the projector shows, so it names the projector.
-        for words in editor.wall_advice(&surface.output) {
-            let line = format!("On {}, {words}.", surface.output);
-            ui.add(
-                egui::Label::new(RichText::new(line).small().color(crate::theme::WARNING)).wrap(),
-            );
-        }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs(1));
-    }
     ui.horizontal_wrapped(|ui| {
         if has_scan {
             if ui
@@ -452,6 +441,17 @@ fn verify(
             });
         }
     });
+    if has_scan {
+        // Of the whole picture the projector shows, so it names the projector.
+        for words in editor.wall_advice(&surface.output) {
+            let line = format!("On {}, {words}.", surface.output);
+            ui.add(
+                egui::Label::new(RichText::new(line).small().color(crate::theme::WARNING)).wrap(),
+            );
+        }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
+    }
 }
 
 fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {

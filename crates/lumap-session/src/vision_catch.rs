@@ -53,11 +53,17 @@ impl Shadows {
             .retain(|id, _| wants.iter().any(|s| &s.projector == id));
         self.classifiers
             .retain(|id, _| wants.iter().any(|s| &s.projector == id));
+        let depth_gray = report
+            .depth
+            .mask
+            .as_deref()
+            .filter(|_| report.depth.active)
+            .map(|m| m.to_gray(grey.width, grey.height));
         for s in wants {
             if s.white.width != grey.width || s.white.height != grey.height {
                 continue;
             }
-            let mask = match expected {
+            let mut mask = match expected {
                 Some(exp) if expect.has_projector(&s.projector) => {
                     let clf = self
                         .classifiers
@@ -74,7 +80,7 @@ impl Shadows {
                         gain: exp.gain,
                         offset: exp.offset,
                         t_secs: t,
-                        person_mask: None,
+                        person_mask: depth_gray.as_ref(),
                     });
                     report
                         .cell_shares
@@ -90,6 +96,13 @@ impl Shadows {
                     shadow::mask(grey, &expected, &settings)
                 }
             };
+            if let Some(dg) = &depth_gray {
+                for (dst, &src) in mask.data.iter_mut().zip(&dg.data) {
+                    if src > 0 {
+                        *dst = 255;
+                    }
+                }
+            }
             let catcher = self.catchers.entry(s.projector.clone()).or_default();
             if let Some(caught) = catcher.push_mask(&mask, t) {
                 report

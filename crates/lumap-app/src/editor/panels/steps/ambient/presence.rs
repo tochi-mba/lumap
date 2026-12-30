@@ -101,17 +101,30 @@ fn badge(ui: &mut egui::Ui, editor: &Editor) {
     if let Some(tip) = tip {
         resp.on_hover_text(tip);
     }
-    if editor.presence.at_controls {
-        let label = editor
-            .at_controls_line()
-            .unwrap_or(lumap_core::wake_dimmed::AT_CONTROLS_LINE);
-        crate::theme::pill_tone(ui, label, PillTone::Signal)
-            .on_hover_text("A pointer or key event in lumap's window shows somebody is here.");
-    } else if editor.presence.seeing_someone {
-        crate::theme::pill_tone(ui, "I see someone", PillTone::Signal).on_hover_text(
-            "Movement, a hand, a controller, or the phone remote shows somebody is here.",
-        );
-    }
+}
+
+/// Live "Somebody at the controls" / "I see someone" pill on its own fixed-height row so
+/// pointer or camera activity never wraps the header row above.
+fn someone_pill(ui: &mut egui::Ui, editor: &Editor) {
+    let slot_h = ui.text_style_height(&egui::TextStyle::Small) + 6.0;
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), slot_h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            if editor.presence.at_controls {
+                let label = editor
+                    .at_controls_line()
+                    .unwrap_or(lumap_core::wake_dimmed::AT_CONTROLS_LINE);
+                crate::theme::pill_tone(ui, label, PillTone::Signal).on_hover_text(
+                    "A pointer or key event in lumap's window shows somebody is here.",
+                );
+            } else if editor.presence.seeing_someone {
+                crate::theme::pill_tone(ui, "I see someone", PillTone::Signal).on_hover_text(
+                    "Movement, a hand, a controller, or the phone remote shows somebody is here.",
+                );
+            }
+        },
+    );
 }
 
 /// The Presence card: compact single-row toggle when off; badge and sensitivity when on.
@@ -143,6 +156,7 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
         if !cfg.enabled {
             return;
         }
+        someone_pill(ui, editor);
         let now = editor.sources.time();
         let feed = editor.presence_feed_state(now);
         let gap_copy = presence_card_copy(feed);

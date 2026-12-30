@@ -186,9 +186,8 @@ fn shelf_band(w: u32, h: u32) -> u32 {
     (w.min(h) as f32 * 0.02).max(2.0).ceil() as u32
 }
 
-/// How high each pixel stands off the wall for the shadows it casts: the scan's relief, and
-/// a thin band under every level ledge and lip (the scan names each as something that stands
-/// out from the wall, so it throws a shadow even where the relief did not see it).
+/// How high each pixel stands off the wall for the shadows it casts: the scan's relief, a thin
+/// band along every vouched level and upright rail, geometric creases, and unreached-patch rims.
 pub(crate) fn occluders(fields: &RoomFields) -> Field {
     let (w, h) = (fields.width, fields.height);
     let n = w as usize * h as usize;
@@ -201,17 +200,43 @@ pub(crate) fn occluders(fields: &RoomFields) -> Field {
         return occ;
     }
     let band = i64::from(shelf_band(w, h));
-    for rail in fields.anchors.rails().filter(|r| r.is_level()) {
+    let half = (band / 2).max(1);
+    for rail in fields.anchors.rails() {
         let steps = (rail.length().ceil() as u32).max(1);
+        let level = rail.is_level();
         for k in 0..=steps {
             let p = rail.at(k as f32 / steps as f32);
             let (x, y) = (p[0].floor() as i64, p[1].floor() as i64);
-            for dy in 0..band {
-                let yy = y + dy;
-                if (0..i64::from(w)).contains(&x) && (0..i64::from(h)).contains(&yy) {
-                    let i = yy as usize * w as usize + x as usize;
-                    occ.data[i] = occ.data[i].max(LEDGE_HEIGHT);
+            if level {
+                for dy in 0..band {
+                    let yy = y + dy;
+                    if (0..i64::from(w)).contains(&x) && (0..i64::from(h)).contains(&yy) {
+                        let i = yy as usize * w as usize + x as usize;
+                        occ.data[i] = occ.data[i].max(LEDGE_HEIGHT);
+                    }
                 }
+            } else {
+                for dx in -half..=half {
+                    let xx = x + dx;
+                    if (0..i64::from(w)).contains(&xx) && (0..i64::from(h)).contains(&y) {
+                        let i = y as usize * w as usize + xx as usize;
+                        occ.data[i] = occ.data[i].max(LEDGE_HEIGHT * 0.85);
+                    }
+                }
+            }
+        }
+    }
+    if fields.crease_dt.data.len() == n {
+        for (o, &d) in occ.data.iter_mut().zip(&fields.crease_dt.data) {
+            if d.is_finite() && d <= 1.2 {
+                *o = o.max(LEDGE_HEIGHT * 0.8);
+            }
+        }
+    }
+    if fields.unreached_edges.data.len() == n {
+        for (o, &u) in occ.data.iter_mut().zip(&fields.unreached_edges.data) {
+            if u > 0.5 {
+                *o = o.max(LEDGE_HEIGHT * 0.9);
             }
         }
     }

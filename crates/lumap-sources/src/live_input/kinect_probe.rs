@@ -377,13 +377,22 @@ pub fn open_kinect_driver_page(model: KinectModel) {
     super::os::open_url(model.driver_url());
 }
 
-/// Probes connected Kinect USB devices and installed SDK runtimes.
+#[cfg(any(target_os = "windows", test))]
+fn format_probe_error(err: &crate::SourceError) -> String {
+    match err {
+        crate::SourceError::Video(_, message) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// Probes connected Kinect USB devices and installed SDK runtimes, returning `None` if the
+/// OS probe command could not run or timed out.
 ///
 /// On Windows this runs a single hidden `PowerShell` command checking `Get-PnpDevice` filtered to
 /// `VID_045E` and `Test-Path` for the Kinect v1.8 and v2.0 runtime DLLs. On non-Windows platforms
-/// it returns an empty default probe.
+/// it returns `Some(KinectHardwareProbe::default())`.
 #[must_use]
-pub fn probe_kinect_hardware() -> KinectHardwareProbe {
+pub fn try_probe_kinect_hardware() -> Option<KinectHardwareProbe> {
     #[cfg(target_os = "windows")]
     {
         let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
@@ -411,17 +420,26 @@ pub fn probe_kinect_hardware() -> KinectHardwareProbe {
             std::path::Path::new(""),
             std::path::Path::new("powershell"),
         ) {
-            Ok(out) => parse_probe_script_output(&String::from_utf8_lossy(&out.stdout)),
+            Ok(out) => Some(parse_probe_script_output(&String::from_utf8_lossy(
+                &out.stdout,
+            ))),
             Err(e) => {
-                log::warn!("Kinect hardware probe failed: {e}");
-                KinectHardwareProbe::default()
+                log::warn!("Kinect hardware probe failed: {}", format_probe_error(&e));
+                None
             }
         }
     }
     #[cfg(not(target_os = "windows"))]
     {
-        KinectHardwareProbe::default()
+        Some(KinectHardwareProbe::default())
     }
+}
+
+/// Probes connected Kinect USB devices and installed SDK runtimes, falling back to an empty
+/// probe when the OS command fails or times out.
+#[must_use]
+pub fn probe_kinect_hardware() -> KinectHardwareProbe {
+    try_probe_kinect_hardware().unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -717,5 +735,17 @@ OK|CM_PROB_NONE|Not Kinect|USB\\VID_045E&PID_02B01\\5
         assert_eq!(parsed[2].role, KinectUsbRole::Sensor);
         assert_eq!(parsed[3].model, KinectModel::V2);
         assert_eq!(parsed[3].role, KinectUsbRole::Sensor);
+    }
+
+    #[test]
+    fn format_probe_error_strips_video_wrapper() {
+        let timeout = crate::SourceError::Video(
+            std::path::PathBuf::new(),
+            "powershell timed out after 6.0 s".into(),
+        );
+        assert_eq!(
+            format_probe_error(&timeout),
+            "powershell timed out after 6.0 s"
+        );
     }
 }

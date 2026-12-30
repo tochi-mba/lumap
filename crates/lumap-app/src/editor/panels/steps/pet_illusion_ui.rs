@@ -254,9 +254,15 @@ fn illusion_controls(
             "Under 1 the object floats in front of the wall and looks bigger; over 1 it sits \
              behind the wall. For the box hole: how deep the hole goes.",
         );
+    let is_box_hole = next.shape == IllusionShape::BoxHole;
     let sp_r = ui
         .horizontal(|ui| {
-            let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));
+            let r = ui
+                .add_enabled(
+                    !is_box_hole,
+                    egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"),
+                )
+                .on_disabled_hover_text("Box hole stays still.");
             midi_learn_button(
                 ui,
                 editor,

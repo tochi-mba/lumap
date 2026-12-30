@@ -11,6 +11,9 @@
 use super::segments::Segment;
 use super::Scanned;
 use crate::lens::LensDistortion;
+use crate::metric_depth::{
+    MetricDepthAnalysis, CONTINUOUS_DEPTH_MM, FLAT_ANGLE_DEG, FLAT_DEPTH_MM, STEP_THRESHOLD_MM,
+};
 use lumap_core::geom::Vec2;
 
 /// The readings of a side are taken from this far from the edge, camera pixels: closer ones
@@ -189,7 +192,8 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
         side(scan, segment, segment.light.scale(-1.0), room[1]),
     ];
     let tolerance = f64::from(scan.corr.proj_w.max(scan.corr.proj_h)) * 0.004;
-    let (near, reads) = classify_sides(&sides, tolerance)?;
+    let metric = metric_evidence(scan, segment, room);
+    let (near, reads) = classify_sides(&sides, tolerance, metric)?;
     let chosen = &sides[near];
     let face = chosen.face?;
     let across = if near == 0 {
@@ -234,9 +238,165 @@ pub(super) fn look(scan: &Scanned<'_>, segment: &Segment, room: [f64; 2]) -> Opt
     })
 }
 
+#[derive(Debug, Clone, Copy)]
+struct MetricEvidence {
+    diff_mm: f32,
+    nearer_side: usize,
+    has_crease: bool,
+    flat_angle: bool,
+}
+
+fn metric_side_stats(
+    md: &MetricDepthAnalysis,
+    cam_size: (u32, u32),
+    segment: &Segment,
+    across: Vec2,
+    room: f64,
+    lens: Option<&LensDistortion>,
+) -> Option<(f32, Option<f32>)> {
+    let wide = (room - FROM).clamp(FROM + 1.2, REACH);
+    let mut vals = Vec::new();
+    let mut near_vals = Vec::new();
+    let mut far_vals = Vec::new();
+    let mid_s = 0.5 * (FROM + wide);
+    let (cw, ch) = (f64::from(cam_size.0.max(1)), f64::from(cam_size.1.max(1)));
+    let (mw, mh) = (md.width as usize, md.height as usize);
+    strip(
+        segment,
+        across,
+        (FROM, wide),
+        cam_size,
+        lens,
+        |_, s, (x, y)| {
+            let mx = (((f64::from(x) + 0.5) * f64::from(md.width)) / cw) as usize;
+            let my = (((f64::from(y) + 0.5) * f64::from(md.height)) / ch) as usize;
+            if mx >= mw || my >= mh {
+                return;
+            }
+            if let Some(off) = md.off_wall_mm.get(my * mw + mx).copied().flatten() {
+                vals.push(off);
+                if s <= mid_s {
+                    near_vals.push(off);
+                } else {
+                    far_vals.push(off);
+                }
+            }
+        },
+    );
+    let med = median_f32(&mut vals)?;
+    let slope = match (median_f32(&mut near_vals), median_f32(&mut far_vals)) {
+        (Some(n), Some(f)) => {
+            let ds = ((wide - FROM) * 0.5).max(1.0) as f32;
+            let fx = 585.0_f32 * (md.width as f32 / 640.0).max(1e-3);
+            let mm_per_px = (md.wall_distance_m * 1000.0 / fx).max(0.5);
+            let scale = (md.width as f32 / cam_size.0.max(1) as f32).max(0.1);
+            Some(((f - n) / (ds * scale * mm_per_px)).atan().to_degrees())
+        }
+        _ => None,
+    };
+    Some((med, slope))
+}
+
+fn median_f32(vals: &mut [f32]) -> Option<f32> {
+    if vals.len() < 4 {
+        return None;
+    }
+    let mid = vals.len() / 2;
+    Some(*vals.select_nth_unstable_by(mid, f32::total_cmp).1)
+}
+
+fn metric_evidence(
+    scan: &Scanned<'_>,
+    segment: &Segment,
+    room: [f64; 2],
+) -> Option<MetricEvidence> {
+    let md = scan.metric_depth?;
+    if md.width == 0 || md.height == 0 {
+        return None;
+    }
+    let cam_size = (scan.white.width, scan.white.height);
+    let (m0, s0) = metric_side_stats(md, cam_size, segment, segment.light, room[0], scan.lens)?;
+    let (m1, s1) = metric_side_stats(
+        md,
+        cam_size,
+        segment,
+        segment.light.scale(-1.0),
+        room[1],
+        scan.lens,
+    )?;
+    let diff_mm = (m0 - m1).abs();
+    // Positive off_wall_mm stands proud of the wall (closer to camera = smaller Z).
+    let nearer_side = usize::from(m1 > m0);
+    let along = segment.along();
+    let len = segment.length();
+    let steps = (len / 2.0).ceil().max(1.0) as usize;
+    let (cw, ch) = (f64::from(cam_size.0.max(1)), f64::from(cam_size.1.max(1)));
+    let (mut samples, mut crease_hits) = (0usize, 0usize);
+    for k in 0..steps {
+        let p = segment.a + along.scale((k as f64 / steps as f64) * len);
+        let raw = scan.lens.map_or(p, |l| l.distort(p));
+        let mx = ((raw.x * f64::from(md.width)) / cw).round() as i64;
+        let my = ((raw.y * f64::from(md.height)) / ch).round() as i64;
+        if mx < 0 || my < 0 || mx >= i64::from(md.width) || my >= i64::from(md.height) {
+            continue;
+        }
+        samples += 1;
+        let mut hit = false;
+        for dy in -2i64..=2 {
+            for dx in -2i64..=2 {
+                let (cx, cy) = (mx + dx, my + dy);
+                if cx >= 0
+                    && cy >= 0
+                    && cx < i64::from(md.width)
+                    && cy < i64::from(md.height)
+                    && md.crease_mask.get(cx as u32, cy as u32) > 0
+                {
+                    hit = true;
+                }
+            }
+        }
+        if hit {
+            crease_hits += 1;
+        }
+    }
+    let has_crease = samples >= 3 && crease_hits * 100 >= samples * 35;
+    let flat_angle = match (s0, s1) {
+        (Some(a), Some(b)) => !has_crease && (a + b).abs() < FLAT_ANGLE_DEG,
+        _ => !has_crease,
+    };
+    Some(MetricEvidence {
+        diff_mm,
+        nearer_side,
+        has_crease,
+        flat_angle,
+    })
+}
+
 /// Decides which side of a segment is nearer and how the edge reads in light, depth, and dark.
-fn classify_sides(sides: &[Side; 2], tolerance: f64) -> Option<(usize, Reads)> {
+fn classify_sides(
+    sides: &[Side; 2],
+    tolerance: f64,
+    metric: Option<MetricEvidence>,
+) -> Option<(usize, Reads)> {
     let lit = |s: &Side| s.face.is_some() && s.lift >= LEAST_LIFT;
+    if let Some(m) = metric {
+        if m.diff_mm >= STEP_THRESHOLD_MM && lit(&sides[m.nearer_side]) {
+            return Some((m.nearer_side, Reads::Step));
+        }
+        if m.diff_mm < CONTINUOUS_DEPTH_MM && m.has_crease && lit(&sides[m.nearer_side]) {
+            return Some((m.nearer_side, Reads::Fold));
+        }
+        if m.diff_mm < FLAT_DEPTH_MM && m.flat_angle {
+            let near = if lit(&sides[m.nearer_side]) {
+                m.nearer_side
+            } else if lit(&sides[1 - m.nearer_side]) {
+                1 - m.nearer_side
+            } else {
+                return None;
+            };
+            return Some((near, Reads::Flat));
+        }
+    }
     let stands_off = |s: &Side| s.off_wall.is_some_and(|o| o > tolerance);
     // The room's own light shows it as well: a step in the black photo, against its noise.
     let (a, b) = (sides[0].dark, sides[1].dark);

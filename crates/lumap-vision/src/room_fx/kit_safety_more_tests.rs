@@ -152,6 +152,6 @@ fn glass_lagoon_full_drive_is_photosafe_no_pure_white_and_fades_smoothly() {
     verify_effect_full_drive("GlassLagoon", |i, dt, out| {
         let mut drive = hostile_nature_drive(&fields, &people, i);
         drive.real_dt = Some(dt);
-        lagoon.render(out, &drive, dt);
+        lagoon.render(out, [1.0; 4], &drive, dt);
     });
 }

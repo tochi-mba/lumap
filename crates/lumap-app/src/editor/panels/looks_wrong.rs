@@ -447,6 +447,7 @@ fn apply_fix(
             editor.set_param("/show/master", ParamValue::Number(1.0));
             editor.commit();
         }
+        LooksWrongFix::TurnOffWindDown => super::shell_chrome::turn_off_wind_down(editor),
         LooksWrongFix::IdentifyProjectors => editor.identify(Instant::now()),
         LooksWrongFix::CheckPosition => actions.check_placed = true,
         LooksWrongFix::CheckDrift => {

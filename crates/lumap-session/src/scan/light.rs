@@ -31,6 +31,55 @@ pub const GLOW_FILE: &str = "glow.png";
 pub const ERROR_FILE: &str = "cam2proj-error.png";
 /// Optional linear-light 16-bit RGB clean room photo, beside `camera.png`.
 pub const CLEAN_FILE: &str = "clean.png";
+/// Optional lossless 16-bit grayscale metric depth map in millimetres (`0` = no return).
+pub const DEPTH_MM_FILE: &str = "depth_mm.png";
+
+/// Optional metric depth metadata stored in `scan.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MetricDepthInfo {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Sensor family that produced `depth_mm.png`.
+    pub sensor: lumap_vision::depth_input::SensorKind,
+    /// True when the depth grid is aligned to the RGB camera frame used by the scan.
+    pub aligned_to_camera: bool,
+}
+
+/// Saves an optional lossless 16-bit grayscale `depth_mm.png`, removing any stale file when `None`.
+pub(super) fn save_metric_depth(
+    folder: &Path,
+    depth: Option<&lumap_vision::metric_depth::MetricDepthMap>,
+) -> Result<(), String> {
+    let path = folder.join(DEPTH_MM_FILE);
+    let Some(map) = depth.filter(|d| d.is_valid()) else {
+        return remove(&path);
+    };
+    let buf: image::ImageBuffer<image::Luma<u16>, Vec<u16>> =
+        image::ImageBuffer::from_raw(map.width, map.height, map.depth_mm.clone())
+            .ok_or("depth map has the wrong size")?;
+    buf.save(&path).map_err(|e| e.to_string())
+}
+
+/// Loads `depth_mm.png` when `info` is present and dimensions match; older scans return `None`.
+pub(super) fn load_metric_depth(
+    folder: &Path,
+    info: Option<&MetricDepthInfo>,
+) -> Option<lumap_vision::metric_depth::MetricDepthMap> {
+    let meta = info?;
+    let raw = image::open(folder.join(DEPTH_MM_FILE)).ok()?.into_luma16();
+    if raw.width() != meta.width || raw.height() != meta.height {
+        return None;
+    }
+    Some(lumap_vision::metric_depth::MetricDepthMap {
+        width: raw.width(),
+        height: raw.height(),
+        depth_mm: raw.into_raw(),
+        sensor: meta.sensor,
+        aligned_to_camera: meta.aligned_to_camera,
+    })
+}
 
 /// Linear-light 16-bit RGB clean photo accumulated from a scan's colour stripe pairs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -446,6 +495,20 @@ impl ScanData {
         self.unreached = self.light.unreached(&self.white, &self.black, self.lit);
     }
 
+    /// Attaches an optional metric 3D depth map, runs metric analysis, updates `scan.toml`
+    /// metadata, and re-runs `find_room_edges` with the depth evidence fused in.
+    pub fn set_metric_depth(&mut self, depth: Option<lumap_vision::metric_depth::MetricDepthMap>) {
+        self.metric_analysis = depth.as_ref().and_then(lumap_vision::metric_depth::analyze);
+        self.stats.metric_depth = depth.as_ref().map(|d| MetricDepthInfo {
+            width: d.width,
+            height: d.height,
+            sensor: d.sensor,
+            aligned_to_camera: d.aligned_to_camera,
+        });
+        self.metric_depth = depth;
+        self.find_room_edges();
+    }
+
     /// Builds a scan while weighing its wall fit by `light.error` (after forgetting any readings
     /// the median filter replaced against `decoded`).
     #[allow(clippy::too_many_arguments)]
@@ -491,6 +554,7 @@ impl ScanData {
             response: None,
             steady: None,
             proven: None,
+            metric_depth: None,
         };
         let mut data = Self::derive(super::data::RawScan {
             projector,
@@ -506,6 +570,21 @@ impl ScanData {
         data.set_light(light);
         data
     }
+}
+
+pub(super) fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
+    let sw = src.width.max(1);
+    let sh = src.height.max(1);
+    if sw <= max_w {
+        return src.clone();
+    }
+    let dw = max_w.max(1);
+    let dh = ((u64::from(dw) * u64::from(sh)) / u64::from(sw)).max(1) as u32;
+    Rgba::from_fn(dw, dh, |x, y| {
+        let sx = ((u64::from(x) * u64::from(sw)) / u64::from(dw)) as u32;
+        let sy = ((u64::from(y) * u64::from(sh)) / u64::from(dh)) as u32;
+        src.get(sx.min(sw - 1), sy.min(sh - 1))
+    })
 }
 
 #[cfg(test)]

@@ -80,6 +80,30 @@ pub fn apply_action(action: &PillAction, lab: &mut LabUiState, remote: Option<&R
     }
 }
 
+/// Computes a stable minimum pill width covering idle, working, and paused labels.
+fn stable_pill_width(ui: &egui::Ui, who: &str) -> f32 {
+    let samples = [
+        who.to_owned(),
+        format!("● {who} is working here"),
+        format!("{who} is paused"),
+    ];
+    let text_w = samples
+        .iter()
+        .map(|s| {
+            egui::WidgetText::from(RichText::new(s).small().strong())
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Small,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+    text_w + 2.0 * ui.spacing().button_padding.x
+}
+
 /// Renders the unified assistant pill and popover (reachable in Show Mode too).
 /// Callers apply the returned [`PillAction`] (or pass directly to [`apply_action`]).
 #[must_use]
@@ -112,9 +136,11 @@ pub fn pill_and_popover(
         crate::theme::SIGNAL
     };
     let fill = tone.linear_multiply(if working && !paused { 0.24 } else { 0.14 });
+    let min_w = stable_pill_width(ui, assistant_name(lab));
     let btn = egui::Button::new(RichText::new(button_text).small().strong().color(tone))
         .fill(fill)
-        .stroke(Stroke::new(1.0, tone));
+        .stroke(Stroke::new(1.0, tone))
+        .min_size(egui::vec2(min_w, 0.0));
     let resp = ui
         .add(btn)
         .on_hover_text("Assistant activity. Click to pause, end, or revoke access.");

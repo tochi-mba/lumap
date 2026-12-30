@@ -386,14 +386,14 @@ impl Correspondence {
                         }
                     }
                 }
-                if count < 5 {
-                    self.proj[i] = [f32::NAN; 2];
-                    self.confidence[i] = 0;
+                // Readings supported by neighbours on the same side sit on a real surface,
+                // step edge, or outer projector border and must not be eroded or smeared.
+                if same_side >= MIN_SAME_SIDE {
                     continue;
                 }
-                // Readings supported by neighbours on the same side sit on a real surface or
-                // step edge and must not be smeared into the wall behind.
-                if same_side >= MIN_SAME_SIDE {
+                if count < 3 {
+                    self.proj[i] = [f32::NAN; 2];
+                    self.confidence[i] = 0;
                     continue;
                 }
                 let mid = count / 2;

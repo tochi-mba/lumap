@@ -177,17 +177,26 @@ impl KinectFeed {
         }
     }
 
+    fn is_slot_connected(guard: &KinectFeedState, model: KinectModel) -> bool {
+        let fresh = Duration::from_secs(COLOR_FRESHNESS_SECS);
+        let listed = guard.available.contains(&model);
+        let recently_seen = guard
+            .slot(model)
+            .last_arrival
+            .is_some_and(|at| at.elapsed() <= fresh);
+        listed || recently_seen
+    }
+
+    fn is_connected(&self, model: KinectModel) -> bool {
+        let guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::is_slot_connected(&guard, model)
+    }
+
     fn available_infos(&self) -> Vec<CameraInfo> {
         let guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let fresh = Duration::from_secs(COLOR_FRESHNESS_SECS);
         let mut out = Vec::new();
         for model in [KinectModel::V1, KinectModel::V2] {
-            let listed = guard.available.contains(&model);
-            let recently_seen = guard
-                .slot(model)
-                .last_arrival
-                .is_some_and(|at| at.elapsed() <= fresh);
-            if listed || recently_seen {
+            if Self::is_slot_connected(&guard, model) {
                 let name = camera_name_for_model(model);
                 out.push(CameraInfo::new(name, name));
             }
@@ -325,11 +334,21 @@ impl CameraStream for KinectCameraStream {
     }
 }
 
-/// Opens a live stream handle for a Kinect RGB camera (`Kinect v1 Camera` / `Kinect v2 Camera`).
-pub fn open_kinect_camera_stream(device: &str) -> Result<Arc<dyn CameraStream>, SourceError> {
+fn open_from_feed(
+    feed: &'static KinectFeed,
+    device: &str,
+) -> Result<Arc<dyn CameraStream>, SourceError> {
     let model =
         model_for_device(device).ok_or_else(|| camera_error(device, "unknown Kinect camera"))?;
-    Ok(Arc::new(KinectCameraStream::new(global_feed(), model)))
+    if !feed.is_connected(model) {
+        return Err(camera_error(device, "Kinect sensor is not connected"));
+    }
+    Ok(Arc::new(KinectCameraStream::new(feed, model)))
+}
+
+/// Opens a live stream handle for a Kinect RGB camera (`Kinect v1 Camera` / `Kinect v2 Camera`).
+pub fn open_kinect_camera_stream(device: &str) -> Result<Arc<dyn CameraStream>, SourceError> {
+    open_from_feed(global_feed(), device)
 }
 
 #[cfg(test)]
@@ -390,5 +409,32 @@ mod tests {
         assert_eq!(stream.error().as_deref(), Some("closed"));
         drop(stream);
         assert_eq!(feed.wanted_streams.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn open_from_feed_refuses_disconnected_and_allows_available_or_fresh() {
+        let feed = Box::leak(Box::new(KinectFeed::default()));
+        let err = match open_from_feed(feed, KINECT_V1_CAMERA_NAME) {
+            Ok(_) => panic!("disconnected Kinect must fail to open"),
+            Err(err) => err.to_string(),
+        };
+        assert!(err.contains("Kinect sensor is not connected"), "got: {err}");
+        assert_eq!(feed.wanted_streams.load(Ordering::Acquire), 0);
+
+        // Advertising V2 must not allow opening V1.
+        feed.set_available(&[KinectModel::V2]);
+        assert!(open_from_feed(feed, KINECT_V1_CAMERA_NAME).is_err());
+
+        // Advertising V1 allows opening V1 even before the first frame arrives.
+        let v2_stream = open_from_feed(feed, KINECT_V2_CAMERA_NAME).unwrap();
+        assert_eq!(v2_stream.name(), KINECT_V2_CAMERA_NAME);
+        assert_eq!(feed.wanted_streams.load(Ordering::Acquire), 1);
+
+        // A freshly published frame also allows opening even when not listed in `available`.
+        feed.set_available(&[]);
+        feed.publish(KinectModel::V1, Frame::solid(2, 2, [0, 0, 0, 255]));
+        let v1_stream = open_from_feed(feed, KINECT_V1_CAMERA_NAME).unwrap();
+        assert_eq!(v1_stream.name(), KINECT_V1_CAMERA_NAME);
+        assert_eq!(feed.wanted_streams.load(Ordering::Acquire), 2);
     }
 }

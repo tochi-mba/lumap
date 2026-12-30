@@ -209,7 +209,25 @@ impl Kintsugi {
     #[must_use]
     pub fn new(fields: &RoomFields, seed: u32) -> Self {
         let (w, h) = (fields.width, fields.height);
-        let (lines, bare) = room_lines(fields, cracks, seed);
+        let n = w as usize * h as usize;
+        let has_s = fields.structural_edge_dt.data.len() == n
+            && fields.structural_edge_dt.data.iter().any(|&d| d < 0.5);
+        let has_c =
+            fields.crease_dt.data.len() == n && fields.crease_dt.data.iter().any(|&d| d < 0.5);
+        let (mut lines, mut bare) = room_lines(fields, cracks, seed);
+        if has_s || has_c {
+            lines.edge_dt = if has_s {
+                fields.structural_edge_dt.clone()
+            } else {
+                fields.crease_dt.clone()
+            };
+            if has_s && has_c {
+                for (d, &c) in lines.edge_dt.data.iter_mut().zip(&fields.crease_dt.data) {
+                    *d = d.min(c);
+                }
+            }
+            bare = false;
+        }
         let mut seams = Vec::new();
         let mut index = vec![NONE; w as usize * h as usize];
         for (i, slot) in index.iter_mut().enumerate() {
@@ -953,11 +971,7 @@ mod pops_and_whites_tests {
         let edges = Gray::from_fn(320, 180, |x, y| {
             let h = (y == 45 || y == 90 || y == 135) && (20..300).contains(&x);
             let v = (x == 80 || x == 160 || x == 240) && (20..160).contains(&y);
-            if h || v {
-                255
-            } else {
-                0
-            }
+            u8::from(h || v) * 255
         });
         let room = fields((320, 180), Some(&edges), None, None, &[]);
         let mut k = Kintsugi::new(&room, 11);

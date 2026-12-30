@@ -179,13 +179,28 @@ fn between(pixel: u32, scale: f32, n: usize) -> (usize, f32) {
     (i, (g - i as f32).clamp(0.0, 1.0))
 }
 
-/// The walls of a grid `gw` by `gh`: the cells an edge or a level rail runs through.
+/// Prefers `structural_edge_dt` when populated so flat posters do not reflect waves.
+fn barrier_dt(fields: &RoomFields) -> &crate::room_fields::Field {
+    let n = fields.width as usize * fields.height as usize;
+    if n > 0 && fields.structural_edge_dt.data.len() == n {
+        &fields.structural_edge_dt
+    } else {
+        &fields.edge_dt
+    }
+}
+
+/// The walls of a grid `gw` by `gh`: cells a structural edge, geometric crease, or level rail
+/// runs through.
 fn walls(fields: &RoomFields, gw: usize, gh: usize, scale: f32) -> Vec<bool> {
     let wall = scale * 0.5 + 0.5;
+    let dt = barrier_dt(fields);
     let mut solid: Vec<bool> = (0..gw * gh)
         .map(|i| {
             let p = centre(i, gw, scale);
-            !fields.edge_dt.data.is_empty() && fields.edge_dt.sample(p[0], p[1]) < wall
+            let on_struct = !dt.data.is_empty() && dt.sample(p[0], p[1]) < wall;
+            let on_crease =
+                !fields.crease_dt.data.is_empty() && fields.crease_dt.sample(p[0], p[1]) < wall;
+            on_struct || on_crease
         })
         .collect();
     for rail in fields.anchors.rails().filter(|r| r.is_level()) {
@@ -216,9 +231,15 @@ fn edges_of(fields: &RoomFields, solid: &[bool], gw: usize, gh: usize, scale: f3
     const NONE: u32 = u32::MAX;
     let (w, h) = (fields.width as usize, fields.height as usize);
     let mut cover = vec![0.0f32; w * h];
-    if fields.edge_dt.data.len() == w * h {
-        for (c, d) in cover.iter_mut().zip(&fields.edge_dt.data) {
+    let dt = barrier_dt(fields);
+    if dt.data.len() == w * h {
+        for (c, d) in cover.iter_mut().zip(&dt.data) {
             *c = share(1.7 - d);
+        }
+    }
+    if fields.crease_dt.data.len() == w * h {
+        for (c, d) in cover.iter_mut().zip(&fields.crease_dt.data) {
+            *c = (*c).max(share(1.7 - d));
         }
     }
     for rail in fields.anchors.rails().filter(|r| r.is_level()) {
@@ -728,6 +749,7 @@ impl AcousticRipples {
         }
         self.bloom.finish(out, 0.9);
         cap_out_rgb(out);
+        super::fx_kit::clip_unreached(out, drive.fields, drive.respect_clutter);
     }
 
     /// The light of every cell: a soft glow in the crests, a bright line where the water bends

@@ -582,6 +582,47 @@ pub struct CreatureMinds {
     covers: HashMap<String, CoverMask>,
 }
 
+/// Pending pet interactions queued from UI buttons (drained on the next creature sync, matching
+/// [`super::light_fx::take_strikes`] so no shared `state/mod.rs` hook is required).
+#[cfg(not(test))]
+static PET_INTERACTIONS: std::sync::Mutex<Vec<(String, PetInteraction)>> =
+    std::sync::Mutex::new(Vec::new());
+#[cfg(test)]
+thread_local! {
+    static TEST_PET_INTERACTIONS: std::cell::RefCell<Vec<(String, PetInteraction)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Queues a kind interaction for `source_id` to be dispatched to its [`CreatureMinds`] entry.
+pub fn queue_pet_interaction(source_id: &str, action: PetInteraction) {
+    #[cfg(not(test))]
+    {
+        PET_INTERACTIONS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((source_id.to_string(), action));
+    }
+    #[cfg(test)]
+    {
+        TEST_PET_INTERACTIONS.with(|q| q.borrow_mut().push((source_id.to_string(), action)));
+    }
+}
+
+fn take_pet_interactions() -> Vec<(String, PetInteraction)> {
+    #[cfg(not(test))]
+    {
+        let mut q = PET_INTERACTIONS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::mem::take(&mut *q)
+    }
+    #[cfg(test)]
+    {
+        TEST_PET_INTERACTIONS.with(|q| q.borrow_mut().drain(..).collect())
+    }
+}
+
+/// What a creature's mind needs besides its settings and clock.
 struct SyncEnv<'a> {
     lamps: &'a [(Lamp, ControllerLocation)],
     signals: &'a LiveSignals,
@@ -663,6 +704,25 @@ impl CreatureMinds {
         };
         for (idx, (id, cfg)) in pets.iter().enumerate() {
             self.sync_one(editor, idx as u64 + 1, id, cfg, &env);
+        }
+        let queued = take_pet_interactions();
+        if !queued.is_empty() {
+            let ctx = PetContext {
+                hour_of_day: env.hour_secs / 3600.0,
+                night: NightWindow::default(),
+                music_energy: f64::from(env.signals.bar_energy),
+                lamp_near: None,
+                has_widget: env.has_widget,
+                hands_near: None,
+                person_present: false,
+                peers: &env.peers,
+                in_show: env.in_show,
+                cue_pose: None,
+                blackout: env.blackout,
+            };
+            for (source_id, action) in queued {
+                let _ = self.interact(&source_id, action, None, &ctx);
+            }
         }
     }
 

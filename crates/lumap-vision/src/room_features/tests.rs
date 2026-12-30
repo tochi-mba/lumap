@@ -23,6 +23,7 @@ fn found_with_lens(
         sharp: Some(&scan.sharp),
         reach: Some(&reach),
         lens,
+        metric_depth: None,
     })
 }
 

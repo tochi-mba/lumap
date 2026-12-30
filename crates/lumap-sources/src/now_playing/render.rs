@@ -685,6 +685,13 @@ pub fn draw_into(cache: &mut DrawCache, rgba: &mut Vec<u8>, input: &DrawInput<'_
     let mut canvas = std::mem::replace(&mut cache.canvas, Canvas::new(1, 1));
     draw_header(&mut canvas, &ctx, cache, &p);
     draw_body(&mut canvas, &ctx, p.body);
-    canvas.write_frame_into(look.peak, rgba);
+    let alpha = look.color.map_or(1.0, |c| {
+        if c[3].is_finite() {
+            c[3].clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    });
+    canvas.write_frame_into(look.peak * alpha, rgba);
     cache.canvas = canvas;
 }

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
+use crate::scan::light::downscale_rgba;
 
 #[test]
 fn a_second_camera_sees_clean_light_through_the_wall_camera_s_glare() {

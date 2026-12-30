@@ -885,9 +885,13 @@ impl LumapApp {
             || self.live.assistant.running
             || self.editor.companion.tell.is_waiting()
             || self.editor.companion.voice.is_speaking()
+            || (self.panels.kinect.show_depth_preview && self.live.kinect.receiver.is_some())
             || (self.live.gamepad.is_some() && !self.editor.game.pads.pads.is_empty())
         {
             self.ask_for_a_frame(ctx, now, optical);
+        } else if self.live.kinect.needs_background_poll() {
+            self.heartbeat.expect_frame(true);
+            ctx.request_repaint_after(Duration::from_millis(100));
         } else if self.live.gamepad.is_some() {
             self.heartbeat.expect_frame(true);
             ctx.request_repaint_after(Duration::from_millis(500));

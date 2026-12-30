@@ -104,6 +104,11 @@ pub trait DeviceStatus: Send + Sync {
     fn read_power(&self) -> Reading {
         self.read(false)
     }
+
+    /// Reads battery and energy saver, returning `None` when a transient failure prevented reading.
+    fn try_read_power(&self) -> Option<Reading> {
+        Some(self.read_power())
+    }
 }
 
 /// Says every item is unknown: a system with no reader.
@@ -267,13 +272,17 @@ impl DeviceStatus for WindowsStatus {
     }
 
     fn read_power(&self) -> Reading {
-        let said = powershell(BATTERY_SCRIPT).unwrap_or_default();
+        self.try_read_power().unwrap_or_else(Reading::unknown)
+    }
+
+    fn try_read_power(&self) -> Option<Reading> {
+        let said = powershell(BATTERY_SCRIPT)?;
         let (laptop, energy_saver) = parse_windows_power_status(&said);
-        Reading {
+        Some(Reading {
             laptop,
             energy_saver,
             ..Reading::unknown()
-        }
+        })
     }
 }
 
@@ -536,19 +545,23 @@ impl Shared {
         let (_, whole) = self.asked_for(now_ms);
         let reading = if whole {
             // The name is read only while a panel has asked for it since the last read.
-            device.read(self.ssid.swap(false, Ordering::Relaxed))
+            Some(device.read(self.ssid.swap(false, Ordering::Relaxed)))
         } else {
-            device.read_power()
+            device.try_read_power()
         };
-        if let Ok(mut p) = self.power.lock() {
-            p.laptop = reading.laptop;
-            p.energy_saver = reading.energy_saver;
-        }
-        if let Ok(mut l) = self.latest.lock() {
-            *l = whole.then(|| {
-                let n = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-                (n, reading)
-            });
+        if let Some(reading) = reading {
+            if let Ok(mut p) = self.power.lock() {
+                p.laptop = reading.laptop;
+                p.energy_saver = reading.energy_saver;
+            }
+            if let Ok(mut l) = self.latest.lock() {
+                *l = whole.then(|| {
+                    let n = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+                    (n, reading)
+                });
+            }
+        } else if let Ok(mut l) = self.latest.lock() {
+            *l = None;
         }
         whole
     }

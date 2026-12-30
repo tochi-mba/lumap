@@ -55,6 +55,7 @@ impl ScanSession {
         let old = editor.scans.to_be_seen_as(&id, upright.0);
         let multicam = self.multicam.take();
         let colour_photos = self.colour_probe.take_photos();
+        let metric_depth = self.metric_depth.clone();
         let walk_ran =
             self.walk.one_place_only_line().is_some() || !self.walk.finished_views().is_empty();
         let walk_views = if !spot && kind == Kind::Full && walk_ran {
@@ -87,6 +88,9 @@ impl ScanSession {
                     });
                     match (scan, taken) {
                         (Ok(mut data), taken) => {
+                            if let Some(depth) = metric_depth {
+                                data.set_metric_depth(Some(depth));
+                            }
                             data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
                             if walk_ran && !spot && kind == Kind::Full {
                                 if walk_views.len() <= 1 {

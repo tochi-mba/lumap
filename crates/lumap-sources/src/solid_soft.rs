@@ -192,6 +192,7 @@ impl FrameSource for SoftSolidSource {
                 .borrow_colour
                 .as_ref()
                 .is_some_and(FrameSource::is_live)
+            || self.shaped.as_ref().is_some_and(|s| s.a_second() > 0.0)
     }
 
     fn rests(&self) -> bool {
@@ -219,13 +220,21 @@ impl FrameSource for SoftSolidSource {
     }
 
     fn configure_project(&mut self, project: &Project) {
+        let _ = self.configure_project_changed(project);
+    }
+
+    fn configure_project_changed(&mut self, project: &Project) -> bool {
+        let was_ll = self.last_light.is_some();
+        let was_bc = self.borrow_colour.is_some();
+        let was_has_light = self.has_light;
+        let was_settings = self.settings;
         if is_last_light_source(project, &self.source_id) {
             self.borrow_colour = None;
             let ll = self.last_light.get_or_insert_with(LastLightSource::new);
             ll.take_room(&self.room, &self.source_id);
             ll.configure_project(project);
             let _ = ll.set_shown_aspect(self.aspect);
-            return;
+            return !was_ll || was_bc;
         }
         self.last_light = None;
         if is_borrow_colour_source(project, &self.source_id) {
@@ -235,18 +244,26 @@ impl FrameSource for SoftSolidSource {
                 .get_or_insert_with(|| BorrowColourSource::new(id.clone(), aspect));
             bc.take_room(&self.room);
             bc.configure_project(project);
-            return;
+            return was_ll || !was_bc;
         }
         self.borrow_colour = None;
         self.take_light(LightSettings::read(project, &self.source_id));
+        let mut shaped_changed = false;
         if let Some(shaped) = &mut self.shaped {
+            let was_stale = shaped.is_stale();
             shaped.set_outline(outline_of(project, &self.source_id));
             shaped.set_project_night(project_night(project));
             // A surface says its shape itself; an ambient piece's is read here.
             if self.aspect.is_none() {
                 shaped.set_aspect(crate::shape::piece_aspect(project, &self.source_id));
             }
+            shaped_changed = shaped.is_stale() && !was_stale;
         }
+        was_ll
+            || was_bc
+            || self.has_light != was_has_light
+            || self.settings != was_settings
+            || shaped_changed
     }
 
     fn set_light_room(&mut self, room: LightRoom) {

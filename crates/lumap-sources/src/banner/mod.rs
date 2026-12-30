@@ -130,6 +130,7 @@ impl Look {
 }
 
 struct Showing {
+    notice: Notice,
     strip: Strip,
     started: f64,
     /// When it first came, for a GIF's clock and the head's pulse (which carry on over passes).
@@ -231,6 +232,7 @@ impl FrameSource for BannerSource {
             if let Some(n) = self.waiting.pop_front() {
                 self.showing = Some(Showing {
                     strip: lay_out(fonts, &self.look, &n),
+                    notice: n,
                     started: t,
                     born: t,
                     passes_left: self.look.passes.max(1),
@@ -288,10 +290,27 @@ impl FrameSource for BannerSource {
     }
     fn configure(&mut self, kind: &SourceKind) {
         if let Some(look) = Look::of(kind) {
-            if look.width() != self.look.width() {
+            let prev = self.look;
+            if look.width() != prev.width() {
                 self.empty = empty(look.width());
             }
+            let layout_changed = look.color != prev.color
+                || look.images != prev.images
+                || look.picture != prev.picture
+                || look.banner != prev.banner;
+            let passes_changed = look.passes != prev.passes;
             self.look = look;
+            if let Some(s) = &mut self.showing {
+                if layout_changed {
+                    if let Some(fonts) = &self.fonts {
+                        s.strip = lay_out(fonts, &self.look, &s.notice);
+                    }
+                }
+                if passes_changed {
+                    let target = self.look.passes.max(1);
+                    s.passes_left = target.saturating_sub(s.pass).max(1);
+                }
+            }
         }
     }
 }

@@ -82,6 +82,8 @@ pub fn policy(ui: &mut egui::Ui, state: &mut PanelState, name: &str) {
 /// The recording's pill, wherever one is shown: the time of the film, and what is wrong with it
 /// in the warning tone, with what helps in its tip.
 pub fn pill(ui: &mut egui::Ui, view: &View) {
+    const PAD: egui::Vec2 = egui::Vec2::new(9.0, 3.0);
+    const MIN_W: f32 = 86.0;
     let Some(text) = view.pill() else {
         return;
     };
@@ -90,7 +92,45 @@ pub fn pill(ui: &mut egui::Ui, view: &View) {
     } else {
         crate::theme::PillTone::Live
     };
-    let shown = crate::theme::pill_tone(ui, &text, tone);
+    let (fg, bg, line) = match tone {
+        crate::theme::PillTone::Warning => (
+            crate::theme::WARNING,
+            crate::theme::WARNING.linear_multiply(0.14),
+            crate::theme::WARNING,
+        ),
+        _ => (
+            crate::theme::LIVE,
+            crate::theme::LIVE.linear_multiply(0.18),
+            crate::theme::LIVE,
+        ),
+    };
+    let words = egui::WidgetText::from(crate::theme::mono_small(&text).color(fg));
+    let galley = words.into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Small,
+    );
+    let size = egui::vec2(
+        (galley.size().x + 2.0 * PAD.x).max(MIN_W),
+        galley.size().y + 2.0 * PAD.y,
+    );
+    let (rect, shown) = ui.allocate_exact_size(size, egui::Sense::hover());
+    shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(crate::theme::TOKENS.radius_pill),
+            bg,
+            egui::Stroke::new(1.0, line),
+            egui::StrokeKind::Inside,
+        );
+        let pos = egui::pos2(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter().galley(pos, galley, fg);
+    }
     if let Some(why) = view.warning() {
         shown.on_hover_text(why);
     }

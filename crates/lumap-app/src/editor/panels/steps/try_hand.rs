@@ -173,8 +173,18 @@ pub fn for_signs(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
         if matches!(news.sight, HandSight::Missing(_)) {
             ui.colored_label(crate::theme::LIVE, news.sight.words());
             ui.label(RichText::new("Zones work without them.").weak().small());
-        } else if news.wanted && news.sight != HandSight::Seen {
-            ui.label(RichText::new(news.sight.words()).weak().small());
+        } else if news.wanted {
+            let min_h = ui.text_style_height(&egui::TextStyle::Small);
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), min_h),
+                egui::Layout::left_to_right(egui::Align::Min),
+                |ui| {
+                    ui.set_min_height(min_h);
+                    if news.sight != HandSight::Seen {
+                        ui.label(RichText::new(news.sight.words()).weak().small());
+                    }
+                },
+            );
         }
     }
     let camera = &editor.project.camera;
@@ -377,7 +387,15 @@ fn sign_words(sign: Option<SignNow>, almost: Option<AlmostSign>) -> String {
 /// The camera's picture with the hand's points on it.
 fn picture(ui: &mut egui::Ui, hand: &mut TryHand, news: Option<&HandNews>) {
     let frame = news.and_then(|n| n.frame.as_ref());
-    let shape = frame.map_or(9.0 / 16.0, |f| f.height as f32 / f.width.max(1) as f32);
+    let shape = frame.map_or_else(
+        || {
+            hand.picture.as_ref().map_or(9.0 / 16.0, |(_, tex)| {
+                let s = tex.size_vec2();
+                s.y / s.x.max(1.0)
+            })
+        },
+        |f| f.height as f32 / f.width.max(1) as f32,
+    );
     let width = ui.available_width();
     // A phone held upright sends a tall picture: it is made to fit.
     let height = (width * shape).min(240.0);
@@ -387,7 +405,22 @@ fn picture(ui: &mut egui::Ui, hand: &mut TryHand, news: Option<&HandNews>) {
         egui::WidgetInfo::labeled(egui::Role::Image, true, "Your hand, as the camera sees it")
     });
     ui.painter().rect_filled(rect, 6.0, crate::theme::INK);
-    let (Some(news), Some(frame)) = (news, frame) else {
+    if let (Some(_news), Some(frame)) = (news, frame) {
+        let t = ui.input(|i| i.time);
+        if hand.picture.as_ref().is_none_or(|(at, _)| t - *at >= 0.05) {
+            let image =
+                crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
+            let options = egui::TextureOptions::LINEAR;
+            if let Some((at, texture)) = &mut hand.picture {
+                texture.set(image, options);
+                *at = t;
+            } else {
+                let texture = ui.ctx().load_texture("try-hand", image, options);
+                hand.picture = Some((t, texture));
+            }
+        }
+    }
+    let Some((_, texture)) = &hand.picture else {
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
@@ -397,36 +430,17 @@ fn picture(ui: &mut egui::Ui, hand: &mut TryHand, news: Option<&HandNews>) {
         );
         return;
     };
-    let t = ui.input(|i| i.time);
-    if hand.picture.as_ref().is_none_or(|(at, _)| t - *at >= 0.05) {
-        let image =
-            crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
-        let options = egui::TextureOptions::LINEAR;
-        if let Some((at, texture)) = &mut hand.picture {
-            texture.set(image, options);
-            *at = t;
-        } else {
-            let texture = ui.ctx().load_texture("try-hand", image, options);
-            hand.picture = Some((t, texture));
-        }
-    }
-    let Some((_, texture)) = &hand.picture else {
-        return;
-    };
-    let (left, right) = if news.mirrored {
-        (1.0, 0.0)
-    } else {
-        (0.0, 1.0)
-    };
+    let mirrored = news.is_some_and(|n| n.mirrored);
+    let (left, right) = if mirrored { (1.0, 0.0) } else { (0.0, 1.0) };
     ui.painter().image(
         texture.id(),
         rect,
         egui::Rect::from_min_max(egui::pos2(left, 0.0), egui::pos2(right, 1.0)),
         egui::Color32::WHITE,
     );
-    if let Some(seen) = &news.seen {
+    if let Some(seen) = news.and_then(|n| n.seen.as_ref()) {
         // No fist wipes anything here.
-        let marks = hand.marks(seen, news.mirrored, None);
+        let marks = hand.marks(seen, mirrored, None);
         paint_hands(&ui.painter_at(rect), rect, seen, &marks);
     }
 }

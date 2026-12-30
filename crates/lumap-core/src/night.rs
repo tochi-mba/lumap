@@ -60,10 +60,10 @@ fn default_end_hour() -> u8 {
     7
 }
 fn default_warmth() -> f32 {
-    0.75
+    0.45
 }
 fn default_max_luma() -> f32 {
-    0.55
+    0.72
 }
 fn default_ramp_minutes() -> u32 {
     DEFAULT_RAMP_MINUTES

@@ -533,16 +533,42 @@ impl LumapApp {
     )]
     pub(super) fn stream_game_vision_impl(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.camera_plays_game() && w > 0.0 {
+        if self.editor.camera_plays_game() {
             let cam = self.vision.as_ref().map(|v| v.camera().to_string());
             let when = seen.at.unwrap_or_else(Instant::now);
-            if let Some(hand) = lumap_vision::pointer::main_hand(&seen.hands) {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
-                self.editor.camera_points(at, when);
-            } else if let Some((pos, _)) = seen.spot {
-                let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
-                self.editor.camera_sees_light(at, when);
+            let depth_pt = seen
+                .depth
+                .active
+                .then(|| {
+                    seen.depth
+                        .touches
+                        .iter()
+                        .find(|t| t.touching)
+                        .map(|t| [t.x, t.y])
+                        .or_else(|| {
+                            seen.depth
+                                .hands
+                                .iter()
+                                .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+                                .map(|bh| [bh.x, bh.y])
+                        })
+                })
+                .flatten();
+            if w > 0.0 {
+                if let Some(hand) = lumap_vision::pointer::main_hand(&seen.hands) {
+                    let tip = lumap_vision::gestures::pinch_point(hand);
+                    let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
+                    self.editor.camera_points(at, when);
+                } else if let Some([dx, dy]) = depth_pt {
+                    let tip = Vec2::new(f64::from(dx) * w, f64::from(dy) * h);
+                    let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
+                    self.editor.camera_points(at, when);
+                } else if let Some((pos, _)) = seen.spot {
+                    let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
+                    self.editor.camera_sees_light(at, when);
+                }
+            } else if let Some([dx, dy]) = depth_pt {
+                self.editor.camera_points([dx, dy], when);
             }
         }
         if !self.ensure_game_osc(true) {

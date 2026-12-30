@@ -346,14 +346,29 @@ impl LumapApp {
         if self.live.camera_busy {
             return CameraHandsState::Off;
         }
+        let kinect = self.current_kinect_hands_state();
         let camera = self.camera_device();
         if camera.is_none_or(|d| unasked(&self.camera, &d)) {
-            return CameraHandsState::Missing;
+            return if kinect.1 {
+                CameraHandsState::Ready
+            } else {
+                CameraHandsState::Missing
+            };
         }
-        if super::panels::steps::room::hands_missing().is_some() {
+        if super::panels::steps::room::hands_missing().is_some() && !kinect.0 {
             return CameraHandsState::Unsupported;
         }
         CameraHandsState::Ready
+    }
+
+    /// Returns `(depth_active, has_active_hands)` across vision and standalone Kinect ingest.
+    fn current_kinect_hands_state(&self) -> (bool, bool) {
+        let vision_depth = self.panels.seen.as_ref().map(|s| &s.depth);
+        let standalone = self.live.kinect.latest_report();
+        let active = vision_depth.is_some_and(|d| d.active) || standalone.active;
+        let has_hands = vision_depth.is_some_and(|d| d.active && !d.hands.is_empty())
+            || (standalone.active && !standalone.hands.is_empty());
+        (active, has_hands)
     }
 
     /// Lets go of what the hands of cameras that are not watched any more held.
@@ -476,10 +491,20 @@ impl LumapApp {
         if self.editor.hands.off {
             return HandSight::Off;
         }
-        if let Some(why) = self.panels.try_hand.missing(now) {
-            return HandSight::Missing(why);
+        let (kinect_active, kinect_hands) = self.current_kinect_hands_state();
+        let seen_kinect = seen.is_some_and(|s| s.depth.active);
+        let seen_kinect_hands = seen.is_some_and(|s| s.depth.active && !s.depth.hands.is_empty());
+        let bypass_missing = kinect_active || seen_kinect;
+        let has_depth_hands = kinect_hands || seen_kinect_hands;
+        if !bypass_missing {
+            if let Some(why) = self.panels.try_hand.missing(now) {
+                return HandSight::Missing(why);
+            }
         }
         if let Some(seen) = seen {
+            if seen_kinect_hands || (has_depth_hands && seen.hands.is_empty()) {
+                return HandSight::Seen;
+            }
             return HandSight::of(seen, now, behind);
         }
         if self.optical_scan_active() || self.live.camera_busy {
@@ -487,7 +512,11 @@ impl LumapApp {
         }
         let camera = self.camera_device();
         if camera.is_none_or(|d| unasked(&self.camera, &d)) {
-            HandSight::NoCamera
+            if has_depth_hands {
+                HandSight::Seen
+            } else {
+                HandSight::NoCamera
+            }
         } else {
             HandSight::Starting
         }

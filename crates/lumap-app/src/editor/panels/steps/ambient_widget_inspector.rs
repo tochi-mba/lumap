@@ -68,8 +68,11 @@ pub fn widget_controls(
     if changed {
         apply_widget(editor, id, cfg, next, discrete);
     }
-    finish_drag(editor, &col_r);
-    colour_menu(&col_r, editor, id);
+    if let Some(col_r) = &col_r {
+        finish_drag(editor, col_r);
+        colour_menu(col_r, editor, id);
+    }
+    super::ambient_inspectors::style_pack_tint_note(ui, editor);
     super::text_places_ui::offer(ui, editor, id, 36);
     super::ambient_inspectors::people_policy_controls(ui, editor, id, state);
 }
@@ -81,7 +84,7 @@ fn widget_basic_fields(
     discrete: &mut bool,
     state: &mut PanelState,
     w: f32,
-) -> (bool, egui::Response) {
+) -> (bool, Option<egui::Response>) {
     use lumap_core::project::WidgetStyle;
     let mut changed = false;
     egui::ComboBox::from_label("Widget kind")
@@ -121,6 +124,49 @@ fn widget_basic_fields(
             *discrete = true;
         }
     });
+    changed |= widget_text_field(ui, id, next, discrete, state, w);
+    if ui
+        .checkbox(&mut next.wide, "Wide widget layout")
+        .on_hover_text(format!(
+            "Draws the widget wide while no surface shows it. On a surface it always takes that \
+             surface's shape. OSC: /source/{id}/wide"
+        ))
+        .changed()
+    {
+        changed = true;
+        *discrete = true;
+    }
+    let col_r = if next.kind == WidgetKind::PhotoFrame {
+        None
+    } else {
+        let r = ui
+            .horizontal(|ui| {
+                let lbl = ui.label("Accent colour");
+                ui.color_edit_button_rgba_unmultiplied(&mut next.color)
+                    .labelled_by(lbl.id)
+            })
+            .inner;
+        changed |= r.changed();
+        Some(r)
+    };
+    (changed, col_r)
+}
+
+fn widget_text_field(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    w: f32,
+) -> bool {
+    if matches!(
+        next.kind,
+        WidgetKind::MoonSun | WidgetKind::PhotoFrame | WidgetKind::SystemHud
+    ) {
+        return false;
+    }
+    let mut changed = false;
     let lbl = ui.label("Text");
     let (r, done) = draft_area(
         ui,
@@ -137,26 +183,21 @@ fn widget_basic_fields(
         changed = true;
         *discrete = true;
     }
-    if ui
-        .checkbox(&mut next.wide, "Wide widget layout")
-        .on_hover_text(format!(
-            "Draws the widget wide while no surface shows it. On a surface it always takes that \
-             surface's shape. OSC: /source/{id}/wide"
-        ))
-        .changed()
-    {
-        changed = true;
-        *discrete = true;
+    let note = if !next.path.trim().is_empty()
+        && matches!(
+            next.kind,
+            WidgetKind::TodoList | WidgetKind::DayAgenda | WidgetKind::KineticType
+        ) {
+        Some("File text overrides the Text box above.")
+    } else if next.kind == WidgetKind::WeatherLocal && next.allow_internet {
+        Some("Live weather overrides the Text box above.")
+    } else {
+        None
+    };
+    if let Some(msg) = note {
+        ui.label(egui::RichText::new(msg).small().color(crate::theme::MUTED));
     }
-    let col_r = ui
-        .horizontal(|ui| {
-            let lbl = ui.label("Accent colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
-                .labelled_by(lbl.id)
-        })
-        .inner;
-    changed |= col_r.changed();
-    (changed, col_r)
+    changed
 }
 
 /// Shows which surface(s) display this widget and offers an explicit menu to share the same

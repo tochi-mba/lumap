@@ -181,6 +181,8 @@ impl Editor {
         }
         self.drop_autosave();
         self.dirty = false;
+        self.last_autosaved_project = None;
+        self.pending_autosave_project = None;
         let old_fb = self.autosave.fallback_path().map(Path::to_path_buf);
         let recovered = self.autosave.mark_recovered(Instant::now());
         if let Some(fb) = old_fb.filter(|p| p.is_file() && self.wrote_autosave(p)) {
@@ -407,6 +409,12 @@ impl Editor {
         {
             return false;
         }
+        if !self.autosave.is_failing()
+            && self.last_autosaved_project.as_ref() == Some(&self.project)
+        {
+            self.autosave.mark_queued(now);
+            return false;
+        }
         match self.write_autosave(now) {
             Ok(queued) => queued,
             Err(e) => {
@@ -520,6 +528,7 @@ impl Editor {
         if self.autosaved.is_none() {
             self.autosaved = Some(auto.clone());
         }
+        self.pending_autosave_project = Some(self.project.clone());
         self.autosave.mark_queued(now);
         self.disk_writer
             .enqueue(crate::disk_writer::WriteJob::Autosave(
@@ -757,6 +766,8 @@ impl Editor {
                 // What named the scans made before is gone with the history: all are kept.
                 self.scans.forget_created();
                 self.dirty = true;
+                self.last_autosaved_project = None;
+                self.pending_autosave_project = None;
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();
                 // Still the only copy until it is saved, and this editor's from now on.
@@ -793,6 +804,8 @@ impl Editor {
     /// has written over since (see [`Self::wrote_autosave`]). Queued on the FIFO writer so a
     /// delete never overtakes a write before it.
     pub fn drop_autosave(&mut self) {
+        self.last_autosaved_project = None;
+        self.pending_autosave_project = None;
         if let Some(auto) = self.autosaved.take() {
             if self.recovery.as_ref() != Some(&auto) {
                 let expected = self

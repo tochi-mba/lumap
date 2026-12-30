@@ -248,6 +248,8 @@ pub struct Scanned<'a> {
     /// Camera lens bend, when measured: segments are straightened before fitting and merging,
     /// then projected back to raw camera coordinates for `RoomFeature::seen`.
     pub lens: Option<&'a LensDistortion>,
+    /// Optional analysed metric 3D depth map aligned to the camera frame.
+    pub metric_depth: Option<&'a crate::metric_depth::MetricDepthAnalysis>,
 }
 
 /// The most edges offered first, and the most behind them.

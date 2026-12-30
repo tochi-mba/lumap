@@ -88,9 +88,13 @@ impl Editor {
         self.sync_companion_source();
         let out_id = self.companion_projector();
         let scan = out_id.as_deref().and_then(|id| self.scans.get(id));
+        let depth_clutter = seen
+            .filter(|s| s.depth.active)
+            .map(|s| s.depth.person_clutter_rects())
+            .unwrap_or_default();
         let expected_stamp = out_id.as_ref().map(|id| {
             let surfaces = self.companion_surface_shapes(id);
-            let cfg_hash = self.companion_map_hash(&surfaces);
+            let cfg_hash = self.companion_map_hash(&surfaces) ^ hash_clutter_rects(&depth_clutter);
             (
                 id.clone(),
                 scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
@@ -98,7 +102,11 @@ impl Editor {
             )
         });
         if self.companion.safe_map.is_none() || self.companion.map_stamp != expected_stamp {
-            self.rebuild_companion_safe_map();
+            if depth_clutter.is_empty() {
+                self.rebuild_companion_safe_map();
+            } else {
+                self.rebuild_companion_safe_map_with_depth(&depth_clutter, expected_stamp);
+            }
         }
 
         let hand_or_spot = self.tick_companion_camera(now_inst, now_secs, seen, scan.as_deref());
@@ -916,4 +924,70 @@ impl Editor {
             "Ask me to keep away from a pin, point at a place, or pin a note onto a surface.",
         ))
     }
+
+    fn rebuild_companion_safe_map_with_depth(
+        &mut self,
+        depth_clutter: &[[f32; 4]],
+        stamp: Option<(String, usize, u64)>,
+    ) {
+        let Some(out_id) = self.companion_projector() else {
+            self.companion.safe_map = None;
+            self.companion.safe_spots.clear();
+            return;
+        };
+        let surfaces = self.companion_surface_shapes(&out_id);
+        let scan = self.scans.get(&out_id);
+        let optics = scan.as_ref().map(|s| s.room_optics());
+        let mut clutter_rects: Vec<[f32; 4]> = scan
+            .as_ref()
+            .map(|s| {
+                s.features
+                    .iter()
+                    .filter(|f| f.keep_dark)
+                    .filter_map(|f| norm_outline_rect(&f.outline))
+                    .collect()
+            })
+            .unwrap_or_default();
+        clutter_rects.extend_from_slice(depth_clutter);
+        let proj_h = self
+            .project
+            .output(&out_id)
+            .map_or(1080, |o| o.height.max(1));
+        let effective_cfg = lumap_core::companion::CompanionConfig {
+            max_blur_px: SafeMap::blur_limit_for_output(&self.project.companion, proj_h),
+            ..self.project.companion.clone()
+        };
+        let blur = optics.as_ref().and_then(|opt| {
+            scan.as_ref().is_some_and(|s| s.sharp.width > 0).then_some((
+                opt.blur.width,
+                opt.blur.height,
+                opt.blur.px.as_slice(),
+            ))
+        });
+        let light = optics
+            .as_ref()
+            .map(|opt| (opt.blur.width, opt.blur.height, opt.light.as_slice()));
+        let map = SafeMap::build_shapes(&effective_cfg, &surfaces, blur, light, &clutter_rects);
+        let size = self.companion.screen_size;
+        self.companion.safe_spots = map.safe_spots(size, 6);
+        self.companion.safe_map = Some(map);
+        self.companion.map_stamp = stamp;
+        self.rebuild_companion_perches(&out_id);
+        self.companion.zones_json_cache = None;
+    }
+}
+
+fn hash_clutter_rects(rects: &[[f32; 4]]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    if rects.is_empty() {
+        return 0;
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    rects.len().hash(&mut h);
+    for r in rects {
+        for v in r {
+            v.to_bits().hash(&mut h);
+        }
+    }
+    h.finish()
 }

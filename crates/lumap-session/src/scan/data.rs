@@ -82,6 +82,14 @@ pub struct ScanData {
     pub views: HashMap<String, super::multicam::AuxScanView>,
     /// Compact 3x3 colour return measured at the end of the scan (`wall_return.bin`); `None` on older scans.
     pub gives_back: Option<lumap_vision::room_fields::wall_return::PackedWallReturn>,
+    /// Shared plane creases and step seams extracted from `facets::Planes`.
+    pub creases: Vec<lumap_vision::room_fields::Crease>,
+    /// Three-crease corners solved from intersecting plane creases.
+    pub plane_corners: Vec<[f32; 2]>,
+    /// Optional lossless metric 3D depth map captured alongside the scan.
+    pub metric_depth: Option<lumap_vision::metric_depth::MetricDepthMap>,
+    /// Analysed metric depth derivatives (`step_mask`, `crease_mask`, `foreground_mask`, `relief`).
+    pub metric_analysis: Option<lumap_vision::metric_depth::MetricDepthAnalysis>,
     /// Downscaled RGB camera photo (`<= 960 px` wide) captured during the scan, for real-wall simulation.
     pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
@@ -167,6 +175,9 @@ pub struct ScanInfo {
     /// Honest proven-score summary from the last alignment check (see `lumap_vision::proven_score`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proven: Option<lumap_vision::proven_score::ProvenRecord>,
+    /// Optional metadata for a Kinect metric depth snapshot stored in `depth_mm.png`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metric_depth: Option<super::light::MetricDepthInfo>,
 }
 
 #[path = "data_steady.rs"]
@@ -418,6 +429,7 @@ impl ScanData {
             response: None,
             steady: None,
             proven: None,
+            metric_depth: None,
         };
         Self::derive(RawScan {
             projector,
@@ -458,6 +470,8 @@ impl ScanData {
         let rule = stats.lens.and_then(|l| l.rule);
         let planes = lumap_vision::facets::Planes::find(&corr, lens.as_ref(), rule)
             .filter(|p| p.share >= super::planes_job::FALLBACK_SHARE);
+        let (creases, plane_corners) =
+            super::room_edges::extract_plane_creases(planes.as_ref(), &corr);
         let scene = find::Scene {
             photo: color,
             black: Some(&black),
@@ -483,8 +497,8 @@ impl ScanData {
         let stretch = stretches(&map, &found, wall.as_ref(), &corr, lens.as_ref());
         let lit = lumap_vision::framing::check(&white, &black).bounds;
         let unreached = unreached::compute(&white, &black, lit);
-        let camera_preview =
-            (color.width > 0 && color.height > 0).then(|| Arc::new(downscale_rgba(color, 960)));
+        let camera_preview = (color.width > 0 && color.height > 0)
+            .then(|| Arc::new(super::light::downscale_rgba(color, 960)));
         let mut data = Self {
             projector: projector.to_string(),
             folder,
@@ -510,6 +524,10 @@ impl ScanData {
             unreached,
             views: HashMap::new(),
             gives_back: None,
+            creases,
+            plane_corners,
+            metric_depth: None,
+            metric_analysis: None,
             camera_preview,
             optics_cache: std::sync::OnceLock::new(),
             shared_eyes: super::eyes::SharedEyes::default(),
@@ -711,6 +729,7 @@ impl ScanData {
         if let Some(gb) = &self.gives_back {
             super::wall_return_io::save(&self.folder, gb)?;
         }
+        super::light::save_metric_depth(&self.folder, self.metric_depth.as_ref())?;
         room_model_io::save_for_scan(self, keep.then_some(color))?;
         Ok(())
     }
@@ -779,6 +798,9 @@ impl ScanData {
         data.set_light(light);
         data.views = super::multicam::load_aux_views(folder);
         data.gives_back = super::wall_return_io::load(folder);
+        if let Some(d) = super::light::load_metric_depth(folder, data.stats.metric_depth.as_ref()) {
+            data.set_metric_depth(Some(d));
+        }
         room_model_io::load_into_scan(&data, Some(&color));
         Ok(data)
     }
@@ -823,6 +845,7 @@ impl ScanData {
         data.gives_back.clone_from(&self.gives_back);
         data.set_sharp(sharp);
         data.set_light(light);
+        data.set_metric_depth(self.metric_depth.clone());
         // What a person named keeps its name, whatever order it is found in now.
         super::names::carry(self, &data, color, |p| p);
         data.save(color)?;
@@ -958,21 +981,6 @@ impl ScanData {
             rgba: self.photo.data.clone(),
         }
     }
-}
-
-fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
-    let sw = src.width.max(1);
-    let sh = src.height.max(1);
-    if sw <= max_w {
-        return src.clone();
-    }
-    let dw = max_w.max(1);
-    let dh = ((u64::from(dw) * u64::from(sh)) / u64::from(sw)).max(1) as u32;
-    Rgba::from_fn(dw, dh, |x, y| {
-        let sx = ((u64::from(x) * u64::from(sw)) / u64::from(dw)) as u32;
-        let sy = ((u64::from(y) * u64::from(sh)) / u64::from(dh)) as u32;
-        src.get(sx.min(sw - 1), sy.min(sh - 1))
-    })
 }
 
 pub use super::store::{Coarse, ScanStore};

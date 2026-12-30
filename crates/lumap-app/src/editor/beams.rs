@@ -106,6 +106,47 @@ impl LumapApp {
         )
     }
 
+    /// Builds a projector-space Kinect beam raster for `projector`, warping through the scan eye
+    /// when calibrated and falling back to raw `beam_dimming_bytes` only when unscanned.
+    /// Returns `(raster, depth_sees_empty)`.
+    fn kinect_beam_for_projector(
+        &self,
+        depth: &lumap_vision::depth_input::DepthReport,
+        projector: &str,
+    ) -> Option<(BeamRaster, bool)> {
+        if !depth.active {
+            return None;
+        }
+        let mask = depth.mask.as_deref()?;
+        if let Some(scan) = self.editor.scans.get(projector) {
+            let main_cam = self.editor.project.camera.main_camera();
+            let eye = self
+                .vision
+                .as_ref()
+                .and_then(|v| scan.eye(v.camera()))
+                .or_else(|| scan.eye(&main_cam))
+                .or_else(|| scan.eye(""));
+            if let Some(eye) = eye.filter(|e| {
+                e.corr.cam_w > 0 && e.corr.cam_h > 0 && e.map.proj_w > 0 && e.map.proj_h > 0
+            }) {
+                let cam_gray = mask.to_gray(eye.corr.cam_w, eye.corr.cam_h);
+                let (pw, ph) = (f64::from(eye.map.proj_w), f64::from(eye.map.proj_h));
+                let (rw, rh) = (f64::from(RASTER.0), f64::from(RASTER.1));
+                let warped =
+                    lumap_vision::shadow::to_projector(&cam_gray, RASTER.0, RASTER.1, &|pt| {
+                        eye.map
+                            .sample(lumap_core::geom::Vec2::new(pt.x / rw * pw, pt.y / rh * ph))
+                    });
+                let dilated = dilate_mask(&warped.data, RASTER.0 as usize, RASTER.1 as usize, 3);
+                let empty = !dilated.iter().any(|&v| v > 0);
+                return BeamRaster::new(RASTER.0, RASTER.1, dilated).map(|r| (r, empty));
+            }
+        }
+        let bytes = depth.beam_dimming_bytes(RASTER.0, RASTER.1)?;
+        let empty = !bytes.iter().any(|&v| v > 0);
+        BeamRaster::new(RASTER.0, RASTER.1, bytes).map(|r| (r, empty))
+    }
+
     /// Works out what every projector may light now, from what its side cameras last saw.
     ///
     /// While lumap itself measures the room (a scan, a position check) the projectors show test
@@ -158,6 +199,14 @@ impl LumapApp {
             .beams
             .ramps
             .retain(|p, _| projectors.iter().any(|id| id == p));
+        let depth_report = self.current_depth_report();
+        let depth_beams: HashMap<String, (BeamRaster, bool)> = projectors
+            .iter()
+            .filter_map(|p| {
+                self.kinect_beam_for_projector(&depth_report, p)
+                    .map(|kb| (p.clone(), kb))
+            })
+            .collect();
         let mut wanted_by_proj: HashMap<String, BeamRaster> = HashMap::new();
         let mut hold_by_proj: HashMap<String, Option<Vec<bool>>> = HashMap::new();
         let mut climb_by_proj: HashMap<String, f64> = HashMap::new();
@@ -208,7 +257,9 @@ impl LumapApp {
             let mut sees = Vec::new();
             let mut slot_lost = false;
             for projector in &projectors {
-                let outcome = self.judge_beam(slot, projector, now);
+                let depth_confirms_empty =
+                    depth_beams.get(projector).is_some_and(|(_, empty)| *empty);
+                let outcome = self.judge_beam(slot, projector, depth_confirms_empty, now);
                 if outcome.lost {
                     slot_lost = true;
                 }
@@ -258,14 +309,9 @@ impl LumapApp {
         }
 
         // Merge active Kinect depth silhouette into dark-room beam protection for every projector.
-        let kinect_beam = self
-            .current_depth_report()
-            .beam_dimming_bytes(RASTER.0, RASTER.1)
-            .and_then(|bytes| BeamRaster::new(RASTER.0, RASTER.1, bytes));
-        if let Some(kb) = &kinect_beam {
-            let person_in_depth = kb.data.iter().any(|&v| v > 0);
-            for projector in &projectors {
-                if person_in_depth {
+        if !depth_beams.is_empty() {
+            for (projector, (kb, empty)) in &depth_beams {
+                if !empty {
                     self.live
                         .beams
                         .last_seen_person
@@ -495,7 +541,13 @@ impl LumapApp {
     /// Decides what `slot`'s camera lets `projector` light now and says it in words for the
     /// camera's card.
     #[allow(clippy::too_many_lines)]
-    fn judge_beam(&mut self, slot: &CameraSlot, projector: &str, now: Instant) -> BeamOutcome {
+    fn judge_beam(
+        &mut self,
+        slot: &CameraSlot,
+        projector: &str,
+        depth_confirms_empty: bool,
+        now: Instant,
+    ) -> BeamOutcome {
         let scan = self.editor.scans.get(projector);
         let key = slot.hub_key();
         let is_main = slot.role == CameraRole::Main;
@@ -547,9 +599,30 @@ impl LumapApp {
                                 .last_seen_person
                                 .insert(projector.to_string(), now);
                         }
+                        let cleared_by_depth = depth_confirms_empty
+                            && !person_seen
+                            && !very_close
+                            && raster.data.contains(&lumap_session::beam::DIM_30)
+                            && raster
+                                .data
+                                .iter()
+                                .all(|&v| v == CLEAR || v == lumap_session::beam::DIM_30);
+                        let raster = if cleared_by_depth {
+                            Arc::new(BeamRaster {
+                                width: raster.width,
+                                height: raster.height,
+                                data: vec![CLEAR; raster.data.len()],
+                            })
+                        } else {
+                            raster
+                        };
                         let note = if very_close {
                             format!(
                                 "{projector} is dimmed to 10 % (very close): {share} of its picture is watched."
+                            )
+                        } else if cleared_by_depth {
+                            format!(
+                                "{projector} is clear (Kinect depth confirms empty dark room): {share} of its picture is watched."
                             )
                         } else if raster.data.iter().all(|v| *v == CLEAR) {
                             format!("{projector} is clear: {share} of its picture is watched.")
@@ -701,4 +774,23 @@ struct BeamOutcome {
     hard_dark: bool,
     had_raster: bool,
     lost: bool,
+}
+
+fn dilate_mask(src: &[u8], w: usize, h: usize, grow_px: usize) -> Vec<u8> {
+    let mut out = vec![0u8; w.saturating_mul(h)];
+    if src.len() != out.len() || w == 0 || h == 0 {
+        return out;
+    }
+    for y in 0..h {
+        for x in 0..w {
+            if src[y * w + x] == 0 {
+                continue;
+            }
+            for yy in y.saturating_sub(grow_px)..=(y + grow_px).min(h - 1) {
+                let row = yy * w;
+                out[row + x.saturating_sub(grow_px)..=row + (x + grow_px).min(w - 1)].fill(255);
+            }
+        }
+    }
+    out
 }

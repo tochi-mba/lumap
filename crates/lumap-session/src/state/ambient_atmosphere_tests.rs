@@ -594,3 +594,167 @@ fn warm_room_places_by_part_skipping_switch_and_hidden() {
         .iter()
         .all(|q| q.surface != "light_switch" && q.surface != "hidden_wall"));
 }
+
+#[test]
+fn scan_measured_surface_cards_drive_assignment_and_never_force_light_adapt() {
+    use lumap_core::autoshow::SurfacePart;
+    use std::collections::BTreeMap;
+
+    let mut p = demo_project();
+    p.ambient.adapt_to_room_light = false;
+    let first = p.surfaces[0].id.clone();
+    let second = p.surfaces[1].id.clone();
+    let mut cards = lumap_core::autoshow::surface_cards(&p);
+    for c in &mut cards {
+        if c.id == first {
+            c.flat = Some(0.15);
+            c.gives_back = Some(0.2);
+            c.sharp = Some(0.4);
+        } else if c.id == second {
+            c.flat = Some(0.98);
+            c.gives_back = Some(0.92);
+            c.sharp = Some(0.9);
+        }
+    }
+    let parts = BTreeMap::from([
+        (first.clone(), SurfacePart::ReadingPlace),
+        (second.clone(), SurfacePart::ReadingPlace),
+    ]);
+    let made = lay_atmosphere_with_cards_and_parts(
+        &mut p,
+        AmbientPreset::CalmNight,
+        &flat,
+        When::default(),
+        &cards,
+        &parts,
+    );
+    assert!(made >= 2);
+    assert_eq!(p.ambient.pieces[0].surface, second);
+    assert!(!p.ambient.adapt_to_room_light);
+    assert_eq!(p.ambient.level, 0.72);
+}
+
+#[test]
+fn widgets_dodge_unreached_tvs_keep_dark_clutter_and_ledges() {
+    use lumap_core::warp::{Quad, WarpKind};
+    use lumap_vision::room_features::{FeatureKind, RoomFeature};
+    use lumap_vision::Gray;
+
+    let mut e = one_surface_room();
+    let proj_id = e.project.surfaces[0].output.clone();
+    let mut scan = crate::scan::leaning_scan(&proj_id);
+    e.project.surfaces[0].warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ],
+    });
+    // Mark right half of the unreached mask (TV) dark, plus a keep-dark feature and sure ledge.
+    let (mw, mh) = (scan.map.cam_w.max(8), scan.map.cam_h.max(8));
+    scan.unreached.mask = Gray::from_fn(mw, mh, |x, _| if x > mw / 2 { 255 } else { 0 });
+    scan.features.push(RoomFeature::from_outline(
+        "clutter-1",
+        FeatureKind::Clutter,
+        vec![
+            Vec2::new(0.55, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 0.6),
+            Vec2::new(0.55, 0.6),
+        ],
+    ));
+    if let Some(f) = scan.features.last_mut() {
+        f.keep_dark = true;
+    }
+    scan.features.push(RoomFeature::from_outline(
+        "ledge-1",
+        FeatureKind::Ledge,
+        vec![
+            Vec2::new(0.4, 0.45),
+            Vec2::new(1.0, 0.45),
+            Vec2::new(1.0, 0.55),
+            Vec2::new(0.4, 0.55),
+        ],
+    ));
+    e.scans.put(scan);
+    let sharp = e.surface_sharpness();
+    let wall_id = e.project.surfaces[0].id.clone();
+    let grid = sharp.get(&wall_id).unwrap();
+    // Obstacle cell inside the clutter box must be hard-blocked at 0.0, not SOFT.
+    assert_eq!(grid.at(Vec2::new(0.8, 0.3)), 0.0);
+    assert_eq!(grid.at(Vec2::new(0.7, 0.5)), 0.0);
+    let want = lumap_core::ambient::zones::Want {
+        w: 0.2,
+        h: 0.2,
+        anchor: Vec2::new(0.8, 0.3),
+    };
+    let placed = lumap_core::ambient::zones::place(want, &[], grid).unwrap();
+    assert!(placed.centre().x < 0.55, "dodged blocked zone: {placed:?}");
+}
+
+#[test]
+fn scanned_rooms_attach_aligned_room_fx_layers_while_unscanned_fallback_cleanly() {
+    let mut p = one_surface_room().project;
+    let proj_id = p.surfaces[0].output.clone();
+    p.surfaces[0].warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad {
+        corners: [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.9, 0.15),
+            Vec2::new(0.85, 0.9),
+            Vec2::new(0.12, 0.88),
+        ],
+    });
+    lay_atmosphere(&mut p, AmbientPreset::WarmRoom, &flat);
+    attach_room_fx_layers(
+        &mut p,
+        AmbientPreset::WarmRoom,
+        When::default(),
+        &HashSet::new(),
+    );
+    assert!(p.ambient.pieces[0]
+        .layers
+        .iter()
+        .all(|l| l.id != ROOM_FX_LAYER));
+
+    let ready = HashSet::from([proj_id.clone()]);
+    attach_room_fx_layers(&mut p, AmbientPreset::WarmRoom, When::default(), &ready);
+    let fx_layer = p.ambient.pieces[0]
+        .layers
+        .iter()
+        .find(|l| l.id == ROOM_FX_LAYER)
+        .unwrap();
+    assert_eq!(fx_layer.blend_mode, BlendMode::Screen);
+    let fx_src = p.source(&fx_layer.source).unwrap();
+    assert!(matches!(
+        &fx_src.kind,
+        SourceKind::Room {
+            projector,
+            effect: lumap_core::project::RoomEffect::Lanterns,
+            tuning,
+            ..
+        } if projector == &proj_id && tuning.respect_clutter
+    ));
+    let built = p.with_ambient(1.0);
+    let built_fx = built
+        .surfaces
+        .iter()
+        .find(|s| s.id.ends_with(&format!("-layer-{ROOM_FX_LAYER}")))
+        .unwrap();
+    assert_eq!(
+        built_fx.source_quad,
+        Some(p.surfaces[0].warp.outer_corners())
+    );
+}
+
+#[test]
+fn pale_walls_keep_widget_primary_bright() {
+    let pale = lumap_core::style_pack::RoomColour::from_rgb([0.9, 0.88, 0.82]);
+    let resolved = lumap_core::style_pack::PackStyle::resolve(StylePack::Minimal, Some(pale));
+    let l = lumap_core::style_pack::srgb_to_oklab([
+        resolved.primary[0],
+        resolved.primary[1],
+        resolved.primary[2],
+    ])[0];
+    assert!(l >= 0.80, "pale wall darkened primary to {l}");
+}

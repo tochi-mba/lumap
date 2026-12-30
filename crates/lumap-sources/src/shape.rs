@@ -157,11 +157,33 @@ pub(crate) fn largest_showing<'a>(
     project: &'a Project,
     source: &str,
 ) -> Option<(&'a Surface, f64)> {
-    project
+    let direct = project
         .surfaces
         .iter()
         .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
-        .filter_map(|surface| shape_of(project, surface).map(|shape| (surface, shape)))
+        .filter_map(|surface| shape_of(project, surface).map(|shape| (surface, shape)));
+    let ambient = project
+        .ambient
+        .pieces
+        .iter()
+        .filter(|piece| piece.source == source)
+        .filter_map(|piece| {
+            let surface = project.surface(&piece.surface)?;
+            if takes_a_slanted_part(surface) {
+                return None;
+            }
+            let (wide, tall) = size_of(project, surface)?;
+            let (zw, zh) = piece.zone.map_or((1.0, 1.0), |z| (z.w, z.h));
+            let (pw, ph) = (wide * zw, tall * zh);
+            let sound = |v: f64| v.is_finite() && v > 0.0;
+            if !sound(pw) || !sound(ph) || !sound(pw / ph) {
+                return None;
+            }
+            let area = pw * ph * surface.crop.w * surface.crop.h;
+            Some((surface, (area, pw / ph)))
+        });
+    direct
+        .chain(ambient)
         .max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
         .map(|(surface, (_, aspect))| (surface, aspect))
 }
@@ -179,7 +201,7 @@ pub fn chosen_fit(project: &Project, source: &str) -> Option<FitMode> {
 /// The place the source `source` is shown in: that of the largest surface that shows it (see
 /// [`shown_aspect`]).
 pub fn shown_place(project: &Project, source: &str) -> Option<ShownPlace> {
-    project
+    let direct = project
         .surfaces
         .iter()
         .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
@@ -191,7 +213,33 @@ pub fn shown_place(project: &Project, source: &str) -> Option<ShownPlace> {
                 short: wide.min(tall),
             };
             Some((area, place))
-        })
+        });
+    let ambient = project
+        .ambient
+        .pieces
+        .iter()
+        .filter(|piece| piece.source == source)
+        .filter_map(|piece| {
+            let surface = project.surface(&piece.surface)?;
+            if takes_a_slanted_part(surface) {
+                return None;
+            }
+            let (wide, tall) = size_of(project, surface)?;
+            let (zw, zh) = piece.zone.map_or((1.0, 1.0), |z| (z.w, z.h));
+            let (pw, ph) = (wide * zw, tall * zh);
+            let sound = |v: f64| v.is_finite() && v > 0.0;
+            if !sound(pw) || !sound(ph) || !sound(pw / ph) {
+                return None;
+            }
+            let area = pw * ph * surface.crop.w * surface.crop.h;
+            let place = ShownPlace {
+                aspect: pw / ph,
+                short: pw.min(ph),
+            };
+            Some((area, place))
+        });
+    direct
+        .chain(ambient)
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, place)| place)
 }

@@ -616,7 +616,62 @@ namespace LumapKinectBridge
                 }
             }
 
-            Console.WriteLine("lumap-kinect-bridge self-test OK (LMDP v1 + LMCF v1 + TCP framing + OSC BE float).");
+            // 5. Verify DepthForeground adaptive background, speckle rejection, and closest hand blob.
+            const int dfW = 32;
+            const int dfH = 24;
+            ushort[] dfDepth = new ushort[dfW * dfH];
+            byte[] dfPlayer = new byte[dfW * dfH];
+            byte[] dfSil = new byte[dfW * dfH];
+            for (int i = 0; i < dfDepth.Length; i++)
+            {
+                dfDepth[i] = 3000;
+            }
+            DepthForeground df = new DepthForeground();
+            for (int f = 0; f < 15; f++)
+            {
+                df.BuildForegroundMask(dfDepth, dfPlayer, dfSil, dfW, dfH, 2.2f);
+            }
+            if (df.LastForegroundCount != 0)
+            {
+                Console.Error.WriteLine("self-test failed: expected 0 background fg pixels, got " + df.LastForegroundCount);
+                return 1;
+            }
+            // Add a 10x8 hand cluster at 1500 mm (x=10..19, y=8..15) and an isolated speck at (2, 2).
+            for (int y = 8; y < 16; y++)
+            {
+                for (int x = 10; x < 20; x++)
+                {
+                    dfDepth[y * dfW + x] = 1500;
+                }
+            }
+            dfDepth[2 * dfW + 2] = 1400;
+            df.BuildForegroundMask(dfDepth, dfPlayer, dfSil, dfW, dfH, 2.2f);
+            if (dfSil[2 * dfW + 2] != 0)
+            {
+                Console.Error.WriteLine("self-test failed: isolated speckle was not rejected");
+                return 1;
+            }
+            if (dfSil[12 * dfW + 15] != 255 || df.LastForegroundCount < 60)
+            {
+                Console.Error.WriteLine("self-test failed: foreground hand cluster missing");
+                return 1;
+            }
+            float bu, bv, bzM;
+            bool bPinch;
+            if (!df.FindClosestHandBlob(dfDepth, dfSil, dfW, dfH, 2.2f, out bu, out bv, out bzM, out bPinch))
+            {
+                Console.Error.WriteLine("self-test failed: closest hand blob not found");
+                return 1;
+            }
+            float expectedU = 14.5f / dfW;
+            float expectedV = 11.5f / dfH;
+            if (Math.Abs(bu - expectedU) > 0.02f || Math.Abs(bv - expectedV) > 0.02f || Math.Abs(bzM - 1.5f) > 0.02f || bPinch)
+            {
+                Console.Error.WriteLine("self-test failed: unexpected blob centroid/depth/pinch");
+                return 1;
+            }
+
+            Console.WriteLine("lumap-kinect-bridge self-test OK (LMDP v1 + LMCF v1 + TCP framing + OSC BE float + DepthForeground).");
             return 0;
         }
 

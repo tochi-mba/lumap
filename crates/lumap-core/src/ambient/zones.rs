@@ -275,6 +275,27 @@ impl Sharpness {
         }
         sum / 16.0
     }
+
+    /// True when any grid cell overlapped by `zone` is blocked (`<= 0.05`).
+    #[must_use]
+    pub fn has_blocked(&self, zone: Zone) -> bool {
+        let x0 = ((zone.x.clamp(0.0, 1.0) * self.cols as f64) as usize).min(self.cols - 1);
+        let x1 = ((zone.right().clamp(0.0, 1.0) * self.cols as f64).ceil() as usize)
+            .saturating_sub(1)
+            .clamp(x0, self.cols - 1);
+        let y0 = ((zone.y.clamp(0.0, 1.0) * self.rows as f64) as usize).min(self.rows - 1);
+        let y1 = ((zone.bottom().clamp(0.0, 1.0) * self.rows as f64).ceil() as usize)
+            .saturating_sub(1)
+            .clamp(y0, self.rows - 1);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if self.cells[y * self.cols + x] <= 0.05 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }
 
 /// A place asked for on a surface: its size in the surface's unit square and where its middle
@@ -317,7 +338,9 @@ const STEPS: u32 = 24;
 /// given up.
 const SHRINK: [f64; 5] = [1.0, 0.85, 0.7, 0.55, 0.4];
 /// What a wholly soft place costs, in the same unit as the distance from the anchor.
-const SOFT_COST: f64 = 0.6;
+const SOFT_COST: f64 = 1.8;
+/// Strong penalty for any candidate zone overlapping a blocked (`<= 0.05`) obstacle cell.
+const BLOCKED_COST: f64 = 100.0;
 
 /// Finds room for one zone: clear of every zone in `taken` by [`GAP`], inside the surface, as
 /// near its anchor and as sharp as can be had. `None` when the surface is full.
@@ -342,7 +365,12 @@ pub fn place(want: Want, taken: &[Zone], sharp: &Sharpness) -> Option<Zone> {
                 continue;
             }
             let away = (zone.centre() - want.anchor).length();
-            let cost = away + SOFT_COST * (1.0 - sharp.over(zone));
+            let blocked = if sharp.has_blocked(zone) {
+                BLOCKED_COST
+            } else {
+                0.0
+            };
+            let cost = away + SOFT_COST * (1.0 - sharp.over(zone)) + blocked;
             if best.is_none_or(|(least, _)| cost < least) {
                 best = Some((cost, zone));
             }

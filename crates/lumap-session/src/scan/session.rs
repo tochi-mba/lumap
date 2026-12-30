@@ -325,6 +325,7 @@ pub struct ScanSession {
     pub(super) walk: super::walk_views::WalkTracker,
     /// Single-door second pass replacing up to six separate close-ups (`one-second-pass`).
     second_pass: second_pass_run::SecondPassState,
+    metric_depth: Option<lumap_vision::metric_depth::MetricDepthMap>,
 }
 
 /// Resolves target projector tuples `(id, width, height)` and the initial session phase.
@@ -454,7 +455,18 @@ impl ScanSession {
             colour_probe: super::wall_return_io::ColourProbe::default(),
             walk: super::walk_views::WalkTracker::default(),
             second_pass: second_pass_run::SecondPassState::default(),
+            metric_depth: None,
         }
+    }
+
+    /// Attaches an optional metric 3D depth snapshot captured at scan start.
+    #[must_use]
+    pub fn with_metric_depth(
+        mut self,
+        depth: Option<lumap_vision::metric_depth::MetricDepthMap>,
+    ) -> Self {
+        self.metric_depth = depth;
+        self
     }
 
     /// Patterns taken on the clock after colour-tag fallback for the main camera.

@@ -139,6 +139,7 @@ pub struct RoomBends {
     shade_grid: Vec<f32>,
     /// Pre-allocated `8x6` block rise-limiter state (zero per-frame heap allocation).
     pub limited: Vec<f32>,
+    clip_fields: Box<RoomFields>,
     limiter: BlockRiseLimiter,
     fade: f32,
     time_s: f32,
@@ -196,6 +197,8 @@ fn sample_grids(
         return g;
     }
     let has_rgrad = field_matches(fields.relief_grad.data.len(), expected);
+    let has_cgrad = field_matches(fields.crease_grad.data.len(), expected);
+    let has_cdt = field_matches(fields.crease_dt.data.len(), expected);
     let has_egrad = field_matches(fields.edge_grad.data.len(), expected);
     let has_edt = field_matches(fields.edge_dt.data.len(), expected);
     let has_albedo = field_matches(fields.albedo_luma.data.len(), expected);
@@ -225,6 +228,12 @@ fn sample_grids(
                 let eg = fields.edge_grad.sample(fx, fy);
                 gx_val += eg[0] * edge_soft;
                 gy_val += eg[1] * edge_soft;
+            }
+            if has_cgrad && has_cdt {
+                let cw = (1.0 - fields.crease_dt.sample(fx, fy) / 10.0).clamp(0.0, 1.0) * 0.65;
+                let cg = fields.crease_grad.sample(fx, fy);
+                gx_val += cg[0] * cw;
+                gy_val += cg[1] * cw;
             }
             g.normal_x[idx] = if gx_val.is_finite() {
                 gx_val.clamp(-1.0, 1.0)
@@ -294,6 +303,14 @@ impl RoomBends {
             1
         };
         let sampled = sample_grids(fields, grid_w, grid_h, has_relief);
+        let clip_fields = Box::new(RoomFields {
+            width: w,
+            height: h,
+            unreached_mask: fields.unreached_mask.clone(),
+            clutter_keep: fields.clutter_keep.clone(),
+            reach: fields.reach.clone(),
+            ..RoomFields::default()
+        });
         Self {
             width: w,
             height: h,
@@ -307,6 +324,7 @@ impl RoomBends {
             keep_grid: sampled.keep_grid,
             shade_grid: vec![0.0; grid_w * grid_h],
             limited: vec![0.0; BLOCK_COLS * BLOCK_ROWS],
+            clip_fields,
             limiter: BlockRiseLimiter::new(),
             fade: 0.0,
             time_s: 0.0,
@@ -513,6 +531,7 @@ impl RoomBends {
                 frame.data[o + 3] = byte;
             }
         }
+        super::fx_kit::clip_unreached(frame, &self.clip_fields, true);
     }
 }
 

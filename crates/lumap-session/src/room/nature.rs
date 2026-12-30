@@ -143,7 +143,7 @@ impl Nature {
             Sim::Ripples(s) => s.render(out, color, drive),
             Sim::Fireflies(s) => s.render(out, color, drive),
             Sim::Snow(s) => s.render(out, color, drive),
-            Sim::GlassLagoon(s) => s.render(out, drive, self.last_dt),
+            Sim::GlassLagoon(s) => s.render(out, color, drive, self.last_dt),
             Sim::River(s) => s.render(out, color, drive),
             Sim::KeepShadow(s) => s.render(out, color, drive),
             Sim::Stillness(s) => s.render(out, color, drive),

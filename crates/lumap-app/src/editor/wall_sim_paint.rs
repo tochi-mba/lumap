@@ -521,7 +521,9 @@ fn build_all_projectors_cache(editor: &Editor, seen: &SeenFrom) -> CachedStaticS
                 &first.black.data,
                 first.white.width,
                 first.white.height,
-                Some(&first.unreached.mask.data[..]),
+                Some(lumap_vision::room_fields::clean_mask::clean_unreached_mask(
+                    &first.unreached.mask,
+                )),
             )
         } else if let Some((corr, _, w, b)) = cam {
             let gray_photo: Vec<u8> = w.data.iter().flat_map(|&v| [v, v, v, 255]).collect();
@@ -543,7 +545,9 @@ fn build_all_projectors_cache(editor: &Editor, seen: &SeenFrom) -> CachedStaticS
                 &first.black.data,
                 first.white.width,
                 first.white.height,
-                Some(&first.unreached.mask.data[..]),
+                Some(lumap_vision::room_fields::clean_mask::clean_unreached_mask(
+                    &first.unreached.mask,
+                )),
             )
         };
     let room_wb = build_room_wb_bytes(
@@ -553,7 +557,7 @@ fn build_all_projectors_cache(editor: &Editor, seen: &SeenFrom) -> CachedStaticS
         black_bytes,
         sw,
         sh,
-        unreached,
+        unreached.as_ref().map(|m| m.data.as_slice()),
     );
     let corr_uvs = scans
         .iter()

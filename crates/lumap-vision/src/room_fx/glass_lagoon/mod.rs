@@ -90,8 +90,8 @@ impl GlassLagoon {
     }
 
     /// Advances the lagoon by `dt` effect seconds (`real_dt` drives the flash limiter and big
-    /// moment decay) and draws straight RGBA pixels into `out`.
-    pub fn render(&mut self, out: &mut Rgba, drive: &Drive<'_>, dt: f32) {
+    /// moment decay) and draws straight RGBA pixels tinted by `color` into `out`.
+    pub fn render(&mut self, out: &mut Rgba, color: [f32; 4], drive: &Drive<'_>, dt: f32) {
         let (w, h) = (drive.fields.width, drive.fields.height);
         if w != self.width || h != self.height {
             *self = Self::new(drive.fields, self.seed);
@@ -162,10 +162,36 @@ impl GlassLagoon {
         );
         self.bubbles.draw(&mut self.linear, w, h, strength);
 
+        apply_tint(&mut self.linear, color);
         apply_masks(&mut self.linear, w, h, drive);
         let cap = BlockLimiter::peak_cap(self.wall_mean_luma);
         self.limiter.apply(&mut self.linear, w, h, cap, real_dt);
         write_rgba(out, w, h, &self.linear, drive.fields);
+    }
+}
+
+/// Applies RGBA tint in linear light before masking and limiting; exact identity at `[1.0; 4]`.
+fn apply_tint(buf: &mut [[f32; 3]], color: [f32; 4]) {
+    let clean = |v: f32| {
+        if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    };
+    let alpha = clean(color[3]);
+    let tint = [
+        clean(color[0]) * alpha,
+        clean(color[1]) * alpha,
+        clean(color[2]) * alpha,
+    ];
+    if tint.iter().all(|&c| (c - 1.0).abs() <= 1e-6) {
+        return;
+    }
+    for rgb in buf.iter_mut() {
+        rgb[0] *= tint[0];
+        rgb[1] *= tint[1];
+        rgb[2] *= tint[2];
     }
 }
 

@@ -62,7 +62,7 @@ fn deterministic_for_same_seed_and_steps() {
         let mut fx = GlassLagoon::new(&fields, seed);
         let mut out = Rgba::default();
         for _ in 0..45 {
-            fx.render(&mut out, &drive, 1.0 / 30.0);
+            fx.render(&mut out, [1.0; 4], &drive, 1.0 / 30.0);
         }
         out
     };
@@ -87,7 +87,7 @@ fn stays_black_at_border_off_clutter_and_off_people() {
     let mut fx = GlassLagoon::new(&fields, 7);
     let mut out = Rgba::default();
     for _ in 0..90 {
-        fx.render(&mut out, &drive, 1.0 / 30.0);
+        fx.render(&mut out, [1.0; 4], &drive, 1.0 / 30.0);
     }
     // People region is strictly black (D1).
     for y in 20..75 {
@@ -118,7 +118,7 @@ fn peak_brightness_respects_dark_and_pale_caps_and_no_saturated_red() {
         let mut out = Rgba::default();
         let max_u8 = (cap * 255.0).ceil() as u8 + 1;
         for _ in 0..90 {
-            fx.render(&mut out, &drive, 1.0 / 30.0);
+            fx.render(&mut out, [1.0; 4], &drive, 1.0 / 30.0);
             for px in out.data.chunks_exact(4) {
                 assert!(px[0] <= max_u8 && px[1] <= max_u8 && px[2] <= max_u8);
                 // Zero saturated red anywhere in any palette.
@@ -163,7 +163,7 @@ fn no_block_flashes_over_two_rises_per_second_under_hammered_beat_and_people_fli
             real_dt: Some(1.0 / 30.0),
             lamps: crate::room_fx::Lamps::default(),
         };
-        fx.render(&mut out, &drive, 1.0 / 30.0);
+        fx.render(&mut out, [1.0; 4], &drive, 1.0 / 30.0);
         let mut means = [0.0f32; BLOCK_COLS * BLOCK_ROWS];
         let mut counts = [0u32; BLOCK_COLS * BLOCK_ROWS];
         for (idx, px) in out.data.chunks_exact(4).enumerate() {
@@ -221,8 +221,26 @@ fn big_moment_spawns_shoal_and_empty_scan_stays_calm() {
         ..Drive::quiet(&empty, &people, 0.9)
     };
     let mut out = Rgba::default();
-    fx.render(&mut out, &hit, 1.0 / 30.0);
+    fx.render(&mut out, [1.0; 4], &hit, 1.0 / 30.0);
     assert!(fx.bubble_count() >= before);
     assert!(fx.water_line_y() > 0.0 && fx.water_line_y() < SIZE.1 as f32);
     assert!(out.data.iter().any(|&v| v > 0));
+}
+
+#[test]
+fn tint_scales_linear_output_and_white_is_identity() {
+    let fields = test_fields(90, true, None);
+    let people = Gray::new(SIZE.0, SIZE.1);
+    let drive = Drive::quiet(&fields, &people, 0.9);
+    let mut plain = GlassLagoon::new(&fields, 17);
+    let mut tinted = GlassLagoon::new(&fields, 17);
+    let mut zero = GlassLagoon::new(&fields, 17);
+    let (mut a, mut b, mut c) = (Rgba::default(), Rgba::default(), Rgba::default());
+    for _ in 0..10 {
+        plain.render(&mut a, [1.0; 4], &drive, 1.0 / 30.0);
+        tinted.render(&mut b, [0.25, 0.5, 1.0, 1.0], &drive, 1.0 / 30.0);
+        zero.render(&mut c, [1.0, 1.0, 1.0, 0.0], &drive, 1.0 / 30.0);
+    }
+    assert_ne!(a, b);
+    assert!(c.data.iter().all(|&v| v == 0));
 }

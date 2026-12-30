@@ -126,6 +126,7 @@ impl Editor {
             }
             self.status = autosave::safety_copy_autosaved_notice(folder_name);
             self.autosaved = Some(auto);
+            self.last_autosaved_project = self.pending_autosave_project.take();
             crate::scan::takes::written(self);
             return;
         }
@@ -155,6 +156,7 @@ impl Editor {
                 self.disk_writer.remove(before);
             }
         }
+        self.last_autosaved_project = self.pending_autosave_project.take();
         crate::scan::takes::written(self);
     }
 
@@ -170,6 +172,8 @@ impl Editor {
         if show_path != self.path.as_deref() {
             return;
         }
+        self.last_autosaved_project = None;
+        self.pending_autosave_project = None;
         if immediate {
             self.status = safety_copy_failed_status(reason);
             return;

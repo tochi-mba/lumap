@@ -856,6 +856,11 @@ fn places(fields: &RoomFields) -> (Vec<[f32; 2]>, bool) {
     for p in fields.anchors.points() {
         add(p, &mut out);
     }
+    if out.len() < MOST_NODES {
+        for a in fields.occluder_anchors(w.min(h) * 0.05, MOST_NODES) {
+            add(a.at, &mut out);
+        }
+    }
     if out.len() < 2 && fits(fields, fields.width, fields.height) {
         // Points on the edges: in each cell of a coarse grid, the edge nearest its middle.
         let cell = (w.min(h) / 4.0).max(4.0);

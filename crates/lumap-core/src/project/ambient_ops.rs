@@ -324,6 +324,7 @@ impl Project {
                 masks.extend(backdrop_clear_masks(self, &active_pairs, piece, on));
             }
             let eff_opacity = (piece.opacity.clamp(0.0, 1.0) * mix * weight).clamp(0.0, 1.0);
+            let piece_source_quad = room_aligned_source_quad(self, &piece.source, piece, on);
             surfaces.push(Surface {
                 id: format!("ambient-piece-{}", piece.id),
                 source: piece.source.clone(),
@@ -333,6 +334,7 @@ impl Project {
                 level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                 blend_mode: piece.blend_mode,
                 locked: true,
+                source_quad: piece_source_quad,
                 masks: masks.clone(),
                 ..on.clone()
             });
@@ -341,6 +343,7 @@ impl Project {
                 if !layer.visible || layer.opacity <= 0.0 || self.source(&layer.source).is_none() {
                     continue;
                 }
+                let layer_source_quad = room_aligned_source_quad(self, &layer.source, piece, on);
                 surfaces.push(Surface {
                     id: format!("ambient-piece-{}-layer-{}", piece.id, layer.id),
                     source: layer.source.clone(),
@@ -350,6 +353,7 @@ impl Project {
                     level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                     blend_mode: layer.blend_mode,
                     locked: true,
+                    source_quad: layer_source_quad,
                     masks: masks.clone(),
                     fit: Fit::default(),
                     ..on.clone()
@@ -545,6 +549,33 @@ fn piece_warp(piece: &Piece, on: &Surface) -> WarpKind {
     piece
         .zone
         .map_or_else(|| on.warp.clone(), |zone| zone.warp(&on.warp))
+}
+
+fn is_full_frame_warp(warp: &WarpKind) -> bool {
+    let c = warp.outer_corners();
+    let eq = |p: Vec2, x: f64, y: f64| (p.x - x).abs() < 1e-4 && (p.y - y).abs() < 1e-4;
+    eq(c[0], 0.0, 0.0) && eq(c[1], 1.0, 0.0) && eq(c[2], 1.0, 1.0) && eq(c[3], 0.0, 1.0)
+}
+
+/// Keeps `SourceKind::Room` pieces/layers aligned to real room geometry when drawn on a
+/// sub-frame surface without a zone or explicit `source_quad`.
+fn room_aligned_source_quad(
+    project: &Project,
+    source_id: &str,
+    piece: &Piece,
+    on: &Surface,
+) -> Option<[Vec2; 4]> {
+    if piece.zone.is_some() || on.source_quad.is_some() || is_full_frame_warp(&on.warp) {
+        return on.source_quad;
+    }
+    let is_room = project
+        .source(source_id)
+        .is_some_and(|s| matches!(s.kind, super::SourceKind::Room { .. }));
+    if is_room {
+        Some(on.warp.outer_corners())
+    } else {
+        on.source_quad
+    }
 }
 
 fn warp_outer_quad(warp: &WarpKind) -> Quad {

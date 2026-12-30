@@ -57,6 +57,12 @@ pub fn safety_bus(
             }
             health(ui, editor, state, ctx, actions);
         });
+        if let Some(line) = activity(editor) {
+            let tip = "The last MIDI message and the last change a controller made: \
+                       move a fader and see it arrive.";
+            let text = RichText::new(line).weak().small();
+            ui.add(egui::Label::new(text).truncate()).on_hover_text(tip);
+        }
         if tall {
             ui.add_space(8.0);
         }
@@ -169,21 +175,16 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             .color(crate::theme::TEXT),
     );
     if let Some(t) = &running {
-        ui.label(
-            RichText::new(super::show::run_line(t))
-                .size(16.0)
-                .family(crate::theme::strong_family())
-                .color(crate::theme::SIGNAL),
-        );
+        let rt = RichText::new(super::show::run_line(t))
+            .size(16.0)
+            .monospace();
+        ui.label(rt.color(crate::theme::SIGNAL));
         if let Some(song) = &t.song {
             ui.label(RichText::new(song).weak().small());
         }
         if let Some(next) = t.next_in {
-            ui.label(
-                RichText::new(format!("next cue in {next:.0} s"))
-                    .weak()
-                    .small(),
-            );
+            let rt = RichText::new(format!("next cue in {next:.0} s")).monospace();
+            ui.label(rt.weak().small());
         }
         super::scrub::pause_and_scrub(ui, editor, t, now);
     } else if let Some(left) = editor.take_stop_back_remaining(now) {
@@ -200,12 +201,10 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             editor.take_stop_back(now);
         }
         if let Some(t) = editor.stopped_transport() {
-            ui.label(
-                RichText::new(super::show::run_line(&t))
-                    .size(16.0)
-                    .family(crate::theme::strong_family())
-                    .color(crate::theme::MUTED),
-            );
+            let rt = RichText::new(super::show::run_line(&t))
+                .size(16.0)
+                .monospace();
+            ui.label(rt.color(crate::theme::MUTED));
         }
     } else {
         if let Some(t) = editor.stopped_transport() {
@@ -216,12 +215,10 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
             {
                 editor.start_again_from_here(now);
             }
-            ui.label(
-                RichText::new(super::show::run_line(&t))
-                    .size(16.0)
-                    .family(crate::theme::strong_family())
-                    .color(crate::theme::MUTED),
-            );
+            let rt = RichText::new(super::show::run_line(&t))
+                .size(16.0)
+                .monospace();
+            ui.label(rt.color(crate::theme::MUTED));
             if let Some(song) = &t.song {
                 ui.label(RichText::new(song).weak().small());
             }
@@ -245,6 +242,8 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
                 .fill(crate::theme::SIGNAL)
                 .text("fading"),
         );
+    } else {
+        ui.allocate_space(egui::vec2(90.0, 10.0));
     }
 }
 
@@ -395,6 +394,11 @@ fn vu(ui: &mut egui::Ui, editor: &Editor) {
             painter.rect_filled(lit, 2.0, colour);
         }
     }
+    if levels.is_none() {
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let align = egui::Align2::CENTER_CENTER;
+        painter.text(rect.center(), align, "no meter", font, crate::theme::MUTED);
+    }
     let label = vu_label(levels);
     response
         .on_hover_text(if levels.is_some() {
@@ -405,9 +409,6 @@ fn vu(ui: &mut egui::Ui, editor: &Editor) {
              that fall back to ffplay report no level)."
         })
         .widget_info(move || egui::WidgetInfo::labeled(egui::Role::Meter, true, label.clone()));
-    if levels.is_none() {
-        ui.label(RichText::new("no meter").weak().small());
-    }
 }
 
 /// What an unplugged projector's picture says.
@@ -752,12 +753,6 @@ fn health(
         {
             actions.open_control_tab = true;
         }
-    }
-    if let Some(line) = activity(editor) {
-        ui.label(RichText::new(line).weak().small()).on_hover_text(
-            "The last MIDI message and the last change a controller made: move a fader and see \
-             it arrive.",
-        );
     }
 }
 

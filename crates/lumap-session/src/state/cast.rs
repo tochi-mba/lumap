@@ -312,6 +312,25 @@ impl Editor {
         let (bumped_to, target_zone, prev_piece) =
             self.apply_cast_conflict_policy(policy, &req.surface_id, &occupants);
 
+        if req.kind == CastKind::AmbientPreset {
+            if let Some(preset) = super::rules::find_atmosphere(&validated_payload) {
+                if !self.apply_ambient_preset_by(preset, true) {
+                    return Err(self.status.clone());
+                }
+                let cast_id = req.cast_id.unwrap_or_else(|| {
+                    let (seq, _) = self.fresh_cast_piece(req.kind);
+                    format!("here-{seq}")
+                });
+                return Ok(CastOutcome::Placed {
+                    cast_id,
+                    surface_id: req.surface_id,
+                    applied_policy: policy,
+                    bumped_to_surface: bumped_to,
+                    undo_available: true,
+                });
+            }
+        }
+
         let (seq, piece_id) = self.fresh_cast_piece(req.kind);
         // Never the shape of the web door's ids (`cast-7`), so no phone's cast is mistaken for it.
         let cast_id = req.cast_id.unwrap_or_else(|| format!("here-{seq}"));

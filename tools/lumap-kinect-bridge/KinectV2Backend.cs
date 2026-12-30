@@ -37,6 +37,7 @@ namespace LumapKinectBridge
         private readonly object _controlLock = new object();
         private readonly float _touchMinM;
         private readonly float _touchMaxM;
+        private readonly DepthForeground _depthForeground = new DepthForeground();
         private float _wallPlaneZM;
 
         private Assembly _sdkAssembly;
@@ -59,6 +60,7 @@ namespace LumapKinectBridge
         private MethodInfo _colorAcquire;
         private MethodInfo _colorCopyConverted;
         private MethodInfo _mapCameraToDepth;
+        private MethodInfo _mapCameraToColor;
 
         private PropertyInfo _isAvailableProp;
         private PropertyInfo _bodyIsTrackedProp;
@@ -202,10 +204,12 @@ namespace LumapKinectBridge
             int px = DepthWidth * DepthHeight;
             ushort[] depthMm = new ushort[px];
             byte[] bodyIndexRaw = new byte[px];
+            byte[] playerMask = new byte[px];
             byte[] silhouette = new byte[px];
             byte[] fullRgba = _colorReader != null ? new byte[ColorSrcWidth * ColorSrcHeight * 4] : null;
             byte[] halfRgba = _colorReader != null ? new byte[ColorWidth * ColorHeight * 4] : null;
             Array bodies = Array.CreateInstance(_bodyType, _bodyCount);
+            bool hasDepthFrame = false;
 
             HashSet<string> prevJoints = new HashSet<string>();
             HashSet<string> prevHands = new HashSet<string>();
@@ -233,7 +237,7 @@ namespace LumapKinectBridge
 
                 bool didWork = false;
                 bool biError;
-                if (ProcessBodyIndexFrame(bodyIndexRaw, silhouette, out biError))
+                if (ProcessBodyIndexFrame(bodyIndexRaw, playerMask, out biError))
                 {
                     didWork = true;
                     consecutiveErrors = 0;
@@ -252,9 +256,10 @@ namespace LumapKinectBridge
                 }
 
                 bool depthError;
-                if (ProcessDepthFrame(wire, clock, depthMm, silhouette, out depthError))
+                if (ProcessDepthFrame(wire, clock, depthMm, playerMask, silhouette, out depthError))
                 {
                     didWork = true;
+                    hasDepthFrame = true;
                     consecutiveErrors = 0;
                 }
                 else if (depthError)
@@ -279,6 +284,9 @@ namespace LumapKinectBridge
                 if (ProcessBodyFrame(
                     wire,
                     bodies,
+                    depthMm,
+                    silhouette,
+                    hasDepthFrame,
                     ref prevJoints,
                     ref prevHands,
                     ref prevTouches,
@@ -345,6 +353,7 @@ namespace LumapKinectBridge
             _colorReader = null;
             _colorAcquire = null;
             _colorCopyConverted = null;
+            _mapCameraToColor = null;
             _bodyReader = null;
             _bodyIndexReader = null;
             _depthReader = null;
@@ -394,6 +403,9 @@ namespace LumapKinectBridge
                 _mapCameraToDepth = _coordinateMapper.GetType().GetMethod(
                     "MapCameraPointToDepthSpace",
                     new Type[] { camPointType });
+                _mapCameraToColor = _coordinateMapper.GetType().GetMethod(
+                    "MapCameraPointToColorSpace",
+                    new Type[] { camPointType });
 
                 try
                 {
@@ -430,7 +442,7 @@ namespace LumapKinectBridge
             }
         }
 
-        private bool ProcessBodyIndexFrame(byte[] bodyIndexRaw, byte[] silhouette, out bool hadError)
+        private bool ProcessBodyIndexFrame(byte[] bodyIndexRaw, byte[] playerMask, out bool hadError)
         {
             hadError = false;
             object frame = null;
@@ -449,7 +461,7 @@ namespace LumapKinectBridge
                 int px = bodyIndexRaw.Length;
                 for (int i = 0; i < px; i++)
                 {
-                    silhouette[i] = bodyIndexRaw[i] != 255 ? (byte)255 : (byte)0;
+                    playerMask[i] = bodyIndexRaw[i] != 255 ? (byte)255 : (byte)0;
                 }
                 return true;
             }
@@ -466,7 +478,7 @@ namespace LumapKinectBridge
             }
         }
 
-        private bool ProcessDepthFrame(WireProtocol wire, Stopwatch clock, ushort[] depthMm, byte[] silhouette, out bool hadError)
+        private bool ProcessDepthFrame(WireProtocol wire, Stopwatch clock, ushort[] depthMm, byte[] playerMask, byte[] silhouette, out bool hadError)
         {
             hadError = false;
             object frame = null;
@@ -482,6 +494,12 @@ namespace LumapKinectBridge
                     _depthCopyToArray = frame.GetType().GetMethod("CopyFrameDataToArray", new Type[] { typeof(ushort[]) });
                 }
                 _depthCopyToArray.Invoke(frame, new object[] { depthMm });
+                float wallZ;
+                lock (_controlLock)
+                {
+                    wallZ = _wallPlaneZM;
+                }
+                _depthForeground.BuildForegroundMask(depthMm, playerMask, silhouette, DepthWidth, DepthHeight, wallZ);
                 ulong tsMs = (ulong)clock.ElapsedMilliseconds;
                 wire.SendDepthFrame(SensorKind.KinectV2, DepthWidth, DepthHeight, tsMs, silhouette, depthMm);
                 return true;
@@ -582,6 +600,9 @@ namespace LumapKinectBridge
         private bool ProcessBodyFrame(
             WireProtocol wire,
             Array bodies,
+            ushort[] depthMm,
+            byte[] silhouette,
+            bool hasDepthFrame,
             ref HashSet<string> prevJoints,
             ref HashSet<string> prevHands,
             ref Dictionary<string, TouchRecord> prevTouches,
@@ -632,6 +653,26 @@ namespace LumapKinectBridge
                     bodySlot++;
                 }
 
+                if (bodySlot == 0 && hasDepthFrame)
+                {
+                    float bu, bv, bzM;
+                    bool bPinch;
+                    if (_depthForeground.FindClosestHandBlob(depthMm, silhouette, DepthWidth, DepthHeight, wallZ, out bu, out bv, out bzM, out bPinch))
+                    {
+                        string blobHandAddr = "/lumap/bridge/body/0/hand/0";
+                        wire.SendOscFloats(blobHandAddr, bu, bv, bPinch ? 1.0f : 0.0f, bzM, 0.7f);
+                        curHands.Add(blobHandAddr);
+
+                        float blobDist = Math.Abs(bzM - wallZ);
+                        if (bzM > 0.0f && blobDist <= Math.Max(_touchMaxM, 0.14f))
+                        {
+                            string blobTouchAddr = "/lumap/bridge/touch/v2-blob-0";
+                            wire.SendOscFloats(blobTouchAddr, bu, bv, blobDist, 1.0f);
+                            curTouches[blobTouchAddr] = new TouchRecord(blobTouchAddr, bu, bv, blobDist);
+                        }
+                    }
+                }
+
                 BridgeHelpers.EmitTrackingReleases(wire, prevJoints, curJoints, prevHands, curHands, prevTouches, curTouches, hadViewer, hasViewer);
                 prevJoints = curJoints;
                 prevHands = curHands;
@@ -650,6 +691,43 @@ namespace LumapKinectBridge
             {
                 SafeDispose(frame);
             }
+        }
+
+        private bool MapCameraToUV(object pos, out float u, out float v)
+        {
+            u = 0.0f;
+            v = 0.0f;
+            if (_colorReader != null && _mapCameraToColor != null)
+            {
+                try
+                {
+                    object colorPt = _mapCameraToColor.Invoke(_coordinateMapper, new object[] { pos });
+                    bool okCx, okCy;
+                    float cx = BridgeHelpers.ReadFloatMember(colorPt, "X", out okCx);
+                    float cy = BridgeHelpers.ReadFloatMember(colorPt, "Y", out okCy);
+                    if (okCx && okCy && BridgeHelpers.IsFinite(cx) && BridgeHelpers.IsFinite(cy))
+                    {
+                        u = BridgeHelpers.Clamp01(cx / ColorSrcWidth);
+                        v = BridgeHelpers.Clamp01(cy / ColorSrcHeight);
+                        return true;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            object depthPt = _mapCameraToDepth.Invoke(_coordinateMapper, new object[] { pos });
+            bool okDx, okDy;
+            float dx = BridgeHelpers.ReadFloatMember(depthPt, "X", out okDx);
+            float dy = BridgeHelpers.ReadFloatMember(depthPt, "Y", out okDy);
+            if (!okDx || !okDy || !BridgeHelpers.IsFinite(dx) || !BridgeHelpers.IsFinite(dy))
+            {
+                return false;
+            }
+            u = BridgeHelpers.Clamp01(dx / DepthWidth);
+            v = BridgeHelpers.Clamp01(dy / DepthHeight);
+            return true;
         }
 
         private void EmitBody(
@@ -714,17 +792,11 @@ namespace LumapKinectBridge
                     continue;
                 }
 
-                object depthPt = _mapCameraToDepth.Invoke(_coordinateMapper, new object[] { pos });
-                bool okDx, okDy;
-                float dx = BridgeHelpers.ReadFloatMember(depthPt, "X", out okDx);
-                float dy = BridgeHelpers.ReadFloatMember(depthPt, "Y", out okDy);
-                if (!okDx || !okDy || !BridgeHelpers.IsFinite(dx) || !BridgeHelpers.IsFinite(dy))
+                float u, v;
+                if (!MapCameraToUV(pos, out u, out v))
                 {
                     continue;
                 }
-
-                float u = BridgeHelpers.Clamp01(dx / DepthWidth);
-                float v = BridgeHelpers.Clamp01(dy / DepthHeight);
 
                 string jointAddr = string.Format(CultureInfo.InvariantCulture, "/lumap/bridge/body/{0}/joint/{1}", bodySlot, jointIdx);
                 wire.SendOscFloats(jointAddr, u, v, pz, conf);

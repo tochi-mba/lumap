@@ -91,12 +91,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     } else {
         (hud.headline(), hud.details().join(" | "))
     };
-    ui.label(
-        RichText::new(score)
-            .family(crate::theme::strong_family())
-            .color(crate::theme::SIGNAL),
-    );
-    ui.label(RichText::new(details).small());
+    // Action buttons sit ahead of the live score readout so holding Restart never shifts.
     if hud.waiting_launch && !paused {
         launch_button(ui, editor, hud.joining.is_some());
     }
@@ -139,6 +134,9 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         editor.exit_arcade_to_wall();
         return;
     }
+    ui.end_row();
+    ui.label(RichText::new(score).monospace().color(crate::theme::SIGNAL));
+    ui.label(RichText::new(details).monospace().small());
     let hint = match &away {
         Some(away) if away.is_back() => away.words(),
         Some(away) if away.is_phone() => waiting_phone_hint(&away.name),

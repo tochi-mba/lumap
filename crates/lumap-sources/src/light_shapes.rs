@@ -420,6 +420,10 @@ impl ShapedLight {
         }
     }
 
+    pub(crate) fn is_stale(&self) -> bool {
+        self.tick.is_none()
+    }
+
     fn stale(&mut self) {
         self.shades.clear();
         self.tick = None;
@@ -427,7 +431,7 @@ impl ShapedLight {
 
     /// How often it is worth drawing again: a candle every frame of film, a lamp ten times a
     /// second, a light that never moves once.
-    const fn a_second(&self) -> f64 {
+    pub(crate) const fn a_second(&self) -> f64 {
         match self.light.shape {
             _ if self.room.calm => 0.0,
             LightShape::CandleGlow => 30.0,

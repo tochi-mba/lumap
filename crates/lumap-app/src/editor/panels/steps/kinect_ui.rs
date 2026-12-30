@@ -81,6 +81,14 @@ pub struct KinectPanelState {
     pub depth_tex: Option<(u64, egui::TextureHandle)>,
     /// Last valid centre wall depth paired with the `DepthMaskFrame::timestamp_ms` it came from.
     pub cached_wall_depth: Option<(u64, f32)>,
+    /// Latched once hands are seen without a room scan so the hint does not blink on dropout.
+    pub saw_hands_without_scan: bool,
+    /// Last seen sensor generation so the v1 Tilt row stays visible across brief mask gaps.
+    pub last_sensor_kind: Option<SensorKind>,
+    /// Pending wall-distance slider value while dragging (committed on release).
+    pub draft_wall_m: Option<f32>,
+    /// Pending tilt slider value while dragging (committed on release).
+    pub draft_tilt_deg: Option<i8>,
 }
 
 impl Default for KinectPanelState {
@@ -98,6 +106,10 @@ impl Default for KinectPanelState {
             show_depth_preview: false,
             depth_tex: None,
             cached_wall_depth: None,
+            saw_hands_without_scan: false,
+            last_sensor_kind: None,
+            draft_wall_m: None,
+            draft_tilt_deg: None,
         }
     }
 }
@@ -425,7 +437,12 @@ fn active_body(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut Ac
         state.report.status.trim()
     };
     ui.add(egui::Label::new(RichText::new(status).small()).wrap());
-    if !state.report.hands.is_empty() && !state.has_scan {
+    if state.has_scan {
+        state.saw_hands_without_scan = false;
+    } else if !state.report.hands.is_empty() {
+        state.saw_hands_without_scan = true;
+    }
+    if state.saw_hands_without_scan && !state.has_scan {
         ui.add(
             egui::Label::new(
                 RichText::new("Scan the room so lumap knows where the Kinect's hands are.")
@@ -510,38 +527,40 @@ pub fn center_wall_depth_m(mask: &DepthMaskFrame) -> Option<f32> {
 }
 
 fn draw_depth_preview(ui: &mut egui::Ui, state: &mut KinectPanelState) {
-    let Some(mask) = state.report.mask.as_deref() else {
+    if let Some(mask) = state.report.mask.as_deref() {
+        state.last_sensor_kind = Some(mask.sensor);
+        let stale = state
+            .depth_tex
+            .as_ref()
+            .is_none_or(|(ts, _)| *ts != mask.timestamp_ms);
+        if stale {
+            let image = depth_preview_image(mask, &state.report.hands);
+            if let Some((ts, tex)) = &mut state.depth_tex {
+                tex.set(image, egui::TextureOptions::LINEAR);
+                *ts = mask.timestamp_ms;
+            } else {
+                let tex = ui.ctx().load_texture(
+                    "kinect-depth-preview",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                );
+                state.depth_tex = Some((mask.timestamp_ms, tex));
+            }
+        }
+    }
+    let Some((_, tex)) = &state.depth_tex else {
         ui.label(RichText::new("Waiting for a depth frame...").weak().small());
         return;
     };
-    let stale = state
-        .depth_tex
-        .as_ref()
-        .is_none_or(|(ts, _)| *ts != mask.timestamp_ms);
-    if stale {
-        let image = depth_preview_image(mask, &state.report.hands);
-        if let Some((ts, tex)) = &mut state.depth_tex {
-            tex.set(image, egui::TextureOptions::LINEAR);
-            *ts = mask.timestamp_ms;
-        } else {
-            let tex =
-                ui.ctx()
-                    .load_texture("kinect-depth-preview", image, egui::TextureOptions::LINEAR);
-            state.depth_tex = Some((mask.timestamp_ms, tex));
-        }
-    }
-    if let Some((_, tex)) = &state.depth_tex {
-        let size = tex.size_vec2();
-        let w = ui.available_width().min(PREVIEW_MAX_W as f32);
-        let h = w * size.y / size.x.max(1.0);
-        let response = ui.add(
-            egui::Image::new((tex.id(), egui::vec2(w, h)))
-                .corner_radius(egui::CornerRadius::same(crate::theme::TOKENS.radius_sm)),
-        );
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Image, true, "Kinect depth preview")
-        });
-    }
+    let size = tex.size_vec2();
+    let w = ui.available_width().min(PREVIEW_MAX_W as f32);
+    let h = w * size.y / size.x.max(1.0);
+    let response = ui.add(
+        egui::Image::new((tex.id(), egui::vec2(w, h)))
+            .corner_radius(egui::CornerRadius::same(crate::theme::TOKENS.radius_sm)),
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Kinect depth preview"));
 }
 
 fn stable_wall_depth_m(state: &mut KinectPanelState) -> Option<f32> {
@@ -567,8 +586,11 @@ fn stable_wall_depth_m(state: &mut KinectPanelState) -> Option<f32> {
 }
 
 fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut Actions) {
+    if let Some(mask) = state.report.mask.as_deref() {
+        state.last_sensor_kind = Some(mask.sensor);
+    }
     ui.horizontal(|ui| {
-        let mut wall = state.settings.wall_distance_m;
+        let mut wall = state.draft_wall_m.unwrap_or(state.settings.wall_distance_m);
         let wall_resp = ui.add(
             egui::Slider::new(&mut wall, MIN_WALL_DISTANCE_M..=MAX_WALL_DISTANCE_M)
                 .step_by(0.05)
@@ -576,27 +598,42 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
                 .text("Wall distance"),
         );
         if wall_resp.changed() {
+            state.draft_wall_m = Some(wall);
             state.settings.wall_distance_m = wall;
-            actions.kinect = Some(KinectAction::SetWallDistance(wall));
+        }
+        if wall_resp.drag_stopped()
+            || wall_resp.lost_focus()
+            || (wall_resp.changed() && !wall_resp.dragged())
+        {
+            let final_wall = state.draft_wall_m.take().unwrap_or(wall);
+            state.settings.wall_distance_m = final_wall;
+            actions.kinect = Some(KinectAction::SetWallDistance(final_wall));
         }
     });
     let measured_m = stable_wall_depth_m(state);
     ui.horizontal(|ui| {
-        let btn = ui.add_enabled(
-            measured_m.is_some(),
-            egui::Button::new("Set wall here").small(),
-        );
+        let btn = ui
+            .add_enabled(
+                measured_m.is_some(),
+                egui::Button::new("Set wall here").small(),
+            )
+            .on_disabled_hover_text(
+                "Aim the Kinect at a clear surface between 0.5 m and 8.0 m away.",
+            );
         if let Some(m) = measured_m {
             if btn.clicked() {
+                state.draft_wall_m = None;
                 state.settings.wall_distance_m = m;
                 actions.kinect = Some(KinectAction::SetWallDistance(m));
             }
-            ui.label(RichText::new(format!("Center: {m:.2} m")).weak().small());
-        } else {
-            btn.on_disabled_hover_text(
-                "Aim the Kinect at a clear surface between 0.5 m and 8.0 m away.",
+            ui.label(
+                RichText::new(format!("Center: {m:.2} m"))
+                    .weak()
+                    .small()
+                    .monospace(),
             );
-            ui.label(RichText::new("Center: --").weak().small());
+        } else {
+            ui.label(RichText::new("Center: --").weak().small().monospace());
         }
     });
     let is_v1 = matches!(
@@ -605,14 +642,10 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
             model: KinectModel::V1
         }
     ) || state.settings.sensor == KinectSensorChoice::V1
-        || state
-            .report
-            .mask
-            .as_deref()
-            .is_some_and(|m| m.sensor == SensorKind::KinectV1);
+        || state.last_sensor_kind == Some(SensorKind::KinectV1);
     if is_v1 {
         ui.horizontal(|ui| {
-            let mut tilt = state.settings.tilt_degrees;
+            let mut tilt = state.draft_tilt_deg.unwrap_or(state.settings.tilt_degrees);
             let tilt_resp = ui.add(
                 egui::Slider::new(&mut tilt, MIN_TILT_DEGREES..=MAX_TILT_DEGREES)
                     .step_by(1.0)
@@ -620,10 +653,19 @@ fn active_controls(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mu
                     .text("Tilt"),
             );
             if tilt_resp.changed() {
+                state.draft_tilt_deg = Some(tilt);
                 state.settings.tilt_degrees = tilt;
-                actions.kinect = Some(KinectAction::SetTilt(tilt));
+            }
+            if tilt_resp.drag_stopped()
+                || tilt_resp.lost_focus()
+                || (tilt_resp.changed() && !tilt_resp.dragged())
+            {
+                let final_tilt = state.draft_tilt_deg.take().unwrap_or(tilt);
+                state.settings.tilt_degrees = final_tilt;
+                actions.kinect = Some(KinectAction::SetTilt(final_tilt));
             }
             if ui.small_button("Level").clicked() {
+                state.draft_tilt_deg = None;
                 state.settings.tilt_degrees = 0;
                 actions.kinect = Some(KinectAction::SetTilt(0));
             }
@@ -675,11 +717,17 @@ pub fn more_row(ui: &mut egui::Ui, state: &mut KinectPanelState, actions: &mut A
             actions.kinect = Some(KinectAction::SetSensor(sensor));
         }
 
-        if ui.small_button("Check for Kinect").clicked() {
+        let check_label = if state.probing {
+            "Probing..."
+        } else {
+            "Check for Kinect"
+        };
+        if ui
+            .add_enabled(!state.probing, egui::Button::new(check_label).small())
+            .on_disabled_hover_text("Already checking for a connected Kinect.")
+            .clicked()
+        {
             actions.kinect = Some(KinectAction::CheckAgain);
-        }
-        if state.probing {
-            ui.label(RichText::new("Probing...").weak().small());
         }
     });
 }

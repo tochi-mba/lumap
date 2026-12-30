@@ -185,6 +185,14 @@ fn ears_section(
     ears_status_banner(ui, editor, &snap, &cfg);
     ears_controls(ui, editor, &cfg, in_private);
     hold_to_talk_button(ui, editor, comp_ui, actions, &snap, &cfg, in_private);
+    if let Some(partial) = &snap.partial {
+        ui.label(
+            RichText::new(format!("Heard: \"{partial}\""))
+                .weak()
+                .italics()
+                .small(),
+        );
+    }
     voice_models_section(ui, editor, &snap);
 }
 
@@ -251,23 +259,18 @@ fn ears_status_banner(
                 .circle_stroke(c, 4.5, Stroke::new(1.2, crate::theme::MUTED));
         }
         ui.label(RichText::new(status).small());
-        if snap.mic_open {
-            ui.add(
-                egui::ProgressBar::new(snap.level.clamp(0.0, 1.0))
-                    .desired_width(68.0)
-                    .desired_height(8.0),
-            );
-        }
+        let level = if snap.mic_open {
+            snap.level.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        ui.add(
+            egui::ProgressBar::new(level)
+                .desired_width(68.0)
+                .desired_height(8.0),
+        );
     });
 
-    if let Some(partial) = &snap.partial {
-        ui.label(
-            RichText::new(format!("Heard: \"{partial}\""))
-                .weak()
-                .italics()
-                .small(),
-        );
-    }
     if let Some(warn) = mic_report.wrapper_warning {
         ui.label(RichText::new(warn).color(crate::theme::WARNING).small());
     }
@@ -422,14 +425,15 @@ fn hold_to_talk_button(
                     .weak()
                     .small(),
             );
-        } else if held_now {
-            ui.label(
-                RichText::new("Release when finished - words still count for 0.5 s after.")
-                    .color(crate::theme::SIGNAL)
-                    .small(),
-            );
         }
     });
+    if can_hold && held_now && (snap.helper_available || snap.testing_fake) {
+        ui.label(
+            RichText::new("Release when finished - words still count for 0.5 s after.")
+                .color(crate::theme::SIGNAL)
+                .small(),
+        );
+    }
 
     if held_now != was {
         comp_ui.push_to_talk = held_now;

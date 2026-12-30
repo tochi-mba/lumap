@@ -337,7 +337,6 @@ fn vision_preview(
                             d.remove::<String>(err_key);
                         }
                         Err(err) => {
-                            d.remove::<egui::TextureHandle>(tex_key);
                             d.insert_temp(err_key, err);
                         }
                     }
@@ -396,15 +395,20 @@ fn vision_preview(
             }
         }
 
-        if let Some(err) = ui.data(|d| d.get_temp::<String>(err_key)) {
-            ui.label(RichText::new(err).weak().small());
-        } else if let Some(tex) = ui.data(|d| d.get_temp::<egui::TextureHandle>(tex_key)) {
+        let cached_tex = ui.data(|d| d.get_temp::<egui::TextureHandle>(tex_key));
+        let last_err = ui.data(|d| d.get_temp::<String>(err_key));
+        if let Some(tex) = cached_tex {
             let max_w = ui.available_width().clamp(160.0, 340.0);
             let aspect = (cfg.height.max(1) as f32) / (cfg.width.max(1) as f32);
             ui.image(egui::load::SizedTexture::new(
                 tex.id(),
                 Vec2::new(max_w, (max_w * aspect).max(60.0)),
             ));
+            if let Some(err) = last_err {
+                ui.label(RichText::new(err).weak().small());
+            }
+        } else if let Some(err) = last_err {
+            ui.label(RichText::new(err).weak().small());
         } else {
             ui.horizontal(|ui| {
                 ui.spinner();

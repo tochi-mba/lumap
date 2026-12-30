@@ -75,7 +75,8 @@ pub(super) fn show(
     max_h: f32,
     state: &mut PanelState,
 ) {
-    ui.ctx().request_repaint();
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(33));
     let camera_shape = camera_texture(ui, state);
     refresh(ui, session, progress.index, &mut state.scan_ui.layers);
     let layers = state.scan_ui.layers.as_ref();

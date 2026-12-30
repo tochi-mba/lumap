@@ -527,3 +527,21 @@ fn road_graph_with_200_edges_plans_trip_and_steps_fast() {
         "200-edge trip + step took {elapsed:?}"
     );
 }
+
+#[test]
+fn queued_pet_interaction_is_drained_by_creature_minds_sync() {
+    let (project, _, _) = two_projector_project();
+    let mut editor = Editor::new(project, None);
+    let mut minds = CreatureMinds::default();
+    let now = Instant::now();
+    minds.sync(&mut editor, &[], &LiveSignals::default(), now);
+    queue_pet_interaction("long-one", PetInteraction::Stroke);
+    minds.sync(
+        &mut editor,
+        &[],
+        &LiveSignals::default(),
+        now + Duration::from_millis(33),
+    );
+    assert!(take_pet_interactions().is_empty());
+    assert!(minds.snapshot("long-one").is_some());
+}

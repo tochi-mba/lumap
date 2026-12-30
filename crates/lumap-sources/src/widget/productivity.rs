@@ -82,8 +82,10 @@ pub(crate) fn habit_grid(c: &mut Ctx<'_, '_>) {
     let st = habit::streaks(&days, today);
     let body = c.body();
     let weeks = habit::WEEKS as f32;
-    let (dots, words, align) = match (st.total, c.arrangement()) {
-        (0, _) => (body, body, 0.5),
+    let note = c.cfg.text.trim().to_string();
+    let has_words = st.total > 0 || !note.is_empty();
+    let (dots, words, align) = match (has_words, c.arrangement()) {
+        (false, _) => (body, body, 0.5),
         (_, Arrangement::Tall) => {
             let tall = (body.w / weeks * 7.0).min(body.h * 0.55);
             let (a, b) = body.split_down(tall / (body.h - GAP).max(1.0), GAP);
@@ -107,13 +109,16 @@ pub(crate) fn habit_grid(c: &mut Ctx<'_, '_>) {
         }
     }
     if st.total == 0 {
+        if !note.is_empty() {
+            let ink = c.soft_ink(0.95);
+            line_fade(c, "note", &note, words, (SECOND, LEAST), align, ink);
+        }
         return;
     }
     let (count, under) = words.split_down(0.5, 4.0);
     let ink = c.text_ink(0.96);
     let figure = st.current.to_string();
     c.value("streak", &figure, count, MAIN * 1.1, align, ink);
-    let note = c.cfg.text.trim().to_string();
     let share = if note.is_empty() { 1.0 } else { 0.55 };
     let (label, rest) = under.split_down(share, 2.0);
     let ink = c.accent_ink(0.95);

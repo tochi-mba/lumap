@@ -10,7 +10,7 @@ use super::solids::shrink_edges;
 use crate::scan::data::RELIEF_FAR;
 use crate::scan::ScanData;
 use lumap_core::geom::Vec2;
-use lumap_vision::room_fields::{Field, Layers, RoomFields};
+use lumap_vision::room_fields::{Crease, Field, Layers, RoomFields};
 use lumap_vision::Gray;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
@@ -60,6 +60,85 @@ pub fn fields_for(scan: &Arc<ScanData>, size: (u32, u32)) -> Arc<RoomFields> {
     fields
 }
 
+/// Scales geometric creases from projector coordinates to source pixel coordinates.
+fn scale_creases(scan: &ScanData, sx: f64, sy: f64) -> Vec<Crease> {
+    let (inv_x, inv_y) = (1.0 / sx as f32, 1.0 / sy as f32);
+    scan.creases
+        .iter()
+        .copied()
+        .map(|mut c| {
+            c.a = [c.a[0] * inv_x, c.a[1] * inv_y];
+            c.b = [c.b[0] * inv_x, c.b[1] * inv_y];
+            let nx = c.normal[0] * sx as f32;
+            let ny = c.normal[1] * sy as f32;
+            let len = nx.hypot(ny);
+            c.normal = if len.is_finite() && len > 1e-6 {
+                [nx / len, ny / len]
+            } else {
+                [0.0, 0.0]
+            };
+            c
+        })
+        .collect()
+}
+
+/// Fuses camera-aligned metric depth masks (`relief`, `step_mask`, `crease_mask`) into the
+/// projector-space `off_wall`, `steps`, and `edges` layers when present.
+fn fuse_metric_analysis(
+    scan: &ScanData,
+    size: (u32, u32),
+    sx: f64,
+    sy: f64,
+    off_wall: &mut Field,
+    steps: &mut Gray,
+    edges: &mut Gray,
+) {
+    let Some(ma) = scan.metric_analysis.as_ref() else {
+        return;
+    };
+    let (w, h) = size;
+    let (pw, ph) = (scan.map.proj_w.max(1), scan.map.proj_h.max(1));
+    let ma_relief = (ma.relief.width > 0
+        && ma.relief.height > 0
+        && ma.relief.data.len() == ma.relief.width as usize * ma.relief.height as usize)
+        .then_some(&ma.relief);
+    let ma_steps =
+        (ma.step_mask.width > 0 && ma.step_mask.height > 0 && ma.step_mask.is_consistent())
+            .then_some(&ma.step_mask);
+    let ma_creases =
+        (ma.crease_mask.width > 0 && ma.crease_mask.height > 0 && ma.crease_mask.is_consistent())
+            .then_some(&ma.crease_mask);
+    for y in 0..h {
+        let py = (((f64::from(y) + 0.5) * sy) as u32).min(ph - 1);
+        for x in 0..w {
+            let px = (((f64::from(x) + 0.5) * sx) as u32).min(pw - 1);
+            let Some(cam) = scan.map.get(px, py) else {
+                continue;
+            };
+            if let Some(mr) = ma_relief {
+                if cam.x >= 0.0
+                    && cam.y >= 0.0
+                    && cam.x < f64::from(mr.width)
+                    && cam.y < f64::from(mr.height)
+                {
+                    let r = mr.sample(cam.x as f32, cam.y as f32);
+                    if r.is_finite() {
+                        let i = y as usize * w as usize + x as usize;
+                        off_wall.data[i] = off_wall.data[i].max(r.clamp(0.0, 1.0));
+                    }
+                }
+            }
+            let (cx, cy) = (cam.x.floor() as i64, cam.y.floor() as i64);
+            if ma_steps.is_some_and(|ms| ms.at(cx, cy) > 0) {
+                steps.set(x, y, 255);
+            }
+            if ma_creases.is_some_and(|mc| mc.at(cx, cy) > 0) {
+                edges.set(x, y, 255);
+            }
+        }
+    }
+}
+
 /// Works out the room fields of `scan` at `size`, uncached.
 #[must_use]
 pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
@@ -69,7 +148,6 @@ pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
         f64::from(pw) / f64::from(w.max(1)),
         f64::from(ph) / f64::from(h.max(1)),
     );
-    // The projector pixel under each source pixel's centre, and the camera pixel it lands on.
     let projector = |x: u32, y: u32| {
         (
             (((f64::from(x) + 0.5) * sx) as u32).min(pw - 1),
@@ -77,22 +155,23 @@ pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
         )
     };
     let far = pw.max(ph) as f32 * RELIEF_FAR;
-    let off_wall = Field::from_fn(w, h, |x, y| {
+    let mut off_wall = Field::from_fn(w, h, |x, y| {
         let (px, py) = projector(x, y);
         match scan.off_wall(px, py) {
             Some((off, true)) if off.is_finite() => (off.abs() / far).clamp(0.0, 1.0),
             _ => 0.0,
         }
     });
-    let steps = Gray::from_fn(w, h, |x, y| {
+    let mut steps = Gray::from_fn(w, h, |x, y| {
         let p = Vec2::new((f64::from(x) + 0.5) * sx, (f64::from(y) + 0.5) * sy);
-        let step = scan.map.sample(p).is_some_and(|c| scan.steps.is_step(c));
-        if step {
+        if scan.map.sample(p).is_some_and(|c| scan.steps.is_step(c)) {
             255
         } else {
             0
         }
     });
+    let mut edges = shrink_edges(&scan.edges, size);
+    fuse_metric_analysis(scan, size, sx, sy, &mut off_wall, &mut steps, &mut edges);
     let shadow = &scan.unreached.mask;
     let unreached = Gray::from_fn(w, h, |x, y| {
         if shadow.width == 0 || shadow.height == 0 {
@@ -104,19 +183,30 @@ pub fn compute(scan: &ScanData, size: (u32, u32)) -> RoomFields {
         };
         shadow.at(cam.x.floor() as i64, cam.y.floor() as i64)
     });
+    let (inv_x, inv_y) = (1.0 / sx as f32, 1.0 / sy as f32);
+    let creases = scale_creases(scan, sx, sy);
+    let extra_corners: Vec<[f32; 2]> = scan
+        .plane_corners
+        .iter()
+        .map(|p| [p[0] * inv_x, p[1] * inv_y])
+        .collect();
     let optics = scan.room_optics();
-    RoomFields::compute(&Layers {
-        size,
-        edges: &shrink_edges(&scan.edges, size),
-        off_wall: &off_wall,
-        steps: &steps,
-        unreached: &unreached,
-        features: &scan.features,
-        photo: &scan.photo,
-        blur: Some(&optics.blur),
-        projector_per_px: sx as f32,
-        reach: Some(&scan.wall_reach_at(size)),
-    })
+    RoomFields::compute_with_geometry(
+        &Layers {
+            size,
+            edges: &edges,
+            off_wall: &off_wall,
+            steps: &steps,
+            unreached: &unreached,
+            features: &scan.features,
+            photo: &scan.photo,
+            blur: Some(&optics.blur),
+            projector_per_px: sx as f32,
+            reach: Some(&scan.wall_reach_at(size)),
+        },
+        &creases,
+        &extra_corners,
+    )
 }
 
 #[cfg(test)]

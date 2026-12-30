@@ -275,8 +275,9 @@ impl LumapApp {
             presence: asked.presence,
         });
         let mut seen = v.seen();
-        // A camera that repeats one picture shows no motion, which is not an empty room.
-        let presence = asked.presence && self.camera.seeing(&device);
+        // A camera that repeats one picture shows no motion, which is not an empty room,
+        // unless an active depth sensor is supplying live presence in the dark.
+        let presence = asked.presence && (self.camera.seeing(&device) || seen.depth.active);
         if seen.stale(now, delay) {
             self.let_go(&mut seen);
         } else if seen.at.is_some() {

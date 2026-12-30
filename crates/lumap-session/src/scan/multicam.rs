@@ -292,6 +292,7 @@ impl MultiCamCapture {
                     .filter(|f| !f.lens.is_identity())
                     .map(super::data::LensInfo::from),
                 gains: scan.exposure.gains,
+                metric_depth: None,
                 // An extra camera's view keeps no guard spots: the wall camera's do the check.
                 guards: Vec::new(),
                 response: None,

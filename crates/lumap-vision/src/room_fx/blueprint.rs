@@ -270,9 +270,12 @@ impl Blueprint {
         }
         let n = w as usize * h as usize;
         let has_unreached = fields.unreached_mask.data.len() == n;
+        let has_creases = fields.crease_dt.data.len() == n;
         let raw: Vec<bool> = (0..n)
             .map(|i| {
-                let is_edge = fields.edge_dt.data[i] < 0.75 || fields.steps_proj.data[i] > 0.5;
+                let is_edge = fields.edge_dt.data[i] < 0.75
+                    || fields.steps_proj.data[i] > 0.5
+                    || (has_creases && fields.crease_dt.data[i] < 0.75);
                 is_edge && !(has_unreached && fields.unreached_mask.data[i] > 0.5)
             })
             .collect();
@@ -458,6 +461,75 @@ impl Blueprint {
             let ring = self.ring();
             let at = [c.at[0] + ring * 1.3, c.at[1] + ring * 0.9];
             self.note(format!("CORNER {}", n + 1), at, when + 4.0);
+        }
+        self.add_crease_and_occluder_marks(fields, reach, min_len, far, short);
+    }
+
+    fn add_crease_and_occluder_marks(
+        &mut self,
+        fields: &RoomFields,
+        reach: &impl Fn([f32; 2]) -> f32,
+        min_len: f32,
+        far: f32,
+        short: f32,
+    ) {
+        for c in &fields.anchors.creases {
+            let len = (c.b[0] - c.a[0]).hypot(c.b[1] - c.a[1]);
+            if len < min_len {
+                continue;
+            }
+            let along = [(c.b[0] - c.a[0]) / len, (c.b[1] - c.a[1]) / len];
+            let done = reach(c.a).max(reach(c.b));
+            let mark = |from, to, at, ink| Mark {
+                from,
+                to,
+                at,
+                ink,
+                dashed: false,
+                arrows: false,
+            };
+            for (end, sign) in [(c.a, -1.0), (c.b, 1.0)] {
+                let to = [
+                    end[0] + along[0] * sign * far,
+                    end[1] + along[1] * sign * far,
+                ];
+                self.marks.push(Mark {
+                    dashed: true,
+                    ..mark(end, to, done, 0.35)
+                });
+            }
+            let cand = if c.normal == [0.0, 0.0] {
+                [along[1], -along[0]]
+            } else {
+                c.normal
+            };
+            let mid = between(c.a, c.b, 0.5);
+            let normal = fields.orient_outward(mid, cand, short * 0.08).0;
+            let off = short * 0.06;
+            let lift = |p: [f32; 2]| [p[0] + normal[0] * off, p[1] + normal[1] * off];
+            self.marks.push(Mark {
+                arrows: true,
+                ..mark(lift(c.a), lift(c.b), done + 4.0, 0.72)
+            });
+            let kind = if c.is_step { "STEP" } else { "CREASE" };
+            let text = format!("{kind} {} PX", len.round() as u32);
+            let wide = letters::width(&text, self.letter());
+            let over = lift(mid);
+            self.note(
+                text,
+                [over[0] - wide * 0.5, over[1] - self.letter() * 1.4],
+                done + 6.0,
+            );
+        }
+        let apart = (short * 0.04).max(4.0);
+        for occ in fields.occluder_anchors(short * 0.06, 8) {
+            if self
+                .corners
+                .iter()
+                .all(|&(q, _)| (q[0] - occ.at[0]).hypot(q[1] - occ.at[1]) >= apart)
+            {
+                self.corners.push((occ.at, reach(occ.at)));
+            }
         }
     }
 

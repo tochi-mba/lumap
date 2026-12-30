@@ -287,7 +287,7 @@ impl SourceCore {
         }
         // Configure project settings and shown place before drawing or caching so a sync that
         // brings both a new colour and a first light setting never caches a flat frame.
-        src.configure_project(project);
+        let project_changed = src.configure_project_changed(project);
         let shaped = matches!(
             s.kind,
             SourceKind::Generator { .. }
@@ -295,6 +295,7 @@ impl SourceCore {
                 | SourceKind::Clock { .. }
                 | SourceKind::Widget(_)
                 | SourceKind::Solid { .. }
+                | SourceKind::Pet(_)
         );
         let place_changed = if shaped {
             let fit_changed = matches!(s.kind, SourceKind::Generator { .. })
@@ -313,7 +314,7 @@ impl SourceCore {
                     cache.insert(id.to_string(), frame);
                 }
             }
-        } else if place_changed && !src.is_live() {
+        } else if (place_changed || project_changed) && !src.is_live() {
             if let Some(frame) = src.frame(time) {
                 cache.insert(id.to_string(), frame);
             }

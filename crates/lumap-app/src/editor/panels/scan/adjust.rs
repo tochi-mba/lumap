@@ -47,7 +47,8 @@ pub(super) fn show(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    ui.ctx().request_repaint();
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(33));
     let shape = camera_texture(ui, state);
     // The view as the camera has it now; until its first live check, as the photos had it.
     let view = session.aim_view().or(session.framing());
@@ -238,6 +239,9 @@ fn draw_guidance(
     if let Some(bars) = bars.filter(|bars| !advice.contains(bars)) {
         ui.add(egui::Label::new(bars).wrap());
     }
+    ui.add_space(6.0);
+    guidance_buttons(ui, editor, hub, blocking, actions);
+    ui.add_space(8.0);
     legend(ui, session, good);
     ui.add_space(8.0);
     now(ui, session, good);
@@ -254,8 +258,6 @@ fn draw_guidance(
         )
         .wrap(),
     );
-    ui.add_space(8.0);
-    guidance_buttons(ui, editor, hub, blocking, actions);
 }
 
 fn draw_walk_guidance(

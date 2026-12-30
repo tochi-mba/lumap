@@ -354,8 +354,15 @@ impl WallClassifier {
         let n = obs.len();
         let mut labels = vec![CellLabel::Empty; n];
         for i in 0..n {
+            let depth_person = input
+                .person_mask
+                .is_some_and(|m| m.data.get(i).copied().unwrap_or(0) > 0);
             if !input.reach[i] {
-                labels[i] = CellLabel::Unknown;
+                labels[i] = if depth_person {
+                    CellLabel::Body
+                } else {
+                    CellLabel::Unknown
+                };
                 continue;
             }
             let drift = self.ambient_delta[i] * input.gain;
@@ -371,7 +378,11 @@ impl WallClassifier {
                 continue;
             }
             if e_lo - b_fit < MIN_CONTRAST {
-                labels[i] = CellLabel::Unknown;
+                labels[i] = if depth_person {
+                    CellLabel::Body
+                } else {
+                    CellLabel::Unknown
+                };
                 continue;
             }
             let has_tex = self.texture_strength[i] >= MIN_TEXTURE;

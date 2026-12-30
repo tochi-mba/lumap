@@ -161,32 +161,6 @@ pub struct Waterfall {
     bloom: Bloom,
 }
 
-/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
-fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
-    let n = out.width as usize * out.height as usize;
-    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
-        return;
-    }
-    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
-        return;
-    }
-    for (px, &u) in out
-        .data
-        .chunks_exact_mut(4)
-        .zip(&fields.unreached_mask.data)
-    {
-        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
-            continue;
-        }
-        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
-        if a == 0 {
-            px.fill(0);
-        } else {
-            px[3] = a;
-        }
-    }
-}
-
 /// True when `(x, y)` sits deep inside a solid unreached patch rather than on a real ledge.
 fn deep_unreached(fields: &RoomFields, x: f32, y: f32, pad: f32) -> bool {
     if fields.unreached_mask.data.is_empty() {
@@ -627,7 +601,7 @@ impl Waterfall {
         self.draw_drops(out, rgb, alpha);
         self.draw_lamps(out, alpha, drive);
         self.bloom.finish(out, 0.9);
-        mask_unreached(out, drive.fields);
+        super::fx_kit::clip_unreached(out, drive.fields, false);
         cap_out_rgb(out);
     }
 
@@ -672,11 +646,12 @@ impl Waterfall {
             } else {
                 f32::from(u8::from(c.into != NONE))
             };
-            self.draw_column(out, x, (top, foot), foams, &lit, &bend);
+            self.draw_column(out, x, (top, foot), foams, &lit, &bend, drive.fields);
         }
     }
 
     /// One column of a sheet, from pixel row `top` to `foot`.
+    #[allow(clippy::too_many_arguments)]
     fn draw_column(
         &self,
         out: &mut Rgba,
@@ -685,6 +660,7 @@ impl Waterfall {
         foams: f32,
         lit: &Lit<'_>,
         bend: &Bend,
+        fields: &RoomFields,
     ) {
         let (u, t) = (self.unit, self.time);
         let at = x as f32 + 0.5;
@@ -697,10 +673,22 @@ impl Waterfall {
             self.grain.line(k as i64 + 91),
             self.grain.line(k as i64 + 92),
         );
+        let use_relief = !fields.relief.data.is_empty()
+            && fields.relief_grad.data.len() == fields.width as usize * fields.height as usize;
         for y in top..foot {
             let fall = self.falls[y - top];
             let (mut flow, mut tone, mut dyed) = straight;
             let mut rim = 0.0;
+            if use_relief {
+                let fy = y as f32 + 0.5;
+                let r = fields.relief.sample(at, fy);
+                if r > 0.08 {
+                    let dh = fields.downhill([at, fy]);
+                    (flow, tone, dyed) = self.flow_at(lit.pool, at - dh[0] * r * 14.0 * u);
+                    flow *= 1.0 - share((r - 0.35) / 0.25);
+                    rim += dh[0].abs() * r;
+                }
+            }
             if bend.any() {
                 let Some(warped) = bend.at(at, y as f32 + 0.5, u) else {
                     continue;
@@ -948,39 +936,38 @@ impl Bend {
 
     /// The water at `(x, y)`; `None` where a lamp keeps the wall dry.
     fn at(&self, x: f32, y: f32, unit: f32) -> Option<Warped> {
-        let mut out = Warped {
-            x,
-            rim: 0.0,
-            tone: [1.0; 3],
-            dye: 0.0,
-        };
+        let (mut wx, mut rim, mut tone, mut dye_sum) = (x, 0.0_f32, [1.0_f32; 3], 0.0_f32);
         for s in &self.list[..self.len] {
             let (dx, dy) = (x - s.at[0], y - s.at[1]);
             // The lee side is drawn out: water takes a while to close again.
             let along = if dy > 0.0 { dy * 0.36 } else { dy };
-            let far = dx * dx + along * along;
-            let r2 = s.r * s.r;
+            let (far, r2) = (dx * dx + along * along, s.r * s.r);
             if far < r2 {
                 return None;
             }
             // The streamlines of water going round a round post.
-            out.x -= dx * r2 / far;
+            wx -= dx * r2 / far;
             let off = far.sqrt() - s.r;
             let piles = share(1.0 - dy / (2.2 * s.r));
-            out.rim += (-off / (2.4 * unit)).exp() * piles;
+            rim += (-off / (2.4 * unit)).exp() * piles;
             let wide = 1.5 * s.r + 0.16 * dy.max(0.0);
-            let down = if dy > 0.0 {
-                (-dy / (260.0 * unit)).exp()
+            let k = if dy > 0.0 {
+                -dy / (260.0 * unit)
             } else {
-                (dy / (0.8 * s.r)).exp()
+                dy / (0.8 * s.r)
             };
-            let dye = (-(dx / wide).powi(2)).exp() * down;
+            let dye = (-(dx / wide).powi(2)).exp() * k.exp();
             if dye > 0.01 {
-                out.tone = mix(out.tone, s.tone, dye / (out.dye + dye));
-                out.dye = (out.dye + dye).min(1.0);
+                tone = mix(tone, s.tone, dye / (dye_sum + dye));
+                dye_sum = (dye_sum + dye).min(1.0);
             }
         }
-        Some(out)
+        Some(Warped {
+            x: wx,
+            rim,
+            tone,
+            dye: dye_sum,
+        })
     }
 }
 

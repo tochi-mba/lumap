@@ -658,10 +658,25 @@ impl ClockSource {
         self.moment_drawn = None;
     }
 
+    /// Effective pixel dimensions when placed on a surface, overriding to a wide 3:1 band
+    /// when `wide` is enabled on a face that supports it.
+    fn effective_size(&self) -> Option<(u32, u32)> {
+        let place = self.shown?;
+        let place = if self.look.wide && self.look.face.can_go_wide() && place.aspect < 3.0 {
+            ShownPlace {
+                aspect: 3.0,
+                short: place.short.min(432.0),
+            }
+        } else {
+            place
+        };
+        Some(place.picture())
+    }
+
     /// The clock at `s` seconds since midnight: at the size and shape of its surface, or as the
     /// library shows it while it has none.
     fn draw(&mut self, s: f64, t: f64) -> Arc<Frame> {
-        let Some(size) = self.shown.map(ShownPlace::picture) else {
+        let Some(size) = self.effective_size() else {
             let size = self.look.size();
             return Arc::new(draw_with_sun(self.look, s, size, self.light, self.sun));
         };
@@ -761,9 +776,9 @@ impl FrameSource for ClockSource {
         Some(out)
     }
     fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
-        let size = |p: Option<ShownPlace>| p.map(ShownPlace::picture);
-        let changed = size(place) != size(self.shown);
+        let before = self.effective_size();
         self.shown = place;
+        let changed = self.effective_size() != before;
         if changed {
             self.clear_cache();
         }

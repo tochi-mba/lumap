@@ -102,13 +102,16 @@ pub struct Cobwebs {
     seed: u32,
 }
 
-/// Distance to the nearest real edge or unreached-patch rim at `(x, y)`.
+/// Distance to the nearest real edge, geometric crease, or unreached-patch rim at `(x, y)`.
 fn edge_or_rim_dist(fields: &RoomFields, x: f32, y: f32) -> f32 {
-    let e = if fields.edge_dt.data.is_empty() {
+    let mut e = if fields.edge_dt.data.is_empty() {
         (fields.width + fields.height) as f32
     } else {
         fields.edge_dt.sample(x, y)
     };
+    if !fields.crease_dt.data.is_empty() {
+        e = e.min(fields.crease_dt.sample(x, y));
+    }
     if fields.unreached_edges.data.is_empty() || fields.unreached_dt.data.is_empty() {
         e
     } else {
@@ -475,11 +478,32 @@ fn spin(fields: &RoomFields) -> Vec<Web> {
             under_shelf(fields, r.b, [-along[0], -along[1]]),
         ]
     });
+    let creases = fields.anchors.creases.iter().flat_map(|c| {
+        let out = way_out(c.normal, c.a, w, h);
+        let out_b = way_out(c.normal, c.b, w, h);
+        [
+            in_corner(fields, c.a, out).or_else(|| around_convex_corner(fields, c.a, out)),
+            in_corner(fields, c.b, out_b).or_else(|| around_convex_corner(fields, c.b, out_b)),
+        ]
+    });
+    let occ_webs = fields
+        .occluder_anchors(short * 0.05, MOST * 2)
+        .into_iter()
+        .map(|a| {
+            in_corner(fields, a.at, a.out).or_else(|| around_convex_corner(fields, a.at, a.out))
+        });
     let rim_webs = unreached_corners(fields).into_iter().map(|(_, at, out)| {
         in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out))
     });
     let mut webs: Vec<Web> = Vec::new();
-    for mut web in corners.chain(rails).chain(ends).chain(rim_webs).flatten() {
+    for mut web in corners
+        .chain(creases)
+        .chain(rails)
+        .chain(ends)
+        .chain(occ_webs)
+        .chain(rim_webs)
+        .flatten()
+    {
         let apart = |other: &Web| {
             (other.hub[0] - web.hub[0]).hypot(other.hub[1] - web.hub[1]) > short * 0.12
         };

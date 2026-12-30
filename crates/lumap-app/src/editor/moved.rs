@@ -21,7 +21,8 @@ use lumap_vision::placed::{CameraObservation, MoveCause};
 use lumap_vision::shift::{self, Shift};
 use lumap_vision::Gray;
 use serde::Serialize;
-use std::sync::mpsc::{channel, Receiver};
+use std::collections::HashSet;
+use std::sync::mpsc::{channel, Receiver, SyncSender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -170,6 +171,18 @@ pub fn diagnosis(cause: &MoveCause) -> Option<String> {
     })
 }
 
+struct NudgeJob {
+    key: String,
+    scan: Arc<ScanData>,
+    frame: Arc<Frame>,
+    now: Instant,
+}
+
+struct NudgeSnapshot {
+    untrusted: HashSet<String>,
+    lost: HashSet<String>,
+}
+
 /// The watch between frames.
 #[derive(Default)]
 pub struct Watch {
@@ -187,10 +200,62 @@ pub struct Watch {
     /// Consecutive checks where every scan comparison stayed unsure (camera sees a different wall).
     unsure_checks: u32,
     nudge_next: Option<Instant>,
-    nudge: NudgeTracker,
+    nudge_tx: Option<SyncSender<Vec<NudgeJob>>>,
+    nudge_rx: Option<Receiver<NudgeSnapshot>>,
+    nudge_busy: bool,
+    nudge_untrusted: HashSet<String>,
+    nudge_lost: HashSet<String>,
     takeover_note: Option<String>,
     backup_worker: Option<Vision>,
     expect_at: Option<Instant>,
+}
+
+fn spawn_nudge_worker() -> (SyncSender<Vec<NudgeJob>>, Receiver<NudgeSnapshot>) {
+    let (job_tx, job_rx) = std::sync::mpsc::sync_channel::<Vec<NudgeJob>>(1);
+    let (res_tx, res_rx) = channel::<NudgeSnapshot>();
+    let _ = std::thread::Builder::new()
+        .name("lumap-nudge-check".into())
+        .spawn(move || {
+            let mut tracker = NudgeTracker::default();
+            let mut active_scans: std::collections::HashMap<String, Arc<ScanData>> =
+                std::collections::HashMap::new();
+            let mut untrusted = HashSet::new();
+            let mut lost = HashSet::new();
+            while let Ok(jobs) = job_rx.recv() {
+                for job in jobs {
+                    let gray = Gray::from_rgba(&super::camera::to_rgba(&job.frame));
+                    let Some(e) = job.scan.eye(&job.key) else {
+                        continue;
+                    };
+                    if e.white.width != gray.width || e.white.height != gray.height {
+                        continue;
+                    }
+                    let ptr = Arc::as_ptr(&job.scan) as usize;
+                    tracker.update(&job.key, ptr, e.white, e.black, e.corr, gray, job.now);
+                    active_scans.insert(job.key.clone(), job.scan);
+                    if tracker.untrusted(&job.key) {
+                        untrusted.insert(job.key.clone());
+                    } else {
+                        untrusted.remove(&job.key);
+                    }
+                    if tracker.lost_proof(&job.key) {
+                        lost.insert(job.key);
+                    } else {
+                        lost.remove(&job.key);
+                    }
+                }
+                if res_tx
+                    .send(NudgeSnapshot {
+                        untrusted: untrusted.clone(),
+                        lost: lost.clone(),
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    (job_tx, res_rx)
 }
 
 impl Watch {
@@ -219,12 +284,37 @@ impl Watch {
     #[cfg(test)]
     #[must_use]
     pub fn lost_proof(&self, camera: &str) -> bool {
-        self.nudge.lost_proof(camera)
+        self.nudge_lost.contains(camera)
     }
 
     /// True while what `camera` sees is not to be placed on the wall: it has moved.
     pub(super) fn untrusted(&self, camera: &str) -> bool {
-        self.nudge.untrusted(camera)
+        self.nudge_untrusted.contains(camera)
+    }
+
+    fn poll_nudge_results(&mut self) -> bool {
+        let Some(rx) = &self.nudge_rx else {
+            return false;
+        };
+        let mut updated = false;
+        loop {
+            match rx.try_recv() {
+                Ok(snap) => {
+                    self.nudge_busy = false;
+                    self.nudge_untrusted = snap.untrusted;
+                    self.nudge_lost = snap.lost;
+                    updated = true;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.nudge_busy = false;
+                    self.nudge_tx = None;
+                    self.nudge_rx = None;
+                    break;
+                }
+            }
+        }
+        updated
     }
 
     /// Latest backup camera `Seen` report when a backup camera took over.
@@ -361,12 +451,9 @@ impl LumapApp {
         false
     }
 
-    /// Runs the 12-patch nudge & carry check twice a second, including in a live show.
+    /// Runs the 12-patch nudge & carry check twice a second off the UI thread, including live.
     fn check_nudges(&mut self, now: Instant) {
-        if self.optical_scan_active() || self.live.moved.nudge_next.is_some_and(|t| now < t) {
-            return;
-        }
-        self.live.moved.nudge_next = Some(now + NUDGE_EVERY);
+        let got_result = self.live.moved.poll_nudge_results();
         let scans = self.editor.scans.ready();
         if scans.is_empty() {
             self.live.moved.backup_worker = None;
@@ -374,47 +461,77 @@ impl LumapApp {
         }
         let main_cam = self.camera_device();
         let views = self.editor.project.camera.view_cameras();
-        for key in main_cam
-            .iter()
-            .cloned()
-            .chain(views.iter().map(|s| s.hub_key()))
-        {
-            let Some(frame) = (!key.is_empty())
-                .then(|| self.camera.stream(&key)?.latest())
-                .flatten()
-            else {
-                continue;
-            };
-            let gray = Gray::from_rgba(&super::camera::to_rgba(&frame));
-            let Some((ptr, ew, eb, ec)) = scans.iter().find_map(|s| {
-                let e = s.eye(&key)?;
-                (e.white.width == gray.width && e.white.height == gray.height).then_some((
-                    Arc::as_ptr(s) as usize,
-                    e.white,
-                    e.black,
-                    e.corr,
-                ))
-            }) else {
-                continue;
-            };
-            self.live
-                .moved
-                .nudge
-                .update(&key, ptr, ew, eb, ec, gray, now);
+        let due = !self.optical_scan_active()
+            && !self.live.moved.nudge_busy
+            && self.live.moved.nudge_next.is_none_or(|t| now >= t);
+        if due {
+            self.live.moved.nudge_next = Some(now + NUDGE_EVERY);
+            let mut jobs = Vec::new();
+            for key in main_cam
+                .iter()
+                .cloned()
+                .chain(views.iter().map(|s| s.hub_key()))
+            {
+                let Some(frame) = (!key.is_empty())
+                    .then(|| self.camera.stream(&key)?.latest())
+                    .flatten()
+                else {
+                    continue;
+                };
+                let Some(scan) = scans.iter().find(|s| {
+                    s.eye(&key).is_some_and(|e| {
+                        e.white.width == frame.width && e.white.height == frame.height
+                    })
+                }) else {
+                    continue;
+                };
+                jobs.push(NudgeJob {
+                    key,
+                    scan: Arc::clone(scan),
+                    frame,
+                    now,
+                });
+            }
+            if !jobs.is_empty() {
+                if self.live.moved.nudge_tx.is_none() {
+                    let (tx, rx) = spawn_nudge_worker();
+                    self.live.moved.nudge_tx = Some(tx);
+                    self.live.moved.nudge_rx = Some(rx);
+                }
+                if let Some(tx) = &self.live.moved.nudge_tx {
+                    match tx.try_send(jobs) {
+                        Ok(()) => self.live.moved.nudge_busy = true,
+                        Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+                        Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                            self.live.moved.nudge_tx = None;
+                            self.live.moved.nudge_rx = None;
+                            self.live.moved.nudge_busy = false;
+                        }
+                    }
+                }
+            }
+        } else if !got_result && !self.editor.show_mode {
+            return;
         }
-        if !self.editor.show_mode
-            || !main_cam
-                .as_deref()
-                .is_some_and(|m| self.live.moved.nudge.untrusted(m))
-        {
+        self.update_nudge_handover(&scans, main_cam.as_deref(), &views, now);
+    }
+
+    fn update_nudge_handover(
+        &mut self,
+        scans: &[Arc<ScanData>],
+        main_cam: Option<&str>,
+        views: &[lumap_core::project::CameraSlot],
+        now: Instant,
+    ) {
+        if !self.editor.show_mode || !main_cam.is_some_and(|m| self.live.moved.untrusted(m)) {
             self.live.moved.takeover_note = None;
             self.live.moved.backup_worker = None;
             return;
         }
-        let backup = views.into_iter().find(|s| {
+        let backup = views.iter().find(|s| {
             let k = s.hub_key();
             s.role == CameraRole::SecondView
-                && !self.live.moved.nudge.untrusted(&k)
+                && !self.live.moved.untrusted(&k)
                 && scans.iter().any(|sc| sc.eye(&k).is_some())
                 && self.camera.stream(&k).is_some()
         });

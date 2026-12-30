@@ -51,6 +51,9 @@ pub(super) fn facts(
     ui.add_space(2.0);
     ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
         .on_hover_text("The share of this projector's pixels the camera saw.");
+    if scan.metric_depth.is_some() {
+        ui.label(RichText::new("Enhanced with 3D depth").weak().small());
+    }
     if scan.stats.careful {
         let how = if scan.stats.merged {
             "Scanned carefully for daylight, over the earlier scan"

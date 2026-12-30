@@ -269,7 +269,7 @@ impl KinectBridgeController {
         let turning_on = enabled && !self.enabled;
         self.enabled = enabled;
         if !enabled {
-            self.stop();
+            self.stop_async();
             self.attempts = 0;
             self.gave_up = false;
             self.retry_after = None;
@@ -464,7 +464,7 @@ impl KinectBridgeController {
     /// (2, 4, 8, 16, 32 s) up to [`KINECT_MAX_RETRIES`] attempts.
     pub fn tick(&mut self, now: std::time::Instant) -> &BridgeSupervisorState {
         if !self.enabled {
-            self.stop();
+            self.stop_async();
             self.state = BridgeSupervisorState::Disabled;
             return &self.state;
         }
@@ -491,23 +491,53 @@ impl KinectBridgeController {
             let _ = stdin.write_all(b"QUIT\n");
             let _ = stdin.flush();
         }
-        if let Some(mut child) = self.child.take() {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(450);
-            let mut exited = false;
-            while std::time::Instant::now() < deadline {
-                if matches!(child.try_wait(), Ok(Some(_))) {
-                    exited = true;
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(15));
-            }
-            if !exited {
-                let _ = child.kill();
-            }
-            let _ = child.wait();
+        if let Some(child) = self.child.take() {
+            reap_child(child);
         }
         self.stderr = None;
     }
+
+    /// Sends `QUIT`, closes piped stdin, and reaps the child process on a background
+    /// `"lumap-kinect-stop"` thread so disabling or unplugging the Kinect never blocks the UI.
+    pub fn stop_async(&mut self) {
+        let stdin = self.stdin.take();
+        let child = self.child.take();
+        let stderr = self.stderr.take();
+        if stdin.is_none() && child.is_none() {
+            return;
+        }
+        if let Err(e) = std::thread::Builder::new()
+            .name("lumap-kinect-stop".into())
+            .spawn(move || {
+                if let Some(mut stdin) = stdin {
+                    let _ = stdin.write_all(b"QUIT\n");
+                    let _ = stdin.flush();
+                }
+                if let Some(child) = child {
+                    reap_child(child);
+                }
+                drop(stderr);
+            })
+        {
+            log::warn!("could not start Kinect stop reaper thread: {e}");
+        }
+    }
+}
+
+fn reap_child(mut child: std::process::Child) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(450);
+    let mut exited = false;
+    while std::time::Instant::now() < deadline {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            exited = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    if !exited {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
 }
 
 impl Drop for KinectBridgeController {

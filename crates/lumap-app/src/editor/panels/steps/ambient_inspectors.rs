@@ -11,6 +11,17 @@ use lumap_core::project::{
     PICTURE_SCALE_RANGE,
 };
 
+/// Shows a muted note when an Ambient Style Pack tints the item's colours.
+pub fn style_pack_tint_note(ui: &mut egui::Ui, editor: &Editor) {
+    if editor.project.ambient.style_pack.is_some() {
+        ui.label(
+            RichText::new("The Ambient Style Pack tints these colours.")
+                .small()
+                .color(crate::theme::MUTED),
+        );
+    }
+}
+
 /// A clock's settings in the content inspector: its face, seconds, 12 or 24 hours and colour.
 /// The clock on the wall follows at once; nothing is reopened.
 pub fn clock_controls(
@@ -117,6 +128,7 @@ pub fn clock_controls(
     finish_drag(editor, &halo_resp);
     finish_drag(editor, &color_resp);
     colour_menu(&color_resp, editor, id);
+    style_pack_tint_note(ui, editor);
     super::text_places_ui::offer(ui, editor, id, 48);
     clock_piece_audio_hook(ui, editor, id);
     people_policy_controls(ui, editor, id, state);
@@ -277,6 +289,7 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     finish_drag(editor, &top_resp);
     finish_drag(editor, &color_resp);
     colour_menu(&color_resp, editor, id);
+    style_pack_tint_note(ui, editor);
     test_notification_button(ui);
 }
 
@@ -389,6 +402,7 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         finish_drag(editor, r);
     }
     colour_menu(&col_r, editor, id);
+    style_pack_tint_note(ui, editor);
     if let Some(r) = &top_resp {
         finish_drag(editor, r);
     }

@@ -449,15 +449,19 @@ fn sequence_controls(
 ) {
     ui.separator();
     file_row(ui, id, path, actions);
-    if !path.to_ascii_lowercase().ends_with(".gif") {
-        let mut f = fps;
-        let r = ui.add(egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"));
-        apply_source_drag(editor, id, &r, |k| {
-            if let SourceKind::Sequence { fps, .. } = k {
-                *fps = f;
-            }
-        });
-    }
+    let is_gif = path.to_ascii_lowercase().ends_with(".gif");
+    let mut f = fps;
+    let r = ui
+        .add_enabled(
+            !is_gif,
+            egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"),
+        )
+        .on_disabled_hover_text("GIFs use their own frame timing; adjust Speed instead.");
+    apply_source_drag(editor, id, &r, |k| {
+        if let SourceKind::Sequence { fps, .. } = k {
+            *fps = f;
+        }
+    });
 }
 
 fn solid_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4]) {

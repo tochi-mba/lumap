@@ -11,16 +11,20 @@
 //! go onto the others. It is one undo step, and it works live: a room that is always on is
 //! always live.
 
+#[path = "ambient_atmosphere_scan.rs"]
+mod scan_aware;
+pub use scan_aware::{attach_room_fx_layers, preferred_scan_surface_quad, ROOM_FX_LAYER};
+
 use super::ambient_recipes::{day_and_night_spans, Backdrop, Placed, SEASON_LAYER};
 pub use super::ambient_recipes::{month_of_day, AmbientPreset, Season, When, PIECE_IDS};
 use super::Editor;
-use lumap_core::ambient::zones::{lay_out, Sharpness, Want, SOFT};
+use lumap_core::ambient::zones::{lay_out, Sharpness, Want};
 use lumap_core::geom::Vec2;
 use lumap_core::project::ambient_sound::PieceSound;
 use lumap_core::project::{
-    BlendMode, Piece, PieceLayer, Project, Source, SourceKind, Surface, OWN_SOURCE,
+    BlendMode, Fit, Piece, PieceLayer, Project, Source, SourceKind, OWN_SOURCE,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A piece showing a source made for it: the source goes in, replacing one of the same id.
 fn put_own(p: &mut Project, piece: Piece, kind: SourceKind) {
@@ -77,15 +81,28 @@ pub fn lay_atmosphere_with_parts(
     parts: &std::collections::BTreeMap<String, lumap_core::autoshow::SurfacePart>,
 ) -> usize {
     let cards = lumap_core::autoshow::surface_cards(p);
+    lay_atmosphere_with_cards_and_parts(p, preset, sharp, when, &cards, parts)
+}
+
+/// Like [`lay_atmosphere_with_parts`], accepting scan-measured
+/// [`lumap_core::autoshow::SurfaceCard`]s directly so flatness, light return, sharpness, and
+/// clutter guide placement.
+pub fn lay_atmosphere_with_cards_and_parts(
+    p: &mut Project,
+    preset: AmbientPreset,
+    sharp: &dyn Fn(&str) -> Sharpness,
+    when: When,
+    cards: &[lumap_core::autoshow::SurfaceCard],
+    parts: &std::collections::BTreeMap<String, lumap_core::autoshow::SurfacePart>,
+) -> usize {
     let recipe = preset.recipe();
-    let plan = lumap_core::ambient::design::assign_atmosphere(&cards, parts, recipe.widgets.len());
+    let plan = lumap_core::ambient::design::assign_atmosphere(cards, parts, recipe.widgets.len());
     let Some(primary) = plan.backdrop else {
         return 0;
     };
     let surfaces: Vec<String> = p.surfaces.iter().map(|s| s.id.clone()).collect();
     p.ambient.pieces.clear();
     p.ambient.enabled = true;
-    p.ambient.adapt_to_room_light = true;
     p.ambient.level = recipe.level;
     p.ambient.style_pack = Some(recipe.pack);
     if recipe.by_the_sun {
@@ -135,13 +152,16 @@ pub fn lay_atmosphere_with_parts(
             }
             let wide = zone.map_or(aspect, |z| aspect * z.w / z.h.max(1e-9));
             let id = widget.id();
+            let kind = widget.kind(wide);
+            let fit = Fit::for_content(&kind);
             put_own(
                 p,
                 Piece {
                     zone,
+                    fit,
                     ..Piece::new(id, surface, &format!("{OWN_SOURCE}{id}"))
                 },
-                widget.kind(wide),
+                kind,
             );
             made += 1;
         }
@@ -201,85 +221,22 @@ fn lay_backdrop(
     pieces
 }
 
-/// Gives an empty show one projector and one surface showing a grid, so an atmosphere has
-/// somewhere to go.
-fn ensure_a_surface(p: &mut Project) {
-    if p.outputs.is_empty() {
-        let id = p.fresh_id("output");
-        p.outputs.push(lumap_core::project::Output {
-            id,
-            width: 1920,
-            height: 1080,
-            enabled: true,
-            blend: lumap_core::blend::EdgeBlend::none(),
-            color: lumap_core::project::ColorAdjust::default(),
-            placement: None,
-            overlay: None,
-            scan: None,
-            display: None,
-        });
-    }
-    if !p.surfaces.is_empty() {
-        return;
-    }
-    let Some(output) = p.outputs.first().map(|o| o.id.clone()) else {
-        return;
-    };
-    if p.sources.is_empty() {
-        let grid = SourceKind::TestPattern {
-            pattern: lumap_core::project::TestPattern::Grid,
-        };
-        let id = p.fresh_id(grid.label());
-        p.sources.push(Source { id, kind: grid });
-    }
-    let Some(source) = p.sources.first().map(|s| s.id.clone()) else {
-        return;
-    };
-    let id = p.fresh_id("surface");
-    p.surfaces.push(Surface {
-        id,
-        output,
-        source,
-        z: 0,
-        visible: true,
-        opacity: 1.0,
-        level: 1.0,
-        source_quad: None,
-        pins: Vec::new(),
-        blend_mode: BlendMode::Normal,
-        crop: lumap_core::project::Crop::default(),
-        fit: lumap_core::project::Fit::default(),
-        warp: lumap_core::warp::WarpKind::default(),
-        masks: Vec::new(),
-        locked: false,
-        face_anchor: None,
-        nicknames: Vec::new(),
-        room_edge: None,
-        made_from: None,
-        guessed: None,
-    });
-}
-
 impl Editor {
-    /// How well each surface reads across, from the light and focus its projector's scan
-    /// measured: flat for a surface whose projector was never scanned.
+    /// How well each surface reads across, from the light, focus, and obstacles its projector's
+    /// scan measured: flat for a surface whose projector was never scanned.
     #[must_use]
     pub fn surface_sharpness(&self) -> HashMap<String, Sharpness> {
-        const ACROSS: usize = 8;
-        let share = |i: usize| (i as f64 + 0.5) / ACROSS as f64;
-        let measured = |s: &Surface| {
-            let scan = self.scans.get(&s.output)?;
-            let reads = crate::scan::text_bands::readability(&scan)?;
-            let cells = (0..ACROSS * ACROSS)
-                .map(|i| Vec2::new(share(i % ACROSS), share(i / ACROSS)))
-                .map(|uv| reads(s.warp.uv_to_output(uv)).max(SOFT))
-                .collect();
-            Some(Sharpness::new(ACROSS, ACROSS, cells))
-        };
         self.project
             .surfaces
             .iter()
-            .map(|s| (s.id.clone(), measured(s).unwrap_or_else(Sharpness::flat)))
+            .map(|s| {
+                let sharp = self
+                    .scans
+                    .get(&s.output)
+                    .map(|scan| scan_aware::scan_surface_sharpness(&scan, s))
+                    .unwrap_or_else(Sharpness::flat);
+                (s.id.clone(), sharp)
+            })
             .collect()
     }
 
@@ -317,7 +274,20 @@ impl Editor {
     pub fn apply_ambient_preset_by(&mut self, preset: AmbientPreset, by_hand: bool) -> bool {
         let sharp = self.surface_sharpness();
         let sharp = move |s: &str| sharp.get(s).cloned().unwrap_or_else(Sharpness::flat);
-        let parts = self.surface_parts();
+        let cards = self.surface_cards();
+        let parts = lumap_core::autoshow::cast_surfaces(&cards);
+        let ready_projectors: HashSet<String> = self
+            .scans
+            .ready()
+            .into_iter()
+            .map(|s| s.projector.clone())
+            .collect();
+        let scan_quad = self
+            .project
+            .outputs
+            .first()
+            .and_then(|o| self.scans.get(&o.id))
+            .and_then(|s| scan_aware::preferred_scan_surface_quad(&s));
         let when = self.atmosphere_when();
         let label = format!("Apply {} atmosphere", preset.label());
         self.commit();
@@ -327,8 +297,18 @@ impl Editor {
                 return false;
             }
             let done = self.edit_named(label, |p| {
-                ensure_a_surface(p);
-                lay_atmosphere_when(p, preset, &sharp, when);
+                scan_aware::ensure_a_surface(p, scan_quad);
+                let fresh_cards = lumap_core::autoshow::surface_cards(p);
+                let fresh_parts = lumap_core::autoshow::cast_surfaces(&fresh_cards);
+                lay_atmosphere_with_cards_and_parts(
+                    p,
+                    preset,
+                    &sharp,
+                    when,
+                    &fresh_cards,
+                    &fresh_parts,
+                );
+                scan_aware::attach_room_fx_layers(p, preset, when, &ready_projectors);
             });
             if done {
                 self.keep_room_ambient();
@@ -336,7 +316,8 @@ impl Editor {
             done
         } else {
             self.edit_ambient_named(&label, |p| {
-                lay_atmosphere_with_parts(p, preset, &sharp, when, &parts);
+                lay_atmosphere_with_cards_and_parts(p, preset, &sharp, when, &cards, &parts);
+                scan_aware::attach_room_fx_layers(p, preset, when, &ready_projectors);
             });
             true
         };

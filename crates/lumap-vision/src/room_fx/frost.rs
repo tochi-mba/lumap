@@ -209,53 +209,7 @@ impl Frost {
             reach: vec![far; n],
             bright: vec![0.0; n],
         };
-        // The real lines frost over, and the shadows, where no light ever warms the wall, are
-        // white with it from the start.
-        for i in 0..n {
-            if fields.unreached_mask.data[i] > 0.5 {
-                garden.reach[i] = 0.0;
-                garden.bright[i] = 0.12 + 0.3 * garden.rng.unit().powi(3);
-            } else if fields.edge_dt.data[i] < 0.75 || fields.steps_proj.data[i] > 0.5 {
-                garden.reach[i] = late;
-                garden.bright[i] = 0.75;
-            }
-        }
-        // Big ferns fan out where things meet: the corners and the ends of the shelves.
-        let ends = fields.anchors.rails().flat_map(|r| [r.a, r.b]);
-        for at in fields.anchors.corners.iter().map(|c| c.at).chain(ends) {
-            let turn = garden.rng.unit() * TAU;
-            for k in 0..FAN {
-                let angle = turn + TAU * k as f32 / FAN as f32 + 0.3 * garden.rng.signed();
-                let length = short * (0.12 + 0.18 * garden.rng.unit());
-                garden.fern(at, angle, length, 0.0, 0);
-            }
-        }
-        // Smaller ones all along the edges and out of the shadows.
-        for i in 0..n {
-            let shadow = fields.unreached_edges.data[i] > 0.5;
-            let edge = fields.edge_dt.data[i] < 0.75;
-            if !(shadow || edge) || garden.rng.unit() > SEEDS {
-                continue;
-            }
-            let at = [(i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5];
-            let way = if shadow {
-                fields.unreached_outward(at[0], at[1])
-            } else {
-                // Out of the edge on either side: the way off it is known two pixels away.
-                let side = garden.rng.below(4);
-                (0..4).find_map(|k| {
-                    let (dx, dy) =
-                        [(0.0, -2.0), (2.0, 0.0), (0.0, 2.0), (-2.0, 0.0)][(side + k) % 4];
-                    let g = fields.edge_grad.sample(at[0] + dx, at[1] + dy);
-                    (g[0].hypot(g[1]) > 0.5).then_some(g)
-                })
-            };
-            let Some(way) = way else { continue };
-            let angle = way[1].atan2(way[0]) + 0.5 * garden.rng.signed();
-            let length = short * (0.03 + 0.2 * garden.rng.unit().powi(3));
-            let from = if shadow { late * 0.4 } else { late };
-            garden.fern(at, angle, length, from, 0);
-        }
+        garden.populate(late);
         let ferns = garden.bright.iter().enumerate();
         out.ferns = ferns
             .filter(|(_, bright)| **bright > 0.0)
@@ -296,6 +250,85 @@ impl Frost {
                 short * 0.85 * (-d / (short * 0.18)).exp()
             })
             .fold(0.0, f32::max)
+    }
+}
+
+impl Garden<'_> {
+    /// Seeds shadows, creases, edges, corners, rail ends, and occluders with feathery ferns.
+    fn populate(&mut self, late: f32) {
+        let fields = self.fields;
+        let (w, h) = (fields.width, fields.height);
+        let n = w as usize * h as usize;
+        let short = w.min(h) as f32;
+        let has_creases = fields.crease_dt.data.len() == n;
+        for i in 0..n {
+            if fields.unreached_mask.data[i] > 0.5 {
+                self.reach[i] = 0.0;
+                self.bright[i] = 0.12 + 0.3 * self.rng.unit().powi(3);
+            } else if has_creases && fields.crease_dt.data[i] < 0.75 {
+                self.reach[i] = late * 0.5;
+                self.bright[i] = 0.85;
+            } else if fields.edge_dt.data[i] < 0.75 || fields.steps_proj.data[i] > 0.5 {
+                self.reach[i] = late;
+                self.bright[i] = 0.75;
+            }
+        }
+        let ends = fields.anchors.rails().flat_map(|r| [r.a, r.b]);
+        let crease_ends = fields.anchors.creases.iter().flat_map(|c| [c.a, c.b]);
+        let occ_pts = fields
+            .occluder_anchors(short * 0.05, 16)
+            .into_iter()
+            .map(|a| a.at);
+        for at in fields
+            .anchors
+            .corners
+            .iter()
+            .map(|c| c.at)
+            .chain(crease_ends)
+            .chain(ends)
+            .chain(occ_pts)
+        {
+            let turn = self.rng.unit() * TAU;
+            for k in 0..FAN {
+                let angle = turn + TAU * k as f32 / FAN as f32 + 0.3 * self.rng.signed();
+                let length = short * (0.12 + 0.18 * self.rng.unit());
+                self.fern(at, angle, length, 0.0, 0);
+            }
+        }
+        for i in 0..n {
+            let shadow = fields.unreached_edges.data[i] > 0.5;
+            let crease = has_creases && fields.crease_dt.data[i] < 0.75;
+            let edge = fields.edge_dt.data[i] < 0.75;
+            if !(shadow || crease || edge) || self.rng.unit() > SEEDS {
+                continue;
+            }
+            let at = [(i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5];
+            let way = if shadow {
+                fields.unreached_outward(at[0], at[1])
+            } else if crease {
+                let g = fields.crease_grad.sample(at[0], at[1]);
+                (g[0].hypot(g[1]) > 0.5).then_some(g)
+            } else {
+                let side = self.rng.below(4);
+                (0..4).find_map(|k| {
+                    let (dx, dy) =
+                        [(0.0, -2.0), (2.0, 0.0), (0.0, 2.0), (-2.0, 0.0)][(side + k) % 4];
+                    let g = fields.edge_grad.sample(at[0] + dx, at[1] + dy);
+                    (g[0].hypot(g[1]) > 0.5).then_some(g)
+                })
+            };
+            let Some(way) = way else { continue };
+            let angle = way[1].atan2(way[0]) + 0.5 * self.rng.signed();
+            let length = short * (0.03 + 0.2 * self.rng.unit().powi(3));
+            let from = if shadow {
+                late * 0.4
+            } else if crease {
+                late * 0.5
+            } else {
+                late
+            };
+            self.fern(at, angle, length, from, 0);
+        }
     }
 }
 

@@ -58,7 +58,7 @@ impl NowPlayingStyle {
 }
 
 /// Default maximum brightness so the panel never floods a dark wall.
-pub const NOW_PLAYING_PEAK: f32 = 0.75;
+pub const NOW_PLAYING_PEAK: f32 = 0.92;
 /// Fallback aspect ratio (width / height) until measured from a quad surface.
 pub const NOW_PLAYING_WIDE: f32 = 1.25;
 /// Allowed width-over-height aspect range for layout.

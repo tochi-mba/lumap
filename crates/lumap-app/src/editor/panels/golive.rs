@@ -69,7 +69,7 @@ pub fn sheet(
                 && c.working_ms() >= 1000.0 / crate::editor::pace::BUSY_FPS
         })
         .map(|c| c.fps);
-    if pace.is_busy() || busy_fps.is_some() {
+    let busy_check = if pace.is_busy() || busy_fps.is_some() {
         let fps = busy_fps.unwrap_or_else(|| pace.fps()).max(0.0);
         let heavy = editor.sources.heaviest_sources(3);
         let heavy_suffix = if heavy.is_empty() {
@@ -81,19 +81,25 @@ pub fn sheet(
                 .collect();
             format!(" - heaviest: {}", list.join(", "))
         };
-        checks.push(Check {
+        Some(Check {
             ok: false,
             text: format!(
                 "The computer is busy (running at {fps:.0} fps{heavy_suffix} - close heavy apps before going live)"
             ),
             fix: None,
-        });
-    }
+        })
+    } else {
+        None
+    };
     checks.extend(cpu_check(cpu));
     let camera_off = state.camera_busy;
     let mut turn_camera_on = false;
     // Keep remediation first without changing the order inside either group.
+    // Append the dynamic busy-fps check after sorting so transient dips never jump buttons.
     checks.sort_by_key(|check| check.ok);
+    if let Some(check) = busy_check {
+        checks.push(check);
+    }
     let ready =
         !camera_off && checks.iter().all(|c| c.ok) && screen_checks.iter().all(|sc| sc.check.ok);
     let mut fix = None;
@@ -241,7 +247,7 @@ pub fn sheet(
             egui::ScrollArea::vertical()
                 .id_salt("lumap-golive-scroll")
                 .auto_shrink([false, true])
-                .min_scrolled_height(max_scroll_h.min(total_checks as f32 * 34.0 + 16.0))
+                .min_scrolled_height(max_scroll_h)
                 .max_height(max_scroll_h)
                 .show(ui, draw_checks);
             ui.add_space(12.0);

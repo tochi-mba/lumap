@@ -5,6 +5,30 @@ use super::PanelState;
 use eframe::egui::{self, RichText, Stroke};
 use std::time::{Duration, Instant};
 
+/// Computes a stable minimum pill width covering idle, working, and paused labels.
+fn stable_pill_width(ui: &egui::Ui, who: &str) -> f32 {
+    let samples = [
+        who.to_owned(),
+        format!("● {who} working"),
+        format!("{who} paused"),
+    ];
+    let text_w = samples
+        .iter()
+        .map(|s| {
+            egui::WidgetText::from(RichText::new(s).small().strong())
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Small,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+    text_w + 2.0 * ui.spacing().button_padding.x
+}
+
 /// Renders the top-bar Lab pill (using `SIGNAL` tone) and, when clicked open, the activity
 /// popover with Pause/Resume and the last 50 recorded lab entries.
 #[allow(clippy::too_many_lines)]
@@ -35,13 +59,15 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
     } else {
         crate::theme::SIGNAL
     };
+    let min_w = stable_pill_width(ui, state.lab.display_name());
     let btn = egui::Button::new(RichText::new(text).small().strong().color(if paused {
         crate::theme::LIVE
     } else {
         crate::theme::SIGNAL
     }))
     .fill(fill)
-    .stroke(Stroke::new(1.0, stroke_color));
+    .stroke(Stroke::new(1.0, stroke_color))
+    .min_size(egui::vec2(min_w, 0.0));
 
     let resp = ui
         .add(btn)

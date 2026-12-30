@@ -33,6 +33,7 @@ pub const WIFI_CAMERA: &str = "Wi-Fi camera";
 
 /// Inline UI state for Setup's multi-camera list, Add camera sheet, and Wi-Fi camera setup.
 #[derive(Debug, Default, Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CamerasUiState {
     /// Whether the inline Add camera sheet is open.
     pub adding: bool,
@@ -51,6 +52,10 @@ pub struct CamerasUiState {
     pub bring_picture: bool,
     /// What to do about the black bars in the main camera's picture, when it has any.
     pub bars: Option<String>,
+    /// Consecutive frame counter debouncing `bars` warning transitions.
+    pub bars_streak: (Option<String>, u8),
+    /// True once the camera list has finished at least once or returned a camera.
+    pub ever_listed: bool,
     /// Extra cameras being looked through, by slot id.
     pub looking: std::collections::BTreeSet<String>,
     /// Wi-Fi cameras: nearby hotspots, gateway probing, and network stream URLs.
@@ -78,8 +83,10 @@ pub struct CamerasUiState {
 /// of the room outlives it.
 pub fn forget_pictures(state: &mut PanelState, ctx: &egui::Context, slots: &[CameraSlot]) {
     state.camera_tex = None;
+    state.camera_tex_device = None;
     state.camera_frame = None;
     state.cameras_ui.bars = None;
+    state.cameras_ui.bars_streak = (None, 0);
     state.cameras_ui.wifi.forget_pictures();
     if let Some(edit) = &mut state.cameras_ui.editing_wifi {
         edit.forget_pictures();
@@ -451,14 +458,14 @@ fn name_and_status(
     } else {
         wifi_edit::wifi_cam_badge(ui, slot);
     }
-    camera_light::pill(ui, health);
-    camera_light::night_vision_pill(ui, camera_light::slot_ir_active(slot));
     if camera_light::named_button(ui, "Rename", &format!("Rename {}", slot.name))
         .on_hover_text("Rename this camera")
         .clicked()
     {
         state.cameras_ui.renaming = Some((slot.id.clone(), slot.name.clone()));
     }
+    camera_light::pill(ui, health);
+    camera_light::night_vision_pill(ui, camera_light::slot_ir_active(slot));
 }
 
 /// The camera's own turn and mirror: a phone on its side shows the room upright everywhere.
@@ -540,10 +547,30 @@ pub fn plain_reason<'a>(why: &'a str, key: &str) -> &'a str {
 /// The camera's live picture, small, and why there is none when there is none.
 fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
     let key = slot.hub_key();
+    let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
+    let cached = ui
+        .ctx()
+        .data(|d| d.get_temp::<(f64, egui::TextureHandle)>(id));
     let stream = hub.ensure(&key, Instant::now());
     let Some(stream) = stream else {
         if hub.is_lent(&key) {
             ui.label(RichText::new(LENT).weak().small());
+            return;
+        }
+        if let Some((_, tex)) = cached {
+            let size = tex.size_vec2();
+            let w = ui.available_width().min(200.0);
+            let h = w * size.y / size.x.max(1.0);
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+            let name = format!("{} picture", slot.name);
+            camera_light::paint(
+                ui,
+                (rect, &response),
+                tex.id(),
+                Some("Reconnecting..."),
+                &name,
+            );
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
             return;
         }
         if hub.starting(&key) {
@@ -558,12 +585,8 @@ fn tile(ui: &mut egui::Ui, hub: &mut CameraHub, slot: &CameraSlot) {
         ui.ctx().request_repaint_after(Duration::from_millis(250));
         return;
     };
-    let id = egui::Id::NULL.with(("lumap-camera-tile", &slot.id));
     let t = ui.input(|i| i.time);
     let last = camera_light::not_live(ui, id, &*stream, hub.health(&key).reason, t);
-    let cached = ui
-        .ctx()
-        .data(|d| d.get_temp::<(f64, egui::TextureHandle)>(id));
     let stale = cached
         .as_ref()
         .is_none_or(|(at, _)| t - *at >= super::camera::PREVIEW_EVERY);

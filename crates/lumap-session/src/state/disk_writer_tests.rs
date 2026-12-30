@@ -251,3 +251,38 @@ fn write_kept_during_show_runs_off_draw_thread() {
     let saved = Project::load(&path).unwrap();
     assert!((saved.outputs[0].blend.right.width - 0.35).abs() < 1e-6);
 }
+
+#[test]
+fn idle_dirty_draft_does_not_rewrite_autosave_every_ten_seconds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_path, mut e) = saved_editor(dir.path(), "idle.lumap.toml");
+    e.autosave = Autosave::new(Duration::from_secs(10));
+    let writes = Arc::new(AtomicUsize::new(0));
+    let writes_hook = Arc::clone(&writes);
+
+    e.disk_writer.set_hooks(WriteHooks {
+        write_autosave: Some(Arc::new(move |project, target, by| {
+            writes_hook.fetch_add(1, Ordering::SeqCst);
+            autosave::write(project, target, by).map_err(|err| err.to_string())
+        })),
+        ..WriteHooks::default()
+    });
+
+    assert!(e.set_param("/show/master", ParamValue::Number(0.41)));
+    let t0 = Instant::now();
+    assert!(e.maybe_autosave(t0 + Duration::from_secs(11)));
+    e.flush_disk_writer();
+    assert_eq!(writes.load(Ordering::SeqCst), 1);
+
+    // Unchanged dirty project must advance the timer without rewriting disk.
+    assert!(!e.maybe_autosave(t0 + Duration::from_secs(22)));
+    assert!(!e.maybe_autosave(t0 + Duration::from_secs(33)));
+    e.flush_disk_writer();
+    assert_eq!(writes.load(Ordering::SeqCst), 1);
+
+    // A new edit triggers a fresh autosave on the next due tick.
+    assert!(e.set_param("/show/master", ParamValue::Number(0.58)));
+    assert!(e.maybe_autosave(t0 + Duration::from_secs(44)));
+    e.flush_disk_writer();
+    assert_eq!(writes.load(Ordering::SeqCst), 2);
+}

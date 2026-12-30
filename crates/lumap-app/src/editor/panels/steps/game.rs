@@ -224,14 +224,15 @@ fn score_card(ui: &mut egui::Ui, hud: &ArcadeHud) {
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new(hud.headline())
-                .family(crate::theme::strong_family())
+                .monospace()
                 .color(crate::theme::SIGNAL),
         );
         for detail in hud.details() {
-            ui.label(RichText::new(detail).small());
+            ui.label(RichText::new(detail).monospace().small());
         }
         ui.label(
             RichText::new(format!("Best {}", hud.high_score))
+                .monospace()
                 .weak()
                 .small(),
         );

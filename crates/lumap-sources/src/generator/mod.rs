@@ -551,7 +551,14 @@ impl GeneratorSource {
     }
 
     fn build_look_picture(&mut self, t: f64, width: u32, height: u32) -> Option<LookPicture> {
-        if self.dial.is_some() || (self.hour.is_some() && self.kind.knows_the_hour()) {
+        if self.dial.is_some()
+            || (self.hour.is_some() && self.kind.knows_the_hour())
+            || matches!(
+                self.kind,
+                GeneratorKind::SingToTheDoor | GeneratorKind::FlameOrgan
+            )
+            || big_days::draws(self.kind)
+        {
             return None;
         }
         let (time, pulse) = self.step_phase(t);
@@ -694,13 +701,18 @@ impl FrameSource for GeneratorSource {
         self.song = place;
     }
     fn set_hour(&mut self, hour: Option<ShowHour>) {
-        // Likewise: the hour moves on with the frames, and only a look that knows it reads it.
+        if self.kind.knows_the_hour() && hour != self.hour {
+            self.last_t = None;
+        }
         self.hour = hour;
     }
     fn set_audio_bands(&mut self, bands: Option<Bands>) {
         self.singer.bands = bands;
         self.organ.set_bands(bands);
-        if self.kind == GeneratorKind::FlameOrgan {
+        if matches!(
+            self.kind,
+            GeneratorKind::FlameOrgan | GeneratorKind::SingToTheDoor
+        ) {
             self.last_t = None;
         }
     }

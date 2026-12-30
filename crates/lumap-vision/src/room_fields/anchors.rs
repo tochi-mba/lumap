@@ -79,6 +79,21 @@ pub struct Peak {
     pub height: f32,
 }
 
+/// A geometric wall-to-wall, floor, ceiling, or step crease in projector coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Crease {
+    /// Start endpoint in projector coordinates.
+    pub a: [f32; 2],
+    /// End endpoint in projector coordinates.
+    pub b: [f32; 2],
+    /// Unit normal perpendicular to the crease segment.
+    pub normal: [f32; 2],
+    /// Normalized geometric strength (`0..=1`).
+    pub strength: f32,
+    /// True when the join is a depth step rather than a dihedral fold.
+    pub is_step: bool,
+}
+
 /// Everything of a room an effect can hold on to, in source pixels. What the scan marked to
 /// be kept dark is never among it.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -92,6 +107,8 @@ pub struct RoomAnchors {
     pub corners: Vec<Anchor>,
     /// What stands proudest of the wall, the broadest and highest first (see [`peaks`]).
     pub peaks: Vec<Peak>,
+    /// Geometric wall-to-wall, floor, ceiling, and step creases in source pixels.
+    pub creases: Vec<Crease>,
 }
 
 /// A direction at unit length; zero stays zero, and so does anything that is not a number.
@@ -158,14 +175,15 @@ impl RoomAnchors {
         self.ledges.iter().chain(&self.lips).filter(|r| r.sure)
     }
 
-    /// Every single place: the corners, both ends of every rail the scan is sure of, and the
-    /// peaks. What an effect strings something between.
+    /// Every single place: the corners, both ends of every rail the scan is sure of, the peaks,
+    /// and both ends of every geometric crease. What an effect strings something between.
     pub fn points(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
         self.corners
             .iter()
             .map(|c| c.at)
             .chain(self.rails().flat_map(|r| [r.a, r.b]))
             .chain(self.peaks.iter().map(|p| p.at))
+            .chain(self.creases.iter().flat_map(|c| [c.a, c.b]))
     }
 
     /// True when the scan gave nothing to hold on to that it is sure of.
@@ -367,6 +385,98 @@ impl RoomFields {
         }
         None
     }
+
+    /// Enriches `self.anchors.corners` with deduplicated rail intersections and `extra_corners`.
+    pub(super) fn enrich_corners(&mut self, extra_corners: &[[f32; 2]]) {
+        if self.width == 0 || self.height == 0 {
+            return;
+        }
+        let short = self.width.min(self.height) as f32;
+        let min_sep = (short * 0.035).clamp(4.0, 12.0);
+        let mut cands = self.collect_rail_intersections(short);
+        for &p in extra_corners {
+            if self.in_bounds_f(p[0], p[1]) {
+                cands.push(Anchor {
+                    at: p,
+                    normal: [0.0, 0.0],
+                    score: 0.85,
+                });
+            }
+        }
+        let mut kept = std::mem::take(&mut self.anchors.corners);
+        for cand in cands {
+            if !self.clutter_keep.data.is_empty()
+                && self.clutter_keep.sample(cand.at[0], cand.at[1]) < 0.5
+            {
+                continue;
+            }
+            let far = kept
+                .iter()
+                .all(|prev| (prev.at[0] - cand.at[0]).hypot(prev.at[1] - cand.at[1]) >= min_sep);
+            if far {
+                kept.push(cand);
+            }
+        }
+        self.anchors.corners = kept;
+    }
+
+    fn collect_rail_intersections(&self, short: f32) -> Vec<Anchor> {
+        let rails: Vec<Rail> = self.anchors.rails().copied().collect();
+        let mut out = Vec::new();
+        for i in 0..rails.len() {
+            let ra = rails[i];
+            let da = [ra.b[0] - ra.a[0], ra.b[1] - ra.a[1]];
+            let la = da[0].hypot(da[1]);
+            if la < 1.0 {
+                continue;
+            }
+            for rb in rails.iter().skip(i + 1) {
+                let db = [rb.b[0] - rb.a[0], rb.b[1] - rb.a[1]];
+                let lb = db[0].hypot(db[1]);
+                if lb < 1.0 {
+                    continue;
+                }
+                let dot = ((da[0] * db[0] + da[1] * db[1]) / (la * lb)).clamp(-1.0, 1.0);
+                if dot.abs() > 0.82 {
+                    continue;
+                }
+                let norm = unit([
+                    f64::from(ra.normal[0] + rb.normal[0]),
+                    f64::from(ra.normal[1] + rb.normal[1]),
+                ]);
+                let score = (ra.score + rb.score).clamp(0.0, 2.0) * 0.5;
+                if let Some(hit) = rail_corner_point(ra, *rb, da, db, short * 0.06) {
+                    if self.in_bounds_f(hit[0], hit[1]) {
+                        out.push(Anchor {
+                            at: hit,
+                            normal: norm,
+                            score,
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+fn rail_corner_point(ra: Rail, rb: Rail, da: [f32; 2], db: [f32; 2], tol: f32) -> Option<[f32; 2]> {
+    for pa in [ra.a, ra.b] {
+        for pb in [rb.a, rb.b] {
+            if (pa[0] - pb[0]).hypot(pa[1] - pb[1]) <= tol {
+                return Some([(pa[0] + pb[0]) * 0.5, (pa[1] + pb[1]) * 0.5]);
+            }
+        }
+    }
+    let denom = da[0] * db[1] - da[1] * db[0];
+    if denom.abs() > 1e-3 {
+        let s = ((rb.a[0] - ra.a[0]) * db[1] - (rb.a[1] - ra.a[1]) * db[0]) / denom;
+        let t = ((rb.a[0] - ra.a[0]) * da[1] - (rb.a[1] - ra.a[1]) * da[0]) / denom;
+        if (-0.1..=1.1).contains(&s) && (-0.1..=1.1).contains(&t) {
+            return Some([ra.a[0] + da[0] * s, ra.a[1] + da[1] * s]);
+        }
+    }
+    None
 }
 
 #[derive(Clone, Copy)]
