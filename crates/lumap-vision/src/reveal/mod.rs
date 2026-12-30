@@ -3,10 +3,10 @@
 //! comes out, the same one every time.
 //!
 //! [`Score::new`] works out once what happens when: a pulse starts at a point (a controller
-//! that was located, else the middle of the light) and spreads through the room ([`wave`]), and
+//! that was located, else the middle of the light) and spreads through the room (`wave`), and
 //! everything it meets has the time it meets it. The found surfaces lock on behind it, nearest
 //! first, light running from one to the next; planes of light cross the room and bend over what
-//! stands in it ([`space`]); the room breathes in, comes alive all at once from the lamps
+//! stands in it (`space`); the room breathes in, comes alive all at once from the lamps
 //! outward, and hands over to the show.
 //! [`Brush::paint`] draws any moment of it for one projector, and [`Score::lamp`] says what a
 //! controller's light bar shows then. Several projectors are several [`View`]s of one score:

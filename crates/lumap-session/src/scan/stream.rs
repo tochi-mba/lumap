@@ -40,7 +40,7 @@ pub fn retake_note(count: usize) -> String {
 pub struct StampedThumb {
     /// Arrival time since the projector began showing patterns.
     pub time: Duration,
-    /// Small grey thumbnail sized like [`sync::THUMB`].
+    /// Small grey thumbnail sized like `sync::THUMB`.
     pub thumb: Vec<u8>,
 }
 

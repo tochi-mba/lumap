@@ -4,7 +4,7 @@
 //! air hum), slow travelling swells move across speakers in 4 to 9 seconds, and discrete events
 //! (drips, crackles, crickets, answering birds, distant thunder) sit at fixed or moving speaker
 //! positions with drawn intervals so nothing loops. Loudness tracks the 12-second loop target
-//! ([`super::LOUDNESS`]) within 1 dB, with a 3 % single-core CPU budget helper for falling back
+//! (`super::LOUDNESS`) within 1 dB, with a 3 % single-core CPU budget helper for falling back
 //! to the baked WAV loops on busy machines.
 
 use super::{sine, Noise, Smooth, Soundscape, CEILING, LOUDNESS, RATE, STRINGS};

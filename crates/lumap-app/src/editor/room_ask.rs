@@ -1,4 +1,4 @@
-//! "Is this still <Room>?" confirmation card, known-room listing, camera-missing copy, and
+//! "Is this still `<Room>`?" confirmation card, known-room listing, camera-missing copy, and
 //! room-grouped recent shows for the welcome page.
 
 use super::state::ambient_room::{

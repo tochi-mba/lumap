@@ -747,7 +747,7 @@ impl TwoViewRule {
     /// Converts one `(cam_undist, proj)` reading into projective relief `k`, uncertainty `error`,
     /// and a `misread` flag. When per-axis reading errors `sigma_xy` are supplied, the reading's
     /// error is projected onto the epipolar line's normal for `error`, and `misread` allows for
-    /// [`crate::reading_error::PLANE_PX`] residual slide so good walls are not over-flagged.
+    /// `crate::reading_error::PLANE_PX` residual slide so good walls are not over-flagged.
     /// Passing `None` matches [`Self::relief`] bit-for-bit.
     pub fn relief_with_errors(
         &self,

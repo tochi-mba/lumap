@@ -158,7 +158,7 @@ pub fn check_photo_faces(
 
 /// Validates a solved [`StereoRoom`] against the straight edges in `photo`.
 ///
-/// Extracts up to [`MAX_FACES`] flat 3D faces from the room cloud, converts each face normal from
+/// Extracts up to `MAX_FACES` flat 3D faces from the room cloud, converts each face normal from
 /// world axes (`y` up) into camera axes (`y` down), and checks it against straight photo edges
 /// lying inside that face's convex hull. Faces with no usable long lines report
 /// [`FaceEdgeStatus::NotChecked`] rather than falsely refusing a good room.

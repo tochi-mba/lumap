@@ -7,7 +7,7 @@
 //! instead of pushing them to the end of the list.
 //!
 //! Reuses [`crate::autoshow::is_made`], [`crate::cues::start_times`], and
-//! [`crate::timeline::set_wait`] directly.
+//! `crate::timeline::set_wait` directly.
 
 use crate::autoshow::is_made;
 use crate::cues::{start_times, Cue};

@@ -3,7 +3,7 @@
 //!
 //! Runs before a dropped film is placed on the wall so the user hears immediately when a film
 //! will lose its soundtrack, be downscaled to 1080p, or cannot be decoded as-is. Reuses
-//! [`MAX_PIXELS`] and [`MAX_WIDTH`] from [`super::probe`] (zero duplication), builds strictly
+//! [`MAX_PIXELS`] and [`MAX_WIDTH`] from [`mod@super::probe`] (zero duplication), builds strictly
 //! typed argv vectors with zero shell string concatenation, and uses zero em dashes in UI copy.
 
 use super::probe::{MAX_PIXELS, MAX_WIDTH};

@@ -699,7 +699,7 @@ impl PhoneStore {
         revoked
     }
     /// The count of **Party's over** that a [`super::RemoteAuth`] follows
-    /// ([`super::RemoteAuth::following`]).
+    /// (`super::RemoteAuth::following`).
     #[must_use]
     pub fn party_count(&self) -> PartyCount {
         self.party.clone()

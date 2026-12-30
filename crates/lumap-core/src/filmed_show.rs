@@ -221,7 +221,7 @@ pub enum FilmIssueKind {
     DuplicateCue,
     /// A shot is missing its cue ID, subject, camera spot, or takeaway.
     IncompleteShotMetadata,
-    /// A shot's duration is outside [`MIN_SHOT_SECS..=MAX_SHOT_SECS`].
+    /// A shot's duration is outside `MIN_SHOT_SECS..=MAX_SHOT_SECS`.
     ShotDurationOutsideWindow,
     /// A shot emits above [`MAX_SAFE_CHANNEL`], risking phone blowout.
     PeakWhiteBurnout,

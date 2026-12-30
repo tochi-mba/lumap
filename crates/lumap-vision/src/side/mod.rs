@@ -1,6 +1,6 @@
 //! One fitted line per side in undistorted camera space, with competing rivals and error bounds.
 //!
-//! Builds on [`crate::side_snap::lines`] (`Side` and `Line`) and [`crate::features::prepared`]
+//! Builds on `crate::side_snap::lines` (`Side` and `Line`) and `crate::features::prepared`
 //! (`sample`, `SIGMA`), never touching sawtoothed projector-space photos.
 //!
 //! Pipeline:

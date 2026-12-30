@@ -652,7 +652,7 @@ const RETURN_AFTER: Duration = Duration::from_secs(2);
 /// Tracks per-camera 12-patch nudge, carry, and fail-closed pose guard state.
 ///
 /// Loss counts at once (including 40 px moves while off and low-match lit rooms that previously
-/// reported neither nudged nor still). Return requires [`RETURN_AFTER`], and hand placement /
+/// reported neither nudged nor still). Return requires `RETURN_AFTER`, and hand placement /
 /// takeover requires positive [`PoseState::Still`] confirmation via [`SecondCamGuard`].
 #[derive(Default)]
 pub struct NudgeTracker {

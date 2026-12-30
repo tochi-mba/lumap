@@ -5,7 +5,7 @@
 //! - Picks the cleanest, sharpest view per projector pixel and per mapped surface.
 //! - Resolves glare/clipping troubles whenever another camera sees the same projector pixel cleanly.
 //! - Flags `unsure` pixels where cameras disagree with the fitted room geometry (a flat homography
-//!   for planar walls or the eight-point epipolar fit in [`crate::stereo_fit`] for 3D rooms) by
+//!   for planar walls or the eight-point epipolar fit in `crate::stereo_fit` for 3D rooms) by
 //!   more than three times the usual noise (via [`crate::agreement_check`]), catching bounced or
 //!   mirror light without using a broken single-shift comparison.
 

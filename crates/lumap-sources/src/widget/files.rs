@@ -8,17 +8,17 @@
 //! most every two seconds, and a file is only re-read, or a photo re-decoded, when its modified
 //! time changes. A slow or sleeping disk (a network share, a USB stick) holds up the loader,
 //! never a frame, and a file that does not answer at all holds up only its own widget
-//! ([`loader`]). The photo after the one showing is decoded ahead, so it is ready to fade in.
+//! (`loader`). The photo after the one showing is decoded ahead, so it is ready to fade in.
 //!
 //! A folder or file a show names that is not on this computer (a network share such as
 //! `\\host\share`, a device path or a web address; see [`crate::local_path`]) is never asked
 //! for: the widget reads it as missing, and nothing connects out.
 //!
-//! Only regular files are opened ([`regular_file`]): a pipe, a terminal, a serial port or a
+//! Only regular files are opened (`regular_file`): a pipe, a terminal, a serial port or a
 //! Windows device name (`CON`, `CONIN$`, `COM1`, `NUL.txt`) would never answer, and the one
 //! loader thread would wait for it for ever. A regular file on a mapped drive that hangs,
 //! where even asking for its size waits on the system, is left to a reader of its own after
-//! [`loader::PATIENCE`], and the rest of the widgets' files go on being read.
+//! `loader::PATIENCE`, and the rest of the widgets' files go on being read.
 
 #[path = "files_consent.rs"]
 mod consent;
@@ -55,8 +55,8 @@ pub const TEXT_CAP: u64 = 1024 * 1024;
 /// The longest a widget's text file read may take, two seconds: a regular file that comes
 /// slower (a dying disk) is given up on, between chunks, and the widget shows its typed *Text*.
 /// The clock is looked at only when a read returns, so it cannot end one that never does: that
-/// is why only regular files are opened ([`regular_file`]), and why the loader stops waiting
-/// for a read after [`loader::PATIENCE`]. A frame never waits for it.
+/// is why only regular files are opened (`regular_file`), and why the loader stops waiting
+/// for a read after `loader::PATIENCE`. A frame never waits for it.
 pub const TEXT_TIME: Duration = Duration::from_secs(2);
 /// How much of a text file is read at a time, between looks at the clock.
 const TEXT_CHUNK: usize = 64 * 1024;
@@ -586,7 +586,7 @@ pub fn photo_paths(folder: &str) -> Vec<PathBuf> {
     listing(folder, &["png", "jpg", "jpeg"])
 }
 
-/// The photo at `path`, decoded and shrunk to at most [`PHOTO_SIDE`] on its longest side;
+/// The photo at `path`, decoded and shrunk to at most `PHOTO_SIDE` on its longest side;
 /// `None` when it will not decode, or has not been decoded yet.
 pub fn photo(path: &Path) -> Option<Photo> {
     files().photo(path)

@@ -420,7 +420,7 @@ pub fn wishes_from_planes(proj_w: u32, proj_h: u32, questions: &[PlaneQuestion])
     wishes
 }
 
-/// Lightweight wish extraction from white/black/glow photos so [`ScanSession`] can plan the
+/// Lightweight wish extraction from white/black/glow photos so `ScanSession` can plan the
 /// single second pass right after the first capture sequence finishes.
 #[must_use]
 pub fn wishes_from_wb(
