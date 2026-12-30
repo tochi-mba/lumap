@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [../reference/osc.md, ../reference/cli.md, ../reference/project-file.md]
 ---
 # Build on lumap
@@ -39,7 +39,7 @@ the start. A phone remote you started comes back on with lumap until you stop it
 
 | Door | Who can reach it | What it can do | How it knows you |
 |---|---|---|---|
-| OSC, port 9000 | This computer, or your network if you allow it | Values, cues, recording, games, notifications, the companion | It does not: anything that can reach the port is obeyed |
+| OSC, port 9000 | This computer, or your network if you allow it | Values, cues, games, notifications, the companion (recording is loopback only) | It does not: anything that can reach the port is obeyed |
 | The phone remote, port 8080 | Your network | What the phone page does, and the companion's routes | A token for each kind of link |
 | MCP | As the phone remote | What the key's profile allows | A key for each profile |
 | The lab | This computer only | The whole editor, the scan and the camera | A new token each time lumap starts |

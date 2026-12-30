@@ -123,6 +123,12 @@ fn runtime_store() -> &'static Mutex<HashMap<u64, FollowerRuntime>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = runtime_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_runtime<R>(session_id: u64, f: impl FnOnce(&FollowerRuntime) -> R) -> R {
     let Ok(guard) = runtime_store().lock() else {
         return f(&FollowerRuntime::default());

@@ -198,10 +198,6 @@ fn bubbles_preserve_full_text_stream_sentences_and_prompts_carry_the_message() {
     let (live, sentences) = s.take_companion_stream().unwrap();
     assert!(live.contains("First sentence."));
     assert_eq!(sentences, vec!["First sentence.".to_string()]);
-
-    let p = companion_prompt("remove the clock");
-    assert!(p.contains("\"remove the clock\""));
-    assert!(p.contains("ambient_add_piece") && p.contains("ambient_set_piece"));
 }
 
 #[test]

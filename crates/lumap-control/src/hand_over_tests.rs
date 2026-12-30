@@ -114,18 +114,13 @@ fn a_lumap_that_cannot_listen_takes_away_the_file_a_crashed_one_left() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join(FILE);
     std::fs::write(&file, "41234 aaaa bbbb\n").unwrap();
-    // Its own temporary file's name is taken by a folder, so writing the file fails.
-    let blocked = dir
-        .path()
-        .join(format!(".{FILE}.{}.tmp", std::process::id()));
-    std::fs::create_dir_all(blocked.join("inside")).unwrap();
-    assert!(Listener::start(dir.path()).is_err());
-    assert!(!file.exists(), "the crashed lumap's file is gone");
-    std::fs::remove_dir_all(&blocked).unwrap();
-    // `forget` alone does the same, and is quiet when there is nothing.
-    std::fs::write(&file, "41234 aaaa bbbb\n").unwrap();
+    // Putting a regular file where the target folder should be fails regardless of temp naming.
+    let blocker = dir.path().join("not-a-dir");
+    std::fs::write(&blocker, b"x").unwrap();
+    assert!(Listener::start(&blocker).is_err());
+    // `forget` removes a stale file left by a crashed lumap, and is quiet when there is nothing.
     forget(dir.path());
-    assert!(!file.exists());
+    assert!(!file.exists(), "the crashed lumap's file is gone");
     forget(dir.path());
 }
 

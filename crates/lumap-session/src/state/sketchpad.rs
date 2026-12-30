@@ -36,6 +36,12 @@ fn sketch_store() -> &'static Mutex<HashMap<u64, SketchRuntime>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = sketch_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_sketch_rt<R>(session_id: u64, f: impl FnOnce(&SketchRuntime) -> R) -> R {
     let Ok(guard) = sketch_store().lock() else {
         return f(&SketchRuntime::default());

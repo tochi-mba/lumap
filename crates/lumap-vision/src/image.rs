@@ -30,7 +30,7 @@ impl Gray {
         Self {
             width,
             height,
-            data: vec![0; width as usize * height as usize],
+            data: vec![0; (width as usize).saturating_mul(height as usize)],
         }
     }
 
@@ -73,6 +73,9 @@ impl Gray {
 
     /// Bilinear sample at a continuous position (pixel centres at `+0.5`), edges clamped.
     pub fn sample(&self, x: f64, y: f64) -> f64 {
+        if !x.is_finite() || !y.is_finite() || self.width == 0 || self.height == 0 {
+            return 0.0;
+        }
         let fx = x - 0.5;
         let fy = y - 0.5;
         let x0 = fx.floor();
@@ -80,7 +83,7 @@ impl Gray {
         let tx = fx - x0;
         let ty = fy - y0;
         let (x0, y0) = (x0 as i64, y0 as i64);
-        let p = |dx: i64, dy: i64| f64::from(self.at(x0 + dx, y0 + dy));
+        let p = |dx: i64, dy: i64| f64::from(self.at(x0.saturating_add(dx), y0.saturating_add(dy)));
         let top = p(0, 0) * (1.0 - tx) + p(1, 0) * tx;
         let bottom = p(0, 1) * (1.0 - tx) + p(1, 1) * tx;
         top * (1.0 - ty) + bottom * ty
@@ -94,15 +97,19 @@ impl Gray {
     }
 
     /// Reuses this buffer to compute Rec. 709 luma from `rgba` (`width * height * 4` bytes).
+    /// Truncates or zero-pads so the resulting buffer always satisfies `is_consistent()`.
     pub fn fill_from_rgba_slice(&mut self, width: u32, height: u32, rgba: &[u8]) {
+        let expected = (width as usize).saturating_mul(height as usize);
         self.width = width;
         self.height = height;
         self.data.clear();
-        self.data
-            .reserve((width as usize).saturating_mul(height as usize));
-        for p in rgba.chunks_exact(4) {
+        self.data.reserve(expected);
+        for p in rgba.chunks_exact(4).take(expected) {
             let l = 0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]);
             self.data.push(l.round().clamp(0.0, 255.0) as u8);
+        }
+        if self.data.len() < expected {
+            self.data.resize(expected, 0);
         }
     }
 
@@ -118,7 +125,12 @@ impl Rgba {
         Self {
             width,
             height,
-            data: vec![0; width as usize * height as usize * 4],
+            data: vec![
+                0;
+                (width as usize)
+                    .saturating_mul(height as usize)
+                    .saturating_mul(4)
+            ],
         }
     }
 
@@ -215,5 +227,23 @@ mod tests {
         assert_eq!(f.data, vec![1, 2, 3, 4]);
         let green = Rgba::from_fn(1, 1, |_, _| [0, 255, 0, 255]);
         assert_eq!(Gray::from_rgba(&green).data, vec![182]);
+    }
+
+    #[test]
+    fn sample_and_fill_guard_non_finite_and_mismatched_lengths() {
+        let g = Gray::from_fn(2, 2, |x, y| (x + y * 2) as u8);
+        assert_eq!(g.sample(f64::NAN, 0.5), 0.0);
+        assert_eq!(g.sample(f64::INFINITY, 0.5), 0.0);
+        assert_eq!(g.sample(0.5, f64::NEG_INFINITY), 0.0);
+
+        let mut short = Gray::default();
+        short.fill_from_rgba_slice(2, 2, &[255, 255, 255, 255]);
+        assert!(short.is_consistent());
+        assert_eq!(short.data, vec![255, 0, 0, 0]);
+
+        let mut long = Gray::default();
+        long.fill_from_rgba_slice(1, 1, &[255; 16]);
+        assert!(long.is_consistent());
+        assert_eq!(long.data, vec![255]);
     }
 }

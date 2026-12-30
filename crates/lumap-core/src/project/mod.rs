@@ -61,6 +61,8 @@ pub use source_def::{BringToLife, MediaTreatment, ScreenShare, ScreenShows, Sour
 pub mod turns;
 pub use turns::Turns;
 
+mod extra;
+pub use extra::read_extra_from_table;
 mod output;
 pub use display_mark::{same_shape, DisplayIdentity, DisplayMark, Standing};
 pub use output::{ColorAdjust, Output, Overlay, Placement};

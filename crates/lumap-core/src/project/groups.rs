@@ -150,10 +150,7 @@ impl Project {
         let Some(toml::Value::Table(tbl)) = self.extra.get(CUT_BY_EXTRA_KEY) else {
             return Vec::new();
         };
-        let Some(val) = tbl.get(parent) else {
-            return Vec::new();
-        };
-        val.clone().try_into().unwrap_or_default()
+        super::read_extra_from_table(tbl, parent).unwrap_or_default()
     }
 
     /// Replaces the linked child cutouts recorded for `parent` (removes the key when empty).

@@ -62,11 +62,12 @@ impl WarpMesh {
             return false;
         }
         self.indices.chunks_exact(3).all(|t| {
-            let (a, b, c) = (
-                self.positions[t[0] as usize],
-                self.positions[t[1] as usize],
-                self.positions[t[2] as usize],
-            );
+            let n = self.positions.len();
+            let (i0, i1, i2) = (t[0] as usize, t[1] as usize, t[2] as usize);
+            if i0 >= n || i1 >= n || i2 >= n {
+                return false;
+            }
+            let (a, b, c) = (self.positions[i0], self.positions[i1], self.positions[i2]);
             (b - a).cross(c - a) >= -1e-12
         })
     }
@@ -280,6 +281,9 @@ impl BezierMesh {
 
     /// Evaluates the surface at `(u, v)` in `[0,1]²` of the whole mesh.
     pub fn evaluate(&self, u: f64, v: f64) -> Vec2 {
+        if self.cols == 0 || self.rows == 0 || !u.is_finite() || !v.is_finite() {
+            return Vec2::ZERO;
+        }
         let u = u.clamp(0.0, 1.0);
         let v = v.clamp(0.0, 1.0);
         let su = u * f64::from(self.cols);

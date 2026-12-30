@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [hands.md, ../perform/control.md]
 ---
 # Zones and gestures
@@ -11,12 +11,10 @@ its meter shows motion or presence. Under *Do something when somebody moves here
 does* (or type an address such as `/cue/go` under *Details: any camera address*), press *Learn as button* (or fader, or switch), move in the zone or make a
 gesture (pinch, open hand, fist, swipe left or right, thumbs up, point) three times, and say yes when
 lumap asks whether that was it. Forget a mapping from the list. The card's picture and meters run the camera only while they are in view: scrolled
-away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
+away, or on another workspace, they cost nothing. A zone or gesture that is mapped to something is
 watched all the time, in show mode too.
 
 ## In detail
-
-### Zones and gestures
 
 **Where.** Perform, the **Control** tab, the *Camera* card. *Add a zone*, or drag across the camera picture.
 Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. While a hand is seen,

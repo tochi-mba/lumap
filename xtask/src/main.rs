@@ -461,9 +461,11 @@ pub fn test_fn_in_source(source: &str, name: &str) -> bool {
     false
 }
 
-/// Whether some Rust source under crates/ or tests/ defines a `#[test]` `fn <name>(`.
-fn fn_in_tree(name: &str) -> bool {
-    let mut stack = vec![root().join("crates"), root().join("tests")];
+/// Reads every `.rs` source file under `crates/` and `tests/` once so proof checks do not
+/// re-walk the repository for every row of `docs/platforms.json`.
+fn read_rs_tree(root: &Path) -> Vec<String> {
+    let mut sources = Vec::new();
+    let mut stack = vec![root.join("crates"), root.join("tests")];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -474,26 +476,32 @@ fn fn_in_tree(name: &str) -> bool {
                 if path.file_name().is_some_and(|n| n != "target") {
                     stack.push(path);
                 }
-            } else if path.extension().is_some_and(|e| e == "rs")
-                && std::fs::read_to_string(&path).is_ok_and(|s| test_fn_in_source(&s, name))
-            {
-                return true;
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    sources.push(text);
+                }
             }
         }
     }
-    false
+    sources
 }
 
 /// `cargo xtask platforms`: writes docs/reference/platforms.md. `check-platforms`: verifies the json and
 /// that the Markdown is current.
 fn platforms(write: bool) -> anyhow::Result<()> {
     let p = load_platforms()?;
-    let problems = check_platforms(&p, fn_in_tree, |f| root().join(f).exists());
+    let root = root();
+    let sources = read_rs_tree(&root);
+    let problems = check_platforms(
+        &p,
+        |name| sources.iter().any(|s| test_fn_in_source(s, name)),
+        |f| root.join(f).exists(),
+    );
     if !problems.is_empty() {
         bail!("docs/platforms.json: {}", problems.join("; "));
     }
     let md = render_platforms(&p);
-    let path = root().join("docs/reference/platforms.md");
+    let path = root.join("docs/reference/platforms.md");
     let current = std::fs::read_to_string(&path)
         .unwrap_or_default()
         .replace("\r\n", "\n");
@@ -518,7 +526,7 @@ fn platforms(write: bool) -> anyhow::Result<()> {
 /// Approved production path prefixes under `dir` where OS `cfg(...)` gates are allowed.
 const APPROVED_PLATFORM_PREFIXES: &[&str] = &[
     "crates/lumap-sources/src/live_input/",
-    "crates/lumap-render/src/gpu",
+    "crates/lumap-render/src/gpu_context.rs",
     "crates/lumap-control/src/platform.rs",
 ];
 
@@ -725,7 +733,8 @@ mod tests {
 
     #[test]
     fn long_files_are_found_and_the_tree_is_within_the_limit() {
-        let dir = std::env::temp_dir().join(format!("xtask-long-{}", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
         std::fs::create_dir_all(dir.join("target")).unwrap();
         std::fs::write(dir.join("short.rs"), "fn a() {}\n").unwrap();
         std::fs::write(dir.join("long.rs"), "//\n".repeat(MAX_FILE_LINES + 1)).unwrap();
@@ -733,7 +742,7 @@ mod tests {
         std::fs::write(dir.join("long.py"), "#\n".repeat(MAX_FILE_LINES + 1)).unwrap();
         std::fs::write(dir.join("long.png"), "x\n".repeat(MAX_FILE_LINES + 1)).unwrap();
         std::fs::write(dir.join("target").join("gen.rs"), "x\n".repeat(2000)).unwrap();
-        let found = long_files(&dir).unwrap();
+        let found = long_files(dir).unwrap();
         assert_eq!(found.len(), 3, "{found:?}");
         assert!(found
             .iter()
@@ -744,13 +753,13 @@ mod tests {
         assert!(found
             .iter()
             .any(|p| p.ends_with(&format!("long.rs: {}", MAX_FILE_LINES + 1))));
-        std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(long_files(&root()).unwrap(), Vec::<String>::new());
     }
 
     #[test]
     fn platform_isolation_catches_leaks_and_tree_is_clean() {
-        let dir = std::env::temp_dir().join(format!("xtask-iso-{}", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
         std::fs::create_dir_all(dir.join("crates/lumap-app/src")).unwrap();
         std::fs::create_dir_all(dir.join("crates/lumap-sources/src/live_input")).unwrap();
         std::fs::write(
@@ -763,11 +772,10 @@ mod tests {
             "#[cfg(windows)]\nfn allowed() {}\n",
         )
         .unwrap();
-        let bad = check_platforms_isolation(&dir).unwrap();
+        let bad = check_platforms_isolation(dir).unwrap();
         assert_eq!(bad.len(), 2, "{bad:?}");
         assert!(bad[0].starts_with("crates/lumap-app/src/leak.rs:1:"));
         assert!(bad[1].starts_with("crates/lumap-app/src/leak.rs:3:"));
-        std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
             check_platforms_isolation(&root()).unwrap(),
             Vec::<String>::new()

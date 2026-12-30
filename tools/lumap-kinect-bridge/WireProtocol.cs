@@ -33,6 +33,7 @@ namespace LumapKinectBridge
         public const int MaxOscPacketBytes = 4096;
         private const int ReconnectCooldownMs = 500;
         private const int TcpSendBufferBytes = 4 * 1024 * 1024;
+        private const int TxBufferShrinkThresholdBytes = 4 * 1024 * 1024;
 
         private static readonly byte[] Magic = new byte[] { (byte)'L', (byte)'M', (byte)'D', (byte)'P' };
         private static readonly byte[] ColorMagic = new byte[] { (byte)'L', (byte)'M', (byte)'C', (byte)'F' };
@@ -44,6 +45,7 @@ namespace LumapKinectBridge
         private readonly Stopwatch _reconnectClock;
         private bool _reconnectCooldownActive;
         private bool _tcpFailedLogged;
+        private bool _udpFailedLogged;
         private TcpClient _tcp;
         private NetworkStream _stream;
         private byte[] _txBuffer;
@@ -143,6 +145,7 @@ namespace LumapKinectBridge
                 WriteUInt32LE(_txBuffer, 0, (uint)frameLen);
                 WriteDepthFrameInto(_txBuffer, 4, sensor, width, height, timestampMs, silhouette, depthMm);
                 SendTcpBufferLocked(packetLen, "Depth TCP send failed: ");
+                ShrinkTxBufferLocked(packetLen);
             }
         }
 
@@ -165,6 +168,15 @@ namespace LumapKinectBridge
                 WriteUInt32LE(_txBuffer, 0, (uint)frameLen);
                 WriteColorFrameInto(_txBuffer, 4, sensor, width, height, timestampMs, rgba);
                 SendTcpBufferLocked(packetLen, "Color TCP send failed: ");
+                ShrinkTxBufferLocked(packetLen);
+            }
+        }
+
+        private void ShrinkTxBufferLocked(int packetLen)
+        {
+            if (_txBuffer.Length > TxBufferShrinkThresholdBytes && packetLen <= (_txBuffer.Length / 2))
+            {
+                _txBuffer = new byte[packetLen];
             }
         }
 
@@ -195,10 +207,15 @@ namespace LumapKinectBridge
             try
             {
                 _udp.Send(msg, msg.Length, _udpEndpoint);
+                _udpFailedLogged = false;
             }
-            catch
+            catch (Exception ex)
             {
-                // Transient loopback UDP errors should not tear down capture.
+                if (!_udpFailedLogged)
+                {
+                    Console.Error.WriteLine("OSC UDP send failed: " + ex.Message);
+                    _udpFailedLogged = true;
+                }
             }
         }
 
@@ -376,8 +393,9 @@ namespace LumapKinectBridge
                 {
                     client.Close();
                 }
-                catch
+                catch (Exception closeEx)
                 {
+                    Console.Error.WriteLine("Depth TCP client close failed: " + closeEx.Message);
                 }
                 throw;
             }
@@ -391,8 +409,9 @@ namespace LumapKinectBridge
                 {
                     _stream.Dispose();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Console.Error.WriteLine("Depth TCP stream dispose failed: " + ex.Message);
                 }
                 _stream = null;
             }
@@ -402,8 +421,9 @@ namespace LumapKinectBridge
                 {
                     _tcp.Close();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Console.Error.WriteLine("Depth TCP client close failed: " + ex.Message);
                 }
                 _tcp = null;
             }

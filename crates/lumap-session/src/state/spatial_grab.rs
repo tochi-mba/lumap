@@ -188,6 +188,12 @@ fn grab_store() -> &'static Mutex<HashMap<u64, GrabSessionRuntime>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = grab_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_grab<R>(session_id: u64, f: impl FnOnce(&GrabSessionRuntime) -> R) -> R {
     let Ok(guard) = grab_store().lock() else {
         return f(&GrabSessionRuntime::default());

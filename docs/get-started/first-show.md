@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-29
-related: [first-light.md, window.md, wall-sim.md, ../rig/projectors.md, ../perform/cues.md, ../reference/troubleshooting.md]
+updated: 2026-12-30
+related: [first-light.md, window.md, wall-sim.md, ../rig/projectors.md, ../rig/edge-blending.md, ../design/design-on-the-room.md, ../perform/cues.md, ../reference/troubleshooting.md]
 ---
 # Your first show
 
@@ -18,17 +18,17 @@ show plays in the **Practice wall** preview.
 
 ## Part 1: Open the demo show
 
-1. On the welcome screen, click **Start from the demo** (or **One projector only** for a single
-   wall).
+1. On the welcome screen, click **Start from the demo** (which uses two projectors with a blended
+   overlap), or tick **One projector only** for a single wall.
 
 ![The welcome screen with Start from the demo and One projector only.](../images/welcome.png)
 
 **You should see:** the editor open with a ready-made show so you have a surface to move right away.
 
-**If you do not:** close any earlier message box and press `Menu > Home` to return to the welcome
+**If you do not:** close any earlier message box and press **Menu > Home** to return to the welcome
 screen. See [Troubleshooting](../reference/troubleshooting.md).
 
-## Part 2: Set up your projector in Rig
+## Part 2: Set up your projectors in Rig
 
 1. Open the **Rig** workspace along the top.
 2. If you have more than one display connected, click **Use every display**. With one screen, click
@@ -94,7 +94,7 @@ space there instead of triggering **GO**. See [Cues and GO](../perform/cues.md).
 1. Press `F10` to open the go-live check.
 2. Press `F10` again to lock the show and open the projector outputs.
 3. Press `B` to test blackout, then `B` again to return to the wall.
-4. Press `Escape` twice to leave live mode.
+4. Press `Escape` twice to leave show mode.
 5. Press `Ctrl+S` to save your show as a `.lumap.toml` file.
 
 **You should see:** the show locked cleanly during live playback, instant blackout on `B`, and your
@@ -112,3 +112,5 @@ You now have a mapped surface, a built-in look, three cues and a saved show you 
 - Add songs and build cues to the beat: [Music](../perform/music.md).
 - Control the show from a phone: [Phone remote](../interactive/phone-remote.md).
 - Leave a calm scene running between shows: [The ambient scene](../ambient/room-switch.md).
+- Blend overlapping projectors: [Edge blending](../rig/edge-blending.md).
+- Span one picture across the whole room: [Design on the room](../design/design-on-the-room.md).

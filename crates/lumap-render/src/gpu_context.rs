@@ -92,6 +92,22 @@ impl GpuContext {
         Self::with_instance(instance, None)
     }
 
+    /// Creates a headless context for tests, panicking when `LUMAP_REQUIRE_GPU` is set and no
+    /// adapter is available, and printing a skip notice otherwise.
+    #[must_use]
+    pub fn headless_for_test(label: &str) -> Option<Self> {
+        match Self::headless() {
+            Ok(ctx) => Some(ctx),
+            Err(e) => {
+                let require =
+                    std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty());
+                assert!(!require, "LUMAP_REQUIRE_GPU is set ({label}) but: {e}");
+                log::warn!("skipping GPU test ({label}): no adapter ({e})");
+                None
+            }
+        }
+    }
+
     /// Creates a context on an existing instance, optionally compatible with a surface.
     pub fn with_instance(
         instance: wgpu::Instance,

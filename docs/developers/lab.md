@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [mcp.md, logs.md, ../reference/cli.md]
 ---
 # The lab
@@ -11,7 +11,9 @@ A script talks to lumap over **HTTP**, the way a web browser asks for a page, an
 
 Start `lumap --lab` to open the normal editor with a local automation service. It listens only
 on `127.0.0.1`, rejects browser-originated requests, and requires the random token written to
-the platform data folder under `lumap/lab/session.json`. The token stays on this computer. Camera
+the platform data folder under `lumap/lab/session.json` (written with loopback-only permissions so
+only your user account can read it on Unix-like systems; keep your user account private on Windows).
+The token stays on this computer. Camera
 images are served only to the local client connected to the lab, which may forward them if it is an
 external AI tool; proof-sheet replies include base64 camera images only when **Allow sending room
 photos to Claude** is ticked in Settings. The lab cannot grant itself live camera access for the AI
@@ -44,6 +46,8 @@ report ready for observations. This folder is ignored by Git. Use `act @actions.
 action list.
 
 ## Endpoints
+
+### State, surfaces and ambient
 
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
@@ -130,6 +134,8 @@ action list.
   across and down), how clearly each stripe pair read (`pairs`), and what is being set on the
   camera (`camera_setting`) and what became of that (`camera`, `null` until the photos are
   taken). `POST /lab/act` runs one or more editor actions.
+### Camera, drift and raw fixture recording
+
 - `GET /lab/camera/drift` compares a fresh camera picture with each scan's photo of the room
   and answers, per projector, how far the camera has moved since that scan (`dx`, `dy`,
   `moved` in camera pixels; `score` and `sure` say how well the pictures matched). The light
@@ -170,7 +176,10 @@ action list.
   photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
   false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
   agreed shift since the scans with a plain `say`: content drawn through the scan is
-  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` accepts `{"seconds": 5}`, at most 120.
+  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` captures a raw camera fixture clip (`{"seconds": 5}`, at most 120) for debugging or calibration; it is separate from show recording, which only a person can start or stop.
+
+### Projector, editor UI and scans
+
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   A projector window that cannot be photographed (the editor is minimised, and then nothing
   paints) is drawn instead by the reference renderer, without the editor's handles or hand
@@ -318,6 +327,8 @@ action list.
   "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`; the last two answer a scan
   that waits, also one a person started, and the lab has it from there on), and
   `{"do": "illusion_viewpoint", "id": "sofa", "pairs": [...]}` for 3D perspective viewpoints.
+### Vision, logs, activity and lint
+
 - `GET /lab/vision/<name>.png` returns one of the pictures the camera's helpers work from: `camera`
   (the picture as it is now), `edges-<projector>` (the edges in that projector's scan),
   `shadow-<projector>` (while a shadow effect runs) and `spot` (the camera's picture with a ring
@@ -370,12 +381,13 @@ redo, wait, choose a camera, set the camera's picture upright (`{"do": "camera_r
 "degrees": 90}` turns it a quarter clockwise from the picture as the camera sends it, finds and
 cuts off the black bars a phone on its side sends, and takes `"mirror": true` to flip it; the
 answer says the turn, the flip and the crop; refused live, and scans taken another way are not
-used until the projectors are scanned again) and start or stop a recording (`{"do":"recording","on":true}`, with `"name": "take one"` for its
-file's name in place of the show's; the
-state's `recording` block says how it stands and how the last one ended: `adding_sound` while
+used until the projectors are scanned again). Show recording (`{"do":"recording","on":true}`) is refused from the lab: a person must start or stop show recording at the computer (or via the **Full** phone remote, `R`, plugged-in MIDI/gamepad, or loopback OSC). For raw camera fixture clips instead, see `POST /lab/record`. The
+state's `recording` block still says how it stands and how the last one ended: `adding_sound` while
 the show's music is laid under the film, and in `last`, `sound` (true when the saved video has
-the music) and `sound_problem` (why not, when music played but could not be added)). Run the
+the music) and `sound_problem` (why not, when music played but could not be added). Run the
 client with `--help` for its commands.
+
+### Actions (`POST /lab/act`)
 
 Every action, by its `do`, with the control that does the same in the editor:
 
@@ -395,7 +407,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration ("Match the greys"); its "Test pattern" picker; "Turn this projector on" / "Turn this projector off" |
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
 | `pace` | how fast the lab works on screen: `{"do": "pace", "pace": "instant"}`, `watch` or `slow` |
-| `camera`, `camera_rotation`, `recording` | Rig's camera; turning its picture; Perform's "Record now" |
+| `camera`, `camera_rotation`, `recording` (refused; read-only status) | Rig's camera; turning its picture; Perform's "Record now" (person only) |
 | `add_source`, `set_content` | Design's "+ Add" in the Library; choosing a surface's content |
 | `delete`, `duplicate`, `lock`, `align`, `curve`, `mask`, `illusion_viewpoint` | the surface, cue and content menus; the surface inspector |
 | `scan_control` | the scan sheet's own buttons |
@@ -408,7 +420,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
 what a person at the show-mode screen can (step, select, `go`, `stop_show`, `param` the way OSC
-sets it, `seek`, `recording`, `save`, `open_window`, `follow_camera`, keeping the camera open or
+sets it, `seek`, `save`, `open_window`, `follow_camera`, keeping the camera open or
 holding it off, the ambient actions and `notice`, `lamp`, `notify`, `rule`, `companion`, `game`, and
 saving, exporting or deleting a mapping) and is refused the rest with the reason, never answered `ok` for an edit it did
 not make. What a button, a key, the phone or OSC also does is the same command for the lab and

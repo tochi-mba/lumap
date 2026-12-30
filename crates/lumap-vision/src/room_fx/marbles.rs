@@ -33,25 +33,7 @@ const LINGER: f32 = 0.55;
 const TOO_BARE: f32 = 0.35;
 /// Minimum seconds between two trigger pulses on the same lamp (<= 2.22/s, under D7 3 Hz).
 const MIN_TRIGGER_GAP: f32 = 0.45;
-/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
-const MAX_OUT: u8 = 236;
-
-/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
-/// pixel blows out to pure white. Transparent pixels remain strictly black.
-fn cap_out_rgb(out: &mut Rgba) {
-    for px in out.data.chunks_exact_mut(4) {
-        if px[3] == 0 {
-            continue;
-        }
-        let hi = px[0].max(px[1]).max(px[2]);
-        if hi > MAX_OUT {
-            let s = f32::from(MAX_OUT) / f32::from(hi);
-            px[0] = (f32::from(px[0]) * s) as u8;
-            px[1] = (f32::from(px[1]) * s) as u8;
-            px[2] = (f32::from(px[2]) * s) as u8;
-        }
-    }
-}
+use super::fx_kit::cap_out_rgb;
 
 /// The Marble run simulation and its light. Made once per scan.
 #[derive(Debug, Clone)]

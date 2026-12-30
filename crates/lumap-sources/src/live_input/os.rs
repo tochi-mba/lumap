@@ -2,10 +2,22 @@
 
 /// Opens `dir` in the platform's default file manager without blocking the caller.
 pub fn open_in_file_manager(dir: &std::path::Path) {
+    let dir = crate::local_path::as_argument(dir);
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+    {
+        let root = std::env::var_os("SystemRoot")
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| std::ffi::OsString::from(r"C:\Windows"));
+        let explorer = std::path::PathBuf::from(root).join("explorer.exe");
+        let exe = if explorer.is_file() {
+            explorer.into_os_string()
+        } else {
+            std::ffi::OsString::from("explorer.exe")
+        };
+        let _ = super::background(exe).arg(dir).spawn();
+    }
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(dir).spawn();
+    let _ = std::process::Command::new("open").arg("--").arg(dir).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
 }
@@ -58,9 +70,29 @@ pub fn local_file_url(path: &std::path::Path, fragment: Option<&str>) -> String 
     out
 }
 
+/// True when `url` uses an allowlisted scheme (`http://`, `https://`, or `file://`) and has no
+/// leading flag dash or control characters.
+fn is_safe_open_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('-')
+        || trimmed.chars().any(char::is_control)
+    {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("file://")
+}
+
 /// Opens a URL or local file path in the platform's default browser/handler without blocking
-/// the caller. Never invokes `cmd.exe /C start` on Windows.
+/// the caller. Never invokes `cmd.exe /C start` on Windows. Refuses non-allowlisted schemes,
+/// leading `-` flags, and control characters.
 pub fn open_url(url: &str) {
+    let url = url.trim();
+    if !is_safe_open_url(url) {
+        log::warn!("refused to open unsafe URL");
+        return;
+    }
     #[cfg(target_os = "windows")]
     {
         let root = std::env::var_os("SystemRoot")
@@ -77,7 +109,10 @@ pub fn open_url(url: &str) {
             .spawn();
     }
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(url).spawn();
+    let _ = std::process::Command::new("open")
+        .arg("--")
+        .arg(url)
+        .spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
@@ -91,10 +126,7 @@ pub fn open_local_docs(path: &std::path::Path) {
 /// Opens a local HTML documentation file (optionally scrolled to `#fragment`) in the platform's
 /// default browser without blocking the caller.
 pub fn open_local_docs_at(path: &std::path::Path, fragment: Option<&str>) {
-    let target = match fragment.map(str::trim).filter(|f| !f.is_empty()) {
-        Some(frag) => local_file_url(path, Some(frag)),
-        None => path.to_string_lossy().into_owned(),
-    };
+    let target = local_file_url(path, fragment);
     open_url(&target);
 }
 
@@ -146,6 +178,7 @@ pub fn windows_speech_command() -> std::process::Command {
 pub fn posix_speech_commands(wav_path: &std::path::Path) -> Vec<std::process::Command> {
     #[cfg(target_os = "macos")]
     {
+        let wav_path = crate::local_path::as_argument(wav_path);
         let mut command = std::process::Command::new("say");
         command
             .arg("-f")
@@ -161,6 +194,7 @@ pub fn posix_speech_commands(wav_path: &std::path::Path) -> Vec<std::process::Co
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
+        let wav_path = crate::local_path::as_argument(wav_path);
         ["espeak-ng", "espeak"]
             .into_iter()
             .map(|program| {
@@ -168,7 +202,7 @@ pub fn posix_speech_commands(wav_path: &std::path::Path) -> Vec<std::process::Co
                 command
                     .arg("--stdin")
                     .arg("-w")
-                    .arg(wav_path)
+                    .arg(&wav_path)
                     .stdin(std::process::Stdio::piped())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null());
@@ -203,11 +237,10 @@ pub fn audio_outputs() -> Vec<String> {
              Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | \
              Where-Object { $_.InstanceId -like 'SWD\\MMDEVAPI\\{0.0.0.*' } | \
              ForEach-Object { $_.FriendlyName }";
-        super::background("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
+        let mut cmd = super::background("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(std::process::Stdio::null());
+        super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10))
             .map(|out| parse_audio_outputs(&String::from_utf8_lossy(&out.stdout)))
             .unwrap_or_default()
     }
@@ -348,11 +381,10 @@ pub fn audio_output_formats() -> Vec<AudioOutputFormat> {
                     } \
                 } \
             }";
-        let parsed = super::background("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
+        let mut cmd = super::background("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(std::process::Stdio::null());
+        let parsed = super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10))
             .map(|out| parse_audio_output_formats(&String::from_utf8_lossy(&out.stdout)))
             .unwrap_or_default();
         if !parsed.is_empty() {
@@ -549,5 +581,21 @@ mod tests {
             local_file_url(posix, Some("phone camera&x=1")),
             "file:///usr/share/lumap/docs/get-started/window.html#phone%20camera%26x%3D1"
         );
+    }
+
+    #[test]
+    fn open_url_allows_only_safe_schemes_and_rejects_flags_and_controls() {
+        assert!(is_safe_open_url("https://example.com/docs"));
+        assert!(is_safe_open_url("http://127.0.0.1:8080/"));
+        assert!(is_safe_open_url("file:///C:/docs/index.html"));
+        assert!(is_safe_open_url("HTTPS://EXAMPLE.COM/"));
+
+        assert!(!is_safe_open_url("javascript:alert(1)"));
+        assert!(!is_safe_open_url("ms-msdt:/id PCWDiagnostic"));
+        assert!(!is_safe_open_url(r"\\host\share\x.exe"));
+        assert!(!is_safe_open_url("-flag"));
+        assert!(!is_safe_open_url("--new-window"));
+        assert!(!is_safe_open_url("https://example.com/\r\nInjected"));
+        assert!(!is_safe_open_url(""));
     }
 }

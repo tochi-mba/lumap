@@ -1,4 +1,5 @@
 use super::*;
+use lumap_core::crypto::sha256_hex;
 use std::path::PathBuf;
 
 mod thing_page;
@@ -33,7 +34,7 @@ added = "2026-12-20"
 file = "lanterns.toml"
 sha256 = "{}"
 "#,
-        sha256::hex(b"lamp")
+        sha256_hex(b"lamp")
     )
 }
 
@@ -64,18 +65,21 @@ remix = true
 look = "plasma"
 seconds = 8
 "#,
-        sha256::hex(SHOW.as_bytes())
+        sha256_hex(SHOW.as_bytes())
     )
 }
 
 /// A repository of lumap 0.10.0 in a folder of its own.
-struct Repo(PathBuf);
+struct Repo {
+    _tmp: tempfile::TempDir,
+    dir: PathBuf,
+}
 
 impl Repo {
-    fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("xtask-shelf-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let repo = Self(root);
+    fn new(_name: &str) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let repo = Self { _tmp: tmp, dir };
         repo.write("Cargo.toml", b"[workspace.package]\nversion = \"0.10.0\"\n");
         repo
     }
@@ -89,7 +93,7 @@ impl Repo {
     }
 
     fn write(&self, path: &str, bytes: &[u8]) {
-        let to = self.0.join(path);
+        let to = self.dir.join(path);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
         std::fs::write(to, bytes).unwrap();
     }
@@ -102,18 +106,12 @@ impl Repo {
     }
 
     fn made(&self, path: &str) -> String {
-        std::fs::read_to_string(self.0.join("site/shelf").join(path)).unwrap()
+        std::fs::read_to_string(self.dir.join("site/shelf").join(path)).unwrap()
     }
 
     /// Why the Shelf cannot be made.
     fn wrong(&self) -> String {
-        build(&self.0).unwrap_err().to_string()
-    }
-}
-
-impl Drop for Repo {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        build(&self.dir).unwrap_err().to_string()
     }
 }
 
@@ -121,15 +119,15 @@ impl Drop for Repo {
 fn a_checksum_is_the_published_one() {
     // The examples of FIPS 180-4, and a length that takes the padding into a block of its own.
     assert_eq!(
-        sha256::hex(b""),
+        sha256_hex(b""),
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     );
     assert_eq!(
-        sha256::hex(b"abc"),
+        sha256_hex(b"abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
     assert_eq!(
-        sha256::hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
         "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
     );
 }
@@ -142,7 +140,7 @@ fn the_shelf_of_this_repository_is_current() {
 #[test]
 fn an_empty_shelf_says_so_and_offers_nothing_to_look_through() {
     let repo = Repo::new("empty");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let page = repo.made("index.html");
     assert!(page.contains("Nothing is on the Shelf yet."), "{page}");
     assert!(!page.contains("shelf-tools"), "{page}");
@@ -154,7 +152,7 @@ fn an_empty_shelf_says_so_and_offers_nothing_to_look_through() {
 #[test]
 fn a_card_says_what_the_thing_is_and_needs_and_links_to_its_page() {
     let repo = Repo::filled("cards");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let page = repo.made("index.html");
     let cards: Vec<&str> = page
         .lines()
@@ -196,13 +194,13 @@ fn a_card_says_what_the_thing_is_and_needs_and_links_to_its_page() {
 #[test]
 fn the_index_has_what_lumap_needs_to_fetch_and_check_a_file() {
     let repo = Repo::filled("index");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let index: serde_json::Value = serde_json::from_str(&repo.made("index.json")).unwrap();
     assert_eq!(index["version"], 1);
     let party = &index["things"][0];
     assert_eq!(party["id"], "party");
     assert_eq!(party["size"].as_u64(), Some(SHOW.len() as u64));
-    assert_eq!(party["sha256"], sha256::hex(SHOW.as_bytes()));
+    assert_eq!(party["sha256"], sha256_hex(SHOW.as_bytes()));
     assert_eq!(party["flashes"], true);
     assert_eq!(
         party["file"],
@@ -221,19 +219,19 @@ fn the_index_has_what_lumap_needs_to_fetch_and_check_a_file() {
 #[test]
 fn the_check_fails_on_a_stale_page_and_on_a_file_nothing_makes() {
     let repo = Repo::filled("stale");
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(why.contains("index.html"), "{why}");
     assert!(why.contains("cargo xtask shelf"), "{why}");
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
     repo.write("site/shelf/gone/poster.jpg", JPEG);
     repo.write("site/shelf/party/clip.mp4", b"another film");
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(why.contains("gone/poster.jpg"), "{why}");
     assert!(why.contains("party/clip.mp4"), "{why}");
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
-    assert!(!repo.0.join("site/shelf/gone/poster.jpg").exists());
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
+    assert!(!repo.dir.join("site/shelf/gone/poster.jpg").exists());
 }
 
 #[test]
@@ -257,8 +255,8 @@ fn a_thing_that_leaves_something_out_is_not_listed() {
         assert!(wrong.contains(&why), "{wrong}");
         assert!(wrong.contains("shelf/lanterns/thing.toml: "), "{wrong}");
         // Nothing is written while something is wrong.
-        assert!(run(&repo.0, true).is_err());
-        assert!(!repo.0.join("site").exists());
+        assert!(run(&repo.dir, true).is_err());
+        assert!(!repo.dir.join("site").exists());
     }
 }
 
@@ -305,7 +303,7 @@ fn a_key_nobody_reads_is_a_mistake() {
 #[test]
 fn missing_and_wrong_files_are_named() {
     let repo = Repo::filled("files");
-    std::fs::remove_file(repo.0.join("shelf/party/poster.jpg")).unwrap();
+    std::fs::remove_file(repo.dir.join("shelf/party/poster.jpg")).unwrap();
     repo.write("shelf/party/clip.mp4", b"");
     let small = b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x10\x00\x10";
     repo.write("shelf/lanterns/poster.jpg", small);
@@ -314,7 +312,7 @@ fn missing_and_wrong_files_are_named() {
     let wrong = repo.wrong();
     let sum = format!(
         "sha256 does not fit lanterns.toml, which has {}",
-        sha256::hex(b"changed")
+        sha256_hex(b"changed")
     );
     for part in [
         "shelf/party/thing.toml: poster.jpg is missing",
@@ -330,19 +328,29 @@ fn missing_and_wrong_files_are_named() {
 #[test]
 fn a_heavy_picture_and_a_film_with_sound_are_named() {
     let repo = Repo::filled("weight");
+    // Exactly at the unified limits passes.
+    let mut exact_poster = JPEG.to_vec();
+    exact_poster.resize(thing::MAX_POSTER, 0);
+    repo.write("shelf/party/poster.jpg", &exact_poster);
+    let mut exact_clip = MP4.to_vec();
+    exact_clip.resize(thing::MAX_CLIP, 0);
+    repo.write("shelf/lanterns/clip.mp4", &exact_clip);
+    assert!(build(&repo.dir).is_ok());
+
+    // One byte over each unified limit is refused.
     let mut poster = JPEG.to_vec();
-    poster.resize(80 * 1024 + 1, 0);
+    poster.resize(thing::MAX_POSTER + 1, 0);
     repo.write("shelf/party/poster.jpg", &poster);
     let sound = b"\x00\x00\x00\x18ftypisom....hdlr\0\0\0\0\0\0\0\0soun";
     repo.write("shelf/party/clip.mp4", sound);
     let mut clip = MP4.to_vec();
-    clip.resize(1536 * 1024 + 1, 0);
+    clip.resize(thing::MAX_CLIP + 1, 0);
     repo.write("shelf/lanterns/clip.mp4", &clip);
     let wrong = repo.wrong();
     for part in [
         "poster.jpg is over 80 KB",
         "clip.mp4 has sound",
-        "clip.mp4 is over 1536 KB",
+        "clip.mp4 is over 1500 KB",
     ] {
         assert!(wrong.contains(part), "{part} is not in {wrong}");
     }
@@ -353,8 +361,8 @@ fn a_show_that_does_not_open_is_not_listed() {
     let repo = Repo::new("show");
     let broken = "this is no show";
     let words = party().replace(
-        &sha256::hex(SHOW.as_bytes()),
-        &sha256::hex(broken.as_bytes()),
+        &sha256_hex(SHOW.as_bytes()),
+        &sha256_hex(broken.as_bytes()),
     );
     repo.thing("party", &words, "party.lumap.toml", broken.as_bytes());
     let wrong = repo.wrong();
@@ -373,7 +381,7 @@ fn a_thing_adds_one_line_to_the_page_and_to_the_index() {
             let id = format!("lanterns-{n}");
             repo.thing(&id, &lanterns(), "lanterns.toml", b"lamp");
         }
-        run(&repo.0, true).unwrap();
+        run(&repo.dir, true).unwrap();
         ["index.html", "index.json"].map(|f| repo.made(f).lines().count())
     };
     let (two, three) = (lines(2), lines(3));
@@ -458,14 +466,14 @@ fn hidden_direction_and_zero_width_marks_are_refused_in_every_text_key() {
             "कागज\u{200C}लालटेन धीरे उठते हैं \u{200D}👨\u{200D}👩\u{200D}👧",
         );
     repo.thing("lanterns", &valid, "lanterns.toml", b"lamp");
-    build(&repo.0).unwrap();
+    build(&repo.dir).unwrap();
 }
 
 #[test]
 fn a_download_file_over_the_limit_is_refused() {
     let repo = Repo::new("oversize-file");
     repo.thing("lanterns", &lanterns(), "lanterns.toml", b"lamp");
-    let path = repo.0.join("shelf/lanterns/lanterns.toml");
+    let path = repo.dir.join("shelf/lanterns/lanterns.toml");
     let file = std::fs::File::create(&path).unwrap();
     file.set_len(thing::MAX_FILE as u64 + 1).unwrap();
     let wrong = repo.wrong();
@@ -479,7 +487,7 @@ fn total_shelf_size_limit_refuses_when_exceeded() {
     assert!(msg.contains("shelf/: total size is over 256 MB"), "{msg}");
     // Verify total_size_bytes sums poster, clip, and download file across multiple things.
     let repo = Repo::filled("total-size-sum");
-    let shelf = thing::all(&repo.0, "0.10.0").unwrap();
+    let shelf = thing::all(&repo.dir, "0.10.0").unwrap();
     assert!(shelf.problems.is_empty(), "{:?}", shelf.problems);
     let expected: usize = shelf
         .things
@@ -497,7 +505,7 @@ fn symlinks_in_shelf_and_site_shelf_are_refused() {
 
     let outside = Repo::new("symlink-outside");
     outside.write("secret.txt", b"keep me");
-    let secret = outside.0.join("secret.txt");
+    let secret = outside.dir.join("secret.txt");
     outside.write("poster.jpg", JPEG);
     outside.write("thing.toml", lanterns().as_bytes());
     outside.write("thing-dir/thing.toml", lanterns().as_bytes());
@@ -505,18 +513,18 @@ fn symlinks_in_shelf_and_site_shelf_are_refused() {
     // Linked poster.jpg
     let repo = Repo::new("symlink-poster");
     repo.thing("lanterns", &lanterns(), "lanterns.toml", b"lamp");
-    let poster_path = repo.0.join("shelf/lanterns/poster.jpg");
+    let poster_path = repo.dir.join("shelf/lanterns/poster.jpg");
     std::fs::remove_file(&poster_path).unwrap();
-    symlink(outside.0.join("poster.jpg"), &poster_path).unwrap();
+    symlink(outside.dir.join("poster.jpg"), &poster_path).unwrap();
     let wrong = repo.wrong();
     assert!(wrong.contains("poster.jpg is a symbolic link"), "{wrong}");
 
     // Linked thing.toml
     let repo = Repo::new("symlink-toml");
     repo.thing("lanterns", &lanterns(), "lanterns.toml", b"lamp");
-    let toml_path = repo.0.join("shelf/lanterns/thing.toml");
+    let toml_path = repo.dir.join("shelf/lanterns/thing.toml");
     std::fs::remove_file(&toml_path).unwrap();
-    symlink(outside.0.join("thing.toml"), &toml_path).unwrap();
+    symlink(outside.dir.join("thing.toml"), &toml_path).unwrap();
     let wrong = repo.wrong();
     assert!(
         wrong.contains("shelf/lanterns/thing.toml: is a symbolic link"),
@@ -525,8 +533,8 @@ fn symlinks_in_shelf_and_site_shelf_are_refused() {
 
     // Linked thing folder under shelf/
     let repo = Repo::new("symlink-shelf-dir");
-    std::fs::create_dir_all(repo.0.join("shelf")).unwrap();
-    symlink(outside.0.join("thing-dir"), repo.0.join("shelf/lanterns")).unwrap();
+    std::fs::create_dir_all(repo.dir.join("shelf")).unwrap();
+    symlink(outside.dir.join("thing-dir"), repo.dir.join("shelf/lanterns")).unwrap();
     let wrong = repo.wrong();
     assert!(
         wrong.contains("shelf/lanterns: is a symbolic link"),
@@ -535,9 +543,9 @@ fn symlinks_in_shelf_and_site_shelf_are_refused() {
 
     // Linked folder under site/shelf/ pointing outside the repo
     let repo = Repo::filled("symlink-site-dir");
-    std::fs::create_dir_all(repo.0.join("site/shelf")).unwrap();
-    symlink(&outside.0, repo.0.join("site/shelf/escape")).unwrap();
-    let err = run(&repo.0, true).unwrap_err().to_string();
+    std::fs::create_dir_all(repo.dir.join("site/shelf")).unwrap();
+    symlink(&outside.dir, repo.dir.join("site/shelf/escape")).unwrap();
+    let err = run(&repo.dir, true).unwrap_err().to_string();
     assert!(err.contains("symbolic link"), "{err}");
     assert!(secret.exists());
     assert_eq!(std::fs::read(&secret).unwrap(), b"keep me");

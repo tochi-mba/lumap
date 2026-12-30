@@ -2,6 +2,7 @@ use super::reader::{News, Reader};
 use super::*;
 use crate::scan::session::unused_tests::link_folder;
 use lumap_core::project::demo_project;
+use std::time::Duration;
 
 const DAY_MS: u64 = 86_400_000;
 /// 21 December 2026, 12:00 UTC, in milliseconds.

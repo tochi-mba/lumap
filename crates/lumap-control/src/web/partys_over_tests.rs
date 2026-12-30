@@ -34,7 +34,15 @@ fn partys_over_ends_qr_guests_and_their_streams_and_keeps_the_owner_and_the_room
     let mut room_events = Events::open(addr, "/api/v1/events", &bearer(&room));
     assert_eq!(room_events.event("state")["role"], "room");
 
-    let owner = bearer(&server.token());
+    // An unpaired Full link token cannot call party-over.
+    let unpaired = bearer(&server.token());
+    assert_eq!(
+        http(addr, "POST", "/api/phones/party-over", &unpaired, "{}").0,
+        403
+    );
+
+    // A paired/remembered Full phone can call party-over.
+    let owner = paired_owner_header(&server);
     let (status, _, text) = http(addr, "POST", "/api/phones/party-over", &owner, "{}");
     assert_eq!(status, 200, "{text}");
 
@@ -106,7 +114,8 @@ fn a_guest_stream_whose_token_passed_just_before_partys_over_ends_too() {
         let token = auth.token_for(role);
         let headers = [("Authorization".to_string(), format!("Bearer {token}"))];
         let path = "/api/v1/events";
-        let (who, phone, party_at) = caller::resolve_caller_at(&auth, &store, &headers, path, 0);
+        let (who, phone, party_at) =
+            caller::resolve_caller_at(&auth, &store, &headers, "GET", path, 0);
         assert_eq!(who, Some(role));
         assert!(phone.is_none());
         assert_eq!(party_at, store.parties());

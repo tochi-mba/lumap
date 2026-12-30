@@ -82,7 +82,7 @@ pub fn decode_ffmpeg(tools: &Tools, path: &Path) -> Result<PcmClip, String> {
         .args(["-hide_banner", "-loglevel", "error"])
         .args(crate::local_path::ONLY_FILES)
         .arg("-i")
-        .arg(path)
+        .arg(crate::local_path::as_argument(path))
         .args([
             "-f",
             "s16le",
@@ -333,7 +333,13 @@ impl PcmSink for CaptureSink {
 #[must_use]
 pub fn blocks_due(elapsed: f64, written: u64) -> u64 {
     let block = BLOCK_FRAMES as u64;
-    let wanted = (elapsed.max(0.0) * f64::from(SAMPLE_RATE)) as u64 + LEAD_BLOCKS * block;
+    let secs = if elapsed.is_finite() {
+        elapsed.max(0.0)
+    } else {
+        0.0
+    };
+    let wanted = (secs * f64::from(SAMPLE_RATE)) as u64;
+    let wanted = wanted.saturating_add(LEAD_BLOCKS.saturating_mul(block));
     (wanted.saturating_sub(written) / block).min(MAX_BURST)
 }
 
@@ -593,6 +599,9 @@ impl SurroundBus {
         let Some(setup) = &self.setup else {
             return;
         };
+        if out_ch == 0 {
+            return;
+        }
         let lfe_idx = setup
             .speakers
             .iter()
@@ -619,8 +628,11 @@ impl SurroundBus {
             let st = downmix_frame_to_stereo(frame, setup.topology);
             peaks[0] = peaks[0].max(st[0].abs().min(1.0));
             peaks[1] = peaks[1].max(st[1].abs().min(1.0));
+            let base = f.saturating_mul(out_ch);
             for (c, &src) in frame.iter().enumerate() {
-                out[f * out_ch + c] = (src.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+                if let Some(slot) = out.get_mut(base + c) {
+                    *slot = (src.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+                }
             }
         }
     }
@@ -860,5 +872,25 @@ mod tests {
         let bl_peak = out.chunks_exact(6).map(|f| f[4].abs()).max().unwrap();
         let fl_peak = out.chunks_exact(6).map(|f| f[0].abs()).max().unwrap();
         assert!(bl_peak > 3_000 && fl_peak == 0, "bl={bl_peak} fl={fl_peak}");
+    }
+
+    #[test]
+    fn blocks_due_and_downmix_peaks_handle_degenerate_inputs() {
+        assert_eq!(blocks_due(f64::NAN, 0), LEAD_BLOCKS);
+        assert_eq!(blocks_due(-5.0, 0), LEAD_BLOCKS);
+        assert_eq!(blocks_due(f64::INFINITY, 0), LEAD_BLOCKS);
+        assert_eq!(blocks_due(1e12, 0), MAX_BURST);
+
+        let mut bus = SurroundBus::default();
+        bus.set_setup(Some(SpeakerSetup::from_topology(
+            SpeakerTopology::Surround51,
+        )));
+        let mut accum = vec![0.5_f32; 12];
+        let mut short_out = vec![0_i16; 2];
+        let mut peaks = [0.0_f32; 2];
+        // out_ch == 0 must return safely without panicking.
+        bus.apply_lfe_and_downmix_peaks(&mut accum, 0, &mut short_out, &mut peaks);
+        // Short output slice must not panic on bounds check.
+        bus.apply_lfe_and_downmix_peaks(&mut accum, 6, &mut short_out, &mut peaks);
     }
 }

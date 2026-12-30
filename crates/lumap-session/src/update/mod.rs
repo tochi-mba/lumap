@@ -85,13 +85,11 @@ impl std::fmt::Debug for Updater {
 
 /// Where downloaded installers are kept: `%LOCALAPPDATA%\lumap\updates` (or the config
 /// directory's sibling when `LUMAP_CONFIG_DIR` is set, which the tests use).
-pub fn downloads_dir() -> PathBuf {
+/// Returns `None` rather than falling back to shared `std::env::temp_dir()`.
+pub fn downloads_dir() -> Option<PathBuf> {
     match std::env::var_os("LUMAP_CONFIG_DIR") {
-        Some(d) => PathBuf::from(d).join("updates"),
-        None => crate::folders::local_data_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("lumap")
-            .join("updates"),
+        Some(d) => Some(PathBuf::from(d).join("updates")),
+        None => crate::folders::local_data_dir().map(|d| d.join("lumap").join("updates")),
     }
 }
 
@@ -106,13 +104,17 @@ impl Updater {
     /// An updater for the running build, fetching with `curl` (with nothing at all in a test
     /// build: see [`worker::default_fetcher`]).
     pub fn new() -> Self {
+        let (dir, can_install) = match downloads_dir() {
+            Some(d) => (d, installer_supported()),
+            None => (PathBuf::new(), false),
+        };
         let mut updater = Self::with_shared(
             worker::default_fetcher(),
-            downloads_dir(),
+            dir,
             Version::running(),
             Instant::now(),
         );
-        updater.can_install = installer_supported();
+        updater.can_install = can_install;
         updater
     }
 
@@ -223,6 +225,11 @@ impl Updater {
             }
         }
         if self.can_install && flow::should_download(settings, moment) {
+            if self.dir.as_os_str().is_empty() {
+                return Some(
+                    "Could not locate a private user data folder for update downloads.".into(),
+                );
+            }
             if let Some(p) = &settings.pending {
                 self.worker
                     .start_download_for(p.clone(), self.dir.clone(), self.running);
@@ -326,6 +333,21 @@ impl Updater {
                 let p = settings.pending.clone()?;
                 if p.stage != Stage::Ready {
                     return None;
+                }
+                if self.dir.as_os_str().is_empty() {
+                    return Some(
+                        "Could not locate a private user data folder for update downloads.".into(),
+                    );
+                }
+                if let Some(running) = self.running {
+                    if p.version().is_none_or(|v| v <= running) {
+                        settings.pending = None;
+                        worker::discard_downloads(&self.dir);
+                        return Some(
+                            "This update is older than the lumap you have. Nothing was installed."
+                                .into(),
+                        );
+                    }
                 }
                 if !is_safe_installer_name(&p.installer_name) {
                     settings.pending = None;
@@ -775,7 +797,41 @@ mod tests {
         );
         assert!(!m.allows_update_work());
         assert!(now_unix() > 1_600_000_000);
-        assert!(downloads_dir().ends_with("updates"));
+        assert!(downloads_dir().is_some_and(|d| d.ends_with("updates")));
+    }
+
+    #[test]
+    fn install_refuses_downgrade_or_same_version_from_persisted_ready_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let updates = dir.path().join("updates");
+        std::fs::create_dir_all(&updates).unwrap();
+        let installer = updates.join("lumap-Setup-0.3.0.exe");
+        let bytes = b"older-installer";
+        std::fs::write(&installer, bytes).unwrap();
+        let mut u = Updater::with(
+            Fake::default(),
+            updates.clone(),
+            Version::parse("0.4.0"),
+            Instant::now(),
+        );
+        let mut s = UpdateSettings {
+            mode: Mode::Download,
+            pending: Some(flow::Pending {
+                version: "0.3.0".into(),
+                installer_name: "lumap-Setup-0.3.0.exe".into(),
+                stage: Stage::Ready,
+                sha256: Some(sha256_hex(bytes)),
+                ..flow::Pending::default()
+            }),
+            ..UpdateSettings::default()
+        };
+        let msg = u
+            .request(&mut s, Request::Install, calm(), 1_700_000_000)
+            .unwrap();
+        assert!(msg.contains("older than the lumap you have"), "{msg}");
+        assert!(!u.closing);
+        assert!(s.pending.is_none());
+        assert!(!installer.exists());
     }
 
     #[test]

@@ -12,6 +12,11 @@ use std::time::{Duration, Instant};
 mod blackout_kept;
 #[path = "session_save.rs"]
 mod session_save;
+
+pub(in crate::state) fn drop_session(session_id: u64) {
+    blackout_kept::drop_session(session_id);
+    session_save::drop_session(session_id);
+}
 #[path = "session_windows.rs"]
 mod session_windows;
 #[path = "versions.rs"]

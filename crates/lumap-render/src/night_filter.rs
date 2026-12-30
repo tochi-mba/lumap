@@ -14,15 +14,7 @@ use std::sync::{Arc, OnceLock};
 /// At `warmth == 0.0`, returns `[1.0, 1.0, 1.0]` so inactive rendering is bit-identical.
 #[must_use]
 pub fn amber_gain(warmth: f32) -> [f64; 3] {
-    let w = if warmth.is_finite() {
-        f64::from(warmth).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    if w <= 0.0 {
-        return [1.0, 1.0, 1.0];
-    }
-    [1.0, 1.0 - 0.28 * w, 1.0 - 0.78 * w]
+    lumap_core::lamps::evening_tint(warmth).map(f64::from)
 }
 
 /// Applies warm-amber channel attenuation and a hard peak-luminance ceiling to `post`.
@@ -99,11 +91,12 @@ impl Scene {
     /// Adds a tiny low-glare warm-amber orientation sliver near the bottom edge when asleep.
     ///
     /// Intended for scenes dimmed to sleep where `post.blackout` is `false` (surfaces cleared or
-    /// faded out) so only the subtle floor/door bar stays visible.
+    /// faded out) so only the subtle floor/door bar stays visible. The sliver already uses a
+    /// fixed warm-amber RGB value, so `_warmth` is accepted for call-site symmetry only.
     pub fn add_orientation_sliver(
         &mut self,
         cache: &mut MaskCache,
-        warmth: f32,
+        _warmth: f32,
         max_luminance: f32,
     ) {
         static SLIVER: OnceLock<Arc<Frame>> = OnceLock::new();
@@ -125,7 +118,6 @@ impl Scene {
         } else {
             0.55
         };
-        let _ = amber_gain(warmth);
         self.draws.push(SurfaceDraw {
             id: id.clone(),
             mesh,

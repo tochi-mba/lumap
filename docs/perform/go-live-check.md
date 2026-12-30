@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [go-live.md, when-something-fails.md, ../reference/troubleshooting.md]
 ---
 # The go-live check
@@ -40,6 +40,7 @@ press **Go live anyway**. In the lines below, P1 stands for the name of your pro
 | "P1 has moved since its scan ..." | The quick check found that P1 was bumped. | **Re-align** |
 | "On the wall, P1: ..." | Something looks wrong on this wall: light past an edge, glare, or thin lines out of focus. | **Open Design** |
 | *Camera trouble: ...* | One of the show's cameras sends no usable picture. | **Open Rig** |
+| **Camera is off** | The camera is turned off, so camera zones and hands will stay still until you turn it on again (also shown if saved camera settings could not be read and failed closed). | **Turn the camera on** |
 
 The first time you open the sheet of a scanned show, lumap makes the quick check: a short white and black
 flash that the camera looks at. It needs an open projector window. In daylight, or with somebody in the light, it says that it cannot tell. That line

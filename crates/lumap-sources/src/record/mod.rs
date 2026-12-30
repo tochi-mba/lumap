@@ -219,7 +219,7 @@ pub fn encode_args(codec: Codec, size: (u32, u32), title: &str, out: &Path) -> V
         .iter()
         .map(OsString::from),
     );
-    args.push(out.into());
+    args.push(crate::local_path::as_argument(out).into_os_string());
     args
 }
 
@@ -235,11 +235,13 @@ fn trial_args(codec: Codec) -> Vec<OsString> {
 /// pictures, copied, with the index at the front so it starts playing at once.
 #[must_use]
 pub fn tidy_args(part: &Path, done: &Path) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-nostats", "-i"]
+    let mut args: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-nostats"]
         .iter()
         .map(OsString::from)
         .collect();
-    args.push(part.into());
+    args.extend(crate::local_path::ONLY_FILES.map(OsString::from));
+    args.push("-i".into());
+    args.push(crate::local_path::as_argument(part).into_os_string());
     args.extend(
         [
             "-c",
@@ -253,7 +255,7 @@ pub fn tidy_args(part: &Path, done: &Path) -> Vec<OsString> {
         .iter()
         .map(OsString::from),
     );
-    args.push(done.into());
+    args.push(crate::local_path::as_argument(done).into_os_string());
     args
 }
 
@@ -522,6 +524,22 @@ impl Run {
     }
 }
 
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.stdin = None;
+        {
+            let mut child = lock(&self.child);
+            if matches!(child.try_wait(), Ok(None)) {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+        if let Some(drain) = self.drain.take() {
+            let _ = drain.join();
+        }
+    }
+}
+
 /// Encodes two grey frames with `codec` and keeps nothing: `Ok` when this ffmpeg can within
 /// `patience`. An ffmpeg that hangs, reading its frames or not, is stopped then.
 fn trial(tools: &Tools, codec: Codec, patience: Duration) -> Result<(), String> {
@@ -651,20 +669,25 @@ impl Encoders for Ffmpeg {
     }
 
     fn lumas(&self, film: &Path, seconds: f64) -> Result<Vec<f64>, String> {
+        crate::local_path::check_file(film)?;
         // Each picture shrunk to 16 by 9 grey pixels, at the recorder's pace: enough to see a
         // flash, and a minute of film is read in a moment.
-        let output = crate::live_input::background(&self.tools().ffmpeg)
-            .args(["-hide_banner", "-loglevel", "error", "-t"])
+        let tools = self.tools();
+        let mut command = crate::live_input::background(&tools.ffmpeg);
+        command
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
+            .args(crate::local_path::ONLY_FILES)
+            .arg("-t")
             .arg(format!("{:.3}", seconds.clamp(0.0, 3600.0)))
             .arg("-i")
-            .arg(film)
+            .arg(crate::local_path::as_argument(film))
             .args(["-an", "-vf"])
             .arg(format!("fps={FPS},scale=16:9,format=gray"))
             .args(["-f", "rawvideo", "-"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map_err(|e| plain(&e.to_string()))?;
+            .stdin(Stdio::null());
+        let output =
+            crate::audio::run_limited(&mut command, Duration::from_mins(1), film, &tools.ffmpeg)
+                .map_err(|e| plain(&e))?;
         if !output.status.success() {
             return Err("ffmpeg could not read the film".into());
         }

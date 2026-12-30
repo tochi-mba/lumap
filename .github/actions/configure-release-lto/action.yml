@@ -1,0 +1,19 @@
+name: Configure release LTO
+description: Use fast thin LTO on pull requests and assert full release LTO on non-PR builds.
+
+runs:
+  using: composite
+  steps:
+    - name: Configure release LTO settings
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        set -euo pipefail
+        if [ "$EVENT_NAME" = "pull_request" ]; then
+          echo "CARGO_PROFILE_RELEASE_LTO=thin" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4" >> "$GITHUB_ENV"
+        elif [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
+          echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
+          exit 1
+        fi

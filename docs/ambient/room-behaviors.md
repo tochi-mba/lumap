@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [room-switch.md, presence.md, notifications.md, day-parts.md]
+updated: 2026-12-30
+related: [room-switch.md, presence.md, sound.md, notifications.md, day-parts.md]
 ---
 # What the room can do by itself
 
@@ -107,9 +107,3 @@ room. With one speaker you hear it all from there.
   mapped wall or a camera.
 - **Your hand is not seen:** see [Hands](../interactive/hands.md).
 - **A controller does nothing:** see [Controllers](../rig/controllers.md).
-
-## Related
-
-- [The ambient scene](room-switch.md)
-- [Presence and the manual override](presence.md)
-- [Ambient sound](sound.md)

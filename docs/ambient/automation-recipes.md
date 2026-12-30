@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [automations.md, smart-home.md, presence.md]
 ---
 # Three automations to start with
@@ -77,8 +77,3 @@ Leave the room for more than a minute and walk back in. You should see the scene
 - **Nothing happens when you walk in:** look at the badge beside *Wake on camera motion*. If it does not say
   that the room is active, the camera did not see you: see [If it goes wrong](presence.md#if-it-goes-wrong).
 - **It runs, but the scene does not change:** you may have changed the room by hand. Press *Resume Auto*.
-
-## Related
-
-- [Automations](automations.md): every trigger and action
-- [Connect your smart home](smart-home.md)

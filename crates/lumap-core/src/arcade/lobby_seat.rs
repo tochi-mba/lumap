@@ -181,7 +181,7 @@ impl SeqGuard {
 /// Formats `[r, g, b]` as lowercase `#rrggbb`.
 #[must_use]
 pub fn rgb_to_hex(rgb: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
+    crate::color::format_hex_rgb(rgb)
 }
 
 /// Player colour for 1-based `seat`, or neutral slate `[148, 163, 184]` for Crowd (`0`).

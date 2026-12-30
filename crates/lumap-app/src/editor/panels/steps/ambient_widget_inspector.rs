@@ -340,20 +340,10 @@ fn read_local_todo_file(
     Some((resolved, meta.modified().ok(), text))
 }
 
-/// Writes `text` to `path` via a sibling temp file, falling back to direct write if rename fails.
+/// Writes `text` to `path` atomically via [`lumap_session::atomic_write::write_text`].
 fn write_todo_file(path: &std::path::Path, text: &str) -> Result<(), String> {
-    let file_name = path.file_name().map_or_else(
-        || "todo.txt".to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    );
-    let temp = path.with_file_name(format!("{file_name}.lumap-tmp"));
-    if std::fs::write(&temp, text).is_ok() {
-        if std::fs::rename(&temp, path).is_ok() {
-            return Ok(());
-        }
-        let _ = std::fs::remove_file(&temp);
-    }
-    std::fs::write(path, text).map_err(|e| format!("Could not save {}: {e}", path.display()))
+    lumap_session::atomic_write::write_text(path, text)
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))
 }
 
 fn load_cached_todo_file(

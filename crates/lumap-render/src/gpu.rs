@@ -133,6 +133,8 @@ pub struct GpuRenderer {
     pub(super) look_textures: HashMap<String, CachedLookTexture>,
     pub(super) masks: HashMap<String, CachedMask>,
     pub(super) white_mask_view: wgpu::TextureView,
+    /// A 1 by 1 transparent RGBA8 texture used when a malformed source frame has no cached texture.
+    pub(super) transparent_view: wgpu::TextureView,
     /// A 1 by 1 black texture: a beam that dims nothing, and the tile of a scene without one.
     clear_beam_view: wgpu::TextureView,
     pub(super) next_gen: u64,
@@ -325,6 +327,17 @@ impl GpuRenderer {
             &[255],
         );
         let white_mask_view = white_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let transparent_tex = Self::create_and_write_texture(
+            &device,
+            &queue,
+            "lumap transparent fallback",
+            (1, 1),
+            wgpu::TextureFormat::Rgba8Unorm,
+            4,
+            &[0, 0, 0, 0],
+        );
+        let transparent_view =
+            transparent_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let clear_beam = Self::create_and_write_texture(
             &device,
             &queue,
@@ -354,6 +367,7 @@ impl GpuRenderer {
             look_textures: HashMap::new(),
             masks: HashMap::new(),
             white_mask_view,
+            transparent_view,
             clear_beam_view,
             next_gen: 1,
             meshes: HashMap::new(),

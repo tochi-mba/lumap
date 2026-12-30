@@ -101,7 +101,7 @@ OPS: dict[str, OpSpec] = {
         name="glare_check",
         description="Measure projector glare/hotspot brightness on camera surfaces.",
         method="POST",
-        path="/lab/glare-check",
+        path="/lab/glare_check",
         input_schema={
             "type": "object",
             "properties": {"projector": {"type": "string"}},

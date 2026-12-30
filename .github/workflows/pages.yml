@@ -10,6 +10,8 @@ on:
       - ".github/workflows/pages.yml"
       - "scripts/check_site.py"
       - "docs/**"
+      - "xtask/src/site_docs/**"
+      - "Cargo.toml"
   workflow_dispatch:
 
 permissions:
@@ -28,7 +30,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -37,7 +39,7 @@ jobs:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: The docs pages are what docs/ makes
-        run: cargo run -p xtask -- check-site-docs
+        run: cargo run -p xtask --locked -- check-site-docs
 
       - name: Check the site
         run: python3 scripts/check_site.py

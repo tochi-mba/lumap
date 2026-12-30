@@ -576,25 +576,7 @@ fn next_rand(state: &mut u64) -> usize {
     (x as usize) & 0x7FFF_FFFF
 }
 
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn norm3(a: [f64; 3]) -> f64 {
-    dot3(a, a).sqrt()
-}
+use crate::depth::{cross3, dot3, len3 as norm3, sub3};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

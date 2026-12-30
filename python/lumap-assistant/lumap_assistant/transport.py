@@ -50,6 +50,21 @@ def _validate_loopback_url(url: str) -> str:
     return cleaned
 
 
+def _validate_request_path(path: str) -> str:
+    if (
+        not isinstance(path, str)
+        or not path.startswith("/")
+        or path.startswith("//")
+        or any(ch.isspace() for ch in path)
+    ):
+        raise LabTransportError(
+            0,
+            f"Refusing invalid lab request path {path!r} "
+            "(must start with a single '/' and contain no whitespace)",
+        )
+    return path
+
+
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Refuse HTTP redirects so lab tokens never leave the validated loopback host."""
 
@@ -101,6 +116,7 @@ class HttpTransport:
         *,
         retry_auth: bool = True,
     ) -> dict[str, Any] | list[Any] | bytes:
+        path = _validate_request_path(path)
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         headers = {
             "X-Lumap-Lab": self.token,
@@ -146,6 +162,7 @@ class StdioTransport:
         path: str,
         payload: Any = None,
     ) -> dict[str, Any] | list[Any]:
+        path = _validate_request_path(path)
         frame = {"method": method.upper(), "path": path, "body": payload}
         self.writer.write(json.dumps(frame) + "\n")
         self.writer.flush()

@@ -121,6 +121,7 @@ impl Scene {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_one_to_eight_controllers() {
     if folder().is_some() {
         let _settings = settings_guard();
@@ -129,6 +130,7 @@ fn pictures_of_one_to_eight_controllers() {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_what_can_go_wrong_with_a_controller() {
     if folder().is_some() {
         let _settings = settings_guard();
@@ -137,6 +139,7 @@ fn pictures_of_what_can_go_wrong_with_a_controller() {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_lamps_on_the_wall_and_a_game_that_waits() {
     if folder().is_some() {
         let _settings = settings_guard();

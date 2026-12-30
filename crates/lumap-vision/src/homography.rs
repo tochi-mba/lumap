@@ -633,16 +633,7 @@ pub(crate) fn mul3v(m: &[f64; 9], v: [f64; 3]) -> [f64; 3] {
         m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
     ]
 }
-pub(crate) fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-pub(crate) fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
+pub(crate) use crate::depth::{cross3, dot3};
 
 /// Fits linear relief plane `k = m0 * x + m1 * y + m2` to `(cam_undist, k)` samples.
 pub fn fit_relief_plane(pts: &[(Vec2, f64)]) -> Option<[f64; 3]> {

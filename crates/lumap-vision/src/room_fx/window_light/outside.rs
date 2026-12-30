@@ -2,8 +2,6 @@
 //! now and then somebody or something passing by. All of it is only ever seen as a soft
 //! shadow in the window's light.
 
-#![allow(clippy::decimal_bitwise_operands)]
-#![allow(clippy::verbose_bit_mask, clippy::decimal_literal_representation)]
 use crate::room_fields::Field;
 use crate::room_fx::light_kit::unit;
 use crate::room_fx::wonder_kit::{between, hash01, noise};
@@ -138,7 +136,7 @@ impl Shade<'_> {
                 self.stroke(point(s(j)), point(s(j + 1)), (thick, thick), 0.78, 0.032);
             }
             for leaf in 0..15u32 {
-                let own = |m: u32| hash01(leaf + 20 * b, m, seed ^ 77);
+                let own = |m: u32| hash01(leaf + 20 * b, m, seed ^ 0x4d);
                 let s = (leaf as f32 + 0.6 + 0.5 * own(1)) / 15.6;
                 let side = if leaf % 2 == 0 { 1.0 } else { -1.0 };
                 let flutter = (t * (1.7 + 2.0 * own(2)) + own(3) * TAU).sin();

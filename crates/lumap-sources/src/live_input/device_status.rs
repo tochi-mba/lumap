@@ -188,31 +188,11 @@ fn powershell(script: &str) -> Option<String> {
 /// Runs a command and gives what it printed, or `None` when it would not run, failed or took
 /// longer than [`PATIENCE`].
 pub(super) fn output(program: &str, args: &[&str]) -> Option<String> {
-    let mut child = super::background(program)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if started.elapsed() < PATIENCE => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
+    let mut command = super::background(program);
+    command.args(args).stdin(std::process::Stdio::null());
+    let out = super::run_with_timeout(&mut command, PATIENCE).ok()?;
     // Windows prints its own words in the code page of its language, not in UTF-8.
-    let mut text = Vec::new();
-    std::io::Read::read_to_end(&mut child.stdout.take()?, &mut text).ok()?;
-    Some(String::from_utf8_lossy(&text).into_owned())
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Where Phone Link keeps the Start menu's phone card, under `%LOCALAPPDATA%`.

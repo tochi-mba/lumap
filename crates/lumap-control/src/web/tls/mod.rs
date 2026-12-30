@@ -16,17 +16,22 @@ use cert::RemoteCertificate;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ServerConfig, ServerConnection};
+use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// A connection must finish its handshake within this; one that dawdles is dropped.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Bounded write timeout during relay so zero-window peers cannot pin threads forever.
+pub const RELAY_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// At most this many secure connections at once (two threads each); more are turned away.
 pub const MAX_CONNECTIONS: usize = 64;
+/// At most this many concurrent secure connections from a single peer IP (matching `intake.rs`).
+pub const MAX_PER_ADDRESS: usize = 16;
 
 /// The ring crypto provider. rustls marks it deprecated because ring has no post-quantum key
 /// exchange; the other provider, `aws-lc-rs`, needs `CMake` and `NASM` to build on Windows, and a phone
@@ -137,6 +142,47 @@ impl Drop for SecureDoor {
     }
 }
 
+#[derive(Default)]
+struct TlsSlots {
+    total: usize,
+    per_ip: HashMap<IpAddr, usize>,
+}
+
+struct TlsSlotGuard {
+    slots: Arc<Mutex<TlsSlots>>,
+    ip: IpAddr,
+}
+
+impl TlsSlotGuard {
+    fn try_acquire(slots: &Arc<Mutex<TlsSlots>>, ip: IpAddr) -> Option<Self> {
+        let mut guard = slots.lock().unwrap_or_else(PoisonError::into_inner);
+        let from_ip = guard.per_ip.get(&ip).copied().unwrap_or(0);
+        if guard.total >= MAX_CONNECTIONS || from_ip >= MAX_PER_ADDRESS {
+            return None;
+        }
+        guard.total += 1;
+        *guard.per_ip.entry(ip).or_insert(0) += 1;
+        drop(guard);
+        Some(Self {
+            slots: Arc::clone(slots),
+            ip,
+        })
+    }
+}
+
+impl Drop for TlsSlotGuard {
+    fn drop(&mut self) {
+        let mut guard = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.total = guard.total.saturating_sub(1);
+        if let Some(n) = guard.per_ip.get_mut(&self.ip) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                guard.per_ip.remove(&self.ip);
+            }
+        }
+    }
+}
+
 fn accept_loop(
     listener: &TcpListener,
     config: &LiveConfig,
@@ -144,10 +190,10 @@ fn accept_loop(
     relay_secret: [u8; super::intake::RELAY_SECRET_LEN],
     stop: &AtomicBool,
 ) {
-    let open = Arc::new(AtomicUsize::new(0));
+    let slots = Arc::new(Mutex::new(TlsSlots::default()));
     while !stop.load(Ordering::Relaxed) {
-        let phone = match listener.accept() {
-            Ok((phone, _)) => phone,
+        let (phone, peer) = match listener.accept() {
+            Ok(accepted) => accepted,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
@@ -158,22 +204,20 @@ fn accept_loop(
                 continue;
             }
         };
-        if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
-            open.fetch_sub(1, Ordering::SeqCst);
+        let Some(slot) = TlsSlotGuard::try_acquire(&slots, peer.ip()) else {
             continue;
-        }
+        };
         let config = Arc::clone(&config.lock().unwrap_or_else(PoisonError::into_inner));
-        let count = Arc::clone(&open);
         let spawned = std::thread::Builder::new()
             .name("lumap-remote-tls-in".into())
             .spawn(move || {
+                let _slot = slot;
                 if let Err(e) = relay(phone, config, plain, &relay_secret) {
                     log::debug!("phone remote https connection ended: {e}");
                 }
-                count.fetch_sub(1, Ordering::SeqCst);
             });
         if spawned.is_err() {
-            open.fetch_sub(1, Ordering::SeqCst);
+            log::warn!("phone remote https: could not spawn connection thread");
         }
     }
 }
@@ -219,6 +263,7 @@ fn relay(
     let mut conn = ServerConnection::new(config).map_err(std::io::Error::other)?;
     let started = Instant::now();
     phone_in.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
+    phone_in.set_write_timeout(Some(HANDSHAKE_TIMEOUT))?;
     while conn.is_handshaking() {
         let (read, wrote) = conn.complete_io(&mut phone_in)?;
         if (read == 0 && wrote == 0) || started.elapsed() > HANDSHAKE_TIMEOUT {
@@ -226,6 +271,7 @@ fn relay(
         }
     }
     phone_in.set_read_timeout(None)?;
+    phone_in.set_write_timeout(Some(RELAY_WRITE_TIMEOUT))?;
     let mut server_in = TcpStream::connect(plain)?;
     server_in.set_nodelay(true)?;
     let mut server_out = server_in.try_clone()?;

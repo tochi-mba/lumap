@@ -112,7 +112,7 @@ impl Decoder {
         }
         let mut child = command
             .arg("-i")
-            .arg(path)
+            .arg(crate::local_path::as_argument(path))
             .args([
                 "-an", "-sn", "-vf", &vf, "-pix_fmt", "rgba", "-f", "rawvideo", "-",
             ])
@@ -126,14 +126,15 @@ impl Decoder {
                     format!("cannot run {}: {e}", tools.ffmpeg.display()),
                 )
             })?;
-        let mut stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| SourceError::Video(path.to_path_buf(), "no stdout".into()))?;
+        let Some(mut stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(SourceError::Video(path.to_path_buf(), "no stdout".into()));
+        };
         let (tx, rx) = sync_channel(QUEUE_DEPTH);
         let (w, h) = size;
         let free = Arc::clone(free_bufs);
-        std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("lumap-video".into())
             .spawn(move || {
                 let bytes = (w as usize) * (h as usize) * 4;
@@ -153,8 +154,12 @@ impl Decoder {
                         break;
                     }
                 }
-            })
-            .map_err(|e| SourceError::Video(path.to_path_buf(), e.to_string()))?;
+            });
+        if let Err(e) = spawned {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(SourceError::Video(path.to_path_buf(), e.to_string()));
+        }
         Ok(Self {
             child: Some(child),
             frames: rx,
@@ -209,16 +214,23 @@ impl Decoder {
 impl Drop for Decoder {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let slot = Arc::new(Mutex::new(Some(child)));
+            let thread_slot = Arc::clone(&slot);
             // Reap the old ffmpeg process on a small thread so restarting or dropping a decoder
             // never stalls the frame loop.
             let spawned = std::thread::Builder::new()
                 .name("lumap-video-reap".into())
                 .spawn(move || {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    if let Some(mut c) = crate::lock_unpoison(&thread_slot).take() {
+                        let _ = c.wait();
+                    }
                 });
             if let Err(err) = spawned {
                 log::debug!("video reap thread fallback: {err}");
+                if let Some(mut c) = crate::lock_unpoison(&slot).take() {
+                    let _ = c.wait();
+                }
             }
         }
     }
@@ -491,8 +503,9 @@ impl VideoSource {
             (false, Some(d)) if raw_at > d - 1.0 => return,
             _ => raw_at.max(0.0),
         };
-        let first = (at * self.info.fps).ceil() as i64;
-        self.stream_pos = first as f64 / self.info.fps.max(1.0);
+        let fps = self.info.fps.max(1.0);
+        let first = (at * fps).ceil() as i64;
+        self.stream_pos = first as f64 / fps;
         self.update_transport_position();
         log::warn!(
             "{}: the picture was {behind:.1} s behind and not catching up; jumping to {at:.1} s",
@@ -544,7 +557,7 @@ impl FrameSource for VideoSource {
             self.decoder = None;
             self.wake();
         }
-        let target = (self.stream_pos * self.info.fps).floor() as i64;
+        let target = (self.stream_pos * self.info.fps.max(1.0)).floor() as i64;
         let mut at_its_end = false;
         let mut jump = None;
         let expected_bytes = (self.size.0 as usize) * (self.size.1 as usize) * 4;
@@ -571,7 +584,7 @@ impl FrameSource for VideoSource {
                 }
                 if !d.ended {
                     let behind = (target - self.shown_index.unwrap_or(d.index)).max(0) as f64
-                        / self.info.fps;
+                        / self.info.fps.max(1.0);
                     jump = self.instep.judge(t, behind).map(|lead| (lead, behind));
                 }
             }
@@ -651,9 +664,10 @@ impl FrameSource for VideoSource {
         {
             return 0.0;
         }
-        let target = (self.stream_pos * self.info.fps).floor() as i64;
+        let fps = self.info.fps.max(1.0);
+        let target = (self.stream_pos * fps).floor() as i64;
         let shown = self.shown_index.unwrap_or(0).max(0);
-        (target - shown).max(0) as f64 / self.info.fps
+        (target - shown).max(0) as f64 / fps
     }
 
     fn is_buffering(&self) -> bool {
@@ -668,7 +682,7 @@ impl FrameSource for VideoSource {
                 if self.current.is_none() && self.started.is_some() {
                     return true;
                 }
-                let target = (self.stream_pos * self.info.fps).floor() as i64;
+                let target = (self.stream_pos * self.info.fps.max(1.0)).floor() as i64;
                 self.decoder
                     .as_ref()
                     .is_some_and(|d| !d.ended && d.index < target)

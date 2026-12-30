@@ -659,10 +659,7 @@ fn nonneg(v: f64) -> f64 {
     }
 }
 
-#[inline]
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
+use crate::depth::dot3;
 
 fn ray_gap_sq(w: [f64; 3], d1: [f64; 3], d2: [f64; 3], s: f64, t: f64) -> f64 {
     let rx = w[0] + s * d1[0] - t * d2[0];

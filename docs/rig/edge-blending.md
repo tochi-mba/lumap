@@ -1,21 +1,21 @@
 ---
-updated: 2026-12-22
-related: [test-patterns.md, colour.md, stage-view.md]
+updated: 2026-12-30
+related: [test-patterns.md, colour.md, stage-view.md, ../design/design-on-the-room.md, ../design/whole-room.md]
 ---
 # Edge blending
 
-Hide the seam where two projectors overlap.
+Hide the seam where two or more projectors overlap, side by side or stacked vertically.
 
-Where two projectors overlap the wall gets their light twice. Each one has to fade out across the overlap,
-so that together they give one projector's worth.
+Where two or more projectors overlap, the wall gets their light twice. Each one fades out across
+the overlap so that together they give one projector's worth.
 
 **Before you start:**
 
-- Two projectors in Rig, each on its display ([Projectors and displays](projectors.md)).
-- Their pictures overlap on the wall. As a rule of thumb, a tenth of the picture or
-  more is easiest.
+- Two or more projectors in Rig, each on its display ([Projectors and displays](projectors.md)).
+- Their pictures overlap on the wall (horizontally or vertically). As a rule of thumb, a tenth of
+  the picture or more is easiest.
 
-## Blend two projectors
+## Blend overlapping projectors
 
 1. In Rig, click an empty place so that no projector is selected.
 2. Press **Suggest blends** in the right rail. lumap sets how wide each projector fades. If both are scanned,
@@ -30,7 +30,11 @@ so that together they give one projector's worth.
    the canvas.
 7. Press **Take it away** on both projectors.
 
-**You should see:** flat white across both projectors, with no band and no dark line.
+**You should see:** flat white across the overlapping projectors, with no band and no dark line.
+
+| Left projector, right edge blended | Right projector, overlap and mask |
+| --- | --- |
+| ![Left projector output with a blended right edge.](../images/left.png) | ![Right projector output showing the matching overlap and a feathered mask.](../images/right.png) |
 
 The graph under the widths has two lines across the overlap: **This projector, fading out** and
 **Its neighbour, fading in**. The line along the top is full brightness.

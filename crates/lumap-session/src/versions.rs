@@ -31,10 +31,10 @@ use lumap_core::sun::civil_from_unix_secs;
 use rule::Dated;
 use std::collections::BTreeMap;
 use std::fs::Metadata;
-use std::io::{self, BufRead as _, ErrorKind, Read as _, Write as _};
+use std::io::{self, BufRead as _, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What the first line of a copy starts with. A TOML comment, so the copy opens as a show.
 const MARK: &str = "# lumap kept this earlier version.";
@@ -273,25 +273,9 @@ fn in_words(e: &io::Error) -> String {
     }
 }
 
-/// Writes `bytes` to `path` whole or not at all: a file beside it, flushed, then renamed over
-/// it. A rename refused for a moment (an antivirus looking at the new file) is tried again.
+/// Writes `bytes` to `path` whole or not at all via [`crate::atomic_write::write_bytes`].
 fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = path.with_file_name(format!(".{name}.tmp-{}", std::process::id()));
-    let written = std::fs::File::create(&tmp)
-        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()));
-    let mut done = written;
-    if done.is_ok() {
-        for wait in [0, 25, 50, 75] {
-            std::thread::sleep(Duration::from_millis(wait));
-            done = std::fs::rename(&tmp, path);
-            if done.is_ok() {
-                return Ok(());
-            }
-        }
-    }
-    let _ = std::fs::remove_file(&tmp);
-    done
+    crate::atomic_write::write_bytes(path, bytes).map_err(io::Error::other)
 }
 
 /// The earlier versions of one show file.

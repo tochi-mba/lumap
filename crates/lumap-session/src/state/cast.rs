@@ -98,6 +98,12 @@ fn cast_store() -> &'static Mutex<HashMap<u64, CastSessionStore>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = cast_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_cast<R>(session_id: u64, f: impl FnOnce(&CastSessionStore) -> R) -> R {
     match cast_store().lock() {
         Ok(guard) => match guard.get(&session_id) {
@@ -239,14 +245,30 @@ impl Editor {
         if !temp.iter().any(|d| from.starts_with(d)) {
             return None;
         }
+        let Ok(meta) = std::fs::symlink_metadata(&from) else {
+            return None;
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return None;
+        }
+        let Ok(real_from) = std::fs::canonicalize(&from) else {
+            return None;
+        };
+        if !temp
+            .iter()
+            .any(|d| std::fs::canonicalize(d).is_ok_and(|real_d| real_from.starts_with(real_d)))
+        {
+            return None;
+        }
         let Some(dir) = self.kept_casts_dir() else {
             self.status = "The kept cast stays in the temp folder until the show is saved, \
                            because there is no room or show file to keep it beside."
                 .into();
             return None;
         };
-        let to = dir.join(from.file_name()?);
-        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&from, &to)) {
+        let to = dir.join(real_from.file_name()?);
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&real_from, &to))
+        {
             self.status = format!(
                 "The kept cast could not be copied beside the room file, so a temp clean-up \
                  may remove it: {e}"

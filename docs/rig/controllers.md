@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [sticks-and-rumble.md, ../ambient/controller-lamps.md, ../interactive/players.md, ../interactive/game-mode.md]
 ---
 # Controllers
@@ -167,21 +167,3 @@ needs at least one mapped wall, and pauses during a show and during a wall game.
 
 A game of your own gets where each player points on `/lumap/stage/pointer/<n>`: see
 [The game kit](../developers/game-kit.md).
-
-## What only a real controller shows
-
-This list is for the people who make lumap.
-
-<details>
-<summary>Checks to do with real controllers</summary>
-
-These were built against made-up pads and recorded packets:
-
-- Three or more controllers at once, some as lamps: each with its own card, light, rumble and triggers, and each
-  lamp found by the camera by its own light.
-- How many PlayStation controllers one Bluetooth adapter keeps up with.
-- A controller on a cable and on Bluetooth at once, and one that DS4Windows shows as well, each being one card.
-- A DualSense's light bar over USB and over Bluetooth.
-- Moving between workspaces without the controller helper restarting. It is kept two minutes after nothing needs it.
-
-</details>

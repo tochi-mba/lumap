@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [show-maker.md, music.md, go-live.md, ../interactive/phone-remote.md, ../rig/scan.md]
 ---
 # A party right now
@@ -10,7 +10,7 @@ One press, one question, and your mapped room dances.
 
 - A room lumap knows: a show with surfaces, or a saved [room spot](../rig/room-spots.md). With neither, lumap
   offers a [scan](../rig/scan.md).
-- A projector plugged in, with Windows set to Extend (`Win+P`).
+- One or more projectors plugged in, with Windows set to Extend (`Win+P`).
 
 ## Start it
 

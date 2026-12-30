@@ -17,11 +17,7 @@ pub const FOCUS_EXTRA_KEY: &str = "focus";
 /// Reads [`FocusConfig`] from `project.extra`, falling back to defaults when absent.
 #[must_use]
 pub fn read_focus_config(project: &Project) -> FocusConfig {
-    project
-        .extra
-        .get(FOCUS_EXTRA_KEY)
-        .and_then(|v| v.clone().try_into().ok())
-        .unwrap_or_default()
+    project.read_extra(FOCUS_EXTRA_KEY).unwrap_or_default()
 }
 
 /// Persists `cfg` into `project.extra`, removing the key cleanly when empty/default.

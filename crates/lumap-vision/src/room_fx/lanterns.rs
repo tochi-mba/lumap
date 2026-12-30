@@ -86,31 +86,7 @@ impl Lantern {
     }
 }
 
-/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
-fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
-    let n = out.width as usize * out.height as usize;
-    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
-        return;
-    }
-    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
-        return;
-    }
-    for (px, &u) in out
-        .data
-        .chunks_exact_mut(4)
-        .zip(&fields.unreached_mask.data)
-    {
-        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
-            continue;
-        }
-        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
-        if a == 0 {
-            px.fill(0);
-        } else {
-            px[3] = a;
-        }
-    }
-}
+use super::fx_kit::mask_unreached;
 
 /// How hard `lamps` draw a lantern hanging straight down at `rest` to the right, -1 to 1:
 /// every one of them, each by how near it is.

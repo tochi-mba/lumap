@@ -164,7 +164,7 @@ fn all_21_scenes_and_7_illusions_render_nonblank_and_match_gpu() {
 }
 
 #[test]
-fn all_45_looks_render_end_to_end_through_source_set_and_scene() {
+fn all_looks_render_end_to_end_through_source_set_and_scene() {
     assert!(LOOKS.len() >= 57, "found {} LOOKS", LOOKS.len());
     let mut gpu = gpu_context().map(|c| GpuRenderer::new(c.device, c.queue));
     for look in LOOKS {

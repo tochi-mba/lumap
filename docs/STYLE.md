@@ -80,7 +80,7 @@ Start a paragraph with one of these, in bold, and use each for its purpose only:
 - **Warning:** something that can hurt a show or a person. Never hide one in a table cell. The
   strobe's seizure warning, a projector that can fall, a show that goes dark are warnings.
 - **Studio only:** the control is open by itself only in Studio (see
-  [Starter and Studio](workspaces.md#starter-and-studio)); in Starter it is folded.
+  [Starter and Studio](get-started/window.md#starter-and-studio)); in Starter it is folded.
 
 ## Pictures
 

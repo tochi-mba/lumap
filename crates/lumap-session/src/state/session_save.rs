@@ -26,6 +26,12 @@ fn store() -> &'static Mutex<HashMap<u64, LiveBaseline>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 /// Captures the design-time baseline when entering show mode.
 pub(super) fn capture_design_baseline(session_id: u64, project: &Project) {
     let mut design = project.clone();

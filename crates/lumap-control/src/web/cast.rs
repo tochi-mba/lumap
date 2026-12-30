@@ -7,6 +7,9 @@
 //!   `POST /api/cast/upload`, `POST /api/cast/pin`, and `POST /api/cast/undo` through
 //!   [`handle_cast_json_route`] / [`validate_cast_upload_http`].
 
+#[path = "cast_quota.rs"]
+mod quota;
+
 use super::roles::RemoteRole;
 use super::routes::ParsedWebRequest;
 use super::FORBIDDEN;
@@ -46,11 +49,7 @@ pub(super) fn create_fresh(
     for _ in 0..FRESH_TRIES {
         let id = next_id();
         let path = dir.join(format!("{id}-{name}"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
+        match crate::platform::create_new_owner_only(&path) {
             Ok(file) => return Ok((id, path, file)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
@@ -544,6 +543,7 @@ fn stream_upload_file(
     let dir = cast_upload_dir();
     std::fs::create_dir_all(&dir)
         .map_err(|e| (500, format!("Could not prepare upload dir: {e}")))?;
+    quota::enforce_dir_quota(&dir, declared as u64, quota::MAX_CAST_DIR_BYTES);
     let clean = sanitize_upload_filename(safe_name);
     let (cast_id, dest, mut file) = create_fresh(&dir, &clean, next_cast_id)
         .map_err(|e| (500, format!("Could not open upload file: {e}")))?;
@@ -578,25 +578,7 @@ fn stream_upload_file(
     Ok((cast_id, dest))
 }
 
-fn pct_decode(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
-                if let Ok(v) = u8::from_str_radix(hex, 16) {
-                    out.push(v);
-                    i += 3;
-                    continue;
-                }
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
+use lumap_core::crypto::percent_decode as pct_decode;
 
 /// Helper building default `TargetWidgetFilter::ALL` + `ConflictPolicy::ALL` schema metadata
 /// for Phone Remote's **Cast Rules** drawer.
@@ -641,6 +623,7 @@ pub(super) fn handle_cast_upload_http(
     served: &super::Served<'_>,
     meta: &super::RequestMeta,
     role: Option<RemoteRole>,
+    sender_ip: std::net::IpAddr,
 ) {
     let peer_addr = request.remote_addr().copied();
     let role = match authorize_upload_before_slot(
@@ -656,6 +639,18 @@ pub(super) fn handle_cast_upload_http(
             return;
         }
     };
+    if !quota::allow_upload_from(sender_ip) {
+        served.gate.close_upload(peer_addr);
+        super::send_http_text_opt(
+            request,
+            429,
+            "application/json",
+            r#"{"error":"Too many uploads; wait a minute before sending another."}"#.into(),
+            None,
+            true,
+        );
+        return;
+    }
     let kind_hdr = meta.header("X-Lumap-Cast-Kind").unwrap_or("");
     let filename_hdr = meta.header("X-Lumap-Cast-Filename").unwrap_or("");
     let surface_hdr = meta.header("X-Lumap-Cast-Surface").unwrap_or("");

@@ -204,7 +204,7 @@ impl VideoSource {
             Some(End::Played) => {
                 // Hold the last frame; keep the position parked at the end.
                 let index = self.decoder.as_ref().map_or(0, |d| d.index.max(0));
-                self.stream_pos = index as f64 / self.info.fps;
+                self.stream_pos = index as f64 / self.info.fps.max(1.0);
                 self.update_transport_position();
             }
             Some(End::Died) => {

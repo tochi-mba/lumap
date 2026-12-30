@@ -2,14 +2,6 @@
 //! projector sees it, close together on real edges and details and thin over the plain wall,
 //! each with the colour of the place it stands on. With no scan, a drawn room stands in.
 
-#![allow(clippy::decimal_bitwise_operands)]
-#![allow(
-    clippy::needless_range_loop,
-    clippy::verbose_bit_mask,
-    clippy::unusual_byte_groupings,
-    clippy::bad_bit_mask,
-    clippy::decimal_literal_representation
-)]
 use crate::image::Rgba;
 use crate::paint::light;
 use crate::physics::rng::{hash01, Rng};
@@ -250,10 +242,10 @@ pub(super) fn air_colours(points: &[Point]) -> [[f32; 3]; AIR] {
         }
         *hue = (i as f32 + 0.5) / HUES as f32;
         // Its neighbours are the same colour to the eye.
-        for k in 0..HUES {
+        for (k, slot) in found.iter_mut().enumerate().take(HUES) {
             let apart = (k + HUES - i) % HUES;
             if apart.min(HUES - apart) <= 3 {
-                found[k] = 0.0;
+                *slot = 0.0;
             }
         }
     }
@@ -356,7 +348,7 @@ pub(super) fn choose(fields: &RoomFields, photo: &Rgba, most: usize, seed: u64) 
             home = [x as f32 + 0.5, y as f32 + 0.5];
         }
         let depth = near.as_ref().map_or_else(
-            || cloud(home[0] / scale / 2.0, home[1] / scale / 2.0, seed ^ 77),
+            || cloud(home[0] / scale / 2.0, home[1] / scale / 2.0, seed ^ 0x4d),
             |f| f.get(x, y),
         );
         Point {

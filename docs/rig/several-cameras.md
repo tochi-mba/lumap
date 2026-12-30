@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-29
+updated: 2026-12-30
 related: [action-camera.md, beam-dimming.md, scan.md, ../interactive/audience-view.md]
 ---
 # Several cameras
@@ -41,8 +41,6 @@ how far it runs behind the projectors.
 **Remove**, last on the row, takes a camera off the list. Undo brings it back.
 
 ## What each camera is for
-
-### Several cameras
 
 | Purpose | What it does |
 | --- | --- |
@@ -106,7 +104,7 @@ its scan position takes over hand tracking softly:
   (or *froze*, *is unplugged*, *is not proved*, or *cannot be trusted*).
 - Once the main camera is steady again for 2 seconds, **Put it back** returns hands to it softly over 1 second.
   Scanning again lights the wall, so it is offered only outside a live show.
-- A camera that guards the projector beam is never stolen for hands if doing so would stop it guarding (D1).
+- A camera that guards the projector beam is never stolen for hands if doing so would stop it guarding.
 - A second camera moved far (for example 40 px while switched off) or not yet confirmed still is not believed for
   hands. In a room too dim to confirm its scan patches, lumap keeps it held back and says so in words instead of
   guessing.
@@ -114,7 +112,7 @@ its scan position takes over hand tracking softly:
   even after the hub releases its stream, so lumap does not retry every second. A network camera that rejects its
   password rests for `60 s` to avoid locking the account until you change its credentials or retry. Working backup
   cameras are still chosen immediately, and the handover line is said once per outage.
-- If no trustworthy backup camera is available, hands pause and the wall stays dim (D1).
+- If no trustworthy backup camera is available, hands pause and the wall stays dim.
 
 **One clock for all cameras.** Every camera picture is dated to when it was taken, by taking the camera's delay off
 the time it arrived. Delays come from the scan, from the check that a camera sees the wall, or from the show itself. A
@@ -131,7 +129,7 @@ error for more than 1 second, lumap never averages them: it keeps the steering c
 line. Left and right handedness are read from each camera's scan map instead of assuming a selfie view, and isolated
 mirror patches are flagged. For beam dimming, an unsure (`Guessed` or `Gone`) track never turns dimming off early.
 
-The reasoning behind the design is in [plans/multi-camera.md](../plans/multi-camera.md).
+The reasoning behind the design is kept in the repository history.
 
 </details>
 

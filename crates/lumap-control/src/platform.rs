@@ -2,17 +2,32 @@
 //! asking the OS which network interfaces it has).
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Restricts `path` to owner read/write (`0o600`) on Unix. No-op on Windows.
-pub(crate) fn restrict_owner_only(path: &Path) {
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Unique temporary sibling path (`.{name}.{pid}.{seq}.tmp`) for atomic replacement.
+pub(crate) fn temp_path_for(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    path.with_file_name(format!(".{name}.{}.{seq}.tmp", std::process::id()))
+}
+
+/// Makes a new file at `path` for writing, owner read/write only (`0o600`) from the moment it
+/// exists on Unix, refusing to overwrite or follow anything already at `path`.
+pub(crate) fn create_new_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    #[cfg(not(unix))]
-    let _ = path;
+    options.open(path)
 }
 
 /// Makes a new file at `path` for writing, owner read/write only (`0o600`) from the moment it
@@ -26,14 +41,7 @@ pub(crate) fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(path)
+    create_new_owner_only(path)
 }
 
 /// True when `err` means another program is temporarily holding the file open
@@ -64,11 +72,7 @@ pub fn write_owner_only(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let tmp = temp_path_for(path);
     let mut file = create_owner_only(&tmp)?;
     let mut done = file
         .write_all(text.as_bytes())
@@ -133,13 +137,10 @@ fn tool_output(mut command: std::process::Command) -> String {
 }
 
 #[cfg(windows)]
-fn system_powershell() -> std::path::PathBuf {
+fn system_powershell() -> PathBuf {
     let root = std::env::var_os("SystemRoot")
         .filter(|v| !v.is_empty())
-        .map_or_else(
-            || std::path::PathBuf::from(r"C:\Windows"),
-            std::path::PathBuf::from,
-        );
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
 }
 
@@ -381,27 +382,7 @@ fn utf16_bytes(text: &str) -> Vec<u8> {
     allow(dead_code, reason = "only the Windows firewall fix uses it")
 )]
 fn encode_base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = u32::from(chunk[0]);
-        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
-        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((n >> 18) & 63) as usize] as char);
-        out.push(TABLE[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TABLE[((n >> 6) & 63) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            TABLE[(n & 63) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
+    lumap_core::crypto::base64_encode(bytes)
 }
 
 /// Credential name used in the OS password store for the Anthropic Claude API key.

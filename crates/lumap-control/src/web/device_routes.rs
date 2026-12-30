@@ -2,7 +2,7 @@
 //! `/api/screens/*`, `/api/trackpad`, `/api/keyboard`, `/api/clipboard`, `/api/room-walk*`, and
 //! `/api/game/crowd*`.
 
-use super::auth::{handle_pair, RemoteAuth};
+use super::auth::{handle_pair_tls, RemoteAuth};
 use super::crowd::{handle_crowd_route, CrowdRouteAction};
 use super::phones::{
     handle_phones_http, KnownPhoneSummary, PhoneStore, PinRedeemError, PHONES_FULL,
@@ -74,10 +74,11 @@ pub(super) fn handle_pair_with_phones(
             }
         }
     }
-    handle_pair(phone_ip, auth, allowed, body)
+    handle_pair_tls(phone_ip, auth, allowed, body, secure_cookie)
 }
 
 /// Serves `/api/phones` and `/api/phones/*` endpoints via [`PhoneStore`].
+#[allow(clippy::too_many_arguments)]
 pub(super) fn dispatch_phones(
     request: tiny_http::Request,
     served: &Served<'_>,
@@ -85,6 +86,7 @@ pub(super) fn dispatch_phones(
     caller_phone: Option<&KnownPhoneSummary>,
     role: Option<RemoteRole>,
     body: &str,
+    secure_cookie: bool,
 ) {
     let (status, mime, text, set_cookie) = handle_phones_http(
         served.phones,
@@ -94,7 +96,7 @@ pub(super) fn dispatch_phones(
         meta.path(),
         body,
         unix_secs(),
-        false,
+        secure_cookie,
     );
     super::send_http_text(request, status, mime, text, set_cookie.as_deref());
 }

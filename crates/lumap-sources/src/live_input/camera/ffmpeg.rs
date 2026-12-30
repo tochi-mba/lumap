@@ -460,11 +460,31 @@ impl FfmpegStream {
         let answer = size_rx.recv_timeout(START_TIMEOUT);
         let silent = matches!(answer, Err(RecvTimeoutError::Timeout));
         if let (Ok(size), Some(stdout)) = (answer, stdout) {
+            if size.0 == 0
+                || size.1 == 0
+                || u64::from(size.0).saturating_mul(u64::from(size.1)) > super::netcam::MAX_DIM_PIXELS
+                || (size.0 as usize)
+                    .checked_mul(size.1 as usize)
+                    .and_then(|px| px.checked_mul(4))
+                    .is_none()
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Some(drain) = drain {
+                    let _ = drain.join();
+                }
+                return Err(format!("invalid camera dimensions {}x{}", size.0, size.1));
+            }
             let slot = Arc::new(Slot::default());
             let reader_slot = Arc::clone(&slot);
-            let _ = std::thread::Builder::new()
+            if let Err(e) = std::thread::Builder::new()
                 .name("lumap-camera".into())
-                .spawn(move || read_frames(stdout, size, &reader_slot, &log, drain));
+                .spawn(move || read_frames(stdout, size, &reader_slot, &log, drain))
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("cannot start camera reader thread: {e}"));
+            }
             Ok(Self {
                 name: camera.name.clone(),
                 size,
@@ -497,7 +517,13 @@ fn read_frames(
     log: &Mutex<VecDeque<String>>,
     drain: Option<JoinHandle<()>>,
 ) {
-    let bytes = width as usize * height as usize * 4;
+    let Some(bytes) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+    else {
+        slot.fail(format!("{STOPPED}: invalid frame size {width}x{height}"));
+        return;
+    };
     let mut spare: Option<Arc<Frame>> = None;
     let doing = lumap_core::flight::thread("camera reader", "waiting for a picture");
     loop {

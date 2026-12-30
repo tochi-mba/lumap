@@ -54,10 +54,19 @@ pub enum ReplyNote {
     Final,
 }
 
-fn ss_with_mut<R>(sid: u64, f: impl FnOnce(&mut SecondScreenInbox) -> R) -> R {
+fn ss_store() -> &'static Mutex<HashMap<u64, SecondScreenInbox>> {
     static STORE: OnceLock<Mutex<HashMap<u64, SecondScreenInbox>>> = OnceLock::new();
-    let store = STORE.get_or_init(|| Mutex::new(HashMap::new()));
-    match store.lock() {
+    STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = ss_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
+fn ss_with_mut<R>(sid: u64, f: impl FnOnce(&mut SecondScreenInbox) -> R) -> R {
+    match ss_store().lock() {
         Ok(mut g) => f(g.entry(sid).or_default()),
         Err(_) => f(&mut SecondScreenInbox::default()),
     }

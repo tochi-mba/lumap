@@ -160,9 +160,9 @@ namespace LumapKinectBridge
             {
                 return Assembly.Load(strongName);
             }
-            catch
+            catch (Exception ex)
             {
-                // Fall back to explicit GAC and SDK install paths below.
+                Console.Error.WriteLine("Kinect assembly strong-name load skipped: " + ex.Message);
             }
 
             if (fallbackPaths != null)
@@ -489,8 +489,9 @@ namespace LumapKinectBridge
                 {
                     candidates[i].Backend.Dispose();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Console.Error.WriteLine("Kinect backend dispose failed: " + ex.Message);
                 }
             }
         }
@@ -713,9 +714,10 @@ namespace LumapKinectBridge
                         HandleControlLine(line, cts);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Closed or redirected stdin ends command reading cleanly.
+                    Console.Error.WriteLine("Kinect bridge stdin reader stopped: " + ex.Message);
                 }
             });
             reader.IsBackground = true;

@@ -891,6 +891,11 @@ pub(crate) use kit::{norm_outline_rect, surface_shape};
 
 #[path = "companion_runtime_inbox.rs"]
 mod inbox;
+
+pub(in crate::state) fn drop_session(session_id: u64) {
+    life::drop_session(session_id);
+    inbox::drop_session(session_id);
+}
 pub use inbox::{PhonePrivateKind, ReplyNote};
 
 impl Editor {

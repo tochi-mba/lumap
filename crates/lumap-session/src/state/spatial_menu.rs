@@ -38,6 +38,12 @@ fn menu_store() -> &'static Mutex<HashMap<u64, SessionSpatialMenuStore>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = menu_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_store<R>(session_id: u64, f: impl FnOnce(&SessionSpatialMenuStore) -> R) -> R {
     match menu_store().lock() {
         Ok(guard) => match guard.get(&session_id) {

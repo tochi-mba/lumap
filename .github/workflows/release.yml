@@ -52,12 +52,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "version $name, tag $tag, prerelease=$prerelease"
 
-      - name: Assert full release LTO settings
-        run: |
-          if [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
-            echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
-            exit 1
-          fi
+      - name: Configure release LTO settings
+        uses: ./.github/actions/configure-release-lto
 
       - name: Build the installer and the portable zip
         shell: pwsh
@@ -103,6 +99,15 @@ jobs:
           name: release-dist
           path: dist
 
+      - name: Verify artifact checksums
+        env:
+          NAME: ${{ needs.build.outputs.name }}
+        run: |
+          cd dist
+          sha256sum --check "lumap-Setup-${NAME}.exe.sha256"
+          sha256sum --check "lumap-${NAME}-windows-x64.zip.sha256"
+          cmp -s "lumap-Setup-${NAME}.exe" lumap-Setup.exe
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
@@ -131,5 +136,5 @@ jobs:
             echo
             echo "Read the What's new page as a user would (docs/reference/whats-new/); it is on the website once main has it."
             echo
-            echo "The website's button points at the fixed name: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/lumap-Setup.exe"
+            echo "This is a pre-release, so it does not update /releases/latest/download/lumap-Setup.exe."
           } >> "$GITHUB_STEP_SUMMARY"

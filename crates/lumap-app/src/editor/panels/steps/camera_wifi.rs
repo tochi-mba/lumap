@@ -383,12 +383,18 @@ impl WifiUi {
     /// Scans adapters and all nearby Wi-Fi networks on a background thread.
     pub fn look(&mut self) {
         let find = self.tools.find;
-        self.looking = Some(spawn_work("lumap-wifi-scan", find));
+        self.looking = spawn_work("lumap-wifi-scan", find);
+        if self.looking.is_none() {
+            self.found = Some(Err("Could not start Wi-Fi scan thread.".into()));
+        }
     }
 
     pub(super) fn refresh_adapters(&mut self) {
         let list = self.tools.list_adapters;
-        self.adapters_checking = Some(spawn_work("lumap-wifi-adapters", list));
+        self.adapters_checking = spawn_work("lumap-wifi-adapters", list);
+        if self.adapters_checking.is_none() {
+            self.adapters_checked = true;
+        }
     }
 
     pub(super) fn join(&mut self, ssid: &str, adapter: &str, password: Option<&str>) {
@@ -400,7 +406,7 @@ impl WifiUi {
         let had_password = pass.is_some();
         self.confirm = Some((s.clone(), a.clone()));
         self.join_drawer_note = None;
-        self.joining = Some(spawn_work("lumap-wifi-join", move || {
+        self.joining = spawn_work("lumap-wifi-join", move || {
             let res = join(&a, &s, pass.as_deref());
             let result = match res {
                 Ok(msg) => {
@@ -415,7 +421,10 @@ impl WifiUi {
                 had_password,
                 result,
             }
-        }));
+        });
+        if self.joining.is_none() {
+            self.join_drawer_note = Some("Could not start Wi-Fi join thread.".into());
+        }
     }
 
     pub(super) fn start_probe(&mut self, origin: ProbeOrigin, creds: Option<CameraCredentials>) {
@@ -436,7 +445,7 @@ impl WifiUi {
         self.probe_steps = Some(steps);
         self.probe_report = None;
         self.probe_preview_tex = None;
-        self.probing = Some(spawn_work("lumap-wifi-probe", move || {
+        self.probing = spawn_work("lumap-wifi-probe", move || {
             let mut on_step = |step: &str| {
                 if let Ok(mut g) = steps_bg.lock() {
                     if g.last().map(String::as_str) != Some(step) {
@@ -446,15 +455,19 @@ impl WifiUi {
             };
             let report = probe(&target, bind_addr, creds.as_ref(), &mut on_step);
             ProbeOutcome { origin, report }
-        }));
+        });
+        if self.probing.is_none() {
+            self.probe_steps = None;
+        }
     }
 
     pub(super) fn discover_lan(&mut self) {
         let discover = self.tools.discover_lan;
         let bind_addr = self.adapter_ipv4(self.net_adapter.as_deref());
-        self.discovering = Some(spawn_work("lumap-onvif-discover", move || {
-            discover(bind_addr)
-        }));
+        self.discovering = spawn_work("lumap-onvif-discover", move || discover(bind_addr));
+        if self.discovering.is_none() {
+            self.lan_cameras = Some(Err("Could not start LAN camera discovery thread.".into()));
+        }
     }
 
     pub(super) fn adapter_ipv4(&self, adapter_name: Option<&str>) -> Option<Ipv4Addr> {
@@ -483,18 +496,19 @@ fn take_pending<T>(p: &Mutex<Option<T>>) -> Option<T> {
 fn spawn_work<T: Send + 'static>(
     thread_name: &str,
     work: impl FnOnce() -> T + Send + 'static,
-) -> Pending<T> {
+) -> Option<Pending<T>> {
     let slot: Pending<T> = Arc::default();
     let out = Arc::clone(&slot);
-    let _ = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name(thread_name.into())
         .spawn(move || {
             let answer = work();
             if let Ok(mut g) = out.lock() {
                 *g = Some(answer);
             }
-        });
-    slot
+        })
+        .ok()?;
+    Some(slot)
 }
 
 pub(super) fn default_gateway_for_ssid(ssid: &str) -> String {

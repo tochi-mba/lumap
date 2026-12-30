@@ -390,6 +390,7 @@ impl Picture {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_the_rooms_edges() {
     let Some(out) = folder() else { return };
     let _settings = settings_guard();

@@ -122,6 +122,8 @@ fn send_http_text(
     send_http_text_opt(request, status, mime, text, set_cookie, false);
 }
 
+const HTML_CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'";
+
 fn respond_sec<R: Read>(
     request: tiny_http::Request,
     mut r: tiny_http::Response<R>,
@@ -130,10 +132,12 @@ fn respond_sec<R: Read>(
     cookie: Option<&str>,
     close: bool,
 ) {
+    let csp = mime.starts_with("text/html").then_some(HTML_CSP);
     for (k, v) in [
         ("Content-Type", Some(mime)),
         ("Cache-Control", Some(cache)),
         ("Referrer-Policy", Some("no-referrer")),
+        ("Content-Security-Policy", csp),
         ("X-Content-Type-Options", Some("nosniff")),
         ("X-Frame-Options", Some("DENY")),
         ("Connection", close.then_some("close")),
@@ -361,6 +365,7 @@ fn handle_early_static_or_upload(
     fixed_empty_body: bool,
     peer_addr: Option<SocketAddr>,
     _phone: std::net::IpAddr,
+    is_tls: bool,
 ) -> Option<tiny_http::Request> {
     let (method, path) = (meta.method.as_str(), meta.path());
     if method == "GET" {
@@ -375,6 +380,7 @@ fn handle_early_static_or_upload(
                 &meta.headers,
                 &meta.url,
                 unix_secs(),
+                is_tls,
             );
             if let Some(role) = kept.filter(|_| matches!(path, "/" | "/index.html")) {
                 assets::redirect_to_kept_role(request, role);
@@ -406,6 +412,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let Some(phone) = served.gate.peer(&request) else {
         return;
     };
+    let is_tls = served.gate.is_tls(&request);
     let peer_addr = request.remote_addr().copied();
     if request
         .headers()
@@ -429,22 +436,17 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     let meta = RequestMeta::of(&request);
     let Some(request) =
-        handle_early_static_or_upload(request, served, &meta, fixed_empty_body, peer_addr, phone)
+        handle_early_static_or_upload(request, served, &meta, fixed_empty_body, peer_addr, phone, is_tls)
     else {
         return;
     };
     let (method, path) = (meta.method.as_str(), meta.path());
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
-    let (role, caller_phone, party) = caller::resolve_caller_at(
-        served.auth,
-        served.phones,
-        &meta.headers,
-        &meta.url,
-        unix_secs(),
-    );
+    let (role, caller_phone, party) =
+        caller::resolve_caller_at(served.auth, served.phones, &meta.headers, method, &meta.url, unix_secs());
     if method == "POST" && path == "/api/cast/upload" {
-        cast::handle_cast_upload_http(request, served, &meta, role);
+        cast::handle_cast_upload_http(request, served, &meta, role, phone);
         return;
     }
     if method == "POST" && path == photo_upload::UPLOAD_PATH {
@@ -470,23 +472,17 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     }
     if pairing {
         let (st, mime, text, cookie) = device_routes::handle_pair_with_phones(
-            phone,
-            served.auth,
-            served.phones,
-            allowed,
-            &body,
-            false,
-            unix_secs(),
+            phone, served.auth, served.phones, allowed, &body, is_tls, unix_secs(),
         );
         send_http_text(request, st, mime, text, cookie.as_deref());
         return;
     }
     if hook_req {
-        panel_routes::dispatch_inbound_hook(request, served, &meta, body);
+        panel_routes::dispatch_inbound_hook(request, served, &meta, body, phone);
         return;
     }
     if path == "/api/phones" || path.starts_with("/api/phones/") {
-        device_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
+        device_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body, is_tls);
         return;
     }
     if method == "POST"

@@ -4,10 +4,14 @@
 use super::nav::Nav;
 
 /// The `version` of `[workspace.package]` in the root `Cargo.toml`.
-pub fn of_workspace(cargo_toml: &str) -> Option<&str> {
-    let (_, package) = cargo_toml.split_once("[workspace.package]")?;
-    let (_, rest) = package.split_once("\nversion = \"")?;
-    Some(rest.split_once('"')?.0)
+pub fn of_workspace(cargo_toml: &str) -> Option<String> {
+    let parsed: toml::Table = toml::from_str(cargo_toml).ok()?;
+    parsed
+        .get("workspace")?
+        .get("package")?
+        .get("version")?
+        .as_str()
+        .map(str::to_owned)
 }
 
 /// `docs/reference/whats-new/0-14.md` for 0.14.2, from `docs/`.

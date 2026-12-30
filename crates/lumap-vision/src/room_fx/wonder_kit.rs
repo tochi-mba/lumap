@@ -443,26 +443,9 @@ pub(crate) fn hot_line(out: &mut Rgba, a: [f32; 2], b: [f32; 2], rgb: [f32; 3], 
     });
 }
 
-/// Hard ceiling on output RGB channel (0..=255) for faded wonder finishes so additive
-/// crossings never hit pure white.
-const MAX_OUT: u8 = 236;
-
-/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
-/// pixel blows out to pure white. Transparent pixels remain strictly black.
-pub(crate) fn cap_out_rgb(out: &mut Rgba) {
-    for px in out.data.chunks_exact_mut(4) {
-        if px[3] == 0 {
-            continue;
-        }
-        let hi = px[0].max(px[1]).max(px[2]);
-        if hi > MAX_OUT {
-            let s = f32::from(MAX_OUT) / f32::from(hi);
-            px[0] = (f32::from(px[0]) * s) as u8;
-            px[1] = (f32::from(px[1]) * s) as u8;
-            px[2] = (f32::from(px[2]) * s) as u8;
-        }
-    }
-}
+pub(crate) use super::fx_kit::cap_out_rgb;
+#[cfg(test)]
+use super::fx_kit::MAX_OUT_RGB as MAX_OUT;
 
 /// Finishes a frame as [`finish`] does, with a glow of `amount` round its light.
 pub(crate) fn finish_glowing(

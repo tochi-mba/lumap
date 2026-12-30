@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [notifications.md, pieces.md, ../reference/osc.md]
 ---
 # Every banner and glow setting
@@ -64,8 +64,3 @@ that posts words you wrote yourself can say so with `"written": true`.
 
 The words go to the wall, to your rules and, if you ask for that, to your own phone. They go nowhere else. Your phone gets
 them whole, with a login code if there is one, but only through its full and room links.
-
-## Related
-
-- [Notifications on the wall](notifications.md)
-- [OSC addresses](../reference/osc.md)

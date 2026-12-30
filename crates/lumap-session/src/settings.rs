@@ -610,8 +610,7 @@ pub fn settings_path_in(override_dir: Option<std::ffi::OsString>) -> Option<Path
 /// Writes `text` to `path` whole or not at all (`temp -> sync_all -> rename`), creating its
 /// folder.
 pub fn write_whole(path: &Path, text: &str) -> Result<(), String> {
-    let tmp = spend::write_temp(path, text)?;
-    spend::place(&tmp, path)
+    crate::atomic_write::write_text(path, text)
 }
 
 impl Settings {

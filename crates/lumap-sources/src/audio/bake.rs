@@ -25,17 +25,18 @@ pub const BAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(2);
 
 /// The arguments `ffmpeg` gets, run from the made file's folder.
 #[must_use]
-pub fn arguments(bake: &Bake<'_>) -> Vec<String> {
-    let mut out: Vec<String> = ["-hide_banner", "-loglevel", "error", "-y"]
+pub fn arguments(bake: &Bake<'_>) -> Vec<std::ffi::OsString> {
+    let mut out: Vec<std::ffi::OsString> = ["-hide_banner", "-loglevel", "error", "-y"]
         .iter()
-        .map(ToString::to_string)
+        .map(std::ffi::OsString::from)
         .collect();
     let length = bake.length.filter(|l| l.is_finite() && *l > 0.0);
     if length.is_some() {
-        out.extend(["-stream_loop".into(), "-1".into()]);
+        out.extend(["-stream_loop", "-1"].into_iter().map(std::ffi::OsString::from));
     }
-    out.extend(crate::local_path::ONLY_FILES.map(String::from));
-    out.extend(["-i".into(), bake.input.to_string_lossy().into_owned()]);
+    out.extend(crate::local_path::ONLY_FILES.map(std::ffi::OsString::from));
+    out.push("-i".into());
+    out.push(crate::local_path::as_argument(bake.input).into_os_string());
     let mut chain = vec![
         "aformat=channel_layouts=stereo".to_string(),
         format!("afade=t=in:st=0:d={SEAM}"),
@@ -45,21 +46,23 @@ pub fn arguments(bake: &Bake<'_>) -> Vec<String> {
             "afade=t=out:st={:.3}:d={SEAM}",
             (l - SEAM).max(0.0)
         ));
-        out.extend(["-t".into(), format!("{l:.3}")]);
+        out.extend(["-t".into(), format!("{l:.3}").into()]);
     }
-    out.extend([
-        "-af".into(),
-        chain.join(","),
-        "-ar".into(),
-        "48000".into(),
-        "-c:a".into(),
-        "pcm_s16le".into(),
-    ]);
-    out.push(
-        bake.output
-            .file_name()
-            .map_or_else(|| "sound.wav".into(), |n| n.to_string_lossy().into_owned()),
+    out.extend(
+        ["-af", &chain.join(","), "-ar", "48000", "-c:a", "pcm_s16le"]
+            .into_iter()
+            .map(std::ffi::OsString::from),
     );
+    let out_name = bake
+        .output
+        .file_name()
+        .map_or_else(|| Path::new("sound.wav"), Path::new);
+    let safe_out = if out_name.to_string_lossy().starts_with('-') {
+        Path::new(".").join(out_name)
+    } else {
+        out_name.to_path_buf()
+    };
+    out.push(safe_out.into_os_string());
     out
 }
 
@@ -105,18 +108,25 @@ mod tests {
 
     #[test]
     fn a_loop_is_cut_to_length_and_faded_at_the_seam() {
-        let args = arguments(&Bake {
+        let args: Vec<String> = arguments(&Bake {
             input: Path::new("C:/sounds/birds.ogg"),
             output: Path::new("C:/cache/ab12.wav"),
             length: Some(48.0),
         })
-        .join(" ");
-        assert_eq!(
-            args.replace(&crate::local_path::ONLY_FILES.join(" "), "ONLY_FILES"),
-            "-hide_banner -loglevel error -y -stream_loop -1 ONLY_FILES \
-             -i C:/sounds/birds.ogg -t 48.000 \
-             -af aformat=channel_layouts=stereo,afade=t=in:st=0:d=0.03,\
-             afade=t=out:st=47.970:d=0.03 -ar 48000 -c:a pcm_s16le ab12.wav"
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+        let joined = args
+            .join(" ")
+            .replace(&crate::local_path::ONLY_FILES.join(" "), "ONLY_FILES");
+        assert!(joined.starts_with("-hide_banner -loglevel error -y -stream_loop -1 ONLY_FILES -i "));
+        assert!(
+            joined.ends_with(
+                "birds.ogg -t 48.000 \
+                 -af aformat=channel_layouts=stereo,afade=t=in:st=0:d=0.03,\
+                 afade=t=out:st=47.970:d=0.03 -ar 48000 -c:a pcm_s16le ab12.wav"
+            ),
+            "{joined}"
         );
     }
 
@@ -127,6 +137,9 @@ mod tests {
             output: Path::new("cache/ff00.wav"),
             length: None,
         })
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
         .join(" ");
         assert!(!once.contains("-stream_loop"), "{once}");
         assert!(!once.contains("afade=t=out"), "{once}");
@@ -137,8 +150,35 @@ mod tests {
             output: Path::new("b.wav"),
             length: Some(f64::NAN),
         })
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
         .join(" ");
         assert!(!nan.contains("-t "), "{nan}");
         assert!(!nan.contains("-stream_loop"), "{nan}");
+    }
+
+    #[test]
+    fn dash_prefixed_paths_cannot_be_read_as_ffmpeg_flags() {
+        let args: Vec<String> = arguments(&Bake {
+            input: Path::new("-evil.wav"),
+            output: Path::new("-out.wav"),
+            length: None,
+        })
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+        let i_pos = args.iter().position(|a| a == "-i");
+        assert!(i_pos.is_some());
+        let input_arg = i_pos.and_then(|i| args.get(i + 1)).map(String::as_str);
+        assert!(
+            input_arg.is_some_and(|a| !a.starts_with('-')),
+            "input arg must not start with '-': {input_arg:?}"
+        );
+        let out_arg = args.last().map(String::as_str);
+        assert!(
+            out_arg.is_some_and(|a| !a.starts_with('-')),
+            "output arg must not start with '-': {out_arg:?}"
+        );
     }
 }

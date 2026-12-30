@@ -7,34 +7,7 @@ use std::f64::consts::TAU;
 
 type V3 = [f64; 3];
 
-fn add3(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub3(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn scale3(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-fn dot3(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross3(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn norm3(a: V3) -> V3 {
-    let l = dot3(a, a).sqrt().max(1e-12);
-    scale3(a, 1.0 / l)
-}
+use crate::depth::{add3, cross3, dot3, norm3, scale3, sub3};
 
 fn rotate_around(v: V3, axis: V3, angle: f64) -> V3 {
     let (s, c) = angle.sin_cos();

@@ -48,6 +48,7 @@ namespace LumapKinectBridge
         private bool _tiltBusy;
         private bool _hasPendingTilt;
         private int _pendingTilt;
+        private bool _disposed;
         private float _wallPlaneZM;
 
         private Assembly _sdkAssembly;
@@ -107,7 +108,7 @@ namespace LumapKinectBridge
             int clamped = degrees < MinTiltDegrees ? MinTiltDegrees : (degrees > MaxTiltDegrees ? MaxTiltDegrees : degrees);
             lock (_controlLock)
             {
-                if (_sensor == null || _elevationAngleProp == null) return;
+                if (_disposed || _sensor == null || _elevationAngleProp == null) return;
                 if (_tiltBusy || (_tiltSentOnce && _tiltClock.ElapsedMilliseconds < TiltCooldownMs))
                 {
                     _pendingTilt = clamped;
@@ -122,7 +123,7 @@ namespace LumapKinectBridge
         {
             lock (_controlLock)
             {
-                if (!_hasPendingTilt || _tiltBusy || _sensor == null || _elevationAngleProp == null) return;
+                if (_disposed || !_hasPendingTilt || _tiltBusy || _sensor == null || _elevationAngleProp == null) return;
                 if (_tiltSentOnce && _tiltClock.ElapsedMilliseconds < TiltCooldownMs) return;
                 ScheduleTiltLocked(_pendingTilt);
             }
@@ -130,6 +131,7 @@ namespace LumapKinectBridge
 
         private void ScheduleTiltLocked(int clamped)
         {
+            if (_disposed || _sensor == null || _elevationAngleProp == null) return;
             _hasPendingTilt = false;
             _tiltBusy = true;
             _tiltSentOnce = true;
@@ -138,6 +140,14 @@ namespace LumapKinectBridge
             PropertyInfo prop = _elevationAngleProp;
             ThreadPool.QueueUserWorkItem(delegate(object state)
             {
+                lock (_controlLock)
+                {
+                    if (_disposed || _sensor != sensor)
+                    {
+                        _tiltBusy = false;
+                        return;
+                    }
+                }
                 try { prop.SetValue(sensor, clamped, null); }
                 catch (Exception ex)
                 {
@@ -150,15 +160,17 @@ namespace LumapKinectBridge
 
         public bool TryOpen()
         {
-            string sdkEnv = Environment.GetEnvironmentVariable("KINECTSDK10_DIR");
-            string envPath = string.IsNullOrEmpty(sdkEnv)
-                ? string.Empty
-                : Path.Combine(sdkEnv, "Assemblies", "Microsoft.Kinect.dll");
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             string[] fallbackPaths = new string[]
             {
                 @"C:\Windows\Microsoft.NET\assembly\GAC_MSIL\Microsoft.Kinect\v4.0_1.8.0.0__31bf3856ad364e35\Microsoft.Kinect.dll",
-                @"C:\Program Files\Microsoft SDKs\Kinect\v1.8\Assemblies\Microsoft.Kinect.dll",
-                envPath,
+                string.IsNullOrEmpty(programFiles)
+                    ? string.Empty
+                    : Path.Combine(programFiles, "Microsoft SDKs", "Kinect", "v1.8", "Assemblies", "Microsoft.Kinect.dll"),
+                string.IsNullOrEmpty(programFilesX86)
+                    ? string.Empty
+                    : Path.Combine(programFilesX86, "Microsoft SDKs", "Kinect", "v1.8", "Assemblies", "Microsoft.Kinect.dll"),
             };
 
             _sdkAssembly = BridgeHelpers.TryLoadKinectAssembly(AssemblyStrongName, fallbackPaths);
@@ -363,6 +375,8 @@ namespace LumapKinectBridge
             object sensorToStop;
             lock (_controlLock)
             {
+                _disposed = true;
+                _hasPendingTilt = false;
                 sensorToStop = _sensor;
                 _sensor = null;
                 _elevationAngleProp = null;
@@ -374,9 +388,17 @@ namespace LumapKinectBridge
                     MethodInfo stopMethod = sensorToStop.GetType().GetMethod("Stop", Type.EmptyTypes);
                     if (stopMethod != null) stopMethod.Invoke(sensorToStop, null);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                    Console.Error.WriteLine("Kinect v1 Stop failed: " + inner.Message);
+                }
                 IDisposable disp = sensorToStop as IDisposable;
-                if (disp != null) { try { disp.Dispose(); } catch { } }
+                if (disp != null)
+                {
+                    try { disp.Dispose(); }
+                    catch (Exception ex) { Console.Error.WriteLine("Kinect v1 Dispose failed: " + ex.Message); }
+                }
             }
             _depthStream = null;
             _colorStream = null;
@@ -805,8 +827,10 @@ namespace LumapKinectBridge
                         return true;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                    Console.Error.WriteLine("Kinect v1 MapSkeletonPointToColorPoint failed: " + inner.Message);
                 }
             }
 
@@ -833,7 +857,9 @@ namespace LumapKinectBridge
                 if (joint == null) continue;
                 object tsObj = _jointTrackingStateProp.GetValue(joint, null);
                 if (tsObj == null || tsObj.ToString() == "NotTracked") continue;
-                int idx = Convert.ToInt32(_jointTypeProp.GetValue(joint, null), CultureInfo.InvariantCulture);
+                object rawJointType = _jointTypeProp.GetValue(joint, null);
+                if (rawJointType == null) continue;
+                int idx = Convert.ToInt32(rawJointType, CultureInfo.InvariantCulture);
                 if (idx != JointShoulderCenter && (idx != JointSpine || hasShoulderCenter)) continue;
                 bool okTz;
                 float tz = BridgeHelpers.ReadFloatMember(_jointPositionProp.GetValue(joint, null), "Z", out okTz);
@@ -868,7 +894,9 @@ namespace LumapKinectBridge
                 string trackState = trackStateObj.ToString();
                 if (trackState == "NotTracked") continue;
                 float conf = trackState == "Tracked" ? 1.0f : 0.5f;
-                int jointIdx = Convert.ToInt32(_jointTypeProp.GetValue(joint, null), CultureInfo.InvariantCulture);
+                object rawJointType = _jointTypeProp.GetValue(joint, null);
+                if (rawJointType == null) continue;
+                int jointIdx = Convert.ToInt32(rawJointType, CultureInfo.InvariantCulture);
                 if (jointIdx < 0 || jointIdx >= MaxJoints) continue;
 
                 object pos = _jointPositionProp.GetValue(joint, null);

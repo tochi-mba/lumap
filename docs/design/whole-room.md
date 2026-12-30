@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [picking-surfaces.md, design-on-the-room.md, ../rig/scan.md]
 ---
 # The whole room
@@ -16,8 +16,7 @@ projector is showing. Each surface has its outline and its name where it lands i
 
 1. Open Design, and choose *Whole room* under *View* above the canvas.
 2. Click a surface to select it.
-3. Drag its corners or side bars (named `<surface> view corner 0..3` and `<surface> view side top/right/bottom/left`). With *Snap* on (`S`), dragged corners and sides catch on the same edges, centre, grid, and other surfaces as in the projector view (hold `Alt` to move freely), and the arrow keys nudge the active handle by 1 projector pixel (`Shift` for 10, `Alt` for 0.1) with one undo step each.
-3. Drag its corners onto the real thing in the photo.
+3. Drag its corners or side bars onto the real thing in the photo (named `<surface> view corner 0..3` and `<surface> view side top/right/bottom/left`). With *Snap* on (`S`), dragged corners and sides catch on the same edges, centre, grid, and other surfaces as in the projector view (hold `Alt` to move freely), and the arrow keys nudge the active handle by 1 projector pixel (`Shift` for 10, `Alt` for 0.1) with one undo step each.
 
 **You should see:** the picture on the wall follow the corners you drag, with the photo a moment behind.
 

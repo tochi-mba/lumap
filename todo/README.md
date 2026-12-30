@@ -60,10 +60,9 @@ Claims are made in your name: `--owner`, else `$LUMAP_TODO_OWNER`, else your bra
    and `done` the original in the same change.
 7. **Park, do not delete.** Work that is wanted but not now is `set <id> --status later`;
    `next` and `claim` leave it alone until someone sets it back to `open`.
-8. **The next version is 0.16.1.** Many tasks were written when it was to be 0.17.0 and name
-   `docs/reference/whats-new/0-17.md`: write in `docs/reference/whats-new/0-16.md`, under a
-   0.16.1 heading, and never add a 0-17 page. The version in `Cargo.toml` is changed by the
-   lead of the pull request and nobody else.
+8. **Versions follow `Cargo.toml`.** Check `version` in `Cargo.toml` before writing a What's new
+   entry: add changes under the matching `docs/reference/whats-new/X-Y.md` page (currently
+   `0-17.md` for `0.17.1`). Only the lead of a release bumps `Cargo.toml`.
 
 ## A task file
 

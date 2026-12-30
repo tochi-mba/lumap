@@ -286,10 +286,7 @@ pub fn safe_clap_colour_level(level: f32) -> f32 {
 /// Reads user-created Wall apps from `Project::extra`.
 #[must_use]
 pub fn read_own_apps(extra: &toml::Table) -> Vec<OwnApp> {
-    let Some(raw) = extra.get(OWN_APPS_KEY) else {
-        return Vec::new();
-    };
-    raw.clone().try_into().unwrap_or_default()
+    crate::project::read_extra_from_table(extra, OWN_APPS_KEY).unwrap_or_default()
 }
 
 /// Writes user-created Wall apps into `Project::extra` (omits the key when empty).

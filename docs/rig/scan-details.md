@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [scan.md, scan-daylight.md, calibration-studio.md]
 ---
 # How a scan works
@@ -160,7 +160,7 @@ another settings folder cannot be seen at all, so close any other lumap first.
 A folder is listed only when it holds a whole scan (its `scan.toml`), is a projector's folder or a scan taken in
 beside one (`<projector>.take-...`), and nothing names it: not the show as it is in the window, saved or not; not any
 state Undo or Redo can bring back, whatever the step; not the changes on the undo-tonight list; not a scan the window
-loaded this session; not its autosave; not any show, autosave or room mapping file in the show's own folder
+loaded this session; not its autosave; not any show, autosave or room spot file in the show's own folder
 (`gala.toml`, `gala.lumap`, `gala.lumap.toml` and a copy a file manager made beside them all count); not an [earlier
 version](../get-started/files.md#earlier-versions) of any show in that folder; and not the shows on the recent list or
 in the playlist, wherever they are.

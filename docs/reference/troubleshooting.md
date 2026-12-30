@@ -419,12 +419,12 @@ Tap the page once (*Tap once to keep the screen on*); it then says *Screen stays
 1. **Missing button on plain HTTP:** *Hold to talk* requires a secure context (`https://` or `localhost`). On plain `http://` the Ask tab hides the button and shows **Open the secure page** when lumap's HTTPS port is open.
 2. **Missing button even on HTTPS:** If a phone browser reports `window.isSecureContext` as false after tapping through the certificate warning, *Hold to talk* stays hidden instead of showing a broken button or looping back to the same page. Install a certificate the phone trusts (a profile on iPhone, or a user CA on Android), or type in the box instead.
 3. **Errors while talking:**
-   - *The microphone is not allowed on this page. Type instead.* -- allow microphone access in the browser's site settings for this address.
-   - *No microphone was found on this device. Type instead.* -- check that the phone has an active microphone not held by another app.
-   - *Speech recognition could not reach its service. Type instead.* -- the browser tried to reach its online speech service and failed (common on offline LANs). Type instead or check local speech support.
-   - *Voice recognition is not available for this language. Type instead.* -- the device language is unsupported by the browser's speech engine.
-   - *Voice is not available locally on this browser. Type instead.* -- on-device recognition is unavailable; download the browser's local language pack or type instead.
-   - *Voice could not start on this page. Type instead.* -- the browser refused to start speech recognition (retry or type instead).
+   - *The microphone is not allowed on this page. Type instead.* - allow microphone access in the browser's site settings for this address.
+   - *No microphone was found on this device. Type instead.* - check that the phone has an active microphone not held by another app.
+   - *Speech recognition could not reach its service. Type instead.* - the browser tried to reach its online speech service and failed (common on offline LANs). Type instead or check local speech support.
+   - *Voice recognition is not available for this language. Type instead.* - the device language is unsupported by the browser's speech engine.
+   - *Voice is not available locally on this browser. Type instead.* - on-device recognition is unavailable; download the browser's local language pack or type instead.
+   - *Voice could not start on this page. Type instead.* - the browser refused to start speech recognition (retry or type instead).
 
 ### Notifications
 

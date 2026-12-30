@@ -671,9 +671,7 @@ fn halved(g: &Gray) -> Gray {
     })
 }
 
-#[cfg(test)]
-#[path = "story_tests.rs"]
-mod tests;
+
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

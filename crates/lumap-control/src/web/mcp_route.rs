@@ -408,7 +408,7 @@ pub(super) fn dispatch_companion_mcp(
     body: &str,
     snapshot: &RemoteState,
 ) {
-    let keyed = super::caller::mcp_key_profile(served.auth, &meta.headers, &meta.url);
+    let keyed = super::caller::mcp_key_profile(served.auth, &meta.headers, &meta.method, &meta.url);
     let profile = match choose_profile(keyed, super::auth::query_value(&meta.url, "profile")) {
         Ok(profile) => profile,
         Err((status, why)) => {

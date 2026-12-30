@@ -5,6 +5,11 @@ slow-timeout = { period = "60s", terminate-after = 5, grace-period = "10s" }
 leak-timeout = { period = "500ms", result = "pass" }
 retries = 0
 
+[profile.ci.junit]
+path = "junit.xml"
+store-success-output = false
+store-failure-output = true
+
 # Run the longest tests first, so that short ones fill the places left at the end of the run.
 # Measured on Windows, Linux and default features in Actions runs 50972284599 and 52590386028.
 [[profile.ci.overrides]]

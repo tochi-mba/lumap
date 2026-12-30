@@ -232,11 +232,7 @@ pub fn fresh_shortcut_id(existing: &[RoomShortcut], label: &str) -> String {
 /// Constant-time equality comparison for secret byte slices.
 #[must_use]
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    let mut diff = a.len() ^ b.len();
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= usize::from(x ^ y);
-    }
-    diff == 0
+    crate::crypto::constant_time_eq(a, b)
 }
 
 /// Verifies that `shortcut` is enabled, has a non-empty secret, and matches `candidate`

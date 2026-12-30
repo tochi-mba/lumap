@@ -44,30 +44,8 @@ pub const DUCK_SCALE: f64 = 0.35;
 /// Ramp duration in seconds when restoring background audio after speech ends.
 pub const DUCK_RETURN_SECS: f64 = 0.6;
 
-/// Encodes `bytes` to standard base64 without external crate dependencies.
-#[must_use]
-pub fn encode_base64(bytes: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for c in bytes.chunks(3) {
-        let n = (u32::from(c[0]) << 16)
-            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*c.get(2).unwrap_or(&0));
-        out.push(T[((n >> 18) & 0x3F) as usize] as char);
-        out.push(T[((n >> 12) & 0x3F) as usize] as char);
-        out.push(if c.len() > 1 {
-            T[((n >> 6) & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            T[(n & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
-}
+/// Encodes `bytes` to standard base64 using [`lumap_core::crypto::base64_encode`].
+pub use lumap_core::crypto::base64_encode as encode_base64;
 
 /// Formats one stdin command line (`<id>|<wav_b64>|<text_b64>`) for the Windows speech worker.
 #[must_use]

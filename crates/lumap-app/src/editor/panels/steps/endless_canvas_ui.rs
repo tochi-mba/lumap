@@ -84,11 +84,8 @@ impl EndlessCanvasUiState {
             .to_json()
             .map_err(|e| format!("Could not save endless canvas: {e}"))?;
         let final_path = dir.join(CANVAS_FILE);
-        let tmp_path = dir.join(format!("{CANVAS_FILE}.tmp"));
-        std::fs::write(&tmp_path, json)
-            .map_err(|e| format!("Could not write endless canvas: {e}"))?;
-        std::fs::rename(&tmp_path, &final_path)
-            .map_err(|e| format!("Could not replace endless canvas: {e}"))
+        lumap_session::atomic_write::write_text(&final_path, &json)
+            .map_err(|e| format!("Could not save endless canvas: {e}"))
     }
 
     /// Loads `<dir>/endless_canvas.json` if present, keeping an empty canvas otherwise.

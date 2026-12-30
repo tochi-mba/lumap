@@ -29,6 +29,7 @@ fn card(h: &mut Harness<'static, LumapApp>, name: &str) -> egui::Pos2 {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_working_on_a_show_that_runs_itself() {
     let Some(dir) = std::env::var_os("LUMAP_PICTURES").map(PathBuf::from) else {
         return;

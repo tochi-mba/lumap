@@ -850,6 +850,7 @@ pub mod copilot_card;
 pub mod crowd;
 mod cue_edits;
 mod disk_sync;
+mod drop;
 pub mod dropped;
 pub mod edge_glow;
 pub mod game;

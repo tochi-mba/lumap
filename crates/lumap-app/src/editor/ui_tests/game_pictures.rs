@@ -369,46 +369,55 @@ fn single(number: u32, kind: GameKind, players: usize) {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_room_breaker() {
     single(1, GameKind::RoomBreaker, 1);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_light_chase() {
     single(2, GameKind::LightChase, 4);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_echo_the_room() {
     single(3, GameKind::EchoTheRoom, 1);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_cool_wall() {
     single(4, GameKind::CoolWall, 4);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_paint_the_room() {
     single(5, GameKind::PaintTheRoom, 4);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_beat_catch() {
     single(6, GameKind::BeatCatch, 2);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_pass_it_on() {
     single(9, GameKind::PassItOn, 1);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_mote_fetch() {
     single(7, GameKind::MoteFetch, 1);
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_a_game_of_ones_own() {
     let [whack, ..] = OwnGame::starting_points();
     let mode = NightMode::Single;
@@ -418,6 +427,7 @@ fn pictures_of_a_game_of_ones_own() {
 
 /// The table after the first round of a party of four.
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_a_party() {
     let Some(dir) = folder() else {
         return;
@@ -459,6 +469,7 @@ fn pictures_of_a_party() {
 
 /// The Game card before a game, with a game of one's own open, and while one is played.
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_the_game_card() {
     use crate::editor::panels::steps::own_game::MAKE_YOUR_OWN;
     let Some(dir) = folder() else {

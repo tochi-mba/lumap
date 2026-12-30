@@ -36,16 +36,6 @@ pub fn levels(width: u32, height: u32) -> u32 {
     (32 - width.max(height).max(1).leading_zeros()).min(MAX_LEVELS)
 }
 
-/// The radius texture's bytes for `field`: one per cell, the blur over [`MAX_RADIUS`] (an
-/// unread cell is not blurred).
-pub fn radius_bytes(field: &BlurField) -> Vec<u8> {
-    field
-        .px
-        .iter()
-        .map(|p| (p.unwrap_or(0.0).clamp(0.0, MAX_RADIUS) / MAX_RADIUS * 255.0).round() as u8)
-        .collect()
-}
-
 /// RGBA8 optics texture bytes: `R = radius / MAX_RADIUS`, `G = light transmission`, `B = ambient washout`.
 #[must_use]
 pub fn optics_bytes(optics: &RoomOptics) -> Vec<u8> {
@@ -101,32 +91,6 @@ pub fn optics_at(optics: &RoomOptics, bytes: &[u8], u: f32, v: f32) -> (f32, f32
         top * (1.0 - ty) + bottom * ty
     };
     (interp(0) * MAX_RADIUS, interp(1), interp(2))
-}
-
-/// The blur radius, projector pixels, the radius texture gives at normalised `(u, v)`, sampled
-/// as the GPU's linear sampler does (texel centres, clamped at the edges).
-pub fn radius_at(field: &BlurField, bytes: &[u8], u: f32, v: f32) -> f32 {
-    let at = |x: i64, y: i64| {
-        let x = x.clamp(0, i64::from(field.width) - 1) as usize;
-        let y = y.clamp(0, i64::from(field.height) - 1) as usize;
-        f32::from(
-            bytes
-                .get(y * field.width as usize + x)
-                .copied()
-                .unwrap_or(0),
-        ) / 255.0
-    };
-    if field.width == 0 || field.height == 0 {
-        return 0.0;
-    }
-    let fx = u * field.width as f32 - 0.5;
-    let fy = v * field.height as f32 - 0.5;
-    let (x0, y0) = (fx.floor(), fy.floor());
-    let (tx, ty) = (fx - x0, fy - y0);
-    let (x0, y0) = (x0 as i64, y0 as i64);
-    let top = at(x0, y0) * (1.0 - tx) + at(x0 + 1, y0) * tx;
-    let bottom = at(x0, y0 + 1) * (1.0 - tx) + at(x0 + 1, y0 + 1) * tx;
-    (top * (1.0 - ty) + bottom * ty) * MAX_RADIUS
 }
 
 /// A picture and its mip levels, in linear 0..1 floats.
@@ -213,6 +177,9 @@ pub fn blur(img: &RgbaImage, field: &BlurField, scale: f32) -> RgbaImage {
 #[must_use]
 pub fn simulate(img: &RgbaImage, optics: &RoomOptics, scale: f32) -> RgbaImage {
     let (w, h) = img.dimensions();
+    if w == 0 || h == 0 {
+        return RgbaImage::new(w, h);
+    }
     let bytes = optics_bytes(optics);
     let pyramid = Pyramid::new(img);
     let top = (pyramid.levels.len() - 1) as f32;
@@ -293,16 +260,21 @@ mod tests {
         assert_eq!(levels(64, 36), 7);
         assert_eq!(levels(1920, 1080), MAX_LEVELS);
         let f = half(MAX_RADIUS * 2.0);
-        let bytes = radius_bytes(&f);
-        assert_eq!((bytes[0], bytes[7]), (0, 255), "capped at the most kept");
+        let optics = RoomOptics::from_blur(f);
+        let bytes = optics_bytes(&optics);
+        assert_eq!((bytes[0], bytes[7 * 4]), (0, 255), "capped at the most kept");
         let unread = BlurField {
             width: 1,
             height: 1,
             px: vec![None],
         };
-        assert_eq!(radius_bytes(&unread), vec![0], "unread is not blurred");
-        assert_eq!(radius_at(&unread, &[0], 0.5, 0.5), 0.0);
-        assert!((radius_at(&f, &bytes, 0.95, 0.5) - MAX_RADIUS).abs() < 1e-3);
+        let unread_optics = RoomOptics::from_blur(unread);
+        let unread_bytes = optics_bytes(&unread_optics);
+        assert_eq!(unread_bytes[0], 0, "unread is not blurred");
+        assert_eq!(optics_at(&unread_optics, &unread_bytes, 0.5, 0.5).0, 0.0);
+        assert!((optics_at(&optics, &bytes, 0.95, 0.5).0 - MAX_RADIUS).abs() < 1e-3);
+        let empty = RgbaImage::new(0, 0);
+        assert_eq!(simulate(&empty, &unread_optics, 1.0).dimensions(), (0, 0));
     }
 
     #[test]

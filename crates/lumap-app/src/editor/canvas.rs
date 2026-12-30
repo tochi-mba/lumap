@@ -584,22 +584,9 @@ pub fn show(
     }
     draw_status_legend(&painter, avail, editor, state, &output_id, scan.as_ref());
     super::canvas_dock::show(ui, editor, state, avail, &output_id, scan.as_ref());
-    if let Some(req) = super::ghost_overlay::PreviewRequest::take(ui.ctx()) {
-        if !editor.show_mode {
-            if req.on_wall && req.preview.outline.len() == 4 {
-                editor.glow_at(
-                    &req.preview.output,
-                    [
-                        req.preview.outline[0],
-                        req.preview.outline[1],
-                        req.preview.outline[2],
-                        req.preview.outline[3],
-                    ],
-                );
-            }
-            if state.preview.is_none() {
-                state.preview = Some(req.preview);
-            }
+    if let Some(preview) = super::ghost_overlay::PreviewRequest::take_and_glow(ui.ctx(), editor) {
+        if state.preview.is_none() {
+            state.preview = Some(preview);
         }
     }
     if let Some(preview) = &state.preview {

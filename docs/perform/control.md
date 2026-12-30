@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [../reference/osc.md, ../reference/shortcuts.md, ../interactive/phone-remote.md, console.md]
 ---
 # OSC and MIDI
@@ -50,8 +50,9 @@ projector) shows how many were refused and the last one in words. Click it to op
 
 lumap remembers the port. **Stop listening** closes it, and it stays closed until you start it again.
 
-**Warning:** with that tick, every device on the network can press GO, black out and start or stop a recording. Use it
-on a network that is yours, not on the guests' Wi-Fi.
+**Warning:** with that tick, every device on the network can press GO and black out the wall.
+Starting or stopping a show recording over OSC is allowed only from this computer (`127.0.0.1`),
+never from the network. Use the tick only on a network that is yours, not on the guests' Wi-Fi.
 
 ### The addresses most shows use
 

@@ -238,6 +238,12 @@ fn crowd_store() -> &'static Mutex<HashMap<u64, Arc<Mutex<CrowdController>>>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = crowd_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn controller_for(session_id: u64) -> Arc<Mutex<CrowdController>> {
     let mut map = crowd_store().lock().unwrap_or_else(PoisonError::into_inner);
     Arc::clone(

@@ -44,12 +44,12 @@ fn each_mcp_key_gets_exactly_the_tools_of_its_profile() {
         );
         let named = format!("/api/companion/mcp?profile={}", profile.as_str());
         assert_eq!(listed(addr, &named, &key).unwrap(), want, "{profile:?}");
-        // The key may also travel in the query, as the Cursor set-up carries it.
+        // Query-string tokens are restricted to GET / browser entry; MCP requires headers.
         let in_query = format!("/api/companion/mcp?token={key}");
         assert_eq!(
             http(addr, "POST", &in_query, "", LIST).0,
-            200,
-            "{profile:?}"
+            401,
+            "{profile:?} must reject ?token= on MCP"
         );
     }
     assert!(

@@ -474,6 +474,21 @@ class States(Repo):
         self.assertEqual(code, 1)
         self.assertIn("areas lab and labs are both used", err)
 
+    def test_invalid_task_ids_are_rejected_across_commands(self) -> None:
+        cases = (
+            ("show", "../escape"),
+            ("claim", "../escape"),
+            ("release", "../escape"),
+            ("done", "../escape"),
+            ("set", "../escape", "--priority", "1"),
+            ("note", "../escape", "hello"),
+        )
+        for cmd in cases:
+            with self.subTest(cmd=cmd[0]):
+                code, _, err = self.run_todo(*cmd)
+                self.assertEqual(code, 1)
+                self.assertIn("lower-case words joined by -", err)
+
 
 if __name__ == "__main__":
     unittest.main()

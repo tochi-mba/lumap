@@ -498,7 +498,7 @@ pub fn pointer_audio_osc_payload(
     y: f32,
     trigger: bool,
     params: &PointerAudioParams,
-    layout: &Layout,
+    _layout: &Layout,
 ) -> (String, Vec<f32>) {
     let sx = if x.is_finite() {
         x.clamp(0.0, 1.0)
@@ -511,7 +511,6 @@ pub fn pointer_audio_osc_payload(
         0.5
     };
     let (place, _, _) = place_on_wall(f64::from(sx), f64::from(sy) * 0.2, false);
-    let _ = shares(place, layout);
     let pan = (sx * 2.0 - 1.0).clamp(-1.0, 1.0);
     let freq_hz = params.min_hz + (params.max_hz - params.min_hz) * (1.0 - sy);
     let gain = if params.enabled {

@@ -31,12 +31,22 @@ fn token_from_header<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     }
 }
 
-/// Every token a request presents, in the order they are tried: `?token=`, then the headers.
+/// True when `?token=` query-string tokens are permitted (browser QR entry `GET /` only).
+fn query_token_allowed(method: &str, path: &str) -> bool {
+    method.eq_ignore_ascii_case("GET") && matches!(path, "/" | "/index.html")
+}
+
+/// Every token a request presents: `?token=` only on `GET /`, then the auth headers/cookies.
 pub(super) fn presented_tokens<'a>(
     headers: &'a [(String, String)],
+    method: &str,
     url: &'a str,
 ) -> impl Iterator<Item = &'a str> {
-    auth::query_value(url, "token")
+    let path = url.split_once('?').map_or(url, |(p, _)| p);
+    let query = query_token_allowed(method, path)
+        .then(|| auth::query_value(url, "token"))
+        .flatten();
+    query
         .into_iter()
         .chain(headers.iter().flat_map(|(k, v)| token_from_header(k, v)))
 }
@@ -57,7 +67,7 @@ pub(super) fn resolve_caller(
     url: &str,
     now: u64,
 ) -> (Option<RemoteRole>, Option<KnownPhoneSummary>) {
-    let (role, phone, _) = resolve_caller_at(auth, phones, headers, url, now);
+    let (role, phone, _) = resolve_caller_at(auth, phones, headers, "GET", url, now);
     (role, phone)
 }
 
@@ -70,11 +80,12 @@ pub(super) fn resolve_caller_at(
     auth: &RemoteAuth,
     phones: &PhoneStore,
     headers: &[(String, String)],
+    method: &str,
     url: &str,
     now: u64,
 ) -> (Option<RemoteRole>, Option<KnownPhoneSummary>, u64) {
     let party_at = phones.parties();
-    for tok in presented_tokens(headers, url) {
+    for tok in presented_tokens(headers, method, url) {
         if let Some(phone) = phones.verify_token(tok, now) {
             return (Some(phone.role), Some(phone), party_at);
         }
@@ -83,7 +94,7 @@ pub(super) fn resolve_caller_at(
         }
     }
     let path = url.split_once('?').map_or(url, |(p, _)| p);
-    if path == MCP_PATH && mcp_key_profile(auth, headers, url).is_some() {
+    if path == MCP_PATH && mcp_key_profile(auth, headers, method, url).is_some() {
         return (Some(RemoteRole::Guest), None, party_at);
     }
     (None, None, party_at)
@@ -93,9 +104,10 @@ pub(super) fn resolve_caller_at(
 pub(super) fn mcp_key_profile(
     auth: &RemoteAuth,
     headers: &[(String, String)],
+    method: &str,
     url: &str,
 ) -> Option<crate::mcp_tools::McpProfile> {
-    presented_tokens(headers, url).find_map(|tok| auth.mcp_profile_of_token(tok))
+    presented_tokens(headers, method, url).find_map(|tok| auth.mcp_profile_of_token(tok))
 }
 
 /// The **Party's over** count a guest's request belongs to: the count the page says it
@@ -164,6 +176,7 @@ pub(super) fn cookie_for_index_request(
     headers: &[(String, String)],
     url: &str,
     now: u64,
+    secure_cookie: bool,
 ) -> (Option<String>, Option<RemoteRole>) {
     let Some(offered) = auth.query_role(url) else {
         return (None, None);
@@ -174,7 +187,7 @@ pub(super) fn cookie_for_index_request(
         .cloned()
         .collect();
     if !cookie_only.is_empty() {
-        let (has_role, has_phone, _) = resolve_caller_at(auth, phones, &cookie_only, "/", now);
+        let (has_role, has_phone, _) = resolve_caller_at(auth, phones, &cookie_only, "GET", "/", now);
         if let Some(current) = has_role {
             let current_rank = auth::role_rank(current);
             let offered_rank = auth::role_rank(offered);
@@ -188,7 +201,7 @@ pub(super) fn cookie_for_index_request(
             }
         }
     }
-    (Some(auth.session_cookie_for(offered)), None)
+    (Some(auth.session_cookie_for_tls(offered, secure_cookie)), None)
 }
 
 /// True when the request is `POST /api/notify` presenting the dedicated notify-only token header.

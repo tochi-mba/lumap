@@ -136,6 +136,8 @@ pub struct LiveState {
     pub closer: scan::closer::Closer,
     /// UDP OSC sender streaming camera vision events to the running game.
     pub(super) game_osc: Option<(String, u16, lumap_control::feedback::OscFeedback)>,
+    /// Tracks previous hand/touch/viewer/audio/layout state for Vision OSC zeroing.
+    pub(super) osc_tracker: super::live_camera_osc::OscStreamTracker,
     /// Live `DS4Windows` / `XInput` controller hub + vibration output.
     pub(crate) gamepad: Option<lumap_sources::live_input::gamepad::GamepadHub>,
     /// Since when nothing has needed the controller hub: it is kept a while (no helper restart
@@ -728,15 +730,36 @@ impl LumapApp {
         }
         if panels::camera_pill::take_delete_photos(ctx) {
             let mut removed = 0usize;
+            let mut failed = 0usize;
             for s in self.editor.scans.ready() {
                 let p = s.folder.join("camera.png");
-                if p.exists() && std::fs::remove_file(&p).is_ok() {
-                    removed += 1;
+                if let Ok(meta) = std::fs::symlink_metadata(&p) {
+                    let ft = meta.file_type();
+                    if ft.is_symlink() || !ft.is_file() {
+                        log::warn!("refused to delete non-regular scan photo {}", p.display());
+                        failed += 1;
+                    } else {
+                        match std::fs::remove_file(&p) {
+                            Ok(()) => removed += 1,
+                            Err(e) => {
+                                log::warn!("could not delete scan photo {}: {e}", p.display());
+                                failed += 1;
+                            }
+                        }
+                    }
                 }
                 self.editor.scans.clear_camera_preview(&s.folder);
             }
             self.live.kept_photos_at = None;
-            self.editor.status = format!("Deleted {} of your room.", count(removed, "kept photo"));
+            self.editor.status = if failed == 0 {
+                format!("Deleted {} of your room.", count(removed, "kept photo"))
+            } else {
+                format!(
+                    "Deleted {} of your room ({} could not be removed).",
+                    count(removed, "kept photo"),
+                    failed
+                )
+            };
         }
         if let Some(path) = panels::camera_pill::take_show_photo(ctx) {
             lumap_sources::live_input::os::open_in_file_manager(path.parent().unwrap_or(&path));

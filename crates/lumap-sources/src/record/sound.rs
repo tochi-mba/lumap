@@ -241,11 +241,13 @@ pub fn sound_args(film: &Path, clips: &[Clip], seconds: f64, out: &Path) -> Opti
     } else {
         0
     };
-    let mut args: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-nostats", "-i"]
+    let mut args: Vec<OsString> = ["-hide_banner", "-loglevel", "error", "-nostats"]
         .iter()
         .map(OsString::from)
         .collect();
-    args.push(film.into());
+    args.extend(crate::local_path::ONLY_FILES.map(OsString::from));
+    args.push("-i".into());
+    args.push(crate::local_path::as_argument(film).into_os_string());
     let mut placed: Vec<&Placed<'_>> = lanes.iter().flatten().collect();
     placed.sort_by_key(|p| p.input);
     for p in placed {
@@ -261,7 +263,7 @@ pub fn sound_args(film: &Path, clips: &[Clip], seconds: f64, out: &Path) -> Opti
             "-vn".into(),
             "-i".into(),
         ]);
-        args.push(p.clip.file.clone().into());
+        args.push(crate::local_path::as_argument(&p.clip.file).into_os_string());
     }
     args.extend(["-filter_complex".into(), graph(&lanes, film_samples).into()]);
     args.extend(
@@ -285,7 +287,7 @@ pub fn sound_args(film: &Path, clips: &[Clip], seconds: f64, out: &Path) -> Opti
         .iter()
         .map(OsString::from),
     );
-    args.push(out.into());
+    args.push(crate::local_path::as_argument(out).into_os_string());
     Some(args)
 }
 

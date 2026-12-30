@@ -1,6 +1,7 @@
 //! Strictly LAN-local outbound Home Assistant / webhook dispatch and host validation.
 
 use crate::http_client::{Deadline, HttpResponse};
+use lumap_core::crypto::is_metadata_ip;
 use lumap_core::smart_home::{SmartHomeTarget, REDACTED};
 use std::fmt;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -123,19 +124,6 @@ fn parse_authority(authority: &str, default_port: u16) -> Option<(String, u16)> 
         return None;
     }
     Some((host, port))
-}
-
-fn is_metadata_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => matches!(v4.octets(), [169, 254, 169, 253 | 254] | [169, 254, 170, 2]),
-        IpAddr::V6(v6) => {
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_metadata_ip(IpAddr::V4(mapped));
-            }
-            // AWS EC2 IPv6 metadata endpoint (`fd00:ec2::254`).
-            v6.segments() == [0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254]
-        }
-    }
 }
 
 fn is_metadata_host(host: &str) -> bool {
@@ -355,6 +343,13 @@ pub fn build_request(
         .ok_or_else(|| "Enter a valid http:// or https:// address.".to_string())?;
     let body = normalize_json_body(payload_json)?;
     let bearer_token = clean_token(&target.bearer_token)?;
+    if parsed.scheme == HttpScheme::Http && allow_non_lan && bearer_token.is_some() {
+        if let Ok(ip) = parsed.host.parse::<IpAddr>() {
+            if !is_lan_ip(ip) {
+                return Err("Refusing to send an access token over plain http:// to a non-LAN address.".into());
+            }
+        }
+    }
     let path = if target.is_home_assistant {
         let (domain, svc) = parse_ha_service(service)?;
         format!("{}/api/services/{domain}/{svc}", parsed.base_path)
@@ -436,6 +431,12 @@ fn execute_http(
     // One deadline for the whole exchange: connecting, sending and the full answer.
     let until = Instant::now() + timeout;
     let addrs = resolve_checked(host_port, allow_non_lan)?;
+    if allow_non_lan
+        && bearer_token.is_some_and(|t| !t.is_empty())
+        && addrs.iter().any(|a| !is_lan_ip(a.ip()))
+    {
+        return Err("Refusing to send an access token over plain http:// to a non-LAN address.".into());
+    }
     let mut stream = Deadline::new(connect_bounded(&addrs, timeout)?, until);
     let auth = bearer_token
         .filter(|t| !t.is_empty())
@@ -542,6 +543,13 @@ pub fn test_connection_with_timeout(
     let parsed = parse_http_url(&target.url)
         .ok_or_else(|| "Enter a valid http:// or https:// address.".to_string())?;
     let bearer_token = clean_token(&target.bearer_token)?;
+    if parsed.scheme == HttpScheme::Http && allow_non_lan && bearer_token.is_some() {
+        if let Ok(ip) = parsed.host.parse::<IpAddr>() {
+            if !is_lan_ip(ip) {
+                return Err("Refusing to send an access token over plain http:// to a non-LAN address.".into());
+            }
+        }
+    }
     let (method, path, body) = if target.is_home_assistant {
         ("GET", format!("{}/api/", parsed.base_path), None)
     } else {
@@ -969,5 +977,18 @@ mod tests {
             enqueue_start.elapsed() < Duration::from_millis(20),
             "enqueue must not block frame loop"
         );
+    }
+
+    #[test]
+    fn refuses_bearer_token_over_cleartext_http_to_non_lan_ip() {
+        let target = SmartHomeTarget {
+            id: "ext".into(),
+            url: "http://8.8.8.8:8080/hook".into(),
+            bearer_token: "super-secret".into(),
+            ..SmartHomeTarget::default()
+        };
+        let err = build_request(&target, "", "{}", true).unwrap_err();
+        assert!(err.contains("plain http://"), "{err}");
+        assert!(!err.contains("super-secret"));
     }
 }

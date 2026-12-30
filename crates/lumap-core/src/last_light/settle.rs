@@ -25,13 +25,33 @@ impl Default for Settle {
 impl Settle {
     /// Moves towards `target` (0 by day, 1 at night) for `dt` seconds; how dark it is then.
     pub fn step(&mut self, target: f32, dt: f64) -> f32 {
-        let target = f64::from(target).clamp(0.0, 1.0);
+        let target = if target.is_finite() {
+            f64::from(target).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         self.dark = if target < self.dark {
             (self.dark - dt.min(LONGEST_STEP) / UP_SECS).max(target)
         } else {
             (self.dark + dt / DOWN_SECS).min(target)
-        };
+        }
+        .clamp(0.0, 1.0);
         self.dark as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_target_fails_safe_to_dark() {
+        let mut s = Settle::default();
+        assert!((s.step(f32::NAN, 10.0) - 1.0).abs() < 1e-6);
+        let brighter = s.step(0.0, 1.0);
+        assert!(brighter < 1.0);
+        let back = s.step(f32::NAN, 100.0);
+        assert!((back - 1.0).abs() < 1e-6);
     }
 }

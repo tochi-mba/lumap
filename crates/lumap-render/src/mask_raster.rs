@@ -44,11 +44,6 @@ impl MaskRaster {
         }
     }
 
-    /// Rasterises `masks` into a square `size × size` grid.
-    pub fn from_masks(masks: &[Mask], size: u32) -> Self {
-        Self::from_masks_sized(masks, size, size)
-    }
-
     /// Rasterises `masks` into a `width × height` grid: 4-scanline exact covered width for
     /// hard edges (`feather <= 0`) and banded signed distance for feathered edges.
     pub fn from_masks_sized(masks: &[Mask], width: u32, height: u32) -> Self {

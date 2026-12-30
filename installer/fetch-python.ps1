@@ -36,13 +36,12 @@ New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 Expand-Archive -Path $zip -DestinationPath $Destination
 
 # Add ..\assistant so `python -m lumap_assistant` resolves directly from {app}\python\python.exe.
+# Keep `#import site` commented out (isolated mode) so untrusted user site-packages cannot inject code.
 $pth = Get-ChildItem $Destination -Filter "python*._pth" | Select-Object -First 1
 if ($pth) {
-    $lines = Get-Content $pth.FullName | ForEach-Object {
-        if ($_ -match '^\s*#\s*import site\s*$') { "import site" } else { $_ }
-    }
+    $lines = @(Get-Content $pth.FullName)
     if ($lines -notcontains "..\assistant") {
-        $lines = @($lines) + "..\assistant"
+        $lines = $lines + "..\assistant"
     }
     $lines | Set-Content -Path $pth.FullName -Encoding ascii
 }

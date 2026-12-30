@@ -14,7 +14,10 @@ use super::soundboard::{
 };
 use super::{RemoteCommand, RemoteState, RequestMeta, Served, FORBIDDEN};
 use serde::Deserialize;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::{HashMap, VecDeque};
+use std::net::IpAddr;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Deserialize)]
 struct PrivacyBody {
@@ -258,11 +261,53 @@ pub(super) fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
     None
 }
 
+const HOOK_RATE_WINDOW: Duration = Duration::from_mins(1);
+const HOOK_MAX_PER_IP: usize = 20;
+const HOOK_MAX_TRACKED_IPS: usize = 256;
+
+#[derive(Default)]
+struct HookRateLimiter {
+    per_ip: HashMap<IpAddr, VecDeque<Instant>>,
+}
+
+impl HookRateLimiter {
+    fn allow(&mut self, ip: IpAddr, now: Instant) -> bool {
+        self.per_ip.retain(|_, hits| {
+            while hits
+                .front()
+                .is_some_and(|t| now.saturating_duration_since(*t) >= HOOK_RATE_WINDOW)
+            {
+                hits.pop_front();
+            }
+            !hits.is_empty()
+        });
+        if !self.per_ip.contains_key(&ip) && self.per_ip.len() >= HOOK_MAX_TRACKED_IPS {
+            return false;
+        }
+        let hits = self.per_ip.entry(ip).or_default();
+        if hits.len() >= HOOK_MAX_PER_IP {
+            return false;
+        }
+        hits.push_back(now);
+        true
+    }
+}
+
+fn check_hook_rate(ip: IpAddr) -> bool {
+    static LIMITER: OnceLock<Mutex<HookRateLimiter>> = OnceLock::new();
+    LIMITER
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .allow(ip, Instant::now())
+}
+
 pub(super) fn dispatch_inbound_hook(
     request: tiny_http::Request,
     served: &Served<'_>,
     meta: &RequestMeta,
     body: String,
+    peer_ip: IpAddr,
 ) {
     let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
     if hook_id.is_empty() || hook_id.contains('/') {
@@ -271,6 +316,16 @@ pub(super) fn dispatch_inbound_hook(
             400,
             "application/json",
             r#"{"error":"invalid hook id"}"#.into(),
+            None,
+        );
+        return;
+    }
+    if !check_hook_rate(peer_ip) {
+        super::send_http_text(
+            request,
+            429,
+            "application/json",
+            r#"{"error":"too many hook requests"}"#.into(),
             None,
         );
         return;
@@ -321,5 +376,19 @@ mod tests {
                 assert_eq!(res.status, 405, "{role:?} {method} /api/dock");
             }
         }
+    }
+
+    #[test]
+    fn hook_rate_limiter_caps_requests_per_ip() {
+        let mut lim = HookRateLimiter::default();
+        let ip: IpAddr = "192.168.1.10".parse().unwrap();
+        let other: IpAddr = "192.168.1.11".parse().unwrap();
+        let now = Instant::now();
+        for _ in 0..HOOK_MAX_PER_IP {
+            assert!(lim.allow(ip, now));
+        }
+        assert!(!lim.allow(ip, now));
+        assert!(lim.allow(other, now));
+        assert!(lim.allow(ip, now + HOOK_RATE_WINDOW));
     }
 }

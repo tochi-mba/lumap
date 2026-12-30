@@ -108,16 +108,19 @@ pub fn pack_show(
 ) -> Result<PackSummary, String> {
     let plan = build_plan(show_path, opts.with_scan)?;
     let dest = unique_output_path(out, opts.zip);
+    let mut created_dest = false;
     let result = if opts.zip {
-        write_zip_pack(&plan, &dest, opts.cancel)
+        write_zip_pack(&plan, &dest, opts.cancel, &mut created_dest)
     } else {
-        write_folder_pack(&plan, &dest, opts.cancel)
+        write_folder_pack(&plan, &dest, opts.cancel, &mut created_dest)
     };
     if let Err(err) = result {
-        if opts.zip {
-            let _ = fs::remove_file(&dest);
-        } else {
-            let _ = fs::remove_dir_all(&dest);
+        if created_dest {
+            if opts.zip {
+                let _ = fs::remove_file(&dest);
+            } else {
+                let _ = fs::remove_dir_all(&dest);
+            }
         }
         return Err(err);
     }
@@ -234,6 +237,9 @@ impl Planner {
         if trimmed.is_empty() {
             return None;
         }
+        if lumap_sources::local_path::remote(trimmed).is_some() {
+            return None;
+        }
         let candidate = resolve_path(base_dir, trimmed);
         let key = fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
         if let Some(existing) = self.mapped.get(&key) {
@@ -242,22 +248,27 @@ impl Planner {
         let display_name = candidate
             .file_name()
             .map_or_else(|| trimmed.to_string(), |n| n.to_string_lossy().into());
-        let Ok(meta) = fs::metadata(&candidate) else {
+        let Ok(meta) = fs::symlink_metadata(&candidate) else {
             if self.missing_seen.insert(display_name.clone()) {
                 self.missing.push(display_name);
             }
             return None;
         };
+        if meta.file_type().is_symlink() {
+            return None;
+        }
         let entry_name = self.unique_rel_name(bucket, &display_name);
         if meta.is_dir() {
             self.collect_dir(&candidate, &entry_name);
-        } else {
+        } else if meta.is_file() {
             let bytes = meta.len();
             self.total_bytes = self.total_bytes.saturating_add(bytes);
             self.items.push(CopyItem {
                 src: candidate,
                 rel: entry_name.clone(),
             });
+        } else {
+            return None;
         }
         self.mapped.insert(key, entry_name.clone());
         Some(entry_name)
@@ -289,6 +300,12 @@ impl Planner {
         let mut children: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
         children.sort();
         for child in children {
+            let Ok(meta) = fs::symlink_metadata(&child) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
             let name = child
                 .file_name()
                 .map_or_else(String::new, |n| sanitize_entry(&n.to_string_lossy()));
@@ -296,9 +313,9 @@ impl Planner {
                 continue;
             }
             let rel = format!("{rel_prefix}/{name}");
-            if child.is_dir() {
+            if meta.is_dir() {
                 self.collect_dir(&child, &rel);
-            } else if let Ok(meta) = fs::metadata(&child) {
+            } else if meta.is_file() {
                 let bytes = meta.len();
                 self.total_bytes = self.total_bytes.saturating_add(bytes);
                 self.items.push(CopyItem { src: child, rel });
@@ -343,8 +360,14 @@ fn write_folder_pack(
     plan: &PackPlan,
     dest: &Path,
     cancel: Option<&AtomicBool>,
+    created_dest: &mut bool,
 ) -> Result<(), String> {
-    fs::create_dir_all(dest).map_err(|e| format!("could not create {}: {e}", dest.display()))?;
+    if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+    }
+    fs::create_dir(dest).map_err(|e| format!("could not create {}: {e}", dest.display()))?;
+    *created_dest = true;
     for item in &plan.items {
         check_cancelled(cancel)?;
         let out_path = dest.join(&item.rel);
@@ -368,15 +391,24 @@ fn write_folder_pack(
     Ok(())
 }
 
-fn write_zip_pack(plan: &PackPlan, dest: &Path, cancel: Option<&AtomicBool>) -> Result<(), String> {
+fn write_zip_pack(
+    plan: &PackPlan,
+    dest: &Path,
+    cancel: Option<&AtomicBool>,
+    created_dest: &mut bool,
+) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
         }
     }
-    let file =
-        File::create(dest).map_err(|e| format!("could not create {}: {e}", dest.display()))?;
+    let file = File::options()
+        .write(true)
+        .create_new(true)
+        .open(dest)
+        .map_err(|e| format!("could not create {}: {e}", dest.display()))?;
+    *created_dest = true;
     let mut zip = ZipStore::new(io::BufWriter::new(file));
     for item in &plan.items {
         check_cancelled(cancel)?;

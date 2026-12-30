@@ -503,9 +503,7 @@ pub fn answer_query_for(editor: &Editor, query: &Query, for_companion: bool) -> 
             "query": query_schema_json(),
         }),
     };
-    if for_companion {
-        scrub_value_paths(editor, &mut val);
-    }
+    scrub_value_paths(editor, &mut val);
     val
 }
 
@@ -520,23 +518,62 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
 #[must_use]
 pub fn scrub_local_paths(editor: &Editor, text: &str) -> String {
     let replace_variants = |mut s: String, raw: &str, token: &str| -> String {
-        if raw.is_empty() {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
             return s;
         }
         // Replace JSON-escaped `\\` first so no stray backslash remains after scrubbing.
-        s = s.replace(&raw.replace('\\', "\\\\"), token);
-        s = s.replace(raw, token);
-        s = s.replace(&raw.replace('\\', "/"), token);
+        s = s.replace(&trimmed.replace('\\', "\\\\"), token);
+        s = s.replace(trimmed, token);
+        s = s.replace(&trimmed.replace('\\', "/"), token);
         s
     };
-    let out = replace_variants(
+    let mut out = replace_variants(
         text.to_string(),
-        editor.project.companion.avatar_path.trim(),
+        &editor.project.companion.avatar_path,
         "[face]",
     );
-    editor.path.as_ref().map_or(out.clone(), |p| {
-        replace_variants(out, p.to_string_lossy().as_ref(), "[show]")
-    })
+    if let Some(rig) = &editor.project.companion.avatar_rig {
+        match rig {
+            lumap_core::companion::AvatarRig::SpriteSheet(s) => {
+                out = replace_variants(out, &s.path, "[face-rig]");
+            }
+            lumap_core::companion::AvatarRig::Layered(l) => {
+                for p in [
+                    l.base_path.as_str(),
+                    l.eyes_open_path.as_str(),
+                    l.eyes_closed_path.as_str(),
+                    l.mouth_closed_path.as_str(),
+                    l.mouth_open_path.as_str(),
+                ] {
+                    out = replace_variants(out, p, "[face-rig]");
+                }
+            }
+        }
+    }
+    for source in &editor.project.sources {
+        match &source.kind {
+            lumap_core::project::SourceKind::Image { path }
+            | lumap_core::project::SourceKind::Video { path, .. }
+            | lumap_core::project::SourceKind::Sequence { path, .. } => {
+                out = replace_variants(out, path, "[media]");
+            }
+            _ => {}
+        }
+    }
+    for track in &editor.project.soundtrack.tracks {
+        out = replace_variants(out, &track.path, "[sound]");
+    }
+    if let Some(p) = &editor.path {
+        out = replace_variants(out, p.to_string_lossy().as_ref(), "[show]");
+        if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+            out = replace_variants(out, parent.to_string_lossy().as_ref(), "[show-dir]");
+        }
+    }
+    if let Some(home) = dirs::home_dir() {
+        out = replace_variants(out, home.to_string_lossy().as_ref(), "[home]");
+    }
+    out
 }
 
 fn scrub_value_paths(editor: &Editor, val: &mut Value) {
@@ -743,11 +780,15 @@ impl BusTools<'_> {
                     ),
                     ..ToolPreview::default()
                 },
-                Ok(q) => ToolPreview {
-                    needs_approval: !self.auto_approve_read_only,
-                    summary: format!("Read {q:?}"),
-                    ..ToolPreview::default()
-                },
+                Ok(q) => {
+                    let photo = wants_room_photo(call);
+                    ToolPreview {
+                        needs_approval: photo || !self.auto_approve_read_only,
+                        uses_photo: photo,
+                        summary: format!("Read {q:?}"),
+                        ..ToolPreview::default()
+                    }
+                }
                 Err(e) => ToolPreview {
                     refused: Some(e),
                     ..ToolPreview::default()

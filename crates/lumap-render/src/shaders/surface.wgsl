@@ -76,13 +76,20 @@ fn with_bars(suv: vec2<f32>, mask: f32) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    if (abs(in.uvw.z) < 1e-12) {
+        return vec4<f32>(0.0);
+    }
     let uv = clamp(in.uvw.xy / in.uvw.z, vec2<f32>(0.0), vec2<f32>(1.0));
     let mask = textureSample(mask_tex, src_samp, uv).r;
     var suv = u.crop.xy + uv * u.crop.zw;
     if (u.mapped > 0.5) {
         let h = vec3<f32>(uv, 1.0);
         let q = vec3<f32>(dot(u.map0.xyz, h), dot(u.map1.xyz, h), dot(u.map2.xyz, h));
-        suv = q.xy / q.z;
+        if (abs(q.z) < 1e-12) {
+            suv = vec2<f32>(0.0);
+        } else {
+            suv = q.xy / q.z;
+        }
     }
     if (u.bars > 0.5) {
         return with_bars(suv, mask);

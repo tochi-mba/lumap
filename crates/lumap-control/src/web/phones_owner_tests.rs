@@ -16,6 +16,16 @@ mod upload_deadline_tests;
 #[path = "owner_place_tests.rs"]
 mod owner_place_tests;
 
+fn paired_owner_header(server: &RemoteServer) -> String {
+    let store = server.phones();
+    let now = unix_secs();
+    let pin = store.issue_role_pin(RemoteRole::Full, now);
+    let (_, token, _) = store
+        .redeem_pin(&pin.pin, Some("Owner"), now, false)
+        .unwrap();
+    bearer(&token)
+}
+
 /// The `name=value` part of a `Set-Cookie` header value.
 fn cookie_pair(set_cookie: &str) -> String {
     format!(
@@ -95,8 +105,24 @@ fn only_the_owner_may_manage_known_phones_over_the_real_socket() {
         .any(|p| p.id == guest_phone.id));
     assert!(!store.is_revoked(&guest_phone.id));
 
-    // The owner's link does each of them.
-    let owner = bearer(&server.token());
+    // An unpaired Full link token may not administer known phones either.
+    let unpaired = bearer(&server.token());
+    for (method, path, body) in [
+        ("GET", "/api/phones", ""),
+        ("POST", "/api/phones/allow", by_pending.as_str()),
+        ("POST", "/api/phones/deny", by_pending.as_str()),
+        ("POST", "/api/phones/remove", by_id.as_str()),
+        ("POST", "/api/phones/party-over", "{}"),
+    ] {
+        assert_eq!(
+            http(addr, method, path, &unpaired, body).0,
+            403,
+            "unpaired Full token must get 403 on {method} {path}"
+        );
+    }
+
+    // A paired/remembered Full phone does each of them.
+    let owner = paired_owner_header(&server);
     let (status, _, list) = http(addr, "GET", "/api/phones", &owner, "");
     assert_eq!(status, 200, "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();

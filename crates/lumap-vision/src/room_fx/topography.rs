@@ -59,25 +59,7 @@ const MIN_TRIGGER_GAP: f32 = 0.45;
 const AUDIO_TAU: f32 = 0.18;
 /// Maximum white mix pushed into contour lines so highlights stay tinted.
 const MAX_WHITE: f32 = 0.55;
-/// Hard ceiling on output RGB channel (0..=255) so bright peaks never hit pure white.
-const MAX_OUT: u8 = 236;
-
-/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
-/// pixel blows out to pure white. Transparent pixels remain strictly black.
-fn cap_out_rgb(out: &mut Rgba) {
-    for px in out.data.chunks_exact_mut(4) {
-        if px[3] == 0 {
-            continue;
-        }
-        let hi = px[0].max(px[1]).max(px[2]);
-        if hi > MAX_OUT {
-            let s = f32::from(MAX_OUT) / f32::from(hi);
-            px[0] = (f32::from(px[0]) * s) as u8;
-            px[1] = (f32::from(px[1]) * s) as u8;
-            px[2] = (f32::from(px[2]) * s) as u8;
-        }
-    }
-}
+use super::fx_kit::cap_out_rgb;
 
 /// What a [`Topography`]'s ground was made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

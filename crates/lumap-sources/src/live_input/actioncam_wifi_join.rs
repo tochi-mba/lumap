@@ -64,9 +64,10 @@ pub(crate) fn parse_profile_names(output: &str) -> Vec<String> {
 #[cfg(target_os = "windows")]
 fn profile_exists(adapter: &str, ssid: &str) -> bool {
     let if_arg = format!("interface={adapter}");
-    let Ok(out) = super::super::background("netsh")
-        .args(["wlan", "show", "profiles", &if_arg])
-        .output()
+    let mut cmd = super::super::background("netsh");
+    cmd.args(["wlan", "show", "profiles", &if_arg])
+        .stdin(std::process::Stdio::null());
+    let Ok(out) = super::super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10))
     else {
         return true; // Cannot tell: never delete a possibly pre-existing user profile.
     };
@@ -89,9 +90,11 @@ fn add_temp_profile_and_connect(
         format!("interface={adapter_name}"),
         format!("name={ssid}"),
     );
-    let add = super::super::background("netsh")
+    let mut add_cmd = super::super::background("netsh");
+    add_cmd
         .args(["wlan", "add", "profile", &file_arg, &if_arg, "user=current"])
-        .output()
+        .stdin(std::process::Stdio::null());
+    let add = super::super::run_with_timeout(&mut add_cmd, std::time::Duration::from_secs(10))
         .map_err(|e| format!("netsh wlan add profile failed: {e}; {MANUAL_JOIN_FALLBACK}"))?;
     if !add.status.success() {
         return Err(friendly_netsh_join_error(
@@ -102,14 +105,19 @@ fn add_temp_profile_and_connect(
     }
     let cleanup = || {
         if !existed {
-            let _ = super::super::background("netsh")
+            let mut del_cmd = super::super::background("netsh");
+            del_cmd
                 .args(["wlan", "delete", "profile", &name_arg, &if_arg])
-                .output();
+                .stdin(std::process::Stdio::null());
+            let _ =
+                super::super::run_with_timeout(&mut del_cmd, std::time::Duration::from_secs(10));
         }
     };
-    let conn = super::super::background("netsh")
+    let mut conn_cmd = super::super::background("netsh");
+    conn_cmd
         .args(["wlan", "connect", &name_arg, &if_arg])
-        .output()
+        .stdin(std::process::Stdio::null());
+    let conn = super::super::run_with_timeout(&mut conn_cmd, std::time::Duration::from_secs(10))
         .map_err(|e| {
             cleanup();
             format!("netsh wlan connect failed: {e}; {MANUAL_JOIN_FALLBACK}")
@@ -156,9 +164,11 @@ pub fn join_network_with_password(
             return add_temp_profile_and_connect(adapter_name, ssid, Some(p));
         }
         let (if_arg, name_arg) = (format!("interface={adapter_name}"), format!("name={ssid}"));
-        let out = super::super::background("netsh")
+        let mut conn_cmd = super::super::background("netsh");
+        conn_cmd
             .args(["wlan", "connect", &name_arg, &if_arg])
-            .output()
+            .stdin(std::process::Stdio::null());
+        let out = super::super::run_with_timeout(&mut conn_cmd, std::time::Duration::from_secs(10))
             .map_err(|e| format!("netsh wlan connect failed: {e}; {MANUAL_JOIN_FALLBACK}"))?;
         if out.status.success() {
             return wait_for_join(

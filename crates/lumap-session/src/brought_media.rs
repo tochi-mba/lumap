@@ -125,8 +125,14 @@ pub fn delete_everything_brought(show_path: &Path, show_mode: bool) -> Result<us
         return Err(LIVE_DELETE_MSG.into());
     }
     let dir = media_dir_for_show(show_path);
-    if !dir.exists() {
-        return Ok(0);
+    let meta = match fs::symlink_metadata(&dir) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(format!("Could not inspect media folder: {e}")),
+    };
+    let ft = meta.file_type();
+    if ft.is_symlink() || !ft.is_dir() {
+        return Err("Refused to delete brought media: folder is a link or not a directory.".into());
     }
     let entries = fs::read_dir(&dir).map_err(|e| format!("Could not read media folder: {e}"))?;
     let mut removed = 0usize;
@@ -232,5 +238,15 @@ mod tests {
         let bad = dir.path().join("notes.txt");
         fs::write(&bad, b"hello").unwrap();
         assert_eq!(import_picture(&show, &bad), Err(BAD_PICTURE_MSG.into()));
+    }
+
+    #[test]
+    fn delete_everything_brought_refuses_non_directory_media_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let show = dir.path().join("demo.lumap.toml");
+        let fake_media = media_dir_for_show(&show);
+        fs::write(&fake_media, b"not a dir").unwrap();
+        assert!(delete_everything_brought(&show, false).is_err());
+        assert!(fake_media.is_file());
     }
 }

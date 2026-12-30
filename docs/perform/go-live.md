@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [go-live-check.md, when-something-fails.md, console.md, cues.md, ../developers/film-kit.md]
 ---
 # Go live
@@ -58,6 +58,8 @@ You can also start live from a terminal, with `lumap show project.lumap.toml`.
   the phone remote with its QR code.
 - **At the bottom:** how many projector windows are open, and *Smooth* or how many pictures were missed.
 - **If a projector is unplugged mid-show:** a persistent notice stays on the laptop console (with a warning icon and **Dismiss**) until you dismiss it or plug the projector back in. It never takes focus and never appears on any projector.
+
+![The go-live check sheet listing show readiness lines before locking the editor.](../images/studio-redesign/golive.png)
 
 ## Keys that work while live
 

@@ -210,12 +210,7 @@ impl Default for CrowdAggregator {
 }
 
 fn fnv1a_nonzero(text: &str) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3_u64);
-    }
-    hash.max(1)
+    lumap_core::crypto::fnv1a64(text.as_bytes()).max(1)
 }
 
 impl CrowdAggregator {

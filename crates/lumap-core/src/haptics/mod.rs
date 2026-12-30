@@ -503,10 +503,7 @@ impl LightbarConfig {
             ["r"] => Some(ParamValue::Number(f64::from(self.rgb[0]) / 255.0)),
             ["g"] => Some(ParamValue::Number(f64::from(self.rgb[1]) / 255.0)),
             ["b"] => Some(ParamValue::Number(f64::from(self.rgb[2]) / 255.0)),
-            ["rgb"] => Some(ParamValue::Text(format!(
-                "#{:02x}{:02x}{:02x}",
-                self.rgb[0], self.rgb[1], self.rgb[2]
-            ))),
+            ["rgb"] => Some(ParamValue::Text(crate::color::format_hex_rgb(self.rgb))),
             ["brightness"] => Some(ParamValue::Number(f64::from(self.brightness) / 100.0)),
             ["mode"] => Some(ParamValue::Text(self.lamp_mode.slug().to_string())),
             ["effect"] => Some(ParamValue::Text(self.effect.slug().to_string())),
@@ -610,12 +607,8 @@ impl LightbarConfig {
             return Some((rgb, 0, 0));
         }
 
-        let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
-        if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
-            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-            return Some(([r, g, b], 0, 0));
+        if let Some(rgb) = crate::color::parse_hex_rgb(trimmed) {
+            return Some((rgb, 0, 0));
         }
 
         let parts: Vec<&str> = trimmed

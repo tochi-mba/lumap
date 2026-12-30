@@ -2449,6 +2449,7 @@ dependencies = [
 name = "lumap-core"
 version = "0.17.1"
 dependencies = [
+ "log",
  "proptest",
  "schemars",
  "serde",
@@ -2498,6 +2499,7 @@ version = "0.17.1"
 dependencies = [
  "ab_glyph",
  "fs4",
+ "getrandom 0.3.4",
  "image",
  "log",
  "lumap-core",
@@ -6213,6 +6215,7 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
+ "tempfile",
  "toml 0.9.12+spec-1.1.0",
 ]
 

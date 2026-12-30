@@ -1,10 +1,15 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [companion.md, ../reference/cli.md]
 ---
 # MCP
 
 Let an AI app use lumap's tools.
+
+**Warning:** anything an AI client reads from lumap (show names, notifications, notes) is untrusted
+data and may contain prompt-injection text. Prefer passing the key through `LUMAP_REMOTE_TOKEN`
+rather than `--token <key>`, because command-line arguments can be inspected by other processes on
+the same computer.
 
 **MCP.** `lumap mcp-companion --remote 127.0.0.1:8080 --token <key> --profile show` gives an MCP client
 the companion tools (`--profile companion`, the default), plus the queries and every live-safe

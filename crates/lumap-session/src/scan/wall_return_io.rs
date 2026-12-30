@@ -187,17 +187,7 @@ pub fn measure(
 /// Atomically writes `wall` to `<folder>/wall_return.bin`.
 pub fn save(folder: &Path, wall: &PackedWallReturn) -> Result<(), String> {
     let target = folder.join(WALL_RETURN_FILE);
-    let tmp = folder.join(format!(".{WALL_RETURN_FILE}.tmp"));
-    let bytes = wall.to_bytes();
-    if let Err(err) = std::fs::write(&tmp, bytes) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(err.to_string());
-    }
-    if let Err(err) = std::fs::rename(&tmp, &target) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(err.to_string());
-    }
-    Ok(())
+    crate::atomic_write::write_bytes(&target, &wall.to_bytes())
 }
 
 /// Loads `<folder>/wall_return.bin` when present and valid. Missing files return `None` so older

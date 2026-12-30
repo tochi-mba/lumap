@@ -1,9 +1,9 @@
 # lumap
 
-**Turn a wall, a door or a whole room into a screen.** Point a projector at something real, drag
-the corners of a picture until it fits, then choose what plays there: your films and photos, or a
-ready-made look. This is called projection mapping. lumap is a Windows program by REX Technologies,
-free for noncommercial use.
+**Turn a wall, a door or a whole room into a screen.** Point one or more projectors at something
+real, blend any overlaps smoothly with soft-edge blending, drag the corners of a picture until it
+fits, then choose what plays there: your films and photos, or a ready-made look. This is called
+projection mapping. lumap is a Windows program by REX Technologies, free for non-commercial use.
 
 Run a show to your music, leave something calm on the wall all evening, or play games across the
 room. No projector yet? The demo plays in a preview window.
@@ -50,7 +50,7 @@ or many projectors. It is a native Rust application (`egui` editor,
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
 - **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked show
   mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
-  *When -> Then* automations, *Power & battery* settings that dim the controllers, and a 5-tab Phone Remote with links per role.
+  *When -> Then* automations, *Power & battery* settings that dim the controllers, and a 5-tab phone remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
   `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. Free for non-commercial use, one
   executable, no subscription.
@@ -86,7 +86,7 @@ or many projectors. It is a native Rust application (`egui` editor,
 4. **Design.** Drag corner handles on the canvas (or on the wall itself), or make a surface
    curved (**Bend into a curve**). Use **Stage view** (`T`), the *View* switcher's **Whole room**,
    **G** for grid, **S** for snapping, and **Suggest blends** in Rig. Put content on surfaces
-   from the **Library** (*Looks*, *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*,
+   from the **Library** (*Looks*, *Widgets*, *Room FX*, *Creatures & 3D*, *Wall apps*, *Project Media*,
    *Light*, *Set up*), or drag a photo or a film from a folder onto a surface.
 5. **Ambient** and **Interactive** hold what the room does between shows and the room games,
    creatures and the AI Companion. **Perform** stores cues (*Keep this look as a new cue*), plays the music,
@@ -186,7 +186,7 @@ Every command, with its options and an example, is in
 | OSC feedback | Perform ▸ *Control* ▸ OSC card ▸ *Send changes to (address:port)*: echoes every change live |
 | Vision OSC (`port 9001`) | Streams `/lumap/zone/<id>`, `/lumap/point/0`, and `/lumap/hand/0` to Unity / Spout games |
 | MIDI | Open a port, press *MIDI learn* on any parameter, move a fader or pad; saved in the project |
-| Phone Remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |
+| Phone remote (`--remote-port 8080`) | Scan the QR code for 5-tab mobile control, synced live: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, *Game* touchpad and *Ask*; separate links for a show operator, the room, a guest or a game pad |
 | Gamepad & Room Lamp | DS4Windows XInput + direct Sony DualShock 4 HID lightbar LEDs, 0–30 Hz modulated motors, Optical Beacon scan, and Light Bridge |
 | Automations | *When -> Then* rules linking HTTP/OSC notifications, cues, Ambient transitions, camera zones/gestures, time of day, and controller buttons |
 | Local Lab HTTP (`--lab`) | Scriptable rig API (`docs/developers/lab.md`): screenshots, scans, camera frames, companion vision, and `POST /lab/act` |
@@ -248,7 +248,7 @@ Crates: `lumap-core` (geometry, blending, project format, cues, show maker, game
 `lumap-vision` (camera structured-light scan, focus/shadow diagnostics, optical beacon, ONNX hands),
 `lumap-sources` (patterns, looks, widgets, video, songs, Spout, DS4Windows/HID gamepad),
 `lumap-render` (CPU reference oracle + `wgpu`),
-`lumap-control` (OSC in/out, MIDI, Phone Remote, Lab HTTP),
+`lumap-control` (OSC in/out, MIDI, phone remote, Lab HTTP),
 `lumap-session` (headless editor state, scans, settings, autosave, updater, vision worker, AI assistant),
 `lumap-app` (`egui` editor, show player, CLI). `CLAUDE.md` describes conventions; `CONTRIBUTING.md` the workflow.
 
@@ -271,3 +271,4 @@ Copyright REX Technologies. lumap is free for personal and other non-commercial 
 [PolyForm Noncommercial License 1.0.0](LICENSE.md). Making money with it needs a commercial licence:
 ask in an [issue](https://github.com/tochi-mba/lumap/issues). Versions up to 0.14.0 were released
 under MIT OR Apache-2.0. [NOTICE.md](NOTICE.md) lists the parts that are other people's work.
+To report a security issue, see [SECURITY.md](SECURITY.md).

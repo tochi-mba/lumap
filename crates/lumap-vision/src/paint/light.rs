@@ -8,18 +8,6 @@
 //! Until that last step the frame is premultiplied: no channel is ever over the alpha. After it
 //! the frame is straight, which is what the renderer (`surface.wgsl` and its oracle) expects.
 
-#![allow(
-    clippy::bind_instead_of_map,
-    clippy::unnecessary_lazy_evaluations,
-    clippy::option_filter_map,
-    clippy::manual_is_variant_and,
-    clippy::bool_to_int_with_if,
-    clippy::unnecessary_map_or,
-    clippy::filter_next,
-    clippy::redundant_closure,
-    clippy::map_identity,
-    clippy::if_then_some_else_none
-)]
 #[path = "light_buf.rs"]
 mod buf;
 

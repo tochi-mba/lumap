@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [automations.md, automation-recipes.md, ../rig/camera.md]
+updated: 2026-12-30
+related: [automations.md, automation-recipes.md, ../interactive/phone-remote.md, ../rig/camera.md]
 ---
 # Connect your smart home
 
@@ -103,8 +103,3 @@ The address is `POST /api/hook/<id>`. The secret can also come as `Authorization
 lumap does not follow a redirect: an answer that sends the call elsewhere counts as a failure.
 `lumap migrate` and `lumap import-mapping` leave an old token out as well. They do not write over a show that
 holds one: give them another file with `--out`.
-
-## Related
-
-- [Three automations to start with](automation-recipes.md)
-- [The phone remote](../interactive/phone-remote.md)

@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [notice-banner.md, automations.md, ../design/status-and-now-playing.md]
+updated: 2026-12-30
+related: [notice-banner.md, automation-recipes.md, room-switch.md, automations.md, ../design/status-and-now-playing.md]
 ---
 # Notifications on the wall
 
@@ -111,9 +111,3 @@ safety alert always shows its words. If there is a code in them, its digits are 
 - **It is only a faint glow:** these are the [quiet hours](room-switch.md#quiet-hours).
 - **It stopped working:** lumap starts the reader again by itself. If it keeps stopping, *Room health* at the top of
   **Ambient** says so.
-
-## Related
-
-- [Every banner and glow setting](notice-banner.md)
-- [Flash the wall when the doorbell rings](automation-recipes.md#flash-the-wall-when-the-doorbell-rings)
-- [Quiet hours](room-switch.md#quiet-hours)

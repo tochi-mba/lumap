@@ -104,12 +104,9 @@ impl System {
 pub fn ask_zone() -> Option<Zone> {
     let system = System::current();
     let (program, args) = system.zone_helper();
-    let out = super::background(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+    let mut cmd = super::background(program);
+    cmd.args(args).stdin(Stdio::null());
+    let out = super::run_with_timeout(&mut cmd, Duration::from_secs(10)).ok()?;
     system.parse_zone(&String::from_utf8_lossy(&out.stdout))
 }
 

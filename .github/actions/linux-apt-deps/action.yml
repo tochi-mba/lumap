@@ -1,0 +1,94 @@
+name: Linux apt dependencies with .deb cache
+description: Restore and install cached apt packages on Ubuntu runners with mirror retry fallback.
+
+inputs:
+  packages:
+    description: Space-separated list of apt packages to install.
+    required: true
+  set-gpu-env:
+    description: Export LUMAP_REQUIRE_GPU, LUMAP_REQUIRE_FFMPEG, and WGPU_BACKEND=vulkan.
+    required: false
+    default: "true"
+  set-rustflags:
+    description: Export RUSTFLAGS=-C link-arg=-fuse-ld=lld for Linux linking.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Compute apt package cache key
+      id: apt-key
+      shell: bash
+      env:
+        APT_PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+        pkg_slug="$(printf '%s' "$APT_PACKAGES" | tr ' ' '-')"
+        echo "key=apt-${RUNNER_OS}-${RUNNER_ARCH}-$(lsb_release -cs)-${ImageVersion:-unknown}-${pkg_slug}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore cached apt packages
+      id: apt-cache
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/apt-deb-cache
+        key: ${{ steps.apt-key.outputs.key }}
+
+    - name: Install cached or fetched apt packages
+      shell: bash
+      env:
+        APT_PACKAGES: ${{ inputs.packages }}
+        CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
+        SET_GPU_ENV: ${{ inputs.set-gpu-env }}
+        SET_RUSTFLAGS: ${{ inputs.set-rustflags }}
+      run: |
+        set -euo pipefail
+        cache_dir="$RUNNER_TEMP/apt-deb-cache"
+        mkdir -p "$cache_dir"
+        read -r -a pkgs <<< "$APT_PACKAGES"
+        installed=0
+        if [ "$CACHE_HIT" = "true" ] && ls "$cache_dir"/*.deb >/dev/null 2>&1; then
+          echo "Installing cached apt packages from $cache_dir"
+          if sudo dpkg -i "$cache_dir"/*.deb; then
+            sudo ldconfig
+            installed=1
+          else
+            echo "::warning::Cached .deb install needed repair; falling back to apt-get."
+            sudo rm -f "$cache_dir"/*.deb
+          fi
+        fi
+        if [ "$installed" -eq 0 ]; then
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          install_from_apt() {
+            sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 || return 1
+            sudo apt-get install -y --download-only --no-install-recommends \
+              -o Dir::Cache::archives="$cache_dir" \
+              -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+              "${pkgs[@]}" || return 1
+            sudo rm -f "$cache_dir/lock"
+            sudo rm -rf "$cache_dir/partial"
+            sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends "${pkgs[@]}" || return 1
+            sudo chmod -R a+rX "$cache_dir"
+          }
+          if ! install_from_apt; then
+            echo "::warning::Default apt mirror failed; retrying on an alternate Ubuntu mirror."
+            for src in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+              [ -f "$src" ] || continue
+              if grep -q 'azure\.archive\.ubuntu\.com/ubuntu' "$src"; then
+                sudo sed -i 's|https\?://azure.archive.ubuntu.com/ubuntu/|https://archive.ubuntu.com/ubuntu/|g' "$src"
+              else
+                sudo sed -i 's|https\?://archive.ubuntu.com/ubuntu/|https://us.archive.ubuntu.com/ubuntu/|g' "$src"
+              fi
+            done
+            sudo rm -f "$cache_dir"/*.deb
+            install_from_apt
+          fi
+        fi
+        if [ "$SET_GPU_ENV" = "true" ]; then
+          echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
+          echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
+          echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+        fi
+        if [ "$SET_RUSTFLAGS" = "true" ]; then
+          echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+        fi

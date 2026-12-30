@@ -230,20 +230,7 @@ pub fn day_limit_sentence(limit_usd: f64) -> String {
     )
 }
 
-/// The prompt the Co-Pilot is given for a message typed to the companion.
-#[must_use]
-pub fn companion_prompt(text: &str) -> String {
-    format!(
-        "The person typed this to the room's AI companion: \"{text}\"\n\
-         Answer as the companion, in one or two short sentences. To control yourself, use \
-         companion_move, companion_mood, companion_look_at, companion_quiet, and companion_card. \
-         To change the ambient scene, read it with the `ambient` query and use the ambient \
-         commands (ambient_add_piece, ambient_remove_piece, ambient_replace_piece, \
-         ambient_move_piece, ambient_set_piece); places may be surface ids, names, nicknames, \
-         \"surface N\", scanned features or positions. If a place or piece is unclear, ask which \
-         one rather than guess. End with one short line saying what you did."
-    )
-}
+
 
 /// Normalizes whitespace for `text` without dropping any characters or words.
 #[must_use]

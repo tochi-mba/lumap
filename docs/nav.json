@@ -2,58 +2,6 @@
   "about": "The tree of the website's docs. `cargo xtask docs` makes site/docs.html, site/docs/ and site/sitemap.xml from this file and the Markdown it names. See CONTRIBUTING.md, \"The docs\".",
   "sections": [
     {
-      "title": "Make",
-      "description": "Build your own looks, room effects and safety-checked wall apps.",
-      "anchor": "make",
-      "pages": [
-        {
-          "file": "make/index.md",
-          "title": "Make your own",
-          "description": "Choose how to make a look, effect, game, mask, or Wall app."
-        },
-        {
-          "file": "make/01-remix.md",
-          "title": "Change one I like",
-          "description": "Start from a made thing and change its settings."
-        },
-        {
-          "file": "make/02-describe.md",
-          "title": "Say what I want",
-          "description": "Describe the thing you want to make."
-        },
-        {
-          "file": "make/03-sentence.md",
-          "title": "Fill in a sentence",
-          "description": "Choose the inputs and actions for a made thing."
-        },
-        {
-          "file": "make/04-picture.md",
-          "title": "Draw or bring a picture",
-          "description": "Draw a picture or bring one into the show."
-        },
-        {
-          "file": "make/05-blocks.md",
-          "title": "Build from blocks",
-          "description": "Assemble a made thing from blocks."
-        },
-        {
-          "file": "make/06-write.md",
-          "title": "Write the instructions",
-          "description": "Write the instructions for a made thing."
-        },
-        {
-          "file": "make/07-program.md",
-          "title": "Bring another program",
-          "description": "Connect a program you made elsewhere."
-        },
-        {
-          "file": "make/safety.md",
-          "title": "Keeping made things safe",
-          "description": "How lumap caps flashes, large bright areas and slow frame rates on anything you make or import."
-        }
-      ]
-    },
-    {
       "title": "Get started",
       "description": "What lumap is, how to get it, and what is where on the screen.",
       "anchor": "quickstart",
@@ -143,7 +91,7 @@
         {
           "file": "rig/beam-dimming.md",
           "title": "When somebody stands in the beam",
-          "description": "Let a second camera turn the projector's light off where a person stands in it."
+          "description": "Let any scanned camera (Main, Second view, or Audience view) turn the projector's light off where a person stands in it."
         },
         {
           "file": "rig/action-camera.md",
@@ -580,6 +528,58 @@
           "file": "perform/when-something-fails.md",
           "title": "When something fails in a show",
           "description": "What lumap does by itself when the graphics card, the computer or lumap stops."
+        }
+      ]
+    },
+    {
+      "title": "Make",
+      "description": "Build your own looks, room effects and safety-checked wall apps.",
+      "anchor": "make",
+      "pages": [
+        {
+          "file": "make/index.md",
+          "title": "Make your own",
+          "description": "Choose how to make a look, effect, game, mask, or Wall app."
+        },
+        {
+          "file": "make/01-remix.md",
+          "title": "Change one I like",
+          "description": "Start from a made thing and change its settings."
+        },
+        {
+          "file": "make/02-describe.md",
+          "title": "Say what I want",
+          "description": "Describe the thing you want to make."
+        },
+        {
+          "file": "make/03-sentence.md",
+          "title": "Fill in a sentence",
+          "description": "Choose the inputs and actions for a made thing."
+        },
+        {
+          "file": "make/04-picture.md",
+          "title": "Draw or bring a picture",
+          "description": "Draw a picture or bring one into the show."
+        },
+        {
+          "file": "make/05-blocks.md",
+          "title": "Build from blocks",
+          "description": "Assemble a made thing from blocks."
+        },
+        {
+          "file": "make/06-write.md",
+          "title": "Write the instructions",
+          "description": "Write the instructions for a made thing."
+        },
+        {
+          "file": "make/07-program.md",
+          "title": "Bring another program",
+          "description": "Connect a program you made elsewhere."
+        },
+        {
+          "file": "make/safety.md",
+          "title": "Keeping made things safe",
+          "description": "How lumap caps flashes, large bright areas and slow frame rates on anything you make or import."
         }
       ]
     },

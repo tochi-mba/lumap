@@ -1,12 +1,10 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [scan.md, alignment.md]
 ---
 # The Calibration Studio
 
 One window for scanning and for the checks you run after a scan.
-
-## The Calibration Studio
 
 **Before you start:** a camera that sees the wall ([The camera](camera.md)).
 

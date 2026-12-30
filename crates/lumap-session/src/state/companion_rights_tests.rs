@@ -561,6 +561,7 @@ fn approve_card(s: &mut AssistantState, e: &mut Editor, call: ToolCall, now: f64
         uses_photo: false,
         diff: Vec::new(),
         ghost: Vec::new(),
+        pending_needs_computer: false,
     });
     s.decide_approval(true, false);
 }
@@ -598,6 +599,7 @@ fn a_claude_run_step_that_aims_light_at_a_person_waits_for_the_owner() {
         uses_photo: false,
         diff: Vec::new(),
         ghost: Vec::new(),
+        pending_needs_computer: false,
     });
     s.decide_approval(false, false);
     assert!(execute(&mut s, &mut e, spot, 2.0).is_error);
@@ -915,6 +917,7 @@ fn phone_yes_on_card(
         uses_photo: false,
         diff: Vec::new(),
         ghost: Vec::new(),
+        pending_needs_computer: false,
     });
     s.decide_approval_from(true, false, YesFrom::Away)
 }

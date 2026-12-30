@@ -160,6 +160,7 @@ var
   ErrorCode: Integer;
   Params: String;
 begin
+  RemoveFirewallRule;
   Params := 'advfirewall firewall add rule name="' + FirewallRuleName +
     '" dir=in action=allow program="' + ExpandConstant('{app}\{#AppExe}') +
     '" profile=private enable=yes';
@@ -188,12 +189,13 @@ end;
 // Stop the installed copy before its files are replaced.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Arguments: String;
+  Arguments, InstallDir: String;
   ResultCode: Integer;
 begin
   Result := '';
   ExtractTemporaryFile('prepare-upgrade.ps1');
-  Arguments := ExpandConstant('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{tmp}\prepare-upgrade.ps1" -InstallDirectory "{app}"');
+  InstallDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  Arguments := ExpandConstant('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{tmp}\prepare-upgrade.ps1" -InstallDirectory "') + InstallDir + '"';
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Result := 'Could not start upgrade preparation. Close lumap and retry.';

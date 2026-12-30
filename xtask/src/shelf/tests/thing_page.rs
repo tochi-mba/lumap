@@ -33,8 +33,8 @@ fn changed(name: &str, from: &str, to: &str) -> Repo {
 #[test]
 fn a_page_has_everything_in_its_order() {
     let repo = Repo::filled("page-order");
-    run(&repo.0, true).unwrap();
-    let sum = sha256::hex(b"lamp");
+    run(&repo.dir, true).unwrap();
+    let sum = sha256_hex(b"lamp");
     in_order(
         &repo.made("lanterns/index.html"),
         &[
@@ -92,7 +92,7 @@ fn a_page_has_everything_in_its_order() {
 #[test]
 fn a_part_with_nothing_to_say_is_left_out() {
     let repo = Repo::filled("page-parts");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let party = repo.made("party/index.html");
     for part in [
         "What it does with them",
@@ -109,7 +109,7 @@ fn a_part_with_nothing_to_say_is_left_out() {
 #[test]
 fn a_film_waits_for_a_press_and_a_warning_stands_before_it() {
     let repo = Repo::filled("page-film");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let party = repo.made("party/index.html");
     in_order(
         &party,
@@ -126,8 +126,14 @@ fn a_film_waits_for_a_press_and_a_warning_stands_before_it() {
     assert!(!lanterns.contains("flashes.</strong>"), "{lanterns}");
     for page in [party, lanterns] {
         assert!(!page.contains("autoplay"), "{page}");
-        // The site's own script and no other: nothing on the page can start a film.
-        assert_eq!(page.matches("<script").count(), 1, "{page}");
+        // The inline no-js toggle and the site's own script, and no other: nothing on the page can start a film.
+        assert_eq!(page.matches("<script").count(), 2, "{page}");
+        assert!(
+            page.contains(
+                r#"<script>document.documentElement.classList.replace("no-js","js");</script>"#
+            ),
+            "{page}"
+        );
         assert!(page.contains("src=\"../../app.js\""), "{page}");
     }
 }
@@ -141,9 +147,9 @@ fn a_thing_that_does_not_move_has_a_still_and_no_player() {
     );
     let wrong = repo.wrong();
     assert!(wrong.contains("clip.mp4 is there"), "{wrong}");
-    std::fs::remove_file(repo.0.join("shelf/lanterns/clip.mp4")).unwrap();
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
+    std::fs::remove_file(repo.dir.join("shelf/lanterns/clip.mp4")).unwrap();
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
     let page = repo.made("lanterns/index.html");
     let still = "<img class=\"thing-film\" src=\"poster.jpg\" width=\"1280\" height=\"720\" alt=\"Paper lanterns over a dark wall\">";
     in_order(
@@ -155,7 +161,7 @@ fn a_thing_that_does_not_move_has_a_still_and_no_player() {
         "{page}"
     );
     assert!(!repo.made("index.html").contains("shelf-play"));
-    assert!(!repo.0.join("site/shelf/lanterns/clip.mp4").exists());
+    assert!(!repo.dir.join("site/shelf/lanterns/clip.mp4").exists());
     let index: serde_json::Value = serde_json::from_str(&repo.made("index.json")).unwrap();
     assert!(index["things"][0].get("clip").is_none(), "{index}");
 }
@@ -163,7 +169,7 @@ fn a_thing_that_does_not_move_has_a_still_and_no_player() {
 #[test]
 fn a_link_in_a_chat_shows_the_thing() {
     let repo = Repo::filled("page-share");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let page = repo.made("lanterns/index.html");
     let address = "https://tochi-mba.github.io/lumap/shelf/lanterns/";
     for part in [
@@ -199,18 +205,24 @@ fn what_a_maker_typed_is_only_ever_text() {
     repo.thing("lanterns", &words, "lanterns.toml", b"lamp");
     let other = lanterns();
     repo.thing("other", &other, "lanterns.toml", b"lamp");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     // The other's page names the first under "More like this".
     let other = repo.made("other/index.html");
     assert!(other.contains(
         "<a href=\"../lanterns/\">../../&lt;b&gt;{{up}}&quot;</a> &quot;&gt;&lt;script&gt;"
     ));
     for (page, scripts) in [
-        (repo.made("lanterns/index.html"), 1),
-        (other, 1),
-        (repo.made("index.html"), 2),
+        (repo.made("lanterns/index.html"), 2),
+        (other, 2),
+        (repo.made("index.html"), 3),
     ] {
         assert_eq!(page.matches("<script").count(), scripts, "{page}");
+        assert!(
+            page.contains(
+                r#"<script>document.documentElement.classList.replace("no-js","js");</script>"#
+            ),
+            "{page}"
+        );
         assert!(
             !page.contains("<b>") && !page.contains("<a href='"),
             "{page}"
@@ -233,7 +245,7 @@ fn what_a_maker_typed_is_only_ever_text() {
     let typed = index["things"][0]["line"].as_str();
     assert_eq!(typed, Some("\"><script>x</script>{{main}}&'"));
     // A name that looks like a path is a name: every file is where its folder says.
-    let mut made = files(&repo.0.join("site")).unwrap();
+    let mut made = files(&repo.dir.join("site")).unwrap();
     made.sort();
     let expected = [
         "shelf/index.html",
@@ -254,8 +266,8 @@ fn a_folder_that_is_no_plain_name_is_refused() {
     for id in ["..up", "a.b", "Lanterns", "a b"] {
         let repo = Repo::new("page-id");
         repo.thing(id, &lanterns(), "lanterns.toml", b"lamp");
-        assert!(run(&repo.0, true).is_err(), "{id}");
-        assert!(!repo.0.join("site").exists(), "{id}");
+        assert!(run(&repo.dir, true).is_err(), "{id}");
+        assert!(!repo.dir.join("site").exists(), "{id}");
     }
 }
 
@@ -310,11 +322,11 @@ fn what_only_the_page_says_is_checked_too() {
 #[test]
 fn the_check_fails_on_a_things_page_that_is_old_or_gone() {
     let repo = Repo::filled("page-stale");
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
     repo.write("site/shelf/party/index.html", b"old");
-    std::fs::remove_file(repo.0.join("site/shelf/lanterns/index.html")).unwrap();
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    std::fs::remove_file(repo.dir.join("site/shelf/lanterns/index.html")).unwrap();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(why.contains("party/index.html"), "{why}");
     assert!(why.contains("lanterns/index.html"), "{why}");
 }
@@ -322,7 +334,7 @@ fn the_check_fails_on_a_things_page_that_is_old_or_gone() {
 #[test]
 fn the_sitemap_has_every_page() {
     let repo = Repo::filled("page-map");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let map = repo.made("sitemap.xml");
     in_order(
         &map,
@@ -345,7 +357,7 @@ fn more_like_this_is_the_same_kind_first_and_then_the_same_needs() {
         .replace("2026-12-20", "2026-12-21");
     repo.thing("level", &tool, "lanterns.toml", b"lamp");
     repo.thing("moths", &lanterns(), "lanterns.toml", b"lamp");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     let page = repo.made("lanterns/index.html");
     in_order(
         &page,
@@ -364,8 +376,8 @@ fn a_thing_that_was_taken_down_leaves_a_page_that_says_why() {
     let repo = Repo::filled("page-removed");
     let words = b"name = \"Paper <lanterns>\"\nremoved = \"2026-12-22\"\nwhy = \"It flashed & it did not say so.\"\n";
     repo.write("shelf/lanterns/thing.toml", words);
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
     let page = repo.made("lanterns/index.html");
     in_order(
         &page,
@@ -375,7 +387,7 @@ fn a_thing_that_was_taken_down_leaves_a_page_that_says_why() {
         ],
     );
     assert!(!page.contains("releases/download/shelf"), "{page}");
-    assert!(!repo.0.join("site/shelf/lanterns/clip.mp4").exists());
+    assert!(!repo.dir.join("site/shelf/lanterns/clip.mp4").exists());
     assert!(!repo.made("index.html").contains("lanterns/"));
     assert!(!repo.made("index.json").contains("lanterns"));
     assert!(repo.made("sitemap.xml").contains("/shelf/lanterns/</loc>"));
@@ -408,14 +420,14 @@ fn the_guides_samples_are_accepted() {
     };
     let sum = "<the SHA-256 of that file, 64 letters and digits>";
     assert!(listed.contains(sum), "{listed}");
-    let listed = listed.replace(sum, &sha256::hex(b"lamp"));
+    let listed = listed.replace(sum, &sha256_hex(b"lamp"));
     let repo = Repo::new("guide");
     let cargo = include_str!("../../../../Cargo.toml");
     repo.write("Cargo.toml", cargo.as_bytes());
     repo.thing("lanterns", &listed, "paper-lanterns.toml", b"lamp");
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     assert!(repo.made("index.json").contains("Paper lanterns"));
     repo.write("shelf/lanterns/thing.toml", removed.as_bytes());
-    run(&repo.0, true).unwrap();
+    run(&repo.dir, true).unwrap();
     assert!(repo.made("lanterns/index.html").contains("Removed on "));
 }

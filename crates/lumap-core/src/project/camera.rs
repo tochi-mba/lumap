@@ -508,44 +508,8 @@ impl RoomEffect {
     /// camera reaction on. None of the first seven: each either needs the camera or never
     /// looks through it. An effect added here must say which it is.
     #[must_use]
-    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_live_camera_bonus(self) -> bool {
-        match self {
-            Self::Trace
-            | Self::Letters
-            | Self::ShadowFill
-            | Self::ShadowMonsters
-            | Self::Snow
-            | Self::Bounce
-            | Self::MarbleRun => false,
-            // Light and relief, physics and nature: they work without the camera.
-            Self::Topography
-            | Self::RoomArcs
-            | Self::Kintsugi
-            | Self::ShadowPortals
-            | Self::Waterfall
-            | Self::ShadowVines
-            | Self::AcousticRipples
-            | Self::Fireflies
-            | Self::ChristmasRoom
-            | Self::GlassLagoon
-            | Self::RoomApart => true,
-            // The room wonders: a hand melts frost, someone near sends the eyes down.
-            Self::Frost | Self::Peekaboo => true,
-            Self::Tide
-            | Self::Blueprint
-            | Self::LaserSweep
-            | Self::WindowLight
-            | Self::Lanterns
-            | Self::Cobwebs
-            | Self::BlackHole
-            | Self::Thunderstorm => false,
-            Self::River => true,
-            Self::SecondAgo => false,
-            Self::KeepShadow => false,
-            Self::Stillness => true,
-            Self::FadeTheRoom => true,
-        }
+        self.spec().live_camera_bonus
     }
 
     /// Whether it watches the live camera as a show has set it up: it needs the camera, or the
@@ -558,90 +522,15 @@ impl RoomEffect {
     /// Whether it moves with the room's sound (its peaks, beats and bars), by as much as a
     /// show's `audio_react` says.
     #[must_use]
-    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_audio(self) -> bool {
-        match self {
-            // The room's lines, those to play with, light and relief, physics and nature.
-            Self::Trace
-            | Self::Letters
-            | Self::ShadowFill
-            | Self::ShadowMonsters
-            | Self::Bounce
-            | Self::MarbleRun
-            | Self::Topography
-            | Self::RoomArcs
-            | Self::Kintsugi
-            | Self::ShadowPortals
-            | Self::Waterfall
-            | Self::ShadowVines
-            | Self::AcousticRipples
-            | Self::Fireflies
-            | Self::Snow
-            | Self::ChristmasRoom
-            | Self::GlassLagoon
-            | Self::RoomApart => true,
-            // The room wonders: a beat or a bar starts each one's moment.
-            Self::Tide
-            | Self::Blueprint
-            | Self::LaserSweep
-            | Self::Frost
-            | Self::WindowLight
-            | Self::Lanterns
-            | Self::Peekaboo
-            | Self::Cobwebs
-            | Self::BlackHole
-            | Self::Thunderstorm => true,
-            Self::River => true,
-            Self::SecondAgo => false,
-            Self::KeepShadow => false,
-            Self::Stillness => true,
-            Self::FadeTheRoom => false,
-        }
+        self.spec().audio
     }
 
     /// Whether it answers to the game controller: where it sits in the room, the colour of
     /// its light bar and its triggers.
     #[must_use]
-    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
     pub const fn uses_controller(self) -> bool {
-        match self {
-            // A comet's start, a wind, a dancer, a monster, a bumper, a marble cannon, a gate;
-            // a hill, a beacon, a spring of gold; a fountain, a sun, a subwoofer, a lantern, a gust.
-            Self::Trace
-            | Self::Letters
-            | Self::ShadowFill
-            | Self::ShadowMonsters
-            | Self::Bounce
-            | Self::MarbleRun
-            | Self::ShadowPortals
-            | Self::Topography
-            | Self::RoomArcs
-            | Self::Kintsugi
-            | Self::Waterfall
-            | Self::ShadowVines
-            | Self::AcousticRipples
-            | Self::Fireflies
-            | Self::Snow
-            | Self::ChristmasRoom
-            | Self::GlassLagoon
-            | Self::RoomApart => true,
-            // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
-            // measured point, a laser each, what the lanterns lean to, a light behind the
-            // cobwebs, what lightning strikes, a hand in the sunlit dust.
-            Self::Frost | Self::Peekaboo | Self::BlackHole => true,
-            Self::Tide
-            | Self::Blueprint
-            | Self::LaserSweep
-            | Self::Lanterns
-            | Self::Cobwebs
-            | Self::WindowLight
-            | Self::Thunderstorm => true,
-            Self::River => true,
-            Self::SecondAgo => false,
-            Self::KeepShadow => true,
-            Self::Stillness => true,
-            Self::FadeTheRoom => false,
-        }
+        self.spec().controller
     }
 
     /// The layers of the scan it draws from, in badge order; empty for an effect that draws
@@ -650,121 +539,72 @@ impl RoomEffect {
     /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
     /// depth step) and never on its clutter.
     #[must_use]
-    #[allow(clippy::match_same_arms, clippy::too_many_lines)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
-        match self {
-            Self::River => &[ScanLayer::Edges],
-            Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
-            Self::ShadowFill
-            | Self::ShadowMonsters
-            | Self::SecondAgo
-            | Self::KeepShadow
-            | Self::Stillness => &[],
-            Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Steps,
-                ScanLayer::Clutter,
-            ],
-            Self::Topography => &[
-                ScanLayer::Edges,
-                ScanLayer::Relief,
-                ScanLayer::Clutter,
-                ScanLayer::Focus,
-            ],
-            Self::RoomArcs => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Relief,
-                ScanLayer::Clutter,
-            ],
-            Self::Kintsugi => &[ScanLayer::Edges, ScanLayer::Steps, ScanLayer::Clutter],
-            Self::ShadowPortals => &[
-                ScanLayer::Edges,
-                ScanLayer::Steps,
-                ScanLayer::Unreached,
-                ScanLayer::Clutter,
-            ],
-            // Physics and nature
-            Self::Waterfall => &[ScanLayer::Features, ScanLayer::Clutter],
-            Self::ShadowVines => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Unreached,
-                ScanLayer::Clutter,
-            ],
-            Self::AcousticRipples => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Relief,
-                ScanLayer::Unreached,
-                ScanLayer::Clutter,
-            ],
-            Self::Fireflies => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Clutter,
-                ScanLayer::Albedo,
-            ],
-            // The room wonders
-            Self::Tide | Self::Cobwebs => {
-                &[ScanLayer::Edges, ScanLayer::Features, ScanLayer::Clutter]
+        self.spec().scan_tags
+    }
+
+    const fn spec(self) -> EffectSpec {
+        const fn s(
+            live_camera_bonus: bool,
+            audio: bool,
+            controller: bool,
+            scan_tags: &'static [ScanLayer],
+        ) -> EffectSpec {
+            EffectSpec {
+                live_camera_bonus,
+                audio,
+                controller,
+                scan_tags,
             }
-            Self::Blueprint | Self::LaserSweep | Self::Thunderstorm => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Relief,
-                ScanLayer::Steps,
-                ScanLayer::Clutter,
-            ],
-            Self::Frost => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Steps,
-                ScanLayer::Unreached,
-                ScanLayer::Clutter,
-            ],
-            Self::WindowLight => &[ScanLayer::Features, ScanLayer::Relief, ScanLayer::Clutter],
-            Self::Lanterns => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Relief,
-                ScanLayer::Clutter,
-            ],
-            Self::Peekaboo => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Relief,
-                ScanLayer::Unreached,
-                ScanLayer::Clutter,
-            ],
-            Self::BlackHole => &[ScanLayer::Edges, ScanLayer::Clutter],
-            // Festive
-            Self::ChristmasRoom => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Unreached,
-                ScanLayer::Clutter,
-            ],
-            // Water and glass
-            Self::GlassLagoon => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Clutter,
-                ScanLayer::Albedo,
-            ],
+        }
+        use ScanLayer::{Albedo, Clutter, Edges, Features, Focus, Relief, Steps, Unreached};
+        match self {
+            Self::Trace | Self::BlackHole => s(false, true, true, &[Edges, Clutter]),
+            Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => {
+                s(false, true, true, &[Edges, Features, Steps, Clutter])
+            }
+            Self::ShadowFill | Self::ShadowMonsters => s(false, true, true, &[]),
+            Self::Topography => s(true, true, true, &[Edges, Relief, Clutter, Focus]),
+            Self::RoomArcs => s(true, true, true, &[Edges, Features, Relief, Clutter]),
+            Self::Kintsugi => s(true, true, true, &[Edges, Steps, Clutter]),
+            Self::ShadowPortals => s(true, true, true, &[Edges, Steps, Unreached, Clutter]),
+            // Physics, nature, and festive
+            Self::Waterfall => s(true, true, true, &[Features, Clutter]),
+            Self::ShadowVines | Self::ChristmasRoom => {
+                s(true, true, true, &[Edges, Features, Unreached, Clutter])
+            }
+            Self::AcousticRipples | Self::Peekaboo => {
+                s(true, true, true, &[Edges, Features, Relief, Unreached, Clutter])
+            }
+            Self::Fireflies | Self::GlassLagoon => {
+                s(true, true, true, &[Edges, Features, Clutter, Albedo])
+            }
+            // The room wonders
+            Self::Tide | Self::Cobwebs => s(false, true, true, &[Edges, Features, Clutter]),
+            Self::Blueprint | Self::LaserSweep | Self::Thunderstorm => {
+                s(false, true, true, &[Edges, Features, Relief, Steps, Clutter])
+            }
+            Self::Frost => s(true, true, true, &[Edges, Features, Steps, Unreached, Clutter]),
+            Self::WindowLight => s(false, true, true, &[Features, Relief, Clutter]),
+            Self::Lanterns => s(false, true, true, &[Edges, Features, Relief, Clutter]),
             // The room itself
-            Self::RoomApart => &[
-                ScanLayer::Edges,
-                ScanLayer::Features,
-                ScanLayer::Relief,
-                ScanLayer::Steps,
-                ScanLayer::Clutter,
-                ScanLayer::Albedo,
-            ],
-            Self::FadeTheRoom => &[ScanLayer::Clutter, ScanLayer::Albedo, ScanLayer::Focus],
+            Self::RoomApart => {
+                s(true, true, true, &[Edges, Features, Relief, Steps, Clutter, Albedo])
+            }
+            Self::River => s(true, true, true, &[Edges]),
+            Self::SecondAgo => s(false, false, false, &[]),
+            Self::KeepShadow => s(false, false, true, &[]),
+            Self::Stillness => s(true, true, true, &[]),
+            Self::FadeTheRoom => s(true, false, false, &[Clutter, Albedo, Focus]),
         }
     }
+}
+
+struct EffectSpec {
+    live_camera_bonus: bool,
+    audio: bool,
+    controller: bool,
+    scan_tags: &'static [ScanLayer],
 }
 
 /// What draws a paint source's strokes.

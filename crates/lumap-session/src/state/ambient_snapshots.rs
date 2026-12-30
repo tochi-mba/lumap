@@ -22,6 +22,12 @@ fn snapshot_store() -> &'static Mutex<HashMap<u64, SnapshotRuntime>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = snapshot_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_snapshot_rt<R>(session_id: u64, f: impl FnOnce(&SnapshotRuntime) -> R) -> R {
     let Ok(guard) = snapshot_store().lock() else {
         return f(&SnapshotRuntime::default());

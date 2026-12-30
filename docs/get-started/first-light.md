@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [window.md, wall-sim.md, ../rig/projectors.md, ../rig/scan.md]
 ---
 # Light up your wall
@@ -78,8 +78,8 @@ Control on: it protects everything else on the PC too.
 
 ## Before you start
 
-- A projector, joined to the computer and switched on. You can also go through every page without
-  one.
+- One or more projectors, joined to the computer and switched on. You can also go through every
+  page without one.
 - A camera, if you have one: a webcam, or a phone that works as one. It is asked for when its page
   comes, and not before.
 - Dim light helps the camera. Closed curtains are enough.
@@ -93,7 +93,9 @@ press, and it is never the one lumap is on. When the wall glows, press **Yes, it
   *Extend*. While the projector shows the same as your screen, Windows gives lumap only one display.
   The page goes on by itself when the projector comes.
 - **More than one display is free.** Press the one that is the projector, or **They are all
-  projectors**.
+  projectors**. With multiple projectors, you can arrange them in
+  [Stage view](../rig/stage-view.md) and hide the overlap seam with
+  [Edge blending](../rig/edge-blending.md).
 - **The wall stays dark.** **No light on my wall** says what to try, and **Try another display**
   moves the light when there is another.
 - **You have no projector here.** **I have no projector here** goes on with the

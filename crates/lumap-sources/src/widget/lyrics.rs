@@ -79,9 +79,7 @@ pub fn parse_lrc(text: &str) -> Lyrics {
         for (t, _) in &mut lyrics.lines {
             *t = (*t - offset).max(0.0);
         }
-        lyrics
-            .lines
-            .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        lyrics.lines.sort_by(|a, b| a.0.total_cmp(&b.0));
     }
     lyrics
 }

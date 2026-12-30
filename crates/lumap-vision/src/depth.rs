@@ -732,7 +732,7 @@ pub(crate) fn len3(a: [f64; 3]) -> f64 {
 
 pub(crate) fn norm3(a: [f64; 3]) -> [f64; 3] {
     let l = len3(a);
-    if l <= 1e-12 {
+    if !l.is_finite() || l <= 1e-12 {
         [0.0, 0.0, 1.0]
     } else {
         scale3(a, 1.0 / l)

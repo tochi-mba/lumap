@@ -85,6 +85,9 @@ pub struct PendingApproval {
     /// Surfaces it touches, as they would be after it.
     #[serde(default)]
     pub ghost: Vec<GhostShape>,
+    /// True when this step requires local confirmation at the computer (`AuthScope::LocalUi`).
+    #[serde(default)]
+    pub pending_needs_computer: bool,
 }
 
 /// One tool step the UI thread ran for the Co-Pilot (for the lab activity log and presenter).
@@ -384,6 +387,8 @@ pub struct AssistantState {
     pub design_card: Option<String>,
     pub(crate) run_cost_credited: f64,
     pub(crate) has_custom_sidecar: bool,
+    /// Pending approval ids requiring a yes at the computer (`AuthScope::LocalUi`) across all runs.
+    pending_card_needs_computer: std::collections::BTreeMap<String, bool>,
     /// True once [`Self::today_day`] came from a known time zone: before that the first day
     /// the clock says is taken as it is, never as a new day.
     day_known: bool,
@@ -426,6 +431,7 @@ impl Default for AssistantState {
             design_card: None,
             run_cost_credited: 0.0,
             has_custom_sidecar: false,
+            pending_card_needs_computer: std::collections::BTreeMap::new(),
             day_known: current_local_day().is_some(),
             day_clock: std::sync::Arc::new(current_local_day),
             sidecar: Box::new(NativeSidecar::default()),
@@ -559,6 +565,7 @@ impl AssistantState {
         self.run_cost_credited = 0.0;
         self.ledger.clear();
         self.waiting.clear();
+        self.pending_card_needs_computer.clear();
         self.companion = super::assistant_companion::CompanionRun::default();
         self.active_prompt = Some(trimmed.clone());
         self.last_prompt = Some(trimmed.clone());
@@ -607,10 +614,16 @@ impl AssistantState {
         settings: &AssistantSettings,
         projector: &str,
     ) {
-        let target = if projector.trim().is_empty() {
+        let clean: String = projector
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(80)
+            .collect();
+        let clean = clean.trim();
+        let target = if clean.is_empty() {
             "this projector scan".to_string()
         } else {
-            format!("projector '{projector}' scan")
+            format!("projector '{clean}' scan")
         };
         let prompt = format!(
             "Review {target}, diagnose trouble zones or alignment gaps, and propose safe surface fixes."
@@ -641,10 +654,18 @@ impl AssistantState {
             self.last_error = Some("Show is live: the Co-Pilot is read-only.".into());
             return Ok(());
         }
-        if allow && from != YesFrom::Computer && self.companion.card_needs_computer(&pending.id) {
+        let needs_computer = pending.pending_needs_computer
+            || self
+                .pending_card_needs_computer
+                .get(&pending.id)
+                .copied()
+                .unwrap_or(false)
+            || self.companion.card_needs_computer(&pending.id);
+        if allow && from != YesFrom::Computer && needs_computer {
             self.last_error = Some(NEEDS_YES_AT_COMPUTER.into());
             return Err(NEEDS_YES_AT_COMPUTER.into());
         }
+        self.pending_card_needs_computer.remove(&pending.id);
         self.pending_approval = None;
         self.companion.told_waiting = false;
         self.companion.note_answer(&pending.id, allow, from);
@@ -667,6 +688,7 @@ impl AssistantState {
         self.pending_approval = None;
         self.companion.told_waiting = false;
         self.waiting.clear();
+        self.pending_card_needs_computer.clear();
         self.queued_prompts.clear();
         self.tick();
     }
@@ -781,11 +803,14 @@ impl AssistantState {
                     if self.companion.may_skip_approval(editor, &call) {
                         preview.needs_approval = false;
                     }
-                    if self.companion.active && preview.needs_approval && preview.refused.is_none()
-                    {
+                    if preview.needs_approval && preview.refused.is_none() {
                         let at_computer = super::assistant_bus::parse_command(&call)
                             .is_ok_and(|c| needs_yes_at_computer(&c));
-                        self.companion.note_card(&call.id, at_computer);
+                        self.pending_card_needs_computer
+                            .insert(call.id.clone(), at_computer);
+                        if self.companion.active {
+                            self.companion.note_card(&call.id, at_computer);
+                        }
                     }
                     let _ = reply.send(preview);
                 }
@@ -830,49 +855,6 @@ impl AssistantState {
         done
     }
 
-    /// Appends an assistant progress event for `GET /remote/assistant?since=N`.
-    pub fn record_phone_event(&mut self, kind: &str, title: &str, detail: &str) {
-        self.phone_seq += 1;
-        self.phone_events.push(serde_json::json!({
-            "seq": self.phone_seq,
-            "kind": kind,
-            "title": title,
-            "detail": detail,
-        }));
-        if self.phone_events.len() > 64 {
-            let drop_n = self.phone_events.len() - 64;
-            self.phone_events.drain(..drop_n);
-        }
-    }
-
-    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`]. `can_undo`
-    /// is whether the phone's Undo would do anything now (see [`Self::can_undo`]; never while
-    /// a live show has made the assistant read-only).
-    #[must_use]
-    pub fn phone_snapshot(
-        &self,
-        settings: &AssistantSettings,
-        live_read_only: bool,
-        can_undo: bool,
-    ) -> serde_json::Value {
-        serde_json::json!({
-            "enabled": settings.enabled,
-            "allow_photos": settings.allow_photos,
-            "can_undo": can_undo && !live_read_only && !self.running,
-            "running": self.running,
-            "read_only": self.read_only || live_read_only,
-            "cost_usd": self.cost_usd,
-            "max_budget_usd": settings.max_budget_usd,
-            "queued_count": self.queued_prompts.len(),
-            "queued": self.queued_prompts.iter().collect::<Vec<_>>(),
-            "latest_seq": self.phone_seq,
-            "events": self.phone_events,
-            "pending_approval": self.pending_approval,
-            "last_summary": self.last_summary,
-            "last_error": self.last_error,
-        })
-    }
-
     /// Polls pending events from the sidecar backend.
     pub fn tick(&mut self) {
         self.roll_to_today();
@@ -892,6 +874,11 @@ impl AssistantState {
                     diff,
                     ghost,
                 } => {
+                    let pending_needs_computer = self
+                        .pending_card_needs_computer
+                        .get(&id)
+                        .copied()
+                        .unwrap_or_else(|| self.companion.card_needs_computer(&id));
                     self.record_phone_event("approval", &action, &summary);
                     self.pending_approval = Some(PendingApproval {
                         id,
@@ -900,6 +887,7 @@ impl AssistantState {
                         uses_photo,
                         diff,
                         ghost,
+                        pending_needs_computer,
                     });
                 }
                 AssistantEvent::Cost { usd, tokens } => {

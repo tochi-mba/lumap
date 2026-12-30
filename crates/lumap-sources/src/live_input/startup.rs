@@ -132,10 +132,10 @@ fn run(script: &str, value: Option<&str>) -> Result<String, String> {
     if let Some(value) = value {
         command.env(VALUE_VAR, value);
     }
-    let out = command
+    command
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .stdin(Stdio::null())
-        .output()
+        .stdin(Stdio::null());
+    let out = super::run_with_timeout(&mut command, std::time::Duration::from_secs(10))
         .map_err(|e| format!("cannot run PowerShell: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())

@@ -632,15 +632,8 @@ impl Scene {
         else {
             return;
         };
-        let (mesh, mask) = match self.draws.iter().find(|d| d.id == s.id) {
-            Some(d) => (Arc::clone(&d.mesh), Arc::clone(&d.mask)),
-            None => match cache.warp(&s.id, &s.warp, mesh_density) {
-                Ok(mesh) => {
-                    let sz = surface_mask_size(&mesh, self.width, self.height);
-                    (mesh, cache.get_sized(&s.id, &s.masks, sz))
-                }
-                Err(_) => return,
-            },
+        let Some((mesh, mask)) = self.surface_mesh_and_mask(s, mesh_density, cache) else {
+            return;
         };
         let draw = SurfaceDraw {
             id: format!("flash:{}", s.id),
@@ -657,6 +650,31 @@ impl Scene {
             edge: None,
             mask,
         };
+        self.insert_below_overlay(draw);
+    }
+
+    /// Reuses the existing mesh and mask for `surface` when already in `self.draws`, otherwise
+    /// tessellates and rasterises via `cache`.
+    pub(crate) fn surface_mesh_and_mask(
+        &self,
+        surface: &Surface,
+        mesh_density: u32,
+        cache: &mut MaskCache,
+    ) -> Option<(Arc<WarpMesh>, Arc<MaskRaster>)> {
+        match self.draws.iter().find(|d| d.id == surface.id) {
+            Some(d) => Some((Arc::clone(&d.mesh), Arc::clone(&d.mask))),
+            None => match cache.warp(&surface.id, &surface.warp, mesh_density) {
+                Ok(mesh) => {
+                    let sz = surface_mask_size(&mesh, self.width, self.height);
+                    Some((mesh, cache.get_sized(&surface.id, &surface.masks, sz)))
+                }
+                Err(_) => None,
+            },
+        }
+    }
+
+    /// Inserts `draw` immediately below any calibration overlay draw, or at the end.
+    pub(crate) fn insert_below_overlay(&mut self, draw: SurfaceDraw) {
         let at = self
             .draws
             .iter()
@@ -876,7 +894,7 @@ mod tests {
             Vec2::new(0.5, 1.0),
             Vec2::new(0.0, 1.0),
         ]);
-        let r = MaskRaster::from_masks(std::slice::from_ref(&hole), 64);
+        let r = MaskRaster::from_masks_sized(std::slice::from_ref(&hole), 64, 64);
         assert_eq!(r.sample(0.25, 0.5), 0.0);
         assert_eq!(r.sample(0.75, 0.5), 1.0);
         let edge = r.sample(0.5, 0.5);

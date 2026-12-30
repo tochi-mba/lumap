@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [room-widgets.md, clocks.md, style-packs.md]
 ---
 # Widgets
@@ -151,10 +151,10 @@ only, 15 s limit) for two requests to Open-Meteo, a free service with no account
 latitude and longitude that came back (three decimals). The name is sent once: until lumap closes
 it remembers where the place is, and widgets that share a place ask once between them. Nothing else is sent; the answer becomes
 the widget's text. Every other widget reads only the clock, local files, the phone remote,
-the music lumap plays and the computer's own readings. Clean relative files beside the show
-load without asking; any widget file outside the show folder (including `..` paths or symlinks
-leading out) stays empty until the owner approves it on this computer with **Show it** (or
-remembers **Not this one**). During a live show nothing is asked and the widget stays quiet.
+the music lumap plays and the computer's own readings. Clean relative files beside the show load without asking; any widget file outside the show folder
+(including `..` paths or symlinks leading out) in a sent show stays empty until the owner approves
+it on this computer with **Show it** (or remembers **Not this one**). Approvals are remembered per
+computer. During a live show nothing is asked and the widget stays quiet.
 Outside programs (MCP, the lab, SDK clients) can never approve a widget file. The *Widget
 gallery* marks each widget *Local* or *Local (optional net)*.
 

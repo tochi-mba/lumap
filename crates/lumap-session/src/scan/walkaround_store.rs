@@ -111,7 +111,7 @@ pub fn save(dir: &Path, spots: &[WalkaroundSpot]) -> Result<(), String> {
             order,
         };
         let text = toml::to_string(&meta).map_err(|e| e.to_string())?;
-        std::fs::write(at.join("spot.toml"), text).map_err(|e| e.to_string())?;
+        crate::atomic_write::write_text(&at.join("spot.toml"), &text)?;
     }
     Ok(())
 }

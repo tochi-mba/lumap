@@ -89,6 +89,10 @@ fn bad(msg: impl Into<String>) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, msg.into())
 }
 
+fn has_control_or_ws(s: &str) -> bool {
+    s.chars().any(|c| c.is_ascii_control() || c.is_ascii_whitespace())
+}
+
 fn has_control(s: &str) -> bool {
     s.chars().any(|c| c.is_ascii_control())
 }
@@ -102,8 +106,11 @@ pub fn post_json(
     token: Option<&str>,
     timeout: Duration,
 ) -> std::io::Result<HttpResponse> {
-    if has_control(host_port) || has_control(path) || token.is_some_and(has_control) {
-        return Err(bad("HTTP request contains control characters"));
+    if has_control_or_ws(host_port) || has_control_or_ws(path) || token.is_some_and(has_control) {
+        return Err(bad("HTTP request contains invalid characters"));
+    }
+    if !path.starts_with('/') {
+        return Err(bad("HTTP request path must start with '/'"));
     }
     let addr = host_port
         .to_socket_addrs()?
@@ -314,5 +321,8 @@ mod tests {
         assert!(post_json("127.0.0.1:1", "/x HTTP/1.1\r\n", "{}", None, t).is_err());
         assert!(post_json("127.0.0.1:1", "/x", "{}", Some("tok\nen"), t).is_err());
         assert!(post_json("127.0.0.1:1", "/x\0", "{}", None, t).is_err());
+        assert!(post_json("127.0.0.1:1 foo", "/x", "{}", None, t).is_err());
+        assert!(post_json("127.0.0.1:1", "/x y", "{}", None, t).is_err());
+        assert!(post_json("127.0.0.1:1", "relative/path", "{}", None, t).is_err());
     }
 }

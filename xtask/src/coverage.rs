@@ -182,7 +182,13 @@ pub fn problems(files: &[FileCoverage]) -> Vec<String> {
     }
     for &(crate_name, min_bps) in CRATE_FLOORS {
         let crate_lines = crate_lines(files, crate_name);
-        if crate_lines.count > 0 && below(crate_lines, min_bps) {
+        if crate_lines.count == 0 {
+            if !files.is_empty() {
+                out.push(format!(
+                    "{crate_name}: missing from coverage report (0 measured lines)"
+                ));
+            }
+        } else if below(crate_lines, min_bps) {
             out.push(format!(
                 "{crate_name}: {}/{} lines covered, below {}.{:02}% crate floor",
                 crate_lines.covered,
@@ -290,21 +296,39 @@ mod tests {
     #[test]
     fn gate_preserves_measured_main_baseline_and_rejects_regressions() {
         fn measured(lines: (u64, u64), regions: (u64, u64)) -> Vec<FileCoverage> {
-            vec![FileCoverage {
-                path: "crates/a/src/code.rs".into(),
-                lines: Metric {
-                    covered: lines.0,
-                    count: lines.1,
-                },
-                regions: Metric {
-                    covered: regions.0,
-                    count: regions.1,
-                },
-                branches: Metric {
-                    covered: 0,
-                    count: 0,
-                },
-            }]
+            let crates = CRATE_FLOORS.len() as u64;
+            let (mut rem_lc, mut rem_ln) = lines;
+            let (mut rem_rc, mut rem_rn) = regions;
+            CRATE_FLOORS
+                .iter()
+                .enumerate()
+                .map(|(i, &(name, _))| {
+                    let left = crates - i as u64;
+                    let lc = rem_lc / left;
+                    let ln = rem_ln / left;
+                    let rc = rem_rc / left;
+                    let rn = rem_rn / left;
+                    rem_lc -= lc;
+                    rem_ln -= ln;
+                    rem_rc -= rc;
+                    rem_rn -= rn;
+                    FileCoverage {
+                        path: format!("crates/{name}/src/code.rs"),
+                        lines: Metric {
+                            covered: lc,
+                            count: ln,
+                        },
+                        regions: Metric {
+                            covered: rc,
+                            count: rn,
+                        },
+                        branches: Metric {
+                            covered: 0,
+                            count: 0,
+                        },
+                    }
+                })
+                .collect()
         }
         // The report the floors were read from passes.
         let baseline = measured((134_048, 155_555), (230_349, 265_054));
@@ -321,6 +345,37 @@ mod tests {
         assert!(problems(&measured((120_000, 139_000), (230_349, 265_054)))
             .iter()
             .any(|p| p.starts_with("incomplete")));
+    }
+
+    #[test]
+    fn non_empty_report_missing_a_crate_in_floors_fails() {
+        let mk = |path: &str, covered: u64, count: u64| FileCoverage {
+            path: path.into(),
+            lines: Metric { count, covered },
+            regions: Metric {
+                count: 10_000,
+                covered: 9_000,
+            },
+            branches: Metric {
+                count: 0,
+                covered: 0,
+            },
+        };
+        // All crates except lumap-vision; workspace totals stay well above 85% and 140k lines.
+        let missing_one = vec![
+            mk("crates/lumap-core/src/lib.rs", 26_000, 28_000),
+            mk("crates/lumap-sources/src/lib.rs", 26_000, 28_000),
+            mk("crates/lumap-control/src/lib.rs", 26_000, 28_000),
+            mk("crates/lumap-render/src/lib.rs", 26_000, 28_000),
+            mk("crates/lumap-session/src/lib.rs", 26_000, 28_000),
+            mk("crates/lumap-app/src/lib.rs", 26_000, 28_000),
+        ];
+        let errs = problems(&missing_one);
+        assert!(
+            errs.iter()
+                .any(|e| e == "lumap-vision: missing from coverage report (0 measured lines)"),
+            "expected missing lumap-vision error, got {errs:?}"
+        );
     }
 
     #[test]

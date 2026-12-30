@@ -11,8 +11,6 @@
 //! Every located controller is a moon: the water heaps up under it, and follows it along the
 //! wall.
 
-#![allow(clippy::decimal_bitwise_operands)]
-#![allow(clippy::verbose_bit_mask, clippy::decimal_literal_representation)]
 mod swimmers;
 
 use super::fx_kit::FadeEnvelope;
@@ -90,8 +88,8 @@ fn net_of_light(seed: u32) -> Vec<f32> {
     let middle = |cx: i32, cy: i32| {
         let (hx, hy) = (cx.rem_euclid(CELLS) as u32, cy.rem_euclid(CELLS) as u32);
         [
-            (cx as f32 + 0.1 + 0.8 * hash01(hx, hy, seed ^ 21)) * size,
-            (cy as f32 + 0.1 + 0.8 * hash01(hx, hy, seed ^ 22)) * size,
+            (cx as f32 + 0.1 + 0.8 * hash01(hx, hy, seed ^ 0x15)) * size,
+            (cy as f32 + 0.1 + 0.8 * hash01(hx, hy, seed ^ 0x16)) * size,
         ]
     };
     (0..NET * NET)
@@ -238,8 +236,8 @@ impl Tide {
         self.shafts.clear();
         let wide = short * 0.11;
         self.shafts.extend((0..w + w / 2 + self.height).map(|s| {
-            let n = noise(s as f32 / wide + t * 0.12, t * 0.35, self.seed ^ 31);
-            let fine = noise(s as f32 / wide * 3.1 - t * 0.2, t * 0.5, self.seed ^ 32);
+            let n = noise(s as f32 / wide + t * 0.12, t * 0.35, self.seed ^ 0x1f);
+            let fine = noise(s as f32 / wide * 3.1 - t * 0.2, t * 0.5, self.seed ^ 0x20);
             unit((0.7 * n + 0.3 * fine - 0.42) * 3.2)
         }));
     }
@@ -344,7 +342,7 @@ impl Tide {
             if under {
                 for s in 0..7u32 {
                     let period = 2.5 + 2.0 * hash01(k as u32, s, self.seed);
-                    let clock = t + period * hash01(s, k as u32, self.seed ^ 7);
+                    let clock = t + period * hash01(s, k as u32, self.seed ^ 0x07);
                     let slot = (clock / period).floor() as u32;
                     let age = clock - slot as f32 * period;
                     let at = rail.at(hash01(slot, s + 16 * k as u32, self.seed));
@@ -382,7 +380,7 @@ impl Tide {
             );
             // Drips off both ends, falling until they meet the water below.
             for (e, end) in [pa, pb].into_iter().enumerate() {
-                let period = 0.9 + 0.6 * hash01(k as u32, e as u32, self.seed ^ 3);
+                let period = 0.9 + 0.6 * hash01(k as u32, e as u32, self.seed ^ 0x03);
                 let age = (t + period * e as f32 * 0.5).rem_euclid(period);
                 let y = end[1] + 0.5 * short * 1.2 * age * age;
                 if y > self.surface_at(end[0]) {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [room-switch.md, automations.md, ../rig/camera.md]
 ---
 # Presence and the manual override
@@ -67,7 +67,7 @@ once, an hour after the last person left, and again only after somebody has come
 
 ### When somebody stands in front of the projector
 
-Presence never turns the projector's light off a person. A second camera can: see
+Presence never turns the projector's light off a person. Any scanned camera can: see
 [When somebody stands in the beam](../rig/beam-dimming.md).
 
 ## The manual override
@@ -120,8 +120,3 @@ unless its time ran out meanwhile.
 
 lumap sends `/ambient/presence/state` (`active`, `greeting`, `resting`, `dark`) when it changes, and
 `/ambient/override` (1 or 0) when the override starts or ends.
-
-## Related
-
-- [The ambient scene](room-switch.md)
-- [Wake the room when someone walks in](automation-recipes.md#wake-the-room-when-someone-walks-in)

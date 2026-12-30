@@ -95,15 +95,20 @@ impl Fetcher for Curl {
         let out = crate::live_input::background("curl")
             .args([
                 "-q",
-                "-sSfL",
+                "--globoff",
+                "-sSf",
+                "--max-redirs",
+                "0",
                 "--proto",
                 "=https",
                 "--proto-redir",
                 "=https",
+                "--connect-timeout",
+                "5",
                 "--max-time",
                 "15",
             ])
-            .args(["--max-filesize", "1000000", url])
+            .args(["--max-filesize", "1000000", "--url", url])
             .stdin(std::process::Stdio::null())
             .output()
             .map_err(|_| "curl is not installed".to_string())?;

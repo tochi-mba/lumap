@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [automation-recipes.md, smart-home.md, presence.md, notifications.md]
+updated: 2026-12-30
+related: [automation-recipes.md, smart-home.md, automation-undo.md, presence.md, notifications.md]
 ---
 # Automations
 
@@ -150,10 +150,3 @@ Under *Change*, a rule says how it ends:
 - **It did less than it should at night:** see [Quiet hours](room-switch.md#quiet-hours).
 - **To test a message:** open *Connect other things*, fill in *Alert name* and *Message*, and press
   *Send test alert (for real)*. Every rule that waits for it runs.
-
-## Related
-
-- [Three automations to start with](automation-recipes.md)
-- [Connect your smart home](smart-home.md)
-- [Automations, tries and Undo](automation-undo.md)
-- [Presence and the manual override](presence.md)
