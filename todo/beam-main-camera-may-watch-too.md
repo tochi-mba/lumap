@@ -21,5 +21,5 @@ The rule for all of these (D1, todo/owner-decisions-2026-12-22.md): unsure count
 ## Docs & ADRs to update
 
 - `docs/rig/beam-dimming.md`, `docs/rig/several-cameras.md`; then `cargo xtask docs`.
-- `CHANGELOG.md` and `docs/reference/whats-new/0-16.md` under 0.16.1.
+- `CHANGELOG.md` and `docs/reference/whats-new/0-17.md` under 0.16.1.
 - ADR: none expected.

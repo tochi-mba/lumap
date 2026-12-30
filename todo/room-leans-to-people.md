@@ -23,7 +23,7 @@ The same for every room effect (the tile, Undo, the palette, `RoomTuning`, the f
 ## Docs & ADRs to update
 
 - `docs/design/room-effects.md`: a paragraph, in plain words.
-- `CHANGELOG.md`, and `docs/reference/whats-new/0-16.md` under 0.16.1, once a person can reach it.
+- `CHANGELOG.md`, and `docs/reference/whats-new/0-17.md` under 0.16.1, once a person can reach it.
 - `docs/terms.json` if the name is a new word.
 - A card in `tryout/` for the check on the wall with a late camera.
 - ADR: none expected.

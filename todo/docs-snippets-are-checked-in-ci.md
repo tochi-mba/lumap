@@ -26,4 +26,4 @@ Done looks like: a test with a made-up bad block of each kind that fails, all pa
 - User documentation pages: `CONTRIBUTING.md`, "The docs": what the gate checks and how to mark a fragment.
 - UI copy, glossary & validation: `docs/terms.json` when a word needs explaining, then `cargo xtask docs`, `check-site-docs` and `check-docs`. Never add a line to `docs/ordinary-names.txt` to excuse a label.
 - Architecture Decision Record (ADR / Plans): none expected.
-- Release notes: one line in `CHANGELOG.md` under Unreleased; `docs/reference/whats-new/0-16.md` only if a user sees it.
+- Release notes: one line in `CHANGELOG.md` under Unreleased; `docs/reference/whats-new/0-17.md` only if a user sees it.

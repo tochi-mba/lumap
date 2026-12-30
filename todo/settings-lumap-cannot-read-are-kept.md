@@ -38,5 +38,5 @@ A show that opens cleanly today is written byte for byte as it is today. `SCHEMA
 - `docs/get-started/files.md` or `docs/reference/troubleshooting.md`: what the sentence means and what to do.
 - `docs/reference/project-file.md`: what happens to a table lumap cannot read.
 - `CLAUDE.md`, Conventions: settings kept in `extra` are read and written through the one way.
-- `CHANGELOG.md` under Fixed, and the 0.16.1 notes in `docs/reference/whats-new/0-16.md`.
+- `CHANGELOG.md` under Fixed, and the 0.16.1 notes in `docs/reference/whats-new/0-17.md`.
 - ADR: the choice between keeping and refusing, beside or inside the record `settings-in-extra-have-a-plan` writes.

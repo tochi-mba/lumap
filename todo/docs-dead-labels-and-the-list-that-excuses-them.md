@@ -4,7 +4,7 @@ title: Docs: the last dead labels in the README's start, a page for the unreleas
 status: open
 priority: 2
 area: docs
-files: [README.md, xtask/src/docs.rs, docs/reference/whats-new/0-16.md, docs/nav.json, CONTRIBUTING.md]
+files: [README.md, xtask/src/docs.rs, docs/reference/whats-new/0-17.md, docs/nav.json, CONTRIBUTING.md]
 depends: []
 added: 2026-12-22
 ---
@@ -25,7 +25,7 @@ What is left:
    cue* (`panels/steps/storyboard.rs`). Then delete `README_UNREAD` and `without_section` from
    `xtask/src/docs.rs`, with their test, so that the whole README is checked.
 2. What's new: First light is on the page of the released 0.16
-   (`docs/reference/whats-new/0-16.md`, the first section). Move it to a page for the unreleased
+   (`docs/reference/whats-new/0-17.md`, the first section). Move it to a page for the unreleased
    version, made from what is under Unreleased in `CHANGELOG.md`, with its entry in
    `docs/nav.json`.
 3. CONTRIBUTING.md and CLAUDE.md agreeing with `xtask/src/coverage.rs` (they say a 95 % floor for
@@ -51,4 +51,4 @@ Note (2026-12-22, worktree-agent-ad811ffca1af24341): Written 2026-12-22, not bui
 
 Note (2026-12-22, prove): The first two parts are proved: tests and both docs gates pass. Also left, from the second reading: stale_counts in xtask/src/docs.rs reads a line at a time, so a number at the end of a line with looks on the next is not seen; and an indented test-only function is still read as the app.
 
-Note (2026-12-22, worktree-agent-a7ffeec5cac1d14b8): Part 2 above (part 3 of the earlier text) also holds what lints-and-splits-mean-something said of the 0.16 page (its unreleased work reads as released). Since todo/README.md rule 8 there is no page for an unreleased version: that work goes under a 0.16.1 heading in docs/reference/whats-new/0-16.md.
+Note (2026-12-22, worktree-agent-a7ffeec5cac1d14b8): Part 2 above (part 3 of the earlier text) also holds what lints-and-splits-mean-something said of the 0.16 page (its unreleased work reads as released). Since todo/README.md rule 8 there is no page for an unreleased version: that work goes under a 0.16.1 heading in docs/reference/whats-new/0-17.md.

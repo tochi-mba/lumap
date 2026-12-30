@@ -18,3 +18,5 @@ Done looks like: a table in the plan of minutes per job before and after, over f
 - UI copy, glossary & validation: update `docs/terms.json`, `docs/ordinary-names.txt`, and rebuild `site/` if user-facing.
 - Architecture Decision Record (ADR / Plans): `docs/adr/NNNN-<id>.md` if a notable architecture, protocol, or schema decision applies (else none expected).
 - Implementer note: add any extra doc pages, ADRs, screenshots, or try-out cards discovered while building.
+
+Note (2026-12-30, audit): Items (1) `line-tables-only` debug info, (2) `lld` linker on Linux, and (4) `CARGO_INCREMENTAL=0` are already landed in `.github/workflows/ci.yml`. Remaining work is Windows/macOS fast linkers, cache-key tuning, and scoping the `default-features` test job.

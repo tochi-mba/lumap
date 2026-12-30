@@ -19,5 +19,5 @@ Split out of media-opens-in-its-true-colours on 2026-12-22; read from the code, 
 ## Docs & ADRs to update
 
 - None if the tests pass as the code stands.
-- `CHANGELOG.md` and the 0.16.1 notes in `docs/reference/whats-new/0-16.md`.
+- `CHANGELOG.md` and the 0.16.1 notes in `docs/reference/whats-new/0-17.md`.
 - ADR: none expected.

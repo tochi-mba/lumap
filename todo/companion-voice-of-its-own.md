@@ -102,3 +102,5 @@ fail-over, behind the fake; 3. the list of voices with *Listen* and the download
   - `CHANGELOG.md` & `docs/reference/whats-new/0-17.md` -- add a concise user-facing entry if visible behavior, CLI, or kit exports change.
   - If this change requires physical rig verification, add or update a matching card in `tryout/` (without hiding/gating features).
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
+
+Note (2026-12-30, audit): This task covers the built-in offline voice only (local synthesis with no voice cloning). Opt-in developer and bring-your-own voice API/local TTS/audio-push backends are tracked separately in `companion-byo-voice-api-and-local-tts`, `companion-agent-audio-push-and-lipsync`, and `companion-voice-studio-ui-and-sdk`.

@@ -35,5 +35,5 @@ Split out of night-defaults-dim-and-wind-down-ends on 2026-12-22; checked agains
 ## Docs & ADRs to update
 
 - `docs/ambient/day-parts.md` and `docs/ambient/room-switch.md`: when it ends.
-- `CHANGELOG.md`, and `docs/reference/whats-new/0-16.md` under 0.16.1.
+- `CHANGELOG.md`, and `docs/reference/whats-new/0-17.md` under 0.16.1.
 - ADR: only if the switch-on time is saved.

@@ -25,4 +25,4 @@ Done looks like: each start was followed once, as written, from a clean folder o
 - User documentation pages: `docs/developers/build-on-lumap.md`, `unity.md`, `companion-clients.md`, `lab.md`.
 - UI copy, glossary & validation: `docs/terms.json` when a word needs explaining, then `cargo xtask docs`, `check-site-docs` and `check-docs`. Never add a line to `docs/ordinary-names.txt` to excuse a label.
 - Architecture Decision Record (ADR / Plans): none expected.
-- Release notes: one line in `CHANGELOG.md` under Unreleased; `docs/reference/whats-new/0-16.md` only if a user sees it.
+- Release notes: one line in `CHANGELOG.md` under Unreleased; `docs/reference/whats-new/0-17.md` only if a user sees it.

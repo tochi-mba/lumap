@@ -138,3 +138,5 @@ name; 6. the optional download in the installer and the app.
 - Implementer note: keep this list current -- check off or add any extra doc pages, ADRs, screenshots (`docs/images/`), or try-out cards discovered while building.
 
 Note (2026-12-22, claude/lumap-todos-1f7576-r4zgil): Lead 2026-12-22: Waits on the owner: D9 (which models may ship, under which licences, and whether a helper program outside the no-unsafe rule may ship; all must be free to use and ship).
+
+Note (2026-12-30, audit): This task covers the built-in offline ears only (100% local capture and transcription). Opt-in cloud STT and bidirectional realtime voice bridges (requiring explicit cloud consent and local VAD gating) are tracked separately in `companion-byo-stt-and-realtime-voice`.

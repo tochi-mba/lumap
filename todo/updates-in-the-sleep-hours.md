@@ -27,5 +27,5 @@ Split out of night-defaults-dim-and-wind-down-ends on 2026-12-22; checked agains
 ## Docs & ADRs to update
 
 - `docs/ambient/after-a-restart.md`, and the updates page of the guide.
-- `CHANGELOG.md`, and `docs/reference/whats-new/0-16.md` under 0.16.1.
+- `CHANGELOG.md`, and `docs/reference/whats-new/0-17.md` under 0.16.1.
 - ADR: yes, as the rule that installing always asks changes.

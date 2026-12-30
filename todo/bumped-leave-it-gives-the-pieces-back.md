@@ -32,5 +32,5 @@ The button and the guide say the opposite: the hover is "Dismiss this alert and 
 
 - `docs/rig/alignment.md`, "When the projector moves later": what each choice does to the pieces. The same paragraph says lumap checks every three minutes; the code waits ten (`WATCH_EVERY`, `follow.rs` 34): correct it.
 - `docs/ambient/position-check.md`, once it is on the branch.
-- `CHANGELOG.md` under Fixed, and the 0.16.1 notes in `docs/reference/whats-new/0-16.md`.
+- `CHANGELOG.md` under Fixed, and the 0.16.1 notes in `docs/reference/whats-new/0-17.md`.
 - ADR: none expected; `docs/adr/0009-bumped-put-it-back.md` gets a line if it says what the third choice does.

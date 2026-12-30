@@ -20,5 +20,5 @@ Seen by reading on 2026-12-22, not run. `PreviewRequest::on_wall` (`ghost_overla
 
 ## Docs & ADRs to update
 
-- With 1: `CHANGELOG.md`, `docs/reference/whats-new/0-16.md` and a `tryout/` card. With 2: none.
+- With 1: `CHANGELOG.md`, `docs/reference/whats-new/0-17.md` and a `tryout/` card. With 2: none.
 - ADR: none expected.

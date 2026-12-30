@@ -151,7 +151,6 @@
             </g>
           </svg>
           <canvas class="stage-canvas" width="640" height="512" aria-hidden="true"></canvas>
-          <video class="stage-video" muted playsinline aria-hidden="true" hidden></video>
           <span class="wall-scan" aria-hidden="true"></span>
           <div class="wall-badges" aria-hidden="true">
             <span class="wall-pill proj-dual">Left</span>
@@ -160,19 +159,37 @@
             <span class="wall-pill proj-single">One projector</span>
             <span class="wall-pill wall-pill-cam">Camera live</span>
           </div>
-          <span class="fit fit-door" data-surface="door"><img src="images/looks/abyssal-hallway.jpg" width="360" height="640" alt=""></span>
-          <span class="fit fit-frame" data-surface="frame"><img src="images/looks/monolith-rift.jpg" width="480" height="640" alt=""></span>
-          <span class="fit fit-lamp" data-surface="lamp"><img src="images/looks/floating-saturn.jpg" width="640" height="640" alt=""></span>
+          <p class="wall-hint" aria-hidden="true">Move to steer · Click a surface to swap · Turn on camera</p>
+          <div class="vision-pip" hidden>
+            <video class="stage-video" muted playsinline aria-hidden="true" hidden></video>
+            <canvas class="vision-canvas" width="160" height="120" aria-hidden="true"></canvas>
+            <span class="vision-label" aria-hidden="true">Model view</span>
+          </div>
+          <button type="button" class="fit fit-door" data-surface="door" aria-label="Change look on the door"><img src="images/looks/abyssal-hallway.jpg" width="360" height="640" alt=""><span class="fit-tag" aria-hidden="true">Door</span></button>
+          <button type="button" class="fit fit-frame" data-surface="frame" aria-label="Change look on the frame"><img src="images/looks/monolith-rift.jpg" width="480" height="640" alt=""><span class="fit-tag" aria-hidden="true">Frame</span></button>
+          <button type="button" class="fit fit-lamp" data-surface="lamp" aria-label="Change look on the lamp"><img src="images/looks/floating-saturn.jpg" width="640" height="640" alt=""><span class="fit-tag" aria-hidden="true">Lamp</span></button>
+          <div class="stage-hud" aria-hidden="true">
+            <span class="stage-hud-surface">Surface: Frame</span>
+            <span class="stage-hud-track">Sim 56,35 · 35%</span>
+          </div>
         </div>
         <div class="stage-controls" role="group" aria-label="Wall preview controls">
-          <button type="button" class="stage-btn" data-mode="2" aria-pressed="true">Two projectors</button>
-          <button type="button" class="stage-btn" data-mode="1" aria-pressed="false">One projector</button>
-          <button type="button" class="stage-btn" data-action="replay">Replay fit</button>
-          <button type="button" class="stage-btn" data-action="swap">Swap looks</button>
-          <button type="button" class="stage-btn stage-btn-cam" data-action="camera" aria-pressed="false">Try with your camera</button>
+          <div class="stage-control-row">
+            <button type="button" class="stage-btn" data-mode="2" aria-pressed="true">Two projectors</button>
+            <button type="button" class="stage-btn" data-mode="1" aria-pressed="false">One projector</button>
+            <button type="button" class="stage-btn" data-fx="beams" aria-pressed="true">Beams</button>
+            <button type="button" class="stage-btn" data-fx="sparks" aria-pressed="false">Sparks</button>
+            <button type="button" class="stage-btn" data-fx="scan" aria-pressed="false">Scan</button>
+          </div>
+          <div class="stage-control-row">
+            <button type="button" class="stage-btn" data-action="replay">Replay fit</button>
+            <button type="button" class="stage-btn" data-action="swap">Swap looks</button>
+            <button type="button" class="stage-btn stage-btn-vision" data-action="vision" aria-pressed="false">Vision view</button>
+            <button type="button" class="stage-btn stage-btn-cam" data-action="camera" aria-pressed="false">Try with your camera</button>
+          </div>
         </div>
         <p class="stage-status" id="stage-status" aria-live="polite">Optional camera mode runs only in your browser. Nothing is recorded or sent anywhere.</p>
-        <figcaption>Move across the wall to steer the light, or try your camera: fit a picture of its own to the door, the frame and the lamp, with one projector or two blended together. All three pictures come with lumap.</figcaption>
+        <figcaption>Move across the wall to steer the light, click the door, frame or lamp to swap its look, or turn on Vision view / your camera to see the tracking overlay live. All pictures come with lumap.</figcaption>
       </figure>
     </section>
 

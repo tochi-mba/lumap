@@ -75,6 +75,7 @@ jobs:
       - name: Fast xtask checks
         run: |
           ./target/debug/xtask file-lengths
+          ./target/debug/xtask check-unicode
           ./target/debug/xtask check-em-dashes
           ./target/debug/xtask check-platforms
           ./target/debug/xtask check-docs

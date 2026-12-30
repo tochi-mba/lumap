@@ -21,4 +21,4 @@ Done looks like: a search of the user pages for `/api/`, `/lab/`, `lumap-core` a
 - User documentation pages: the pages named above.
 - UI copy, glossary & validation: `docs/terms.json` when a word needs explaining, then `cargo xtask docs`, `check-site-docs` and `check-docs`. Never add a line to `docs/ordinary-names.txt` to excuse a label.
 - Architecture Decision Record (ADR / Plans): none expected.
-- Release notes: one line in `CHANGELOG.md` under Unreleased; `docs/reference/whats-new/0-16.md` only if a user sees it.
+- Release notes: one line in `CHANGELOG.md` under Unreleased; `docs/reference/whats-new/0-17.md` only if a user sees it.
