@@ -153,7 +153,7 @@ fn midi_pad_live_stop_needs_second_press_and_local_osc_packet_records() {
     msg.extend_from_slice(&1i32.to_be_bytes());
     let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     sender.send_to(&msg, ("127.0.0.1", port)).unwrap();
-    assert_eq!(super::super::control_tests::poll_for_osc(&mut e), 1);
+    assert_eq!(crate::state::control_tests::poll_for_osc(&mut e), 1);
     assert_eq!(e.record_ask, Some(Ask::Start));
     assert_eq!(e.status, "Recording started from local OSC.");
 }
