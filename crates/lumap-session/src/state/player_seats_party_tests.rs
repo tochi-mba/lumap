@@ -91,7 +91,23 @@ fn partys_over_from_the_owners_phone_empties_the_seats_with_the_next_frame() {
     }
     assert_eq!(e.phone_seat_map().len(), 3);
 
-    let resp = remote_post(&e, "/api/phones/party-over", &owner);
+    // An unpaired Full link token cannot call party-over.
+    assert_eq!(
+        status(&remote_post(&e, "/api/phones/party-over", &owner)),
+        403
+    );
+
+    // A paired/remembered Full phone can call party-over.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let phones = e.remote.as_ref().unwrap().phones();
+    let pin = phones.issue_role_pin(RemoteRole::Full, now);
+    let (_, paired_owner, _) = phones
+        .redeem_pin(&pin.pin, Some("Owner"), now, false)
+        .unwrap();
+    let resp = remote_post(&e, "/api/phones/party-over", &paired_owner);
     assert_eq!(status(&resp), 200, "{resp}");
     e.poll_remote(1.1);
     let seats = e.phone_seats_snapshot(1.1);

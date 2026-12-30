@@ -139,7 +139,7 @@ const SHAPES: &[Shape] = &[
 
 /// The two halves of a PEM private key's first line, apart so this file does not hold one.
 const PEM: (&str, &str) = ("-----BEGIN ", "PRIVATE KEY-----");
-/// Ending of an armored PGP private key block, apart from [`PEM.0`].
+/// Ending of an armored PGP private key block, apart from `PEM.0`.
 const PEM_BLOCK: &str = "PRIVATE KEY BLOCK-----";
 
 /// What kind of secret `line` holds, if it holds one.

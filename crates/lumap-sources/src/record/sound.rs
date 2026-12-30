@@ -334,22 +334,36 @@ mod tests {
     #[test]
     fn one_song_from_the_start_is_copied_pictures_and_aac_sound() {
         let film = Path::new("takes/a - take 01.recording.mp4");
+        let song = Path::new("songs/one.flac");
         let out = Path::new("takes/a - take 01.sound.tmp");
-        let args =
-            words(&sound_args(film, &[clip("songs/one.flac", 0.0, 0.0, 12.5)], 0.0, out).unwrap());
+        let args = words(
+            &sound_args(
+                film,
+                &[clip(&song.to_string_lossy(), 0.0, 0.0, 12.5)],
+                0.0,
+                out,
+            )
+            .unwrap(),
+        );
         let line = line_of(&args);
+        let film_arg = crate::local_path::as_argument(film);
+        let song_arg = crate::local_path::as_argument(song);
+        let out_arg = crate::local_path::as_argument(out);
         assert!(
-            line.starts_with(
-                "-hide_banner -loglevel error -nostats -i takes/a - take 01.recording.mp4 \
-                 ONLY_FILES -t 12.500000 -vn -i songs/one.flac -filter_complex "
-            ),
+            line.starts_with(&format!(
+                "-hide_banner -loglevel error -nostats ONLY_FILES -i {} \
+                 ONLY_FILES -t 12.500000 -vn -i {} -filter_complex ",
+                film_arg.display(),
+                song_arg.display()
+            )),
             "{line}"
         );
         assert!(
-            line.ends_with(
+            line.ends_with(&format!(
                 "-map 0:v:0 -map [sound] -c:v copy -c:a aac -b:a 192k -movflags \
-                 +faststart+write_colr -f mp4 -y takes/a - take 01.sound.tmp"
-            ),
+                 +faststart+write_colr -f mp4 -y {}",
+                out_arg.display()
+            )),
             "{line}"
         );
         // From the film's first sample, as long as it was heard to the sample, no fades.
@@ -377,9 +391,11 @@ mod tests {
             )
             .unwrap(),
         );
-        assert!(args
-            .join(" ")
-            .contains("-ss 40.000000 -t 10.000000 -vn -i one.flac"));
+        let song_arg = crate::local_path::as_argument(Path::new("one.flac"));
+        assert!(args.join(" ").contains(&format!(
+            "-ss 40.000000 -t 10.000000 -vn -i {}",
+            song_arg.display()
+        )));
         assert_eq!(
             graph_of(&args),
             vec![
@@ -411,11 +427,15 @@ mod tests {
         let args =
             words(&sound_args(Path::new("f"), &[two.clone(), one], 0.0, Path::new("o")).unwrap());
         let line = line_of(&args);
+        let one_arg = crate::local_path::as_argument(Path::new("one.flac"));
+        let two_arg = crate::local_path::as_argument(Path::new("two.mp3"));
         assert!(
-            line.contains(
-                "-ss 90.000000 -t 10.000000 -vn -i one.flac ONLY_FILES \
-                 -t 20.000000 -vn -i two.mp3"
-            ),
+            line.contains(&format!(
+                "-ss 90.000000 -t 10.000000 -vn -i {} ONLY_FILES \
+                 -t 20.000000 -vn -i {}",
+                one_arg.display(),
+                two_arg.display()
+            )),
             "{line}"
         );
         let graph = graph_of(&args);

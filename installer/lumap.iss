@@ -155,6 +155,18 @@ begin
   end;
 end;
 
+procedure RemoveFirewallRule;
+var
+  ErrorCode: Integer;
+  Params: String;
+begin
+  if not HasFirewallRule then
+    exit;
+  Params := 'advfirewall firewall delete rule name="' + FirewallRuleName + '"';
+  ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE,
+    ewWaitUntilTerminated, ErrorCode);
+end;
+
 procedure AddFirewallRule;
 var
   ErrorCode: Integer;
@@ -164,18 +176,6 @@ begin
   Params := 'advfirewall firewall add rule name="' + FirewallRuleName +
     '" dir=in action=allow program="' + ExpandConstant('{app}\{#AppExe}') +
     '" profile=private enable=yes';
-  ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE,
-    ewWaitUntilTerminated, ErrorCode);
-end;
-
-procedure RemoveFirewallRule;
-var
-  ErrorCode: Integer;
-  Params: String;
-begin
-  if not HasFirewallRule then
-    exit;
-  Params := 'advfirewall firewall delete rule name="' + FirewallRuleName + '"';
   ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE,
     ewWaitUntilTerminated, ErrorCode);
 end;

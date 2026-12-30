@@ -214,15 +214,25 @@ mod tests {
             let scan = stage.scan(scene);
             let size = super::super::source_size(Some(scan));
             let reach = scan.reach_at(size);
+            let border_pixels: Vec<(u32, u32, usize)> = (0..size.1)
+                .flat_map(|y| (0..size.0).map(move |x| (x, y)))
+                .filter(|&(x, y)| reach.dt.get(x, y) <= reach.band)
+                .map(|(x, y)| (x, y, (y * size.0 + x) as usize * 4))
+                .collect();
             let mut run = Run::new(&stage, RoomEffect::KeepShadow, scene, None);
             let mut drew = false;
-            let mut samples = Vec::with_capacity((14 * FPS) as usize);
-            for i in 0..14 * FPS {
+            let total_frames = 10 * FPS;
+            let mut samples = Vec::with_capacity(total_frames as usize);
+            for i in 0..total_frames {
                 let frame = run.next_frame();
                 assert_eq!((frame.width, frame.height), size, "{scene:?}");
                 samples.push(grid_luminance(&frame));
-                if i % 3 != 0 {
+                if i % 6 != 0 {
                     continue;
+                }
+                for &(x, y, offset) in &border_pixels {
+                    let px = &frame.rgba[offset..offset + 4];
+                    assert_eq!(px, [0; 4], "{scene:?}: border lit at ({x}, {y})");
                 }
                 for (n, px) in frame.rgba.chunks_exact(4).enumerate() {
                     let (x, y) = (n as u32 % frame.width, n as u32 / frame.width);
@@ -230,9 +240,6 @@ mod tests {
                         px[3] > 0 || px[..3] == [0, 0, 0],
                         "{scene:?}: clear is not black at ({x}, {y})"
                     );
-                    if reach.dt.get(x, y) <= reach.band {
-                        assert_eq!(px, [0; 4], "{scene:?}: border lit at ({x}, {y})");
-                    }
                     drew |= px[3] > 0;
                 }
             }

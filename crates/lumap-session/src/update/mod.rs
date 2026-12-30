@@ -718,7 +718,10 @@ mod tests {
             good.texts.lock().unwrap()[LATEST_RELEASE_API].clone(),
         );
         fake.texts.lock().unwrap().insert(SHA.into(), "0000000000000000000000000000000000000000000000000000000000000000  lumap-Setup-0.4.0.exe".into());
-        fake.files.lock().unwrap().insert(EXE.into(), b"x".to_vec());
+        fake.files
+            .lock()
+            .unwrap()
+            .insert(EXE.into(), b"wrong content".to_vec());
         u.request(&mut s, Request::CheckNow, calm(), 5);
         settle(&mut u, &mut s, calm(), 5);
         u.request(&mut s, Request::Download, calm(), 5);

@@ -138,11 +138,13 @@ class HttpTransport:
                     return json.loads(raw.decode("utf-8"))
                 return raw
         except urllib.error.HTTPError as err:
-            detail = err.read().decode("utf-8", "replace")
-            if err.code == 401 and retry_auth:
+            with err:
+                detail = err.read().decode("utf-8", "replace")
+                code = err.code
+            if code == 401 and retry_auth:
                 self.url, self.token = self._load_session()
                 return self.request(method, path, payload, retry_auth=False)
-            raise LabTransportError(err.code, detail) from err
+            raise LabTransportError(code, detail) from err
 
 
 class StdioTransport:

@@ -118,14 +118,21 @@ mod tests {
         let open = ToolCall {
             id: "c1".into(),
             name: COMMAND_TOOL.into(),
-            input: serde_json::json!({ "command": { "cmd": "open_outputs" } }),
+            input: serde_json::json!({ "command": { "cmd": "open_window", "output": "left" } }),
         };
         let card = preview(&mut s, &mut e, open.clone(), 1.0);
-        assert!(card.needs_approval && card.refused.is_none(), "{card:?}");
+        assert!(
+            !card.needs_approval
+                && card
+                    .refused
+                    .as_deref()
+                    .is_some_and(|r| r.contains("not authorized")),
+            "{card:?}"
+        );
         s.pending_approval = Some(PendingApproval {
             id: open.id,
             action: open.name,
-            summary: card.summary,
+            summary: "Open left window".into(),
             uses_photo: false,
             diff: Vec::new(),
             ghost: Vec::new(),
