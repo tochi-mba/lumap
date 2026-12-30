@@ -55,7 +55,7 @@ eframe = { version = "0.37", default-features = false, features = ["accesskit", 
 rosc = "0.11"
 midir = "0.11"
 tiny_http = "0.12"
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 getrandom = "0.3"
 # The phone remote's https door (Hold to talk and the Wake Lock need a secure page): rustls on
 # the ring provider (aws-lc-rs needs CMake and NASM on Windows), a self-signed certificate
