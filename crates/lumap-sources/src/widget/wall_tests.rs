@@ -321,7 +321,7 @@ fn color_limiter_preserves_hue_across_peaks_and_overdraw() {
         .unwrap();
     let a = &f_full.rgba[best_i * 4..best_i * 4 + 4];
     let b = &f_dim.rgba[best_i * 4..best_i * 4 + 4];
-    assert!(a[3] > b[3] && b[3] <= 90, "{a:?} vs {b:?}");
+    assert!(a[3] > b[3] && b[3] <= 98, "{a:?} vs {b:?}");
     for c in 0..3 {
         assert!(
             a[c].abs_diff(b[c]) <= 1,

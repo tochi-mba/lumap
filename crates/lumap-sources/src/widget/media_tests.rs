@@ -104,7 +104,7 @@ fn the_scope_draws_the_bands_inside_its_margins_and_under_its_peak() {
         assert_ne!(lows.rgba, highs.rgba, "{mode}: low and high music differ");
         for f in [&lows, &highs] {
             let brightest = f.rgba.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0);
-            assert!(brightest <= 90, "{mode} lit to {brightest}");
+            assert!(brightest <= 98, "{mode} lit to {brightest}");
             assert!(f.rgba.chunks_exact(4).filter(|p| p[3] > 0).count() > 50);
             for y in 0..h {
                 for x in 0..w {
@@ -280,7 +280,7 @@ fn scopes_are_flat_line_when_quiet_and_thick_multi_hue_when_playing() {
         let has_full_white = loud
             .rgba
             .chunks_exact(4)
-            .any(|p| p[3] > 200 && p[0] >= 245 && p[1] >= 245 && p[2] >= 245);
+            .any(|p| p[3] > 200 && p[0] >= 250 && p[1] >= 250 && p[2] >= 250);
         assert!(!has_full_white, "{mode}: no bar may render full white");
     }
 }

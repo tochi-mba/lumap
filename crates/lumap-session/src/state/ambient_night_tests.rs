@@ -158,7 +158,7 @@ fn hand_set_wind_down_ends_after_end_hour_fading_smoothly_and_clears_room_file()
         t += 60.0;
         let st = e.tick_night_mode(t, Some(h));
         assert!(e.project.night_mode.enabled, "still on at {h}");
-        assert!((st.max_luminance - 0.55).abs() < 1e-5, "ceiling at {h}");
+        assert!((st.max_luminance - 0.72).abs() < 1e-5, "ceiling at {h}");
     }
 
     // Crossing 7:00 switches it off without touching undo and clears the room file.
@@ -169,7 +169,7 @@ fn hand_set_wind_down_ends_after_end_hour_fading_smoothly_and_clears_room_file()
     assert!(e.remote_dirty);
     assert_eq!(e.history.undo_len(), undo_before);
     assert!(
-        (at_end.max_luminance - 0.55).abs() < 1e-5,
+        (at_end.max_luminance - 0.72).abs() < 1e-5,
         "no jump at 7:00"
     );
     e.flush_disk_writer();

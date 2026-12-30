@@ -309,7 +309,7 @@ fn generators_react_to_loud_audio_pulse_and_cpu_only_kinds_skip_look_picture() {
         let mut loud_src = GeneratorSource::new(kind, 1.0, [1.0; 4]).with_audio_reactive(true);
         loud_src.set_audio_pulse(loud);
         let mut reacted = false;
-        for t in [1.0, 0.1, 0.25] {
+        for t in [1.0, 0.1, 0.25, 3.0] {
             let q = quiet_src.frame(t).unwrap();
             let b = between_src.frame(t).unwrap();
             let l = loud_src.frame(t).unwrap();

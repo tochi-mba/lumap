@@ -269,23 +269,21 @@ fn slow_source_leaves_other_sources_on_time_and_poll_sources_under_1ms() {
 #[test]
 fn set_param_syncs_live_sources_immediately() {
     let mut e = Editor::new(lumap_core::project::demo_project(), None);
-    let src_id = "clock-live".to_string();
+    let src_id = "solid-live".to_string();
     e.project.sources.push(lumap_core::project::Source {
         id: src_id.clone(),
-        kind: SourceKind::Clock {
-            face: lumap_core::project::ClockFace::Digital,
-            seconds: true,
-            hours24: true,
-            color: [1.0, 1.0, 1.0, 1.0],
-            glow: 0.0,
-            wide: false,
+        kind: SourceKind::Solid {
+            color: [1.0, 0.0, 0.0, 1.0],
         },
     });
     e.project.surfaces[0].source = src_id.clone();
     e.reload_sources();
     e.poll_sources_now(false);
     let before = e.sources.frame(&src_id).unwrap().clone();
-    assert!(e.set_param(&format!("/source/{src_id}/glow"), ParamValue::Number(1.0)));
+    assert!(e.set_param(
+        &format!("/source/{src_id}/color/g"),
+        ParamValue::Number(1.0)
+    ));
     e.poll_sources_now(false);
     let after = e.sources.frame(&src_id).unwrap().clone();
     assert_ne!(before.rgba, after.rgba);
@@ -304,6 +302,9 @@ fn ambient_piece_layers_are_polled_when_visible() {
             Some(Arc::new(Frame::solid(2, 2, [10, 20, 30, 255])))
         }
         fn is_live(&self) -> bool {
+            true
+        }
+        fn rests(&self) -> bool {
             true
         }
     }
@@ -354,7 +355,18 @@ fn ambient_piece_layers_are_polled_when_visible() {
         people_policy: None,
     });
     e.preview_hour = Some(12.0);
+    // First poll draws every uncached source once; second poll rests hidden layers.
     e.poll_sources(false);
-    assert!(layer_calls.load(Ordering::Relaxed) >= 1);
-    assert_eq!(hidden_calls.load(Ordering::Relaxed), 0);
+    let live_after_first = layer_calls.load(Ordering::Relaxed);
+    let hidden_after_first = hidden_calls.load(Ordering::Relaxed);
+    e.poll_sources(false);
+    assert!(
+        layer_calls.load(Ordering::Relaxed) > live_after_first,
+        "visible ambient piece layer must keep polling"
+    );
+    assert_eq!(
+        hidden_calls.load(Ordering::Relaxed),
+        hidden_after_first,
+        "hidden ambient piece layer must rest"
+    );
 }
