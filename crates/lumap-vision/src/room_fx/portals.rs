@@ -51,6 +51,21 @@ const LAMPS: f32 = 0.13;
 const GATES: usize = 4;
 /// How near a lamp the rims take its colour, as a share of the frame's shorter side.
 const LAMP_REACH: f32 = 0.45;
+/// Maximum per-channel brightness for an ember so it stays tinted and never pure white.
+const EMBER_CAP: f32 = 0.88;
+/// Maximum white blend mixed into a newly born ember.
+const EMBER_WHITE: f32 = 0.18;
+
+/// Caps an ember's colour while preserving its hue/tint.
+fn ember_color(base: [f32; 3]) -> [f32; 3] {
+    let peak = base[0].max(base[1]).max(base[2]);
+    let scale = if peak > EMBER_CAP {
+        EMBER_CAP / peak
+    } else {
+        1.0
+    };
+    base.map(|c| c * scale)
+}
 
 /// What the rims are made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +171,32 @@ pub struct ShadowPortals {
     strikes: u32,
 }
 
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
 /// Where the rims are and what they were found from: the marks, and how far each pixel is.
 fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     let (w, h) = (fields.width, fields.height);
@@ -165,7 +206,7 @@ fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     if n == 0 || !fits(fields, w, h) {
         return (Rims::Nothing, band, rim);
     }
-    let mut put = |i: usize, d: f32, leak: f32, on: bool| {
+    let mut put = |i: usize, d: f32, leak: f32, on: bool, rim: &mut Vec<u32>| {
         if d < reach {
             let fall = d / (reach * 0.42);
             // To nothing at the reach, with no rim of its own.
@@ -180,9 +221,14 @@ fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     if fields.unreached_edges.data.iter().any(|v| *v > 0.5) {
         for i in 0..n {
             let within = fields.unreached_mask.data[i] > 0.5;
-            let leak = if within { 1.0 } else { 0.5 };
             let on = fields.unreached_edges.data[i] > 0.5;
-            put(i, fields.unreached_dt.data[i], leak, on);
+            if within {
+                if on {
+                    rim.push(i as u32);
+                }
+            } else {
+                put(i, fields.unreached_dt.data[i], 1.0, on, &mut rim);
+            }
         }
         return (Rims::Shadows, band, rim);
     }
@@ -205,7 +251,7 @@ fn rims_of(fields: &RoomFields) -> (Rims, Vec<(u32, f32, f32)>, Vec<u32>) {
     }
     let dt = distance(&mark).dt;
     for i in 0..n {
-        put(i, dt.data[i], 0.8, mark.data[i] > 0);
+        put(i, dt.data[i], 0.8, mark.data[i] > 0, &mut rim);
     }
     (if steps { Rims::Steps } else { Rims::Edges }, band, rim)
 }
@@ -324,7 +370,7 @@ impl ShadowPortals {
             phase: self.rng.unit() * TAU,
             age: 0.0,
             life: EMBER_LIFE * (0.4 + 0.6 * self.rng.unit()),
-            lent,
+            lent: lent.map(ember_color),
         };
         self.embers.push(ember);
     }
@@ -398,7 +444,12 @@ impl ShadowPortals {
                 .flatten()
                 .map(|g| (g.at[0] - p[0]).hypot(g.at[1] - p[1]) - g.size - r)
                 .fold(r, f32::min);
-            let score = clear + 2.0 * apart + r * fields.light_allowed(p, true);
+            let keep = if fields.unreached_mask.data.is_empty() {
+                1.0
+            } else {
+                (1.0 - fields.unreached_mask.sample(p[0], p[1])).clamp(0.0, 1.0)
+            };
+            let score = clear + 2.0 * apart + r * fields.light_allowed(p, true) * keep;
             if score > best.0 {
                 best = (score, p);
             }
@@ -565,6 +616,8 @@ impl ShadowPortals {
         self.draw_gates(out, drive, t);
         self.draw_embers(out, drive);
         self.bloom.finish(out, 0.9);
+        mask_unreached(out, fields);
+        super::wonder_kit::cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 
@@ -587,12 +640,12 @@ impl ShadowPortals {
                 }
             }
             let a = strength * loud * (glow * (0.25 + 0.95 * p) + 0.45 * hot * (0.4 + 0.6 * p));
-            let white = hot * (0.25 + 0.5 * p);
-            light::add(
+            let white = hot * (0.12 + 0.18 * p);
+            light::blend(
                 out,
                 i64::from(x),
                 i64::from(y),
-                light::tint(colour, a.min(1.0), white),
+                light::tint(colour.map(|c| c.min(0.92)), a.min(0.92), white),
             );
         }
     }
@@ -606,7 +659,8 @@ impl ShadowPortals {
             let i = self.live[k];
             let (x, y) = (i % self.width, i / self.width);
             let p = self.plasma(x, y);
-            let lit = light::tint(mix(ends[0], ends[1], p), strength * (0.65 + 0.35 * p), 0.35);
+            let colour = ember_color(mix(ends[0], ends[1], p));
+            let lit = light::tint(colour, strength * (0.65 + 0.35 * p), 0.15);
             for dy in -thick..=thick {
                 for dx in -thick..=thick {
                     self.glow.shine(i64::from(x) + dx, i64::from(y) + dy, lit);
@@ -615,7 +669,7 @@ impl ShadowPortals {
         }
         for e in &self.embers {
             let left = 1.0 - e.age / e.life.max(1e-3);
-            let colour = e.lent.unwrap_or_else(|| mix(ends[0], ends[1], left));
+            let colour = ember_color(e.lent.unwrap_or_else(|| mix(ends[0], ends[1], left)));
             let lit = light::tint(colour, 0.6 * strength * left, 0.0);
             let x = e.x + e.sway * (e.age * 3.0 + e.phase).sin();
             self.glow.shine(x.floor() as i64, e.y.floor() as i64, lit);
@@ -629,14 +683,14 @@ impl ShadowPortals {
         for e in &self.embers {
             let left = 1.0 - e.age / e.life.max(1e-3);
             let x = e.x + e.sway * (e.age * 3.0 + e.phase).sin();
-            let colour = e.lent.unwrap_or_else(|| mix(ends[0], ends[1], left));
+            let colour = ember_color(e.lent.unwrap_or_else(|| mix(ends[0], ends[1], left)));
             // They gutter as they go.
             let flicker = 0.75 + 0.25 * (e.age * 21.0 + e.phase * 3.0).sin();
-            let a = strength * left.sqrt() * flicker;
+            let a = (strength * left.sqrt() * flicker).min(0.92);
             let r = size * (0.5 + 0.8 * f64::from(left));
             let at = Vec2::new(f64::from(x), f64::from(e.y));
-            light::radial_add(out, at, (r * 2.0).max(1.4), |d, _| {
-                light::tint(colour, a * light::glow(d, r), 0.8 * left)
+            light::radial(out, at, (r * 2.0).max(1.4), |d, _| {
+                light::tint(colour, a * light::glow(d, r), EMBER_WHITE * left)
             });
         }
     }
@@ -672,7 +726,7 @@ impl ShadowPortals {
                     at: lamp.pos,
                     r: LAMPS * short * open * (1.0 + 0.45 * flare + 0.06 * beat),
                     strength,
-                    ring: mix(rgb, [1.0; 3], 0.25),
+                    ring: mix(rgb, [0.92; 3], 0.22),
                     arms: [family(rgb, 0.5), family(rgb, -0.5)],
                     turn: t * if i % 2 == 0 { 1.2 } else { -1.2 },
                     flare: flare.max(0.5 * beat),
@@ -691,7 +745,7 @@ fn gate(out: &mut Rgba, g: &Glimpse) {
     let ir = 1.0 / g.r;
     let thick = (0.055 + 0.03 * g.flare).max(1.6 * ir);
     let at = Vec2::new(f64::from(g.at[0]), f64::from(g.at[1]));
-    light::radial_add(out, at, f64::from(g.r) * 1.45, |d, o| {
+    light::radial(out, at, f64::from(g.r) * 1.45, |d, o| {
         let d = d as f32 * ir;
         let angle = (o.y as f32).atan2(o.x as f32);
         // Sparks in the ring: three runs of them at their own pace, that never line up twice.
@@ -701,8 +755,12 @@ fn gate(out: &mut Rgba, g: &Glimpse) {
         let off = (d - 1.0 - ragged) / thick;
         let ring = hump(off) * (0.5 + 0.7 * sparks);
         let halo = 0.45 * hump((d - 1.0) / 0.42) * (0.6 + 0.6 * g.flare);
-        let a = (ring + halo).min(1.0);
-        let mut lit = light::tint(g.ring, g.strength * a, 0.75 * ring.min(1.0));
+        let a = (ring + halo).min(0.94);
+        let mut lit = light::tint(
+            g.ring.map(|c| c.min(0.94)),
+            g.strength * a,
+            0.20 * ring.min(1.0),
+        );
         if d < 1.0 {
             let depth = d.max(0.02).ln();
             // Two arms that wind, and rings that come up the tunnel.
@@ -711,13 +769,13 @@ fn gate(out: &mut Rgba, g: &Glimpse) {
             let k = 0.5 + 0.5 * arm;
             let body = (0.12 + 0.75 * k * k + 0.22 * rung.max(0.0)) * (0.15 + 0.85 * d);
             let heart = (-(d * d) / 0.012).exp();
-            let body = (body * (0.75 + 0.5 * g.flare) + heart).min(1.0);
+            let body = (body * (0.75 + 0.5 * g.flare) + heart).min(0.94);
             let deep = light::tint(
-                mix(g.arms[1], g.arms[0], k),
+                mix(g.arms[1], g.arms[0], k).map(|c| c.min(0.94)),
                 g.strength * body * ((1.0 - d) / 0.06).min(1.0),
-                heart.max(0.25 * k * k * k),
+                (0.22 * heart).max(0.10 * k * k * k),
             );
-            lit = std::array::from_fn(|c| (lit[c] + deep[c]).min(1.0));
+            lit = std::array::from_fn(|c| lit[c].max(deep[c]));
         }
         lit
     });
@@ -726,3 +784,91 @@ fn gate(out: &mut Rgba, g: &Glimpse) {
 #[cfg(test)]
 #[path = "portals_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+mod pops_and_whites_tests {
+    use super::*;
+
+    #[test]
+    fn fresh_embers_are_tinted_and_capped() {
+        let none = Gray::new(160, 90);
+        let fields = tests::scan(160, 90, &none, &none, &none);
+        let mut portals = ShadowPortals::new(&fields, 7);
+        // Spawn both abyss and white-lamp-lent embers at age 0.
+        portals.ember([40.0, 45.0], [0.0, 0.0], None);
+        portals.ember([120.0, 45.0], [0.0, 0.0], Some([1.0, 1.0, 1.0]));
+        portals.ember([80.0, 45.0], [0.0, 0.0], Some([1.0, 0.4, 0.1]));
+        let lent = portals.embers[1].lent.unwrap_or([1.0; 3]);
+        assert!(
+            lent.iter().all(|&c| c <= EMBER_CAP + 1e-5),
+            "stored lent color must be capped: {lent:?}"
+        );
+
+        let mut out = Rgba::default();
+        light::begin(&mut out, 160, 90);
+        let drive = Drive {
+            intensity: 1.0,
+            color: [1.0, 1.0, 1.0, 1.0],
+            ..Drive::default()
+        };
+        portals.draw_embers(&mut out, &drive);
+        light::finish(&mut out);
+
+        // The abyss ember at (40, 45) must be visibly lit, tinted, and strictly below pure white.
+        let abyss_px = out.get(40, 45);
+        assert!(abyss_px[3] > 0, "fresh abyss ember should be drawn");
+        assert_ne!((abyss_px[0], abyss_px[1], abyss_px[2]), (255, 255, 255));
+        assert!(
+            abyss_px[0] != abyss_px[1] || abyss_px[1] != abyss_px[2],
+            "fresh abyss ember should be tinted: {abyss_px:?}"
+        );
+        // No ember pixel anywhere may reach pure white [255, 255, 255].
+        for p in out.data.chunks_exact(4) {
+            assert_ne!(
+                (p[0], p[1], p[2]),
+                (255, 255, 255),
+                "pure white ember: {p:?}"
+            );
+            if p[3] > 0 {
+                assert!(
+                    p[0].max(p[1]).max(p[2]) <= 240,
+                    "fresh ember exceeded cap: {p:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn full_drive_portals_never_emit_pure_white() {
+        let shadow = Gray::from_fn(160, 90, |x, y| {
+            if (60..100).contains(&x) && (30..60).contains(&y) {
+                255
+            } else {
+                0
+            }
+        });
+        let none = Gray::new(160, 90);
+        let fields = tests::scan(160, 90, &none, &none, &shadow);
+        let mut portals = ShadowPortals::new(&fields, 4);
+        let mut out = Rgba::default();
+        for i in 0..90 {
+            let d = Drive {
+                intensity: 1.0,
+                audio: 1.0,
+                raw_beat: if i == 10 { 1.0 } else { 0.0 },
+                trigger: if i == 15 { 1.0 } else { 0.0 },
+                t: f64::from(i) / 30.0,
+                dt: 1.0 / 30.0,
+                ..Drive::default()
+            };
+            portals.render(&mut out, &fields, &d);
+            for p in out.data.chunks_exact(4) {
+                assert_ne!(
+                    (p[0], p[1], p[2]),
+                    (255, 255, 255),
+                    "pure white pixel at frame {i}: {p:?}"
+                );
+            }
+        }
+    }
+}

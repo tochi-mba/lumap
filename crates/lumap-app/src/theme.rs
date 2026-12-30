@@ -238,10 +238,12 @@ pub fn visuals() -> egui::Visuals {
     v.widgets.noninteractive.bg_fill = PANEL;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.inactive.bg_fill = RAISED;
+    v.widgets.inactive.bg_fill = Color32::from_rgb(56, 66, 58);
     v.widgets.inactive.weak_bg_fill = RAISED;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    v.slider_trailing_fill = true;
+    v.handle_shape = egui::style::HandleShape::Circle;
     v.widgets.hovered.bg_fill = HOVER;
     v.widgets.hovered.weak_bg_fill = HOVER;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, SIGNAL);

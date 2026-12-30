@@ -83,10 +83,17 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
    measure under a camera pixel, which looks like a still camera, with a correlation under 0.75.
    A dim or plain room scores as low with nothing moved, and a bumped projector there has to be
    put back, so the correlation alone does not refuse it. Two things do: the tiles, asked in the
-   same way, or dots that show that the projector stayed (the still dots above, with no one move
-   that explains the rest) when the fit would move the projector all the same. Only a scan whose photos have too little texture
+   same way (including an unchanged-wall veto: when a candidate camera move of a pixel or more
+   wins three in four tiles, two or more tiles that strongly match the scan in place still veto
+   it, guarding against wide moved objects), or dots that show that the projector stayed (the
+   still dots above, with no one move that explains the rest) when the fit would move the
+   projector all the same, checked at any camera correlation (not only below 0.75). The
+   white-and-black fallback (`realign_from_white_black`) has no guard dots, so it also refuses
+   a projector repair whenever camera correlation is below 0.75. Only a scan whose photos have too little texture
    to measure the camera at all (a bare wall) has the camera taken as still. Only `Repaired` moves anything, always as one undo step called *Put the
    picture back* (`Editor::edit_repair`).
+   The measured camera move and ECC correlation score are logged by `editor/put_back.rs` and
+   reported by `/lab/projector_check` (`ecc_shift_px`, `ecc_score`).
 6. **Only when asked.** `editor/put_back.rs` starts only from a person: *Put it back* on the
    moved-projector bar (whose copy is now "The projector was bumped. Put the picture back?"),
    beside last night's note when its position check found a move, the go-live sheet's
@@ -156,8 +163,13 @@ single drawn rooms. Nothing in the app called it, and no scan kept guard spots.
   slid along the wall moves no dot and is not seen.
 - A moved thing can still win the tiles and be repaired for as a bump: 16 of 986 drawn rooms with
   cabinets 0.4 to 1.6 m wide, nearly all of them over a quarter of the picture (measured in a
-  Python port of the bench, 2026-12-22). A bumped projector in a dim or plain room is refused
-  when noise puts the camera's measure at a camera pixel or more under 0.75.
+  Python port of the bench, 2026-12-22). The unchanged-wall veto in `realign/room_vote.rs` and
+  reading `still_projector` at any correlation address those cases in `realign`; re-running the
+  wide-cabinet sweep remains a follow-up. Outside `realign`, Projector Follow and the drift check
+  call `shift::estimate` (translation NCC), not `shift::ecc_homography`. The only other caller
+  of `shift::ecc_homography` is `lumap-session::scan::rematch::match_camera_grays` (for scan
+  re-matching), which does not yet run a tile vote. A bumped projector in a dim or plain room is
+  refused when noise puts the camera's measure at a camera pixel or more under 0.75.
 - A repair of a show with other unsaved edits is not saved by itself; the person saves when they
   choose, and until then the scan folder holds the scan their saved file goes with. The autosave
   (crash recovery) can still hold moved surfaces beside the old scan until that save.

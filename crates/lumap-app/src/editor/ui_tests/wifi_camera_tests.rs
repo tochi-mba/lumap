@@ -420,6 +420,7 @@ fn a_held_re_test_never_holds_up_a_frame_and_a_second_click_starts_nothing() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     // As if typed here: nothing is asked about it.
     let kind = ed.project.camera.views[0].kind.clone();
@@ -476,4 +477,86 @@ fn a_held_re_test_never_holds_up_a_frame_and_a_second_click_starts_nothing() {
         h.query_by_label("Viidure RTSP 1280x720").is_some()
     }));
     assert_eq!(RETEST_LOOKUPS.load(Ordering::SeqCst), 2);
+}
+
+static LATE_FAIL_PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static LATE_FAIL_RELEASE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn join_times_out_late(
+    _adapter: &str,
+    ssid: &str,
+    _password: Option<&str>,
+) -> Result<String, String> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !LATE_FAIL_RELEASE.load(std::sync::atomic::Ordering::SeqCst)
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    Err(format!(
+        "Windows did not join {ssid}. The password may be wrong, or the camera is too far away."
+    ))
+}
+
+fn count_probe_calls(
+    target: &str,
+    bind: Option<Ipv4Addr>,
+    creds: Option<&CameraCredentials>,
+    on_step: &mut dyn FnMut(&str),
+) -> ProbeReport {
+    LATE_FAIL_PROBES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    probe_viidure_success(target, bind, creds, on_step)
+}
+
+#[test]
+fn late_failing_join_keeps_drawer_password_and_skips_probe() {
+    use std::sync::atomic::Ordering;
+    let _settings = settings_guard();
+    LATE_FAIL_PROBES.store(0, Ordering::SeqCst);
+    LATE_FAIL_RELEASE.store(false, Ordering::SeqCst);
+    let mut h = rig_with_fake_cam();
+    h.state_mut().panels.cameras_ui.wifi.tools = WifiTools {
+        find: find_zc_hotspot,
+        list_adapters: no_adapters,
+        join: join_times_out_late,
+        probe: count_probe_calls,
+        discover_lan: discover_one_onvif,
+        ..WifiTools::default()
+    };
+
+    click(&mut h, "Wi-Fi cameras (Rig)");
+    click(&mut h, "Scan nearby Wi-Fi");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.state().panels.cameras_ui.wifi.found.is_some()
+    }));
+    settle(&mut h);
+
+    click(&mut h, "Join ZC_M11_0123456789ab");
+    h.state_mut().panels.cameras_ui.wifi.join_password = "wrong-pass-123".into();
+    settle(&mut h);
+    click(&mut h, "Connect");
+    assert!(h
+        .query_by_label("Connecting Wi-Fi 2 to ZC_M11_0123456789ab...")
+        .is_some());
+
+    LATE_FAIL_RELEASE.store(true, Ordering::SeqCst);
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.state().panels.cameras_ui.wifi.join_drawer_note.is_some()
+    }));
+    settle(&mut h);
+
+    assert!(h.state().panels.cameras_ui.wifi.confirm.is_some());
+    assert_eq!(
+        h.state().panels.cameras_ui.wifi.join_password,
+        "wrong-pass-123"
+    );
+    assert!(h
+        .query_by_label(
+            "Windows did not join ZC_M11_0123456789ab. The password may be wrong, or the camera is too far away."
+        )
+        .is_some());
+    assert_eq!(LATE_FAIL_PROBES.load(Ordering::SeqCst), 0);
+    assert!(h.state().panels.cameras_ui.wifi.probe_report.is_none());
 }

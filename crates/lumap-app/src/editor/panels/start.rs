@@ -92,6 +92,7 @@ fn step_label(i: usize, progress: [bool; 3]) -> (String, bool) {
 }
 
 /// Draws the start page over the whole window.
+#[allow(clippy::too_many_lines, reason = "top-level start page layout")]
 pub fn start_page(
     ui: &mut egui::Ui,
     ctx: &StartPageCtx<'_>,
@@ -124,6 +125,9 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
+                        if crate::editor::open_fail::card(ui, actions) {
+                            ui.add_space(16.0);
+                        }
                         let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
                         let new_here = recent.is_empty()
                             && settings.last_night.is_none()
@@ -154,8 +158,25 @@ pub fn start_page(
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, state.deleted_room.as_ref(), actions);
                         }
+                        if !cfg!(test) {
+                            let warns = cached_2s(
+                                ui.ctx(),
+                                "lumap-unsaved-warns",
+                                settings.recent.len(),
+                                || {
+                                    let shows =
+                                        crate::autosave::with_autosaves(settings.existing_recent());
+                                    lumap_session::scan::home::unsaved_warnings(
+                                        &lumap_session::scan::home::unsaved_dir(),
+                                        &shows,
+                                        std::time::SystemTime::now(),
+                                    )
+                                },
+                            );
+                            crate::editor::room_ask::unsaved_warnings_card(ui, &warns, actions);
+                        }
                         ui.add_space(16.0);
-                        recent_card(ui, settings, actions);
+                        recent_card(ui, monitors, editor_monitor, settings, actions);
                         ui.add_space(16.0);
                         card(ui, |ui| super::looks::welcome_row(ui, actions));
                         ui.add_space(16.0);
@@ -431,7 +452,15 @@ fn set_up_my_room(
                 );
             }
             ui.end_row();
-            if ui.add(wide("Scan my room")).clicked() {
+            if ui
+                .add(wide("Scan my room"))
+                .on_hover_text(if progress[0] {
+                    "Open Rig and scan your room with the projector and camera."
+                } else {
+                    "Needs a projector first. Add one in Rig before scanning."
+                })
+                .clicked()
+            {
                 actions.quick_scan_room = true;
             }
             needs(
@@ -576,15 +605,34 @@ fn spots_card(
     });
 }
 
-fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
+#[allow(clippy::too_many_lines, reason = "recent shows card layout")]
+fn recent_card(
+    ui: &mut egui::Ui,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
     let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
     if settings.recent.is_empty() {
         return;
     }
+    let has_projector = editor_monitor.map_or(monitors.len() > 1, |here| {
+        monitors.iter().any(|m| m.name != here)
+    });
+    let pending_key = ui.make_persistent_id("lumap-welcome-recent-wall-offer");
     let all_key = ui.make_persistent_id("lumap-welcome-recent-all");
     card(ui, |ui| {
         let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Recent shows");
+        let pending: Option<std::path::PathBuf> =
+            ui.data(|d| d.get_temp(pending_key)).unwrap_or(None);
+        if let Some(offer_path) = pending {
+            if super::output_pill::recent_wall_offer_card(ui, &offer_path, has_projector, actions) {
+                ui.data_mut(|d| d.insert_temp::<Option<std::path::PathBuf>>(pending_key, None));
+            }
+            ui.add_space(6.0);
+        }
         let limit = if show_all { settings.recent.len() } else { 6 };
         let visible_paths = settings
             .recent
@@ -594,50 +642,77 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
             .cloned()
             .collect::<Vec<_>>();
         let previews = recent_preview::load(ui.ctx(), &visible_paths);
-        for p in settings.recent.iter().take(limit) {
-            let name = p.file_name().map_or_else(
-                || p.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
+        let limited: Vec<std::path::PathBuf> =
+            settings.recent.iter().take(limit).cloned().collect();
+        let groups = cached_2s(
+            ui.ctx(),
+            "lumap-welcome-room-groups",
+            limited.clone(),
+            || crate::editor::room_ask::group_recent_by_room(&limited, None),
+        );
+        for (group_title, paths) in &groups {
+            ui.label(
+                RichText::new(group_title)
+                    .small()
+                    .strong()
+                    .color(crate::theme::TOKENS.muted),
             );
-            let exists = recent.contains(p);
-            ui.horizontal_wrapped(|ui| {
-                if exists {
-                    recent_preview::paint(ui, previews.get(p));
-                    if ui
-                        .button(&name)
-                        .on_hover_text(p.display().to_string())
-                        .clicked()
-                    {
-                        actions.open_path = Some(p.clone());
+            for p in paths {
+                let name = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                let exists = recent.contains(p);
+                ui.horizontal_wrapped(|ui| {
+                    if exists {
+                        recent_preview::paint(ui, previews.get(p));
+                        if ui
+                            .button(&name)
+                            .on_hover_text(p.display().to_string())
+                            .clicked()
+                        {
+                            if super::output_pill::recent_wall_dismissed(ui.ctx(), p) {
+                                actions.open_path = Some(p.clone());
+                            } else {
+                                ui.data_mut(|d| d.insert_temp(pending_key, Some(p.clone())));
+                            }
+                        }
+                    } else {
+                        ui.label(RichText::new(&name).color(crate::theme::WARNING))
+                            .on_hover_text(p.display().to_string());
+                        if ui
+                            .small_button("Find show")
+                            .on_hover_text("Open the show from its new location")
+                            .clicked()
+                        {
+                            actions.open = true;
+                        }
                     }
-                } else {
-                    ui.label(RichText::new(&name).color(crate::theme::WARNING))
-                        .on_hover_text(p.display().to_string());
-                    if ui
-                        .small_button("Find show")
-                        .on_hover_text("Open the show from its new location")
-                        .clicked()
-                    {
-                        actions.open = true;
+                    if crate::editor::open_fail::failed_recently(ui.ctx(), p) {
+                        ui.label(
+                            RichText::new(crate::editor::open_fail::RECENT_FAILED_MARKER)
+                                .small()
+                                .color(crate::theme::TOKENS.muted),
+                        );
                     }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let del = ui
-                        .small_button("Hide")
-                        .on_hover_text(format!("Take {name} off this list. The file stays."));
-                    let lbl = format!("Hide {name} from recent shows");
-                    del.widget_info(move || {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let del = ui
+                            .small_button("Hide")
+                            .on_hover_text(format!("Take {name} off this list. The file stays."));
+                        let lbl = format!("Hide {name} from recent shows");
+                        del.widget_info(move || {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                        });
+                        if del.clicked() {
+                            actions.remove_recent = Some(p.clone());
+                        }
                     });
-                    if del.clicked() {
-                        actions.remove_recent = Some(p.clone());
-                    }
                 });
-            });
-            if let Some(dir) = p.parent() {
-                let location = dir.display().to_string();
-                ui.add(egui::Label::new(RichText::new(&location).weak().small()).truncate())
-                    .on_hover_text(location);
+                if let Some(dir) = p.parent() {
+                    let location = dir.display().to_string();
+                    ui.add(egui::Label::new(RichText::new(&location).weak().small()).truncate())
+                        .on_hover_text(location);
+                }
             }
         }
         if settings.recent.len() > 6
@@ -729,7 +804,7 @@ fn continue_last_night_card(
     let dismiss_key = egui::Id::NULL.with("lumap-welcome-dismiss-ln");
     let err_key = egui::Id::NULL.with("lumap-welcome-dismiss-ln-err");
     if let Some(last) = last {
-        if ui.data(|d| d.get_temp::<u64>(dismiss_key)) == Some(last.saved_at_unix) {
+        if dismissed_last_night(ui, dismiss_key) == Some(last.saved_at_unix) {
             return false;
         }
         render_last_night_card(ui, &last, ctx, dismiss_key, actions);
@@ -803,49 +878,7 @@ fn render_last_night_card(
         let why_not = format!(
             "Cannot find {show} where it was saved. Use Locate show… or {START_FRESH_INSTEAD}."
         );
-        ui.horizontal_wrapped(|ui| {
-            let btn = crate::theme::primary_button_enabled(
-                ui,
-                file_ok,
-                CONTINUE_LAST_NIGHT_BUTTON,
-                &why_not,
-            );
-            btn.widget_info(move || {
-                egui::WidgetInfo::labeled(egui::Role::Button, file_ok, CONTINUE_LAST_NIGHT_BUTTON)
-            });
-            if btn
-                .on_hover_text(format!(
-                    "Open {show} and restore connected projector windows"
-                ))
-                .clicked()
-                && file_ok
-            {
-                // The windows open, and last night comes back, once the show has opened:
-                // after the unsaved-changes question when one is asked (`last_night.rs`).
-                if let Some(path) = &last.path {
-                    actions.open_path = Some(path.clone());
-                    actions.continue_last_night = true;
-                }
-            }
-            if !file_ok
-                && ui
-                    .add(egui::Button::new("Locate show…").min_size(egui::vec2(0.0, 26.0)))
-                    .clicked()
-            {
-                actions.open = true;
-            }
-            let fresh = ui
-                .add(egui::Button::new(START_FRESH_INSTEAD).min_size(egui::vec2(0.0, 26.0)))
-                .on_hover_text(
-                    "Hide this reminder and start fresh. Your show file stays where it is.",
-                );
-            fresh.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, START_FRESH_INSTEAD)
-            });
-            if fresh.clicked() {
-                ui.data_mut(|d| d.insert_temp(dismiss_key, last.saved_at_unix));
-            }
-        });
+        last_night_buttons(ui, last, &show, file_ok, &why_not, dismiss_key, actions);
         if !file_ok {
             ui.add_space(4.0);
             ui.add(
@@ -854,6 +887,109 @@ fn render_last_night_card(
             );
         }
     });
+}
+
+fn last_night_buttons(
+    ui: &mut egui::Ui,
+    last: &crate::recover::LastNight,
+    show: &str,
+    file_ok: bool,
+    why_not: &str,
+    dismiss_key: egui::Id,
+    actions: &mut Actions,
+) {
+    ui.horizontal_wrapped(|ui| {
+        let btn =
+            crate::theme::primary_button_enabled(ui, file_ok, CONTINUE_LAST_NIGHT_BUTTON, why_not);
+        btn.widget_info(move || {
+            egui::WidgetInfo::labeled(egui::Role::Button, file_ok, CONTINUE_LAST_NIGHT_BUTTON)
+        });
+        if btn
+            .on_hover_text(format!(
+                "Open {show} and restore connected projector windows"
+            ))
+            .clicked()
+            && file_ok
+        {
+            // The windows open, and last night comes back, once the show has opened:
+            // after the unsaved-changes question when one is asked (`last_night.rs`).
+            if let Some(path) = &last.path {
+                actions.open_path = Some(path.clone());
+                actions.continue_last_night = true;
+            }
+        }
+        if !file_ok
+            && ui
+                .add(egui::Button::new("Locate show…").min_size(egui::vec2(0.0, 26.0)))
+                .clicked()
+        {
+            actions.open = true;
+        }
+        let fresh = ui
+            .add(egui::Button::new(START_FRESH_INSTEAD).min_size(egui::vec2(0.0, 26.0)))
+            .on_hover_text("Hide this reminder and start fresh. Your show file stays where it is.");
+        fresh.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, START_FRESH_INSTEAD)
+        });
+        if fresh.clicked() {
+            persist_dismissed_last_night(ui, dismiss_key, last.saved_at_unix);
+        }
+    });
+}
+
+/// Where the dismissed "Continue last night" timestamp is stored across restarts.
+fn dismissed_path() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    crate::settings::settings_path()
+        .and_then(|p| p.parent().map(|d| d.join("last-night-dismissed.txt")))
+}
+
+/// Reads a dismissed `saved_at_unix` timestamp from `path`.
+fn read_dismissed_at(path: &std::path::Path) -> Option<u64> {
+    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+/// Atomically writes a dismissed `saved_at_unix` timestamp to `path`.
+fn write_dismissed_at(path: &std::path::Path, saved_at_unix: u64) -> std::io::Result<()> {
+    lumap_session::settings::write_whole(path, &saved_at_unix.to_string())
+        .map_err(std::io::Error::other)
+}
+
+/// Cached read of the persisted dismissal timestamp (touches disk once per context).
+fn dismissed_last_night(ui: &egui::Ui, key: egui::Id) -> Option<u64> {
+    if let Some(cached) = ui.data(|d| d.get_temp::<Option<u64>>(key)) {
+        return cached;
+    }
+    let val = dismissed_path().as_deref().and_then(read_dismissed_at);
+    ui.data_mut(|d| d.insert_temp(key, val));
+    val
+}
+
+/// Remembers that the user chose "Start fresh instead" both now and after a restart.
+fn persist_dismissed_last_night(ui: &egui::Ui, key: egui::Id, saved_at_unix: u64) {
+    ui.data_mut(|d| d.insert_temp(key, Some(saved_at_unix)));
+    if let Some(path) = dismissed_path() {
+        let _ = write_dismissed_at(&path, saved_at_unix);
+    }
+}
+
+#[cfg(test)]
+mod persist_dismiss_tests {
+    use super::{read_dismissed_at, write_dismissed_at};
+
+    #[test]
+    fn start_fresh_dismissal_round_trips_across_restart() {
+        let dir = tempfile::tempdir().ok();
+        let Some(dir) = dir else {
+            panic!("tempdir");
+        };
+        let file = dir.path().join("last-night-dismissed.txt");
+        assert_eq!(read_dismissed_at(&file), None);
+        assert!(write_dismissed_at(&file, 1_750_000_123).is_ok());
+        assert_eq!(read_dismissed_at(&file), Some(1_750_000_123));
+    }
 }
 
 #[cfg(test)]

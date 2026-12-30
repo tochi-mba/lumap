@@ -250,25 +250,35 @@ fn question(
 ) -> Option<WindowAnswer> {
     let mut answer = None;
     let phone = capital(&short(&q.phone));
+    let vp = ctx.content_rect();
+    let max_w = (vp.width() - 32.0).clamp(200.0, 440.0);
+    let max_scroll_h = (vp.height() - 180.0).clamp(100.0, 360.0);
     egui::Window::new("A phone asks")
         .id(egui::Id::unique("lumap-window-question"))
         .anchor(egui::Align2::CENTER_TOP, [0.0, 72.0])
         .collapsible(false)
         .resizable(false)
+        .max_width(max_w)
         .show(ctx, |ui| {
-            ui.set_max_width(440.0);
-            if q.about == AskedAbout::Page {
-                let asks = format!("{phone} wants to open this web page on the wall:");
-                ui.label(RichText::new(asks).strong());
-                site(ui, &q.what);
-            } else {
-                let asks = format!("{phone} wants to use the window {}.", short(&q.what));
-                ui.label(RichText::new(asks).strong());
-            }
-            ui.label(meaning(q));
-            if q.about == AskedAbout::Page {
-                ui.label(RichText::new(PAGE_CAN).weak().small());
-            }
+            ui.set_max_width(max_w);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-phone-asks-scroll")
+                .auto_shrink([false, true])
+                .max_height(max_scroll_h)
+                .show(ui, |ui| {
+                    if q.about == AskedAbout::Page {
+                        let asks = format!("{phone} wants to open this web page on the wall:");
+                        ui.label(RichText::new(asks).strong());
+                        site(ui, &q.what);
+                    } else {
+                        let asks = format!("{phone} wants to use the window {}.", short(&q.what));
+                        ui.label(RichText::new(asks).strong());
+                    }
+                    ui.label(meaning(q));
+                    if q.about == AskedAbout::Page {
+                        ui.label(RichText::new(PAGE_CAN).weak().small());
+                    }
+                });
             ui.add_space(6.0);
             // A button of this question is not the same button in the next one.
             ui.push_id(q.serial, |ui| {
@@ -327,13 +337,15 @@ fn page_window(ctx: &egui::Context, editor: &mut Editor) {
     if opening.is_none() && failed.is_none() {
         return;
     }
+    let max_w = (ctx.content_rect().width() - 32.0).clamp(200.0, 420.0);
     egui::Window::new("Web page on the wall")
         .id(egui::Id::unique("lumap-web-page-opening"))
         .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -72.0])
         .collapsible(false)
         .resizable(false)
+        .max_width(max_w)
         .show(ctx, |ui| {
-            ui.set_max_width(420.0);
+            ui.set_max_width(max_w);
             if let Some(site) = opening {
                 ui.horizontal(|ui| {
                     ui.spinner();

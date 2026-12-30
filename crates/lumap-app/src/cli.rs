@@ -4,6 +4,11 @@
 
 use anyhow::{bail, Context};
 use clap::Args;
+use lumap_core::cli_speech::{
+    format_validation_report, resolve_render_target, CliDiagnostic, DiagnosticLevel, RenderTarget,
+};
+use lumap_core::cues::{part_of, start_times};
+use lumap_core::params::{ParamAddress, ParamPatch};
 use lumap_core::private_parts::PrivateParts;
 use lumap_core::project::widget::repair_widget_sources;
 use lumap_core::project::{demo_project, Project, ProjectError, SourceKind};
@@ -48,6 +53,12 @@ pub struct RenderArgs {
     /// Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move.
     #[arg(long)]
     pub ambient: bool,
+    /// Render the show at this cue (1-based number, cue id, or name). Example: `--cue 3`.
+    #[arg(long)]
+    pub cue: Option<String>,
+    /// Render the show at this time in seconds. Example: `--at 12.5`.
+    #[arg(long)]
+    pub at: Option<f64>,
 }
 
 /// Parses `1920x1080`.
@@ -78,56 +89,13 @@ fn load_repaired(path: &Path) -> anyhow::Result<(Project, Vec<String>)> {
     Project::load_repaired(path).with_context(|| format!("loading {}", path.display()))
 }
 
-/// Where in `text` the reader stopped, as a line and a column, both from 1. A byte order mark
-/// that Windows programs put first is not a letter.
-fn place(text: &str, why: &toml::de::Error) -> Option<(usize, usize)> {
-    let before = text.get(..why.span()?.start)?;
-    let before = before.trim_start_matches('\u{feff}');
-    let line = before.matches('\n').count() + 1;
-    let column = before.chars().rev().take_while(|c| *c != '\n').count() + 1;
-    Some((line, column))
-}
-
-/// `words` without the value they quote, which can be a token: what kind of value it is, what
-/// was wanted and the name of the field stay.
-fn without_value(words: &str) -> String {
-    let words = words.trim_end();
-    let (said, field) = words
-        .rsplit_once("\nin `")
-        .map_or((words, String::new()), |(said, field)| {
-            (said, format!(", in `{field}"))
-        });
-    // The name of a field that is not there is lumap's own word.
-    if said.starts_with("missing field `") {
-        return format!("{said}{field}");
-    }
-    let quotes_first = said.starts_with("invalid ") || said.starts_with("unknown ");
-    let (found, wanted) = said
-        .rsplit_once(", expected ")
-        .filter(|_| quotes_first)
-        .map_or((said, String::new()), |(found, wanted)| {
-            (found, format!(", expected {wanted}"))
-        });
-    let quote = ['"', '`'];
-    let found = match (found.find(quote), found.rfind(quote)) {
-        (Some(from), Some(to)) => format!("{}{}", found[..from].trim_end(), &found[to + 1..]),
-        _ => found.to_string(),
-    };
-    format!("{found}{wanted}{field}")
-}
-
-/// Why the show `path` cannot be read, as `file:line:column: reason`. `text` is what it holds
-/// and `words` what opening it said. Neither the line nor the value is quoted: either may hold
-/// a token.
-fn unreadable(path: &Path, text: &str, words: &str) -> String {
+/// Splits a parse or value error on `path` into `(location, safe_reason)` without quoting the
+/// source line or any value that may hold a token.
+fn unreadable_parts(text: &str, words: &str) -> (Option<(usize, usize)>, String) {
+    use lumap_core::private_parts::{toml_place, toml_without_value};
     let text = repair_widget_sources(text);
-    let (at, reason) = match toml::from_str::<toml::Table>(&text) {
-        // The reader's own reasons quote only signs it wanted, but a number too long for it
-        // is quoted whole.
-        Err(why) if why.message().starts_with("invalid type: ") => {
-            (place(&text, &why), without_value(why.message()))
-        }
-        Err(why) => (place(&text, &why), why.message().to_string()),
+    match toml::from_str::<toml::Table>(&text) {
+        Err(why) => (toml_place(&text, &why), toml_without_value(why.message())),
         // It is TOML, but a value in it is not one a show can have. Opening reads a table, which
         // has lost its places, so the text is read again, and its place counts only when both
         // give the same reason for the same field. The oldest files (schema 0) had other fields,
@@ -139,56 +107,94 @@ fn unreadable(path: &Path, text: &str, words: &str) -> String {
                 .is_some_and(|version| version > 0);
             let again = toml::from_str::<Project>(&text).err();
             let at = again.filter(|_| same_fields).and_then(|mut why| {
-                why.set_input(None); // so its words are the reason and the field, no picture
-                if why.to_string() == words {
-                    place(&text, &why)
+                why.set_input(None);
+                let safe = toml_without_value(&why.to_string());
+                if safe == words || why.to_string() == words {
+                    toml_place(&text, &why)
                 } else {
                     None
                 }
             });
-            (at, without_value(words))
+            (at, toml_without_value(words))
         }
-    };
-    match at {
-        Some((line, column)) => format!("{}:{line}:{column}: {reason}", path.display()),
-        None => format!("{}: {reason}", path.display()),
     }
 }
 
 /// `lumap validate`. What opening puts right (a number past its range, an id of yours under
 /// the made show's prefix) is printed as a warning: the editor opens such a file and says the
 /// same, so it does not fail validation on its own.
-pub fn validate(path: &Path) -> anyhow::Result<ExitCode> {
+pub fn validate(path: &Path, as_json: bool) -> anyhow::Result<ExitCode> {
     let loading = || format!("loading {}", path.display());
     let text = std::fs::read_to_string(path).with_context(loading)?;
+    let file_str = path.display().to_string();
     let (project, mut repaired) = match Project::from_toml_repaired(&text) {
-        Err(ProjectError::Parse(words)) => bail!("{}", unreadable(path, &text, &words)),
+        Err(ProjectError::Parse(words)) => {
+            let (at, reason) = unreadable_parts(&text, &words);
+            let diag = CliDiagnostic {
+                file: file_str,
+                line: at.and_then(|(l, _)| u32::try_from(l).ok()),
+                column: at.and_then(|(_, c)| u32::try_from(c).ok()),
+                level: DiagnosticLevel::Error,
+                message: reason,
+            };
+            if as_json {
+                let (out, code) = format_validation_report(&[diag], true);
+                println!("{out}");
+                return Ok(ExitCode::from(code));
+            }
+            bail!("{}", diag.format_text_line());
+        }
         opened => opened.with_context(loading)?,
     };
     repaired.extend(files_elsewhere(&project));
-    let file = path.display();
-    for sentence in &repaired {
-        println!("{file}: warning: {sentence}");
-    }
+    let mut diags: Vec<CliDiagnostic> = repaired
+        .iter()
+        .map(|sentence| CliDiagnostic {
+            file: file_str.clone(),
+            line: None,
+            column: None,
+            level: DiagnosticLevel::Warning,
+            message: sentence.clone(),
+        })
+        .collect();
     let issues = project.validate();
     for issue in &issues {
-        println!("{file}: {issue}");
+        diags.push(CliDiagnostic {
+            file: file_str.clone(),
+            line: None,
+            column: None,
+            level: if issue.error {
+                DiagnosticLevel::Error
+            } else {
+                DiagnosticLevel::Warning
+            },
+            message: issue.message.clone(),
+        });
     }
-    let errors = issues.iter().filter(|i| i.error).count();
-    println!(
-        "{}: {sources}, {outputs}, {surfaces}; {errors}, {warnings}",
-        path.display(),
-        sources = count(project.sources.len(), "source"),
-        outputs = count(project.outputs.len(), "output"),
-        surfaces = count(project.surfaces.len(), "surface"),
-        errors = count(errors, "error"),
-        warnings = count(issues.len() - errors + repaired.len(), "warning")
-    );
-    Ok(if errors == 0 {
-        ExitCode::SUCCESS
+    let exit_code = if as_json {
+        let (report, exit_code) = format_validation_report(&diags, true);
+        if !report.is_empty() {
+            println!("{report}");
+        }
+        exit_code
     } else {
-        ExitCode::from(1)
-    })
+        for diag in &diags {
+            let level = diag.level.as_str();
+            let msg = lumap_core::cli_speech::sanitize_terminal_text(&diag.message, false);
+            println!("{}: {level}: {msg}", diag.file);
+        }
+        let errors = issues.iter().filter(|i| i.error).count();
+        println!(
+            "{file_str}: {sources}, {outputs}, {surfaces}; {errors}, {warnings}",
+            sources = count(project.sources.len(), "source"),
+            outputs = count(project.outputs.len(), "output"),
+            surfaces = count(project.surfaces.len(), "surface"),
+            errors = count(errors, "error"),
+            warnings = count(issues.len() - errors + repaired.len(), "warning")
+        );
+        u8::from(errors > 0)
+    };
+    Ok(ExitCode::from(exit_code))
 }
 
 /// A sentence for each file `project` names that lumap will not open, because it is on another
@@ -450,6 +456,26 @@ fn wait_for_widget_files(sources: &mut SourceSet) {
     }
 }
 
+/// Applies the look left by prior cues in the same part (matching `put_cues_at` in `lumap-session`)
+/// followed by the cue at `index`, so `lumap render --cue` and `--at` draw that state.
+fn apply_cue_for_render(project: &mut Project, index: usize) {
+    let before = index.checked_sub(1);
+    let part = before.and_then(|i| part_of(&project.cues, i));
+    let start = part.or(before).unwrap_or(index);
+    let patches: Vec<ParamPatch> = project.cues[start..=index]
+        .iter()
+        .flat_map(|cue| cue.values.clone())
+        .filter_map(|(addr, value)| {
+            ParamAddress::parse(&addr)
+                .ok()
+                .map(|address| ParamPatch { address, value })
+        })
+        .collect();
+    for patch in patches {
+        let _ = project.apply_patch(&patch);
+    }
+}
+
 /// `lumap render` of a loaded project whose relative paths start at `base_dir`.
 fn render_project(
     mut project: Project,
@@ -462,11 +488,24 @@ fn render_project(
         }
         bail!("project has errors; run `lumap validate`");
     }
-    if args.ambient {
-        if !project.ambient_drawable() {
-            bail!("the ambient scene has nothing to show: no piece on a surface that exists");
+    let target = resolve_render_target(&project.cues, args.cue.as_deref(), args.at, args.ambient)
+        .map_err(anyhow::Error::msg)?;
+    match target {
+        RenderTarget::Ambient => {
+            if !project.ambient_drawable() {
+                bail!("the ambient scene has nothing to show: no piece on a surface that exists");
+            }
+            project = project.with_ambient(1.0);
         }
-        project = project.with_ambient(1.0);
+        RenderTarget::CueIndex(index) => apply_cue_for_render(&mut project, index),
+        RenderTarget::AtSeconds(secs) => {
+            let times = start_times(&project.cues);
+            if !project.cues.is_empty() {
+                let index = times.iter().rposition(|start| *start <= secs).unwrap_or(0);
+                apply_cue_for_render(&mut project, index);
+            }
+        }
+        RenderTarget::ShowStart => {}
     }
     let (mut sources, errors) = SourceSet::open(&project, base_dir);
     for e in &errors {
@@ -762,6 +801,11 @@ pub fn export_stage(
 
 pub use crate::cli_assistant::{assistant, AssistantArgs};
 
+#[cfg(test)]
+#[path = "cli_mcp_tests.rs"]
+#[allow(clippy::unwrap_used)]
+mod cli_mcp_tests;
+
 /// `lumap mcp-companion`: bridges stdio MCP JSON-RPC 2.0 to a running lumap Remote HTTP server.
 ///
 /// `profile` picks the tools: `companion` (default), `show` or `studio`.
@@ -876,7 +920,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sent.lumap.toml");
         project.save(&path).unwrap();
-        let ended = validate(&path).unwrap();
+        let ended = validate(&path, false).unwrap();
         assert_eq!(format!("{ended:?}"), format!("{:?}", ExitCode::SUCCESS));
         // Nor do the pictures made for a game engine from it need them.
         export_stage(&path, &dir.path().join("kit"), false, false).unwrap();
@@ -906,6 +950,8 @@ mod tests {
             project: dir.path().join("show.lumap.toml"),
             outputs: vec![output],
             out: Some(out.clone()),
+            at: None,
+            cue: None,
             size: Some((320, 180)),
             software: true,
             ambient: false,

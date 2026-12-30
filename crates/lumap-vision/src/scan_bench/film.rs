@@ -58,6 +58,10 @@ pub struct Film<'a> {
     meter: [f64; 2],
     /// How much brighter than at rest the last photo's levels were.
     swing: f64,
+    /// Previous grey frame pixels (for video-stream compression ghosts and frozen frames).
+    prev_grey: Option<Vec<u8>>,
+    /// Previous colour frame pixels (for video-stream compression ghosts and frozen frames).
+    prev_color: Option<Rgba>,
 }
 
 impl<'a> Film<'a> {
@@ -74,6 +78,8 @@ impl<'a> Film<'a> {
             exposure: 1.0,
             meter: [0.0, 1.0],
             swing: 1.0,
+            prev_grey: None,
+            prev_color: None,
         };
         film.look();
         if real.bounce > 0.0 {
@@ -256,30 +262,122 @@ impl<'a> Film<'a> {
         out
     }
 
+    /// True when deterministic frame-freeze triggers for photo `number`.
+    fn frozen(&self, number: u64) -> bool {
+        if self.real.freeze <= 0.0 {
+            return false;
+        }
+        let mut rng = Rng::new(
+            self.real.camera.seed ^ number.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0xf02e_0001,
+        );
+        rng.unit() < self.real.freeze
+    }
+
+    /// Subpixel `(dx, dy)` picture slide for photo `number` (triangle wave, no `sin`/`exp`).
+    fn slide_at(&self, number: u64) -> (f64, f64) {
+        if self.real.slide <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let phase = (number as f64 * 0.17).rem_euclid(2.0);
+        let tri = if phase < 1.0 { phase } else { 2.0 - phase };
+        (self.real.slide * tri, self.real.slide * 0.4 * tri)
+    }
+
     /// Photo `number` of the scan, in grey, with the projector showing `frame`.
     pub fn grey(&mut self, frame: &PatternFrame, number: u64) -> Gray {
-        let light = self.light(&self.beam(frame), luma);
+        let (w, h) = self.room.camera.size;
+        if self.frozen(number) {
+            if let Some(prev) = &self.prev_grey {
+                return Gray {
+                    width: w,
+                    height: h,
+                    data: prev.clone(),
+                };
+            }
+        }
+        let (dx, dy) = self.slide_at(number);
+        let mut light = self.light(&self.beam(frame), luma);
+        if dx.abs() > 1e-12 || dy.abs() > 1e-12 {
+            let wide = self.room.camera.view()[2] as usize;
+            light = shift_plane(
+                &Plane {
+                    width: wide,
+                    data: light,
+                },
+                dx,
+                dy,
+            );
+        }
         let gain = self.expose(mean(&light), number);
-        let mut photo = self.framed(self.develop(&light, gain, number, 3));
+        let mut levels = self.develop(&light, gain, number, 3);
+        let [_, _, wide, high] = self.room.camera.view();
+        if self.real.sharpen > 0.0 {
+            sharpen_u8(&mut levels, wide as usize, high as usize, self.real.sharpen);
+        }
+        let mut photo = self.framed(levels);
         if self.real.stamp {
             stamp::draw(self.room.camera.size, number, |i, v| photo.data[i] = v);
         }
         if let Some(quality) = self.real.jpeg {
             jpeg::grey(&mut photo.data, photo.width as usize, quality);
         }
+        if self.real.ghost > 0 {
+            if let Some(prev) = &self.prev_grey {
+                ghost_grey(
+                    &mut photo.data,
+                    prev,
+                    w as usize,
+                    h as usize,
+                    self.real.ghost,
+                );
+            }
+        }
+        self.prev_grey = Some(photo.data.clone());
         photo
     }
 
     /// Photo `number` of the scan, in colour.
     pub fn color(&mut self, frame: &PatternFrame, number: u64) -> Rgba {
-        let beam = self.beam(frame);
-        let gain = self.expose(mean(&self.light(&beam, luma)), number);
         let (w, h) = self.room.camera.size;
+        if self.frozen(number) {
+            if let Some(prev) = &self.prev_color {
+                return prev.clone();
+            }
+        }
+        let (dx, dy) = self.slide_at(number);
+        let [_, _, wide, high] = self.room.camera.view();
+        let beam = self.beam(frame);
+        let mut meter_light = self.light(&beam, luma);
+        if dx.abs() > 1e-12 || dy.abs() > 1e-12 {
+            meter_light = shift_plane(
+                &Plane {
+                    width: wide as usize,
+                    data: meter_light,
+                },
+                dx,
+                dy,
+            );
+        }
+        let gain = self.expose(mean(&meter_light), number);
         let mut photo = Rgba::new(w, h);
         photo.data.fill(255);
         for c in 0..3 {
-            let light = self.light(&beam, |p| p[c]);
-            let levels = self.framed(self.develop(&light, gain, number, c as u64));
+            let mut light = self.light(&beam, |p| p[c]);
+            if dx.abs() > 1e-12 || dy.abs() > 1e-12 {
+                light = shift_plane(
+                    &Plane {
+                        width: wide as usize,
+                        data: light,
+                    },
+                    dx,
+                    dy,
+                );
+            }
+            let mut chan = self.develop(&light, gain, number, c as u64);
+            if self.real.sharpen > 0.0 {
+                sharpen_u8(&mut chan, wide as usize, high as usize, self.real.sharpen);
+            }
+            let levels = self.framed(chan);
             for (px, v) in photo.data.chunks_exact_mut(4).zip(levels.data) {
                 px[c] = v;
             }
@@ -290,6 +388,19 @@ impl<'a> Film<'a> {
         if let Some(quality) = self.real.jpeg {
             jpeg::color(&mut photo, quality);
         }
+        if self.real.ghost > 0 {
+            if let Some(prev) = &self.prev_color {
+                ghost_rgba(
+                    &mut photo.data,
+                    &prev.data,
+                    w as usize,
+                    h as usize,
+                    self.real.ghost,
+                );
+            }
+        }
+        self.prev_grey = Some(Gray::from_rgba(&photo).data);
+        self.prev_color = Some(photo.clone());
         photo
     }
 }
@@ -361,4 +472,103 @@ pub(super) fn glow(picture: &mut Plane, share: f64) {
 
 fn mean(light: &[f32]) -> f64 {
     light.iter().map(|&v| f64::from(v)).sum::<f64>() / light.len().max(1) as f64
+}
+
+/// Bilinearly shifts `plane` so content moves by `(dx, dy)` pixels.
+fn shift_plane(plane: &Plane, dx: f64, dy: f64) -> Vec<f32> {
+    let w = plane.width;
+    let h = plane.data.len() / w.max(1);
+    let (dx, dy) = (dx as f32, dy as f32);
+    let mut out = Vec::with_capacity(plane.data.len());
+    for y in 0..h {
+        for x in 0..w {
+            out.push(plane.at([x as f32 + 0.5 - dx, y as f32 + 0.5 - dy]));
+        }
+    }
+    out
+}
+
+/// 4-neighbour unsharp mask on a grey plane, clipped to `0..=255`.
+pub(super) fn sharpen_u8(data: &mut [u8], w: usize, h: usize, amount: f64) {
+    if amount <= 0.0 || w < 3 || h < 3 || data.len() != w * h {
+        return;
+    }
+    let src = data.to_vec();
+    for y in 1..h - 1 {
+        let row = y * w;
+        for x in 1..w - 1 {
+            let i = row + x;
+            let c = f64::from(src[i]);
+            let avg = 0.25
+                * (f64::from(src[i - 1])
+                    + f64::from(src[i + 1])
+                    + f64::from(src[i - w])
+                    + f64::from(src[i + w]));
+            let v = (c + amount * (c - avg)).clamp(0.0, 255.0).round();
+            data[i] = v as u8;
+        }
+    }
+}
+
+/// Holds 8x8 blocks from `prev` wherever the mean absolute difference is at most `threshold`.
+pub(super) fn ghost_grey(cur: &mut [u8], prev: &[u8], w: usize, h: usize, threshold: u8) {
+    if threshold == 0 || cur.len() != w * h || prev.len() != w * h {
+        return;
+    }
+    let limit = u64::from(threshold);
+    for by in (0..h).step_by(8) {
+        let y_end = (by + 8).min(h);
+        for bx in (0..w).step_by(8) {
+            let x_end = (bx + 8).min(w);
+            let mut diff = 0u64;
+            let mut count = 0u64;
+            for y in by..y_end {
+                let row = y * w;
+                for x in bx..x_end {
+                    diff += u64::from(cur[row + x].abs_diff(prev[row + x]));
+                    count += 1;
+                }
+            }
+            if diff <= limit * count {
+                for y in by..y_end {
+                    let row = y * w;
+                    cur[row + bx..row + x_end].copy_from_slice(&prev[row + bx..row + x_end]);
+                }
+            }
+        }
+    }
+}
+
+/// Holds 8x8 RGB blocks from `prev` wherever the mean absolute difference is at most `threshold`.
+pub(super) fn ghost_rgba(cur: &mut [u8], prev: &[u8], w: usize, h: usize, threshold: u8) {
+    if threshold == 0 || cur.len() != w * h * 4 || prev.len() != w * h * 4 {
+        return;
+    }
+    let limit = u64::from(threshold);
+    for by in (0..h).step_by(8) {
+        let y_end = (by + 8).min(h);
+        for bx in (0..w).step_by(8) {
+            let x_end = (bx + 8).min(w);
+            let mut diff = 0u64;
+            let mut count = 0u64;
+            for y in by..y_end {
+                let row = y * w;
+                for x in bx..x_end {
+                    let idx = (row + x) * 4;
+                    for c in 0..3 {
+                        diff += u64::from(cur[idx + c].abs_diff(prev[idx + c]));
+                        count += 1;
+                    }
+                }
+            }
+            if diff <= limit * count {
+                for y in by..y_end {
+                    let row = y * w;
+                    let start = (row + bx) * 4;
+                    let end = (row + x_end) * 4;
+                    cur[start..end].copy_from_slice(&prev[start..end]);
+                }
+            }
+        }
+    }
 }

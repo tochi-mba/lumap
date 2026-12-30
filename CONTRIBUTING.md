@@ -6,11 +6,25 @@
 cargo xtask ci
 ```
 
-That is the CI gate, run locally: `cargo fmt --check`, `cargo clippy --all-targets
---all-features -D warnings`, `cargo doc` with warnings denied, `cargo deny check`, every test,
-and the coverage floors (85 % of lines across the workspace, 95 % in `lumap-core`). CI runs the
-same on Linux (with a software Vulkan driver, so the GPU tests are mandatory there) and on
-Windows.
+That is the CI gate, run locally: file-length check, em-dash check, `check-platforms`,
+`check-docs`, `check-site-docs`, `check-shelf`, `check-platforms-isolation`, `check-prints`,
+`check-secrets`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets
+--all-features -- -D warnings`, `cargo doc` with warnings denied, the website/to-do/lab/remote
+script checks, `cargo deny check` (when installed), every test (nextest + doctests when
+installed, else `cargo test`), and the coverage floors (`cargo-llvm-cov`, when installed:
+85 % of lines and regions across the workspace, and per-crate line floors in
+`xtask/src/coverage.rs`, including 75 % in `lumap-core`). CI runs on Linux (with a software
+Vulkan driver, so the GPU tests are mandatory there), Windows, and macOS (branches named
+`todos/**` run Linux only).
+
+Trial branches named `todos/...` normally run only the Linux test job (plus lint, the site,
+and licences). To prove a change on Linux, Windows, and macOS before it lands, either:
+
+- push it to a branch named `todos/all/<name>` (which runs all three OS test jobs automatically), or
+- start **Actions > Build lumap > Run workflow** on the branch, choose **systems: `all`**, and
+  leave **release_version** empty.
+
+Publishing stays locked to `workflow_dispatch` on `main` with a non-empty `release_version`.
 
 ## Tests
 
@@ -43,7 +57,7 @@ Windows.
   one line.
 - No source file over 1000 lines (`cargo xtask file-lengths` enforces it). Split by concern
   into a module directory, as `editor/state/` and `lumap-core/src/project/` are.
-- No `unsafe` outside a future native Spout module.
+- `#![forbid(unsafe_code)]` everywhere, including the Spout receiver (`spout2`'s DirectX CPU path is safe to call).
 - Public items are documented. Doc comments say what and why, not how.
 - Docs: read [docs/STYLE.md](docs/STYLE.md) before writing or changing a page in `docs/`, the README or the site; `cargo xtask check-docs` checks counts, labels, shortcuts and the word list.
 - Commits: `lumap: <imperative summary>`, body explains the why. Keep `CHANGELOG.md` current

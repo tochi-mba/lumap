@@ -4,11 +4,11 @@
 
 use super::scan::{self, Kind, Phase, ScanSession};
 use super::vision::{ShadowInput, Vision};
-use super::{panels, Editor, LumapApp};
+use super::{panels, LumapApp};
 use eframe::egui;
 use lumap_core::cammap::{CamEvent, Presses};
 use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
-use lumap_core::style_pack::{PackStyle, RoomColour};
+use lumap_core::style_pack::RoomColour;
 use lumap_core::words::count;
 use lumap_sources::live_input::awake::{Awake, Keeper};
 use lumap_sources::live_input::camera::actioncam;
@@ -19,10 +19,13 @@ use std::time::{Duration, Instant};
 mod borrow_ring;
 #[path = "lent_cameras.rs"]
 mod lent_cameras;
+#[path = "live_kinect.rs"]
+pub(crate) mod live_kinect;
+#[path = "live_room_light.rs"]
+mod live_room_light;
 
 /// What a use of the camera hears while it is held off.
-pub const BUSY: &str =
-    "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
+pub const BUSY: &str = lumap_core::camera_recording_truth::LAB_BUSY_USER_MSG;
 
 /// How long after a scan or a check gave the wall back the camera's readings are the room's
 /// again; a camera that shows things late is given its lag on top.
@@ -49,6 +52,8 @@ pub enum CloseOfShow {
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct LiveState {
+    /// Tracks which camera zones or signs currently hold Blackout on (never a person's press).
+    pub(super) blackout_holders: lumap_core::cam_blackout::BlackoutHolders,
     /// Last camera readings, for Camera learn edges.
     pub(super) previous: Vec<CamEvent>,
     /// Which zones and gestures are pressed, told once a visit.
@@ -59,6 +64,8 @@ pub struct LiveState {
     pub(super) lit: HashMap<String, (Instant, ShadowInput)>,
     /// What the hands the cameras see are doing.
     pub(super) hands: super::live_hands::HandsAtWork,
+    /// Multi-camera hand and person fusion across proven cameras.
+    pub(super) fusion: lumap_session::eyes::RoomFusion,
     /// The outcome of the last scan, for the lab.
     pub outcome: Option<Result<serde_json::Value, String>>,
     /// The lab started the scan that is running: nobody is at the screen to answer it.
@@ -92,6 +99,8 @@ pub struct LiveState {
     pub(crate) film: super::record::Film,
     /// Since when closing lumap has waited for a recording's file.
     pub closing: Option<Instant>,
+    /// Since when closing lumap has waited for queued disk writes to finish.
+    pub closing_writer: Option<Instant>,
     /// How far closing lumap during a live show has got.
     pub close_of_show: CloseOfShow,
     /// Side cameras dimming projectors where somebody stands in the beam.
@@ -141,6 +150,8 @@ pub struct LiveState {
     /// Keeps the light bars dark after locating while the scan sheet is up (or until the lamp
     /// is changed), so they cannot spoil a following projector scan.
     pub(crate) beacon_dark_hold: bool,
+    /// A lamp of the reveal starts to flare: the light bars are told without delay.
+    pub(crate) reveal_urgent: bool,
     /// Defer post-scan reveal playback until the automatic controller beacon finishes.
     pub(crate) reveal_after_beacon: bool,
     /// The position check under way for the go-live sheet or *Check position*.
@@ -184,13 +195,60 @@ pub struct LiveState {
     pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
     /// Cached perceptual wall colour `(scan_ptr, RoomColour)` for `sync_ambient_room_light`.
     pub(crate) room_colour_cache: Option<(usize, RoomColour)>,
+    /// Cached kept scan photos list, the scan folders it reflects, and when it was last scanned.
+    kept_photos: Vec<std::path::PathBuf>,
+    kept_photos_folders: Vec<std::path::PathBuf>,
+    kept_photos_at: Option<Instant>,
+    pub(crate) kinect: live_kinect::KinectState,
+    /// Last show identity `(machine_id, show_key, show_dir)` pushed to `widget::files`.
+    widget_files_ctx: Option<(String, String, String)>,
+    /// Last `live_show_running` flag pushed to `widget::files`.
+    widget_files_live: bool,
+    /// True once the published companion view was withdrawn for the current `camera_busy` span.
+    camera_off_withdrew: bool,
+}
+
+fn local_machine_id() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "this-computer".to_owned())
 }
 
 impl LumapApp {
+    /// Keeps `lumap_sources::widget::files`'s per-computer consent context synchronized with the
+    /// currently open show file and live Show Mode state.
+    pub(crate) fn sync_widget_files_context(&mut self) {
+        let Some(path) = self.editor.path.as_deref() else {
+            if self.live.widget_files_ctx.take().is_some() {
+                self.live.widget_files_live = false;
+                lumap_sources::widget::files::clear_show_context();
+            }
+            return;
+        };
+        let next = (
+            local_machine_id(),
+            path.to_string_lossy().into_owned(),
+            self.editor.base_dir().to_string_lossy().into_owned(),
+        );
+        let live = self.editor.show_mode;
+        if self.live.widget_files_ctx.as_ref() != Some(&next) {
+            lumap_sources::widget::files::set_show_context(&next.0, &next.1, &next.2, live);
+            self.live.widget_files_ctx = Some(next);
+            self.live.widget_files_live = live;
+        } else if self.live.widget_files_live != live {
+            lumap_sources::widget::files::set_live_show(live);
+            self.live.widget_files_live = live;
+        }
+    }
+
     /// Holds the displays on while a projector window is open or the show is live, and lets go
     /// when neither is. A show runs for hours with nobody at the keyboard; without this the
     /// system turns the projectors off, and locks, after its idle minutes.
     pub(crate) fn keep_awake(&mut self) {
+        self.sync_widget_files_context();
         let projecting = self.editor.show_mode || !self.editor.open_outputs.is_empty();
         if self.live.keep_awake && projecting {
             self.live.awake.keep_displays();
@@ -326,50 +384,14 @@ impl LumapApp {
         };
         // A projector that is not on a display shows its stripes in a window on this screen,
         // where the camera cannot see them: auto-place if a spare display is connected.
-        let mut unplaced = self.editor.unplaced_projectors(&self.monitors);
-        let find_ids = |editor: &Editor, unplaced: &[String]| -> Vec<String> {
-            match projector {
-                Some(p) => vec![p.to_string()],
-                None => editor
-                    .project
-                    .outputs
-                    .iter()
-                    .filter(|o| !unplaced.contains(&o.id))
-                    .filter(|o| match kind {
-                        Kind::Full => o.enabled,
-                        Kind::Drift | Kind::Realign => editor.scans.get(&o.id).is_some(),
-                    })
-                    .map(|o| o.id.clone())
-                    .collect(),
-            }
-        };
-        let mut ids = find_ids(&self.editor, &unplaced);
-        if projector.is_none() && kind == Kind::Full && ids.is_empty() && !unplaced.is_empty() {
-            self.editor
-                .place_on_free_displays_excluding(&self.monitors, self.editor_monitor.as_deref());
-            unplaced = self.editor.unplaced_projectors(&self.monitors);
-            if unplaced.len() == 1 && !self.monitors.is_empty() {
-                self.editor.place_on_free_displays(&self.monitors);
-                unplaced = self.editor.unplaced_projectors(&self.monitors);
-            }
-            ids = find_ids(&self.editor, &unplaced);
-        }
-        if ids.is_empty() {
-            return Err(match kind {
-                Kind::Full if !unplaced.is_empty() => {
-                    "No projector is on a display yet. In Rig, pick each projector's Display, \
-                     then scan."
-                        .into()
-                }
-                Kind::Full => "There is no projector to scan.".into(),
-                Kind::Drift | Kind::Realign => "No projector has a scan yet.".into(),
-            });
-        }
-        self.live.skipped = if projector.is_none() && kind == Kind::Full {
-            unplaced
-        } else {
-            Vec::new()
-        };
+        let (ids, skipped) = super::displays::scan_targets(
+            &mut self.editor,
+            &self.monitors,
+            self.editor_monitor.as_deref(),
+            kind == Kind::Full,
+            projector,
+        )?;
+        self.live.skipped = skipped;
         // A Set up tool and a reveal still playing give their projectors back first: the scan
         // remembers which windows were open, to put them back the same way. Any active
         // controller beacon also stops and the lightbar turns off before the first stripe hits
@@ -381,12 +403,15 @@ impl LumapApp {
         self.extinguish_controller_lightbar();
         let root = self.editor.scan_root();
         self.panels.scan_ui = panels::scan::ScanUi::default();
+        let using_kinect_cam =
+            lumap_sources::live_input::kinect_camera::is_kinect_bridge_camera(&device);
         self.scan = Some(
             ScanSession::start(kind, &self.editor, &ids, &device, root, now)
                 .carefully(careful)
-                .keeping_photos(self.panels.tapes.keep)
+                .keeping_photos(self.settings.keep_scan_photos && self.panels.tapes.keep)
                 .behind(self.editor.seen_delay(&device))
-                .set_the_camera(self.own_camera_settings()),
+                .set_the_camera(self.own_camera_settings())
+                .with_metric_depth(self.live.kinect.metric_depth_snapshot(using_kinect_cam)),
         );
         self.live.outcome = None;
         self.live.settled = false;
@@ -409,8 +434,11 @@ impl LumapApp {
             .scans
             .sync(&self.editor.project, &self.editor.base_dir());
         let over = |r: &scan::reveal::Reveal| r.at(now).is_none();
-        if self.editor.show_mode || self.editor.reveal.as_ref().is_some_and(over) {
-            self.end_reveal();
+        if self.editor.show_mode
+            || self.editor.project.blackout
+            || self.editor.reveal.as_ref().is_some_and(over)
+        {
+            self.editor.stop_reveal();
         }
         let mut landed = false;
         let rereading = self.scan.as_ref().is_some_and(ScanSession::rereading);
@@ -602,57 +630,11 @@ impl LumapApp {
         }
     }
 
-    /// Plays the reveal on the wall: every scanned projector of the scan on the sheet (or,
-    /// with no scan there, of the show) draws what its scan found for a few seconds. A
-    /// projector whose window is closed gets it opened for as long as the reveal plays.
-    pub(crate) fn start_reveal(&mut self, now: Instant) {
-        if self.editor.show_mode {
-            return;
-        }
-        self.free_the_wall();
-        let of_scan: Option<Vec<String>> = self
-            .scan
-            .as_ref()
-            .map(|s| s.projectors().map(str::to_string).collect());
-        let projectors: Vec<String> = self
-            .editor
-            .project
-            .outputs
-            .iter()
-            .map(|o| &o.id)
-            .filter(|id| of_scan.as_ref().is_none_or(|ids| ids.contains(id)))
-            .filter(|id| self.editor.scans.get(id).is_some())
-            .cloned()
-            .collect();
-        if projectors.is_empty() {
-            return;
-        }
-        let opened: Vec<String> = projectors
-            .iter()
-            .filter(|id| !self.editor.open_outputs.contains(id))
-            .cloned()
-            .collect();
-        self.editor.open_outputs.extend(opened.iter().cloned());
-        self.editor.reveal = Some(scan::reveal::Reveal::new(projectors, opened, now));
-    }
-
-    /// Ends the reveal, closing the projector windows that were opened for it (show mode
-    /// keeps its windows).
-    fn end_reveal(&mut self) {
-        if let Some(reveal) = self.editor.reveal.take() {
-            if !self.editor.show_mode {
-                self.editor
-                    .open_outputs
-                    .retain(|id| !reveal.opened().contains(id));
-            }
-        }
-    }
-
     /// Takes off what may be left on the wall, a Set up tool or a reveal still playing, so that
     /// something else can have it.
     fn free_the_wall(&mut self) {
         self.editor.exit_tool_stage();
-        self.end_reveal();
+        self.editor.stop_reveal();
     }
 
     /// The scan sheet, while it is up.
@@ -679,7 +661,12 @@ impl LumapApp {
         if let Some(p) = closer.filter(|_| self.live.closer.manual || !self.panels.scan_sheet) {
             scan::closer::sheet::window(ctx, &p, &self.editor.scans, actions);
         }
-        scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
+        if !self.editor.show_mode {
+            if self.live.moved_alert.is_some() {
+                self.live.align.mark_stale_after_bump();
+            }
+            scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
+        }
         panels::steps::sees::window(ctx, &self.panels, actions);
     }
 
@@ -704,8 +691,19 @@ impl LumapApp {
     /// content, and the camera picture panels asked for.
     #[allow(clippy::too_many_lines)]
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
+        self.sync_widget_files_context();
         // Before anything opens a camera: one lent to another app stays closed.
         self.lend_and_put_back();
+        if panels::steps::camera_slots::take_companion_turn_camera_on(ctx) {
+            self.live.camera_busy = false;
+            self.panels.camera_busy = false;
+            let _ = self
+                .settings
+                .turn_camera_on(lumap_core::camera_off_restart::CameraSwitchActor::OwnerAtEditor);
+            self.settings.save();
+            self.lend_cameras();
+        }
+        panels::steps::camera_slots::set_companion_camera_off(ctx, self.live.camera_busy);
         if self.live.camera_busy {
             // Turned off in lumap: no picture of the room stays on screen or in memory.
             panels::steps::camera_slots::forget_pictures(
@@ -713,10 +711,74 @@ impl LumapApp {
                 ctx,
                 &self.editor.project.camera.views,
             );
+            // End any active camera-view ask window so turning cameras back on stays quiet.
+            self.editor.end_companion_camera_view();
+            let live_cam = self.editor.project.companion.vision.mode
+                == lumap_core::companion::CompanionViewMode::LiveCamera;
+            if live_cam || !self.live.camera_off_withdrew {
+                self.editor.withdraw_companion_view();
+                self.live.camera_off_withdrew = true;
+            }
+        } else {
+            self.live.camera_off_withdrew = false;
         }
+        if let Some(keep) = panels::camera_pill::take_keep_photos(ctx) {
+            self.settings.keep_scan_photos = keep;
+            self.settings.save();
+        }
+        if panels::camera_pill::take_delete_photos(ctx) {
+            let mut removed = 0usize;
+            for s in self.editor.scans.ready() {
+                let p = s.folder.join("camera.png");
+                if p.exists() && std::fs::remove_file(&p).is_ok() {
+                    removed += 1;
+                }
+                self.editor.scans.clear_camera_preview(&s.folder);
+            }
+            self.live.kept_photos_at = None;
+            self.editor.status = format!("Deleted {} of your room.", count(removed, "kept photo"));
+        }
+        if let Some(path) = panels::camera_pill::take_show_photo(ctx) {
+            lumap_sources::live_input::os::open_in_file_manager(path.parent().unwrap_or(&path));
+        }
+        if panels::camera_pill::take_handover_rescan(ctx) && !self.editor.show_mode {
+            let _ = self.start_scan(Kind::Full, None, now);
+        }
+        if panels::camera_pill::take_handover_put_back(ctx) {
+            self.editor.stage.put_back_asked = true;
+        }
+        let ready_folders: Vec<std::path::PathBuf> = self
+            .editor
+            .scans
+            .ready()
+            .into_iter()
+            .map(|s| s.folder.clone())
+            .collect();
+        if self.live.kept_photos_folders != ready_folders
+            || self
+                .live
+                .kept_photos_at
+                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(2))
+        {
+            self.live.kept_photos_at = Some(now);
+            self.live.kept_photos_folders = ready_folders;
+            self.live.kept_photos = self
+                .live
+                .kept_photos_folders
+                .iter()
+                .map(|folder| folder.join("camera.png"))
+                .filter(|p| p.exists())
+                .collect();
+        }
+        panels::camera_pill::set_scan_photos(
+            ctx,
+            self.live.kept_photos.clone(),
+            self.settings.keep_scan_photos,
+        );
         self.set_up_cameras();
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_reveal(now);
         self.tick_sight(now);
         self.tick_closer(now);
         self.tick_align(now);
@@ -741,6 +803,7 @@ impl LumapApp {
             }
         }
         self.watch_camera(now);
+        panels::camera_pill::set_handover(ctx, self.live.moved.handover_pill());
         if let Some(device) = cam_dev.as_deref().filter(|_| {
             !self.editor.show_mode && !self.live.camera_busy && !self.optical_scan_active()
         }) {
@@ -748,7 +811,18 @@ impl LumapApp {
             scans.watch_camera(&self.camera, device, now);
         }
         self.followed_camera();
+        self.tick_kinect(now);
         self.tick_vision(now);
+        if let Some(v) = &self.vision {
+            let views = &self.editor.project.camera.views;
+            let mode = views
+                .iter()
+                .find(|s| s.hub_key() == v.camera())
+                .map_or(lumap_core::project::NightVisionMode::Auto, |s| {
+                    s.night_vision
+                });
+            v.set_night_vision_mode(mode);
+        }
         self.tick_beams(now);
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
@@ -783,8 +857,9 @@ impl LumapApp {
                 now,
             )
         {
-            let cam_frame = (self.editor.project.companion.vision.mode
-                == lumap_core::companion::CompanionViewMode::LiveCamera
+            let cam_frame = (!self.live.camera_busy
+                && self.editor.project.companion.vision.mode
+                    == lumap_core::companion::CompanionViewMode::LiveCamera
                 && self.editor.project.companion.allow_camera_view)
                 .then(|| {
                     self.camera_device()
@@ -796,11 +871,17 @@ impl LumapApp {
                         })
                 })
                 .flatten();
-            crate::editor::state::companion_view::maybe_publish_companion_view(
-                &mut self.editor,
-                cam_frame.as_ref(),
-                now,
-            );
+            let cam_mode = self.editor.project.companion.vision.mode
+                == lumap_core::companion::CompanionViewMode::LiveCamera;
+            if cam_mode && cam_frame.is_none() {
+                self.editor.withdraw_companion_view();
+            } else {
+                crate::editor::state::companion_view::maybe_publish_companion_view(
+                    &mut self.editor,
+                    cam_frame.as_ref(),
+                    now,
+                );
+            }
         }
         // Keep the 15 s warm-camera grace window alive across Calibration Studio and optical
         // scans without holding the OS camera open once the user closes Setup's "Look through it".
@@ -854,79 +935,29 @@ impl LumapApp {
         false
     }
 
-    /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs
-    /// [`lumap_sources::SourceSet::set_room_light`] for Ambient room-light adaptation.
+    /// Updates `editor.room_light` from dark main wall-camera photos or scan black frames.
     pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
-        use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
         if self.optical_scan_active() {
             return;
         }
-        if self.editor.scan_pattern.is_none()
-            && !self.live.camera_busy
-            && (self.editor.project.blackout || self.editor.open_outputs.is_empty())
-        {
-            if let Some(f) = self.camera.current().and_then(|s| s.latest()) {
-                if !super::lab::warm::cold(Some(&f)) {
-                    self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
-                }
-            }
-        }
-        if self.editor.room_light.is_none() {
-            if let Some(scan) = self.editor.scans.ready().into_iter().next() {
-                let mut sum = 0u64;
-                let step = (scan.black.data.len() / 256).max(1);
-                let mut n = 0u64;
-                for &v in scan.black.data.iter().step_by(step) {
-                    sum += u64::from(v);
-                    n += 1;
-                }
-                if n > 0 {
-                    #[allow(clippy::cast_precision_loss)]
-                    let luma = ((sum as f32 / n as f32) / 255.0).clamp(0.0, 1.0);
-                    self.editor.room_light = Some(RoomLightReading {
-                        luma,
-                        source: LightSource::CameraBlack,
-                    });
-                }
-            }
-        }
-        let adapt = self
-            .editor
-            .project
-            .ambient
-            .adapt_to_room_light
-            .then_some(self.editor.room_light)
-            .flatten()
-            .map(|r| LightAdaptation::for_luma(r.luma));
-        self.editor.sources.set_room_light(adapt);
-
-        let room_colour = self.editor.scans.ready().into_iter().next().and_then(|s| {
-            let ptr = std::sync::Arc::as_ptr(&s) as usize;
-            if let Some((_, colour)) = self.live.room_colour_cache.filter(|(c, _)| *c == ptr) {
-                return Some(colour);
-            }
-            let computed = RoomColour::from_rgba_slice(&s.photo.data)?;
-            self.live.room_colour_cache = Some((ptr, computed));
-            Some(computed)
-        });
-        let scene_pack = self
-            .editor
-            .project
-            .ambient
-            .style_pack
-            .map(|sp| PackStyle::resolve(sp, room_colour));
-        let overrides = self
-            .editor
-            .project
-            .ambient
-            .pieces
-            .iter()
-            .filter_map(|p| {
-                p.style_pack
-                    .map(|ov| (p.source.clone(), PackStyle::resolve(ov, room_colour)))
+        let dark = self.editor.project.blackout || self.editor.open_outputs.is_empty();
+        let dark_frame = (self.editor.scan_pattern.is_none() && !self.live.camera_busy && dark)
+            .then(|| {
+                let wall_cam = self.camera_device().filter(|d| {
+                    self.editor.project.camera.looks_at(d) == lumap_core::project::LooksAt::Wall
+                        && self.editor.sees_wall(d) != lumap_session::sighting::Sees::No
+                });
+                wall_cam
+                    .and_then(|d| self.camera.stream(&d))
+                    .and_then(|s| s.latest())
+                    .filter(|f| !super::lab::warm::cold(Some(f)))
             })
-            .collect();
-        self.editor.sources.set_style_pack(scene_pack, overrides);
+            .flatten();
+        live_room_light::apply_ambient_room_light(
+            &mut self.editor,
+            dark_frame,
+            &mut self.live.room_colour_cache,
+        );
     }
 }
 

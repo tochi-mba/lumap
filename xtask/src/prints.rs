@@ -11,6 +11,14 @@ use std::path::Path;
 /// Files that print on purpose, and why.
 pub const ALLOWED: &[(&str, &str)] = &[
     (
+        "crates/lumap-app/src/cli_pack.rs",
+        "the pack command prints its summary and destination",
+    ),
+    (
+        "crates/lumap-session/examples/real_scan_room_fx.rs",
+        "the room effects bench prints measurements and output paths",
+    ),
+    (
         "crates/lumap-app/src/cli.rs",
         "the headless commands: what they print is their output",
     ),
@@ -75,10 +83,6 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "the widget contact sheet tool: what it prints is its output",
     ),
     (
-        "crates/lumap-vision/examples/apart_look.rs",
-        "the room-comes-apart benchmark tool: what it prints is its output",
-    ),
-    (
         "crates/lumap-vision/examples/decode_photos.rs",
         "the scan photo decoder tool: what it prints is its output",
     ),
@@ -101,6 +105,50 @@ pub const ALLOWED: &[(&str, &str)] = &[
     (
         "crates/lumap-vision/examples/scan_bench.rs",
         "the scan bench: the table it prints is its output",
+    ),
+    (
+        "crates/lumap-session/examples/keep_shadow_sheet.rs",
+        "reports Keep shadow contact sheet results",
+    ),
+    (
+        "crates/lumap-session/examples/reveal_sheets.rs",
+        "reports scan reveal contact sheet results",
+    ),
+    (
+        "crates/lumap-session/examples/river_sheet.rs",
+        "reports river contact sheet timings",
+    ),
+    (
+        "crates/lumap-session/examples/second_ago_sheet.rs",
+        "reports the generated contact sheets and clips",
+    ),
+    (
+        "crates/lumap-session/examples/stillness_sheet.rs",
+        "reports stillness contact sheet timings",
+    ),
+    (
+        "crates/lumap-sources/examples/pattern_sheet.rs",
+        "reports the generated pattern sheets",
+    ),
+    (
+        "crates/lumap-sources/examples/pet_sheet.rs",
+        "reports the generated pet sheets",
+    ),
+    (
+        "crates/lumap-sources/examples/sing_sheet.rs",
+        "reports the generated singing-look sheets",
+    ),
+    (
+        "crates/lumap-session/examples/surface_score/bench.rs",
+        "the surface score command reports its measurements",
+    ),
+    (
+        "crates/lumap-session/examples/surface_score/main.rs",
+        "the surface score command reports its measurements",
+    ),
+    (
+        "crates/lumap-session/examples/surface_score/steps.rs",
+        "the surface score command reports its measurements",
     ),
 ];
 

@@ -324,6 +324,7 @@ fn read_tape(
         upright: (tape.head.view, tape.head.raw_size),
         careful: tape.end.careful,
         earlier: earlier.filter(|_| tape.end.merged),
+        colour_photos: None,
     })?;
     data.views = views.unwrap_or_default();
     data.stats.taken = tape.end.taken;

@@ -525,3 +525,163 @@ fn a_real_cameras_photos_are_the_same_every_time_and_make_a_row_and_a_line() {
     );
     assert!(last.contains("; all "), "{text}");
 }
+
+#[test]
+fn sharpening_boosts_edges_and_leaves_flat_pictures_alone() {
+    let mut flat = vec![120u8; 8 * 8];
+    film::sharpen_u8(&mut flat, 8, 8, 0.5);
+    assert!(flat.iter().all(|&v| v == 120));
+
+    let mut step = vec![0u8; 8 * 8];
+    for y in 0..8 {
+        for x in 0..8 {
+            step[y * 8 + x] = if x < 4 { 100 } else { 200 };
+        }
+    }
+    film::sharpen_u8(&mut step, 8, 8, 0.5);
+    // Left of edge undershoots, right of edge overshoots.
+    assert!(step[4 * 8 + 3] < 100, "{}", step[4 * 8 + 3]);
+    assert!(step[4 * 8 + 4] > 200, "{}", step[4 * 8 + 4]);
+    // Interior flat pixels stay untouched.
+    assert_eq!(step[4 * 8 + 1], 100);
+    assert_eq!(step[4 * 8 + 6], 200);
+}
+
+#[test]
+fn compression_ghost_keeps_still_blocks_and_updates_changed_blocks() {
+    // 16x8 grey: left 8x8 changes by 3 (<= threshold 4 -> ghost kept), right 8x8 jumps by 100.
+    let prev: Vec<u8> = (0..16 * 8).map(|_| 50).collect();
+    let mut cur: Vec<u8> = (0..16 * 8)
+        .map(|i| if i % 16 < 8 { 53 } else { 150 })
+        .collect();
+    film::ghost_grey(&mut cur, &prev, 16, 8, 4);
+    assert_eq!(cur[0], 50, "low-change block keeps previous frame ghost");
+    assert_eq!(cur[8], 150, "high-change block updates to new frame");
+
+    // Same check for RGBA.
+    let prev_rgba: Vec<u8> = (0..16 * 8).flat_map(|_| [40, 40, 40, 255]).collect();
+    let mut cur_rgba: Vec<u8> = (0..16 * 8)
+        .flat_map(|i| {
+            if i % 16 < 8 {
+                [42, 42, 42, 255]
+            } else {
+                [180, 180, 180, 255]
+            }
+        })
+        .collect();
+    film::ghost_rgba(&mut cur_rgba, &prev_rgba, 16, 8, 4);
+    assert_eq!(cur_rgba[0], 40);
+    assert_eq!(cur_rgba[8 * 4], 180);
+}
+
+#[test]
+fn frozen_frame_repeats_previous_photo_verbatim() {
+    let mut real = faultless();
+    real.freeze = 1.0;
+    let room = easy(&real, 0.05);
+    let mut film = Film::new(&room, real);
+    let first = film.grey(&WHITE, 0);
+    let frozen = film.grey(&BLACK, 1);
+    assert_eq!(first.data, frozen.data);
+    assert!(real.without("freeze").expect("freeze").freeze.abs() < 1e-12);
+}
+
+#[test]
+fn sliding_picture_shifts_frame_position_smoothly() {
+    let mut real = faultless();
+    real.slide = 1.0;
+    let room = easy(&real, 0.05);
+    let mut film = Film::new(&room, real);
+    let zero = film.grey(&WHITE, 0);
+    let moved = film.grey(&WHITE, 3);
+    assert_ne!(zero.data, moved.data);
+    assert!(real.without("slide").expect("slide").slide.abs() < 1e-12);
+}
+
+#[test]
+fn size_error_and_spill_mm_measure_true_and_shifted_outlines() {
+    let room = Room::plain(Sizes::SMALL);
+    let truth: Vec<Vec<Vec2>> = score::wanted(&room)
+        .iter()
+        .map(|w| {
+            room.faces[w.face]
+                .corners()
+                .iter()
+                .filter_map(|&c| room.projector.pixel(c))
+                .collect()
+        })
+        .collect();
+    let mut exact = Table::default();
+    exact.add(
+        &room,
+        &Scanned {
+            outlines: truth.clone(),
+            map: tests::no_map(),
+        },
+    );
+    assert!(!exact.size_errors_pct.is_empty());
+    assert!(exact.size_errors_pct.iter().all(|&e| e < 0.05));
+    assert!(exact.spill_mm.iter().all(|&s| s < 0.5));
+
+    let shifted: Vec<Vec<Vec2>> = truth
+        .iter()
+        .map(|o| o.iter().map(|&p| p + Vec2::new(6.0, 0.0)).collect())
+        .collect();
+    let mut off = Table::default();
+    off.add(
+        &room,
+        &Scanned {
+            outlines: shifted,
+            map: tests::no_map(),
+        },
+    );
+    assert!(
+        off.spill_mm.iter().any(|&s| s > 5.0),
+        "shifted outline must register spill in mm: {:?}",
+        off.spill_mm
+    );
+}
+
+#[test]
+fn baseline_toml_round_trip_and_regression_guard_catches_broken_snap() {
+    let base = guard::Baseline {
+        rooms: "1 to 12".into(),
+        rows: vec![guard::Row {
+            name: "good-webcam".into(),
+            read_pct: 99.0,
+            fine_pct: 95.0,
+            wrong_pct: 0.4,
+            faces_found: 10,
+            faces_total: 12,
+            spare: 1,
+            corner_mid_px: 0.8,
+            corner_p90_px: 1.9,
+            within_1px: 80.0,
+            within_2px: 92.0,
+            within_5px: 98.0,
+            size_err_mid_pct: 1.2,
+            spill_p90_mm: 4.0,
+        }],
+    };
+    let text = base.to_toml();
+    let parsed = guard::Baseline::parse_toml(&text).expect("valid baseline toml");
+    assert_eq!(parsed, base);
+
+    let allowance = guard::Allowance::default();
+    assert!(guard::compare(&base, &parsed, &allowance).is_ok());
+
+    // Simulate a broken snap: sides move off and corners double.
+    let mut broken = base.clone();
+    broken.rows[0].within_1px = 65.0;
+    broken.rows[0].corner_mid_px = 2.4;
+    broken.rows[0].spill_p90_mm = 18.0;
+    let cmp = guard::compare(&base, &broken, &allowance);
+    assert!(!cmp.is_ok());
+    let summary = cmp.to_string();
+    assert!(summary.contains("within_1px"), "{summary}");
+    assert!(summary.contains("corner_mid_px"), "{summary}");
+    assert!(summary.contains("spill_p90_mm"), "{summary}");
+
+    // Bad TOML fails cleanly.
+    assert!(guard::Baseline::parse_toml("not valid toml").is_err());
+}

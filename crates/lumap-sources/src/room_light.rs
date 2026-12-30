@@ -74,7 +74,6 @@ impl RoomLightReading {
         let lo = samples.len() / 10;
         let hi = (samples.len() * 9 / 10).max(lo + 1).min(samples.len());
         let sum: f32 = samples[lo..hi].iter().sum();
-        #[allow(clippy::cast_precision_loss)]
         let mean = (sum / (hi - lo) as f32).clamp(0.0, 1.0);
         Self {
             luma: mean,
@@ -148,8 +147,8 @@ impl LightAdaptation {
             stroke_scale: 1.0 + 0.55 * bright,
             floor: 0.18 * bright,
             contrast: 1.0 + 0.35 * bright,
-            peak: 1.0 - 0.62 * dark,
-            warmth: 0.35 * dark,
+            peak: 1.0 - 0.28 * dark,
+            warmth: 0.10 * dark,
             drop_fine_detail: l >= 0.55,
         }
     }
@@ -206,7 +205,6 @@ impl LightAdaptation {
             light[2] = (light[2] * b_warm).clamp(0.0, 1.0);
             // The alpha only grows when the light needs it to; dimmed light darkens the colour.
             let out_a = a.max(light[0]).max(light[1]).max(light[2]);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 px[0] = (light[0] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;
                 px[1] = (light[1] / out_a * 255.0).round().clamp(0.0, 255.0) as u8;
@@ -238,8 +236,8 @@ mod tests {
         let dark = RoomLightReading::from_black_frame(&dark_frame);
         assert!(dark.luma < 0.05);
         let a_dark = LightAdaptation::for_luma(dark.luma);
-        assert!(a_dark.peak < 0.6);
-        assert!(a_dark.warmth > 0.2);
+        assert!(a_dark.peak >= 0.72 && a_dark.peak < 0.85);
+        assert!(a_dark.warmth > 0.05 && a_dark.warmth <= 0.11);
         assert_eq!(a_dark.stroke_scale, 1.0);
         assert!(!a_dark.drop_fine_detail);
     }
@@ -265,7 +263,10 @@ mod tests {
         let white = Frame::solid(4, 4, [255, 255, 255, 255]);
         let mut dark_out = white;
         LightAdaptation::for_luma(0.02).apply_to_frame(&mut dark_out);
-        assert!(thrown(&dark_out) < 160, "dark room peak fell");
+        assert!(
+            thrown(&dark_out) >= 180 && thrown(&dark_out) < 220,
+            "dark room peak gently fell"
+        );
         assert!(
             dark_out.rgba[0] > dark_out.rgba[2],
             "dark room warmed output toward amber"

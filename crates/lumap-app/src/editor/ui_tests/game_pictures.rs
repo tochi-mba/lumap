@@ -482,7 +482,21 @@ fn pictures_of_the_game_card() {
     let save = |h: &mut Harness<'static, LumapApp>, name: &str| {
         h.render().unwrap().save(dir.join(name)).unwrap();
     };
+    // Each tile's game is played to its first picture.
+    h.run_steps(400);
     save(&mut h, "10 Game card.png");
+    let mut low = pad_cards_tests::sony(2);
+    low.state.battery = Some("Low");
+    let pads = [pad_cards_tests::sony(0), pad_cards_tests::sony(1), low];
+    h.state_mut().editor.set_pads(&pads);
+    h.set_size(egui::Vec2::new(1920.0, 1080.0));
+    h.run_steps(60);
+    save(&mut h, "10 Game card - three controllers, wide.png");
+    h.set_size(egui::Vec2::new(900.0, 900.0));
+    h.run_steps(60);
+    save(&mut h, "10 Game card - narrow.png");
+    h.set_size(egui::Vec2::new(1400.0, 900.0));
+    h.run_steps(30);
     click(&mut h, MAKE_YOUR_OWN);
     save(&mut h, "11 Game card - make your own game.png");
     h.state_mut().editor.start_room_game(GameKind::CoolWall);

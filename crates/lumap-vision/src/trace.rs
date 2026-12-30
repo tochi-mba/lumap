@@ -18,7 +18,9 @@ mod tests;
 
 use crate::paint::light::{self, Bloom};
 use crate::room_fields::RoomFields;
-use crate::room_fx::fx_kit::{ease_in_out, light_edges_near, swell, Afterglow, BigMoments, Canvas};
+use crate::room_fx::fx_kit::{
+    ease_in_out, light_edges_near, swell, Afterglow, BigMoments, Canvas, FadeEnvelope,
+};
 use crate::room_fx::light_kit::{unit, Drive, Rng};
 use crate::room_fx::lines::{
     bit, circuit, dist, lamp_tone, mixed, room_lines, turned, Ears, Heard,
@@ -42,6 +44,26 @@ const MOST_FRONTS: usize = 8;
 const FRONT_EVERY: (f32, f32) = (12.0, 20.0);
 /// How bright a line is where nothing runs.
 const REST: f32 = 0.13;
+
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
 
 /// A pixel of a resting line.
 #[derive(Debug, Clone, Copy)]
@@ -138,6 +160,7 @@ pub struct Trace {
     moments: BigMoments,
     trail: Afterglow,
     bloom: Bloom,
+    fade: FadeEnvelope,
     strikes: u32,
     clock: f32,
     rng: Rng,
@@ -183,6 +206,7 @@ impl Trace {
             moments: BigMoments::new(u64::from(seed) + 0x7ace, FRONT_EVERY.0, FRONT_EVERY.1),
             trail: Afterglow::new(w, h),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             strikes: 0,
             clock: 0.0,
             rng: Rng::new(seed),
@@ -218,6 +242,16 @@ impl Trace {
     /// is the lamp numbered `n`. What each lamp's rumble answers to.
     pub fn take_strikes(&mut self) -> u32 {
         std::mem::take(&mut self.strikes)
+    }
+
+    /// Switches the 2 s way-in / way-out envelope without jumping.
+    pub fn set_active(&mut self, active: bool) {
+        self.fade.set_active(active);
+    }
+
+    /// Instant bypass for Blackout: drops the output to dark immediately.
+    pub fn cut_black(&mut self) {
+        self.fade.cut_black();
     }
 
     fn short(&self) -> f32 {
@@ -288,7 +322,14 @@ impl Trace {
             let a = 0.55 * drive.strength();
             let lit = [rgb[0], rgb[1], rgb[2], a];
             let (reach, fall) = (short * 0.2, short * 0.07);
-            light_edges_near(&mut self.trail, &self.lines, lamp.pos, lit, reach, fall);
+            light_edges_near(
+                &mut self.trail,
+                &crate::room_fx::fx_kit::RoomEdges::new(&self.lines),
+                lamp.pos,
+                lit,
+                reach,
+                fall,
+            );
             let pulled = heard.from(lamp.number);
             if pulled {
                 self.strikes |= bit(lamp.number);
@@ -442,6 +483,7 @@ impl Trace {
     /// Moves everything on by `dt` seconds.
     fn step(&mut self, drive: &Drive<'_>, dt: f32) {
         self.clock = (self.clock + dt) % 3600.0;
+        self.fade.step(dt, self.fade.is_active());
         self.trail.fade(dt, TAIL);
         let heard = self.ears.step(drive, dt);
         let audio = unit(drive.audio);
@@ -567,7 +609,9 @@ impl Trace {
             });
         }
         self.bloom.finish(out, 1.15);
+        cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        self.fade.apply(out);
     }
 }
 

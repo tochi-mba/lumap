@@ -105,6 +105,7 @@ fn the_window_says_what_is_so_and_what_to_do() {
         HandSight::Busy,
         HandSight::Starting,
         HandSight::Stopped,
+        HandSight::LensCovered,
         HandSight::Dark,
         HandSight::NoHand,
         HandSight::Far {
@@ -116,6 +117,7 @@ fn the_window_says_what_is_so_and_what_to_do() {
         HandSight::OffTheWall,
         HandSight::Late(15),
         HandSight::OnlySlow,
+        HandSight::Slow,
         HandSight::Seen,
     ] {
         let words = sight.words();
@@ -429,4 +431,33 @@ fn in_a_live_show_the_bar_and_ctrl_z_bring_wiped_paint_back() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert_eq!(h.state().editor.project.sources.len(), sources);
+}
+
+#[test]
+fn the_live_hands_switch_says_when_hands_are_slow() {
+    let slow_words = "Hands are slow: signs may come late";
+    let hands_on = "Hands on (press H to turn off)";
+    let hands_on_slow = "Hands on, hands are slow: signs may come late (press H to turn off)";
+    let hands_off = "Hands off (press H to turn on)";
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert!(h.query_by_label(hands_on).is_some());
+    assert!(h.query_by_label(slow_words).is_none());
+
+    // When slow-hands state is set, the switch states it in words (not colour alone).
+    show(&mut h, news(HandSight::Slow));
+    assert!(h.query_by_label(hands_on_slow).is_some());
+    assert!(h.query_by_label(slow_words).is_some());
+
+    // Turning hands off hides the slow warning; turning back on shows it again until cleared.
+    click(&mut h, hands_on_slow);
+    assert!(h.query_by_label(hands_off).is_some());
+    assert!(h.query_by_label(slow_words).is_none());
+    click(&mut h, hands_off);
+    assert!(h.query_by_label(slow_words).is_some());
+
+    show(&mut h, news(HandSight::Seen));
+    assert!(h.query_by_label(hands_on).is_some());
+    assert!(h.query_by_label(slow_words).is_none());
 }

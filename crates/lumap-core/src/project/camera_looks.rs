@@ -142,6 +142,7 @@ mod tests {
             },
             beam_dimming: false,
             looks_at: None,
+            night_vision: crate::project::NightVisionMode::default(),
         }
     }
 

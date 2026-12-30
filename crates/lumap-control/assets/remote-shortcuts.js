@@ -148,17 +148,29 @@
 
     async function postShortcut(url, body) {
       if (!fetchImpl) return { ok: false };
-      const res = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body || {}),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        onToast(err.error || 'Shortcut request failed.', 'bad');
-        return { ok: false, status: res.status };
+      try {
+        const res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body || {}),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          onToast(err.error || 'Shortcut request failed.', 'bad');
+          return { ok: false, status: res.status };
+        }
+        return { ok: true, status: res.status };
+      } catch (err) {
+        if (err && (err.name === 'AbortError' || err.message === 'AbortError')) {
+          const msg = doc.hidden
+            ? 'This page went out of sight before lumap answered. Look at the wall.'
+            : 'The link dropped before lumap answered. Look at the wall.';
+          onToast(msg, 'bad');
+        } else {
+          onToast('Shortcut request failed.', 'bad');
+        }
+        return { ok: false, status: 0 };
       }
-      return { ok: true, status: res.status };
     }
 
     async function reloadFromServer() {

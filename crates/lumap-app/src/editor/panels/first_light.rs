@@ -347,6 +347,12 @@ fn ways(ui: &mut Ui, run: &mut Run, words: &Words, asked: &mut Vec<Asked>) {
             asked.push(ask.clone());
         }
     }
+    if let Some((text, ask)) = &words.extra {
+        ui.add_space(6.0);
+        if quiet(ui, text).clicked() {
+            asked.push(ask.clone());
+        }
+    }
 }
 
 /// A button for each display the light could go to: none is the bright one, as lumap does not

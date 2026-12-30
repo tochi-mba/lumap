@@ -39,13 +39,17 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 "Shows whether evening warmth and brightness limits are active right now.",
             );
 
-            if status.asleep
-                && theme::primary_button(ui, "Wake room")
+            if status.asleep {
+                if let Some(line) = editor.asleep_status_line() {
+                    ui.label(RichText::new(line).weak().small());
+                }
+                if theme::primary_button(ui, "Wake room")
                     .on_hover_text("Bring the room smoothly back out of sleep blackout.")
                     .clicked()
-            {
-                let now = editor.sources.time();
-                editor.wake_from_sleep(now);
+                {
+                    let now = editor.sources.time();
+                    editor.wake_from_sleep(now);
+                }
             }
         });
 
@@ -235,6 +239,15 @@ fn schedule_section(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.end_row();
         });
 
+    schedule_toggles(ui, editor, &cfg);
+    ui.label(RichText::new("OSC: /ambient/night").weak().small());
+}
+
+fn schedule_toggles(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    cfg: &lumap_core::night::NightModeConfig,
+) {
     let mut sliver = cfg.orientation_sliver;
     if theme::toggle(ui, &mut sliver, "Soft floor sliver when asleep")
         .on_hover_text(
@@ -248,5 +261,16 @@ fn schedule_section(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     }
 
-    ui.label(RichText::new("OSC: /ambient/night").weak().small());
+    let mut wakes = cfg.movement_wakes_at_night;
+    if theme::toggle(ui, &mut wakes, "Movement wakes the room at night")
+        .on_hover_text(
+            "When on, movement at night wakes only a dim bedside path light (never a full-light \
+             greeting). Turning over in bed stays dark.",
+        )
+        .changed()
+    {
+        editor.edit_night_mode("Toggle movement wakes at night", |c| {
+            c.movement_wakes_at_night = wakes;
+        });
+    }
 }

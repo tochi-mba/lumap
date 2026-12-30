@@ -1,6 +1,6 @@
 //! Pure startup restore planning (`RestorePlan` and `apply_restore_plan`), decoupled from eframe/UI.
 
-use lumap_core::project::Project;
+use lumap_core::project::{CameraRole, Project};
 use std::path::{Path, PathBuf};
 
 /// A deterministic restore plan built from a saved show file on disk: which outputs should
@@ -25,8 +25,10 @@ impl RestorePlan {
             .filter(|o| o.enabled && o.placement.is_some())
             .map(|o| o.id.clone())
             .collect();
-        let camera =
-            (!project.camera.device.trim().is_empty()).then(|| project.camera.device.clone());
+        let camera = project
+            .camera
+            .camera_for(CameraRole::Main)
+            .filter(|c| !c.trim().is_empty());
         Self {
             show: path.to_path_buf(),
             outputs,
@@ -40,8 +42,13 @@ impl RestorePlan {
 /// here would hold the room in the part of the day the computer started in.
 pub fn apply_restore_plan(editor: &mut crate::state::Editor, plan: &RestorePlan) {
     if let Some(cam) = &plan.camera {
-        if editor.project.camera.device.trim().is_empty() {
-            editor.project.camera.device.clone_from(cam);
+        let has_main = editor
+            .project
+            .camera
+            .camera_for(CameraRole::Main)
+            .is_some_and(|c| !c.trim().is_empty());
+        if !has_main {
+            editor.project.camera.choose_main_camera(cam.clone());
         }
     }
     editor.start_up();
@@ -91,5 +98,50 @@ mod tests {
             (None, None),
             "the room's clock must keep running"
         );
+    }
+
+    #[test]
+    fn restore_plan_uses_main_role_slot_and_prefers_it_over_legacy_device() {
+        use lumap_core::project::{CameraKind, CameraSlot, NightVisionMode};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("role-main.lumap.toml");
+        let mut proj = demo_project();
+        proj.camera.device.clear();
+        proj.camera.views.push(CameraSlot {
+            id: "wall-main".into(),
+            name: "Wall Main".into(),
+            kind: CameraKind::Device {
+                device: "Role Main Camera".into(),
+            },
+            role: CameraRole::Main,
+            view: lumap_core::camview::CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
+            night_vision: NightVisionMode::default(),
+        });
+        proj.save(&path).unwrap();
+
+        let loaded = Project::load(&path).unwrap();
+        let plan = RestorePlan::from_saved(&path, &loaded);
+        assert_eq!(plan.camera.as_deref(), Some("Role Main Camera"));
+
+        let mut editor = crate::state::Editor::open(&path).unwrap();
+        apply_restore_plan(&mut editor, &plan);
+        assert!(editor.project.camera.device.is_empty());
+        assert_eq!(
+            editor
+                .project
+                .camera
+                .camera_for(CameraRole::Main)
+                .as_deref(),
+            Some("Role Main Camera")
+        );
+
+        // When both legacy `device` and a `Main` role slot exist, the role slot wins.
+        let mut both = loaded;
+        both.camera.device = "Legacy Camera".into();
+        let both_plan = RestorePlan::from_saved(&path, &both);
+        assert_eq!(both_plan.camera.as_deref(), Some("Role Main Camera"));
     }
 }

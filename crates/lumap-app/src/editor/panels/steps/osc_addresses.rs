@@ -47,6 +47,9 @@ const fn command(
 const PRESS: &str = "nothing, or 1; 0 is ignored";
 
 /// What lumap answers on its OSC port, grouped by the first part of the address.
+///
+/// `osc_addresses_tests.rs` reads the code that answers and fails when an address it names is not
+/// here.
 pub const OSC_ADDRESSES: &[Osc] = &[
     command(
         "/cue/go",
@@ -90,6 +93,18 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "seconds",
         "/cue/seek 90",
     ),
+    command(
+        "/cue/active",
+        "Only sent back: id of the active cue, or empty when stopped",
+        "not answered",
+        "/cue/active opening",
+    ),
+    command(
+        "/cue/next",
+        "Only sent back: id of the next cue, or empty at the end",
+        "not answered",
+        "/cue/next verse",
+    ),
     value(
         "/show/blackout",
         "Every projector black",
@@ -107,7 +122,7 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/show/moment",
-        "Every room effect on the wall does its big moment now",
+        "Every room effect and look on the wall does its big moment now",
         PRESS,
         "/show/moment 1",
     ),
@@ -281,6 +296,36 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/piece/moon/visible 1",
     ),
     value(
+        "/ambient/piece/<id>/backdrop",
+        "Whether one piece is drawn behind the others",
+        "/ambient/piece/moon/backdrop 0",
+    ),
+    value(
+        "/ambient/piece/<id>/blend",
+        "How one piece mixes with what is under it: normal, add, screen or multiply",
+        "/ambient/piece/moon/blend screen",
+    ),
+    value(
+        "/ambient/piece/<id>/style_pack",
+        "Style one piece uses by name, or none",
+        "/ambient/piece/moon/style_pack none",
+    ),
+    value(
+        "/ambient/piece/<id>/layer/<lid>/opacity",
+        "How solid one layer of a piece is",
+        "/ambient/piece/moon/layer/glow/opacity 0.5",
+    ),
+    value(
+        "/ambient/piece/<id>/layer/<lid>/visible",
+        "One layer of a piece shown or hidden",
+        "/ambient/piece/moon/layer/glow/visible 1",
+    ),
+    value(
+        "/ambient/piece/<id>/layer/<lid>/blend",
+        "How one layer of a piece mixes: normal, add, screen or multiply",
+        "/ambient/piece/moon/layer/glow/blend add",
+    ),
+    value(
         "/ambient/presence/enabled",
         "The room notices whether somebody is there",
         "/ambient/presence/enabled 1",
@@ -299,6 +344,16 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/ambient/presence/rest_level",
         "How bright the resting room is",
         "/ambient/presence/rest_level 0.3",
+    ),
+    value(
+        "/ambient/part_cross_minutes",
+        "Minutes one part of the day takes to fade into the next",
+        "/ambient/part_cross_minutes 5",
+    ),
+    value(
+        "/ambient/check_position",
+        "lumap may flash the wall white, then black, to see that the projector has not moved",
+        "/ambient/check_position 0",
     ),
     value(
         "/surface/<id>/opacity",
@@ -439,7 +494,7 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/source/<id>/moment",
-        "A room effect does its big moment now",
+        "A room effect, or a look that has one, does its big moment now",
         PRESS,
         "/source/arcs/moment 1",
     ),
@@ -478,6 +533,110 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "The controllers glow as this light does",
         "/source/lamplight/match_controllers 1",
     ),
+    value(
+        "/source/<id>/color/r",
+        "Red channel of a solid colour or generator",
+        "/source/lamplight/color/r 1",
+    ),
+    value(
+        "/source/<id>/color/g",
+        "Green channel of a solid colour or generator",
+        "/source/lamplight/color/g 0.8",
+    ),
+    value(
+        "/source/<id>/color/b",
+        "Blue channel of a solid colour or generator",
+        "/source/lamplight/color/b 0.5",
+    ),
+    value(
+        "/source/<id>/color/a",
+        "Alpha channel of a solid colour or generator",
+        "/source/lamplight/color/a 1",
+    ),
+    command(
+        "/source/<id>/color/<r|g|b|a>",
+        "One part of the colour of a plain colour or of a look: red, green, blue or how solid",
+        "0 to 1",
+        "/source/sky/color/r 0.8",
+    ),
+    command(
+        "/source/<id>/text",
+        "The words a room effect writes",
+        "text",
+        "/source/room/text \"Hello\"",
+    ),
+    command(
+        "/source/<id>/size",
+        "How wide the brush is on a wall people paint on",
+        "2 to 80",
+        "/source/mural/size 24",
+    ),
+    command(
+        "/source/<id>/fade_seconds",
+        "Seconds until paint fades from a wall people paint on; 0 keeps it",
+        "0 to 30",
+        "/source/mural/fade_seconds 10",
+    ),
+    command(
+        "/source/<id>/passes",
+        "How many times the notification banner shows each one",
+        "1 to 10",
+        "/source/banner/passes 2",
+    ),
+    command(
+        "/source/<id>/wide",
+        "How wide the notification banner's letters run",
+        "1 to 32",
+        "/source/banner/wide 8",
+    ),
+    command(
+        "/source/<id>/style",
+        "How the notification banner draws: rich or plain",
+        "rich or plain",
+        "/source/banner/style plain",
+    ),
+    command(
+        "/source/<id>/images",
+        "The notification banner shows the picture that came with one",
+        "0 or 1",
+        "/source/banner/images 1",
+    ),
+    command(
+        "/source/<id>/image_peak",
+        "How bright that picture gets",
+        "0 to 1",
+        "/source/banner/image_peak 0.8",
+    ),
+    command(
+        "/source/<id>/picture_scale",
+        "How much of the banner's height that picture takes",
+        "0.4 to 1",
+        "/source/banner/picture_scale 0.7",
+    ),
+    command(
+        "/source/<id>/frame",
+        "A frame around that picture",
+        "0 or 1",
+        "/source/banner/frame 1",
+    ),
+    command(
+        "/source/<id>/frame_harmony",
+        "How the frame's colour is found from the picture's",
+        "auto, analogous, complementary or split",
+        "/source/banner/frame_harmony auto",
+    ),
+    command(
+        "/source/<id>/text_follows_frame",
+        "The banner's words take the frame's colour",
+        "0 or 1",
+        "/source/banner/text_follows_frame 1",
+    ),
+    command(
+        "/source/<id>/peak",
+        "How bright the notification glow gets",
+        "0 to 1",
+        "/source/glow/peak 0.6",
+    ),
     command(
         "/paint/<id>/clear",
         "Wipe a wall people paint on",
@@ -504,6 +663,37 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "/game/vibration_percent",
         "How strongly they vibrate",
         "/game/vibration_percent 70",
+    ),
+    value(
+        "/game/tilt",
+        "Tilting the controller steers the game",
+        "/game/tilt 1",
+    ),
+    value(
+        "/game/stream_vision",
+        "Send what the camera sees to the game",
+        "/game/stream_vision 1",
+    ),
+    value(
+        "/game/fallback_to_ambient",
+        "Show the ambient scene when the game's picture is not there",
+        "/game/fallback_to_ambient 1",
+    ),
+    value(
+        "/game/keep_game_focus",
+        "A click on a projector window never takes the keyboard from the game",
+        "/game/keep_game_focus 1",
+    ),
+    value(
+        "/game/spout_sender",
+        "The name of the Spout sender the game's picture comes from",
+        "/game/spout_sender MyGame",
+    ),
+    command(
+        "/game/osc_port",
+        "The port lumap sends what the camera sees to",
+        "1 to 65535; anything else is refused",
+        "/game/osc_port 9001",
     ),
     command(
         "/game/rumble",
@@ -572,11 +762,27 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "How it moves: solid, breathe, candle or pulse",
         "/lightbar/effect candle",
     ),
+    value(
+        "/lightbar/breath_rumble",
+        "The controller swells faintly with each breath of the lamp",
+        "/lightbar/breath_rumble 1",
+    ),
+    value(
+        "/lightbar/tile_alert",
+        "The lamp flashes once when a status tile needs eyes",
+        "/lightbar/tile_alert 1",
+    ),
     command(
         "/tool_stage/button",
-        "Take the Set up tool off the wall",
-        "back",
+        "Take the Set up card off the wall, or put the next one up in its place",
+        "back, next",
         "/tool_stage/button back",
+    ),
+    command(
+        "/screens/cover",
+        "Cover every shared screen on the wall with black. OSC can cover, never uncover: that is done on the computer or the full remote",
+        "1 or cover; 0 is refused",
+        "/screens/cover 1",
     ),
     command(
         "/lumap/stage/audio/sfx_at",
@@ -589,6 +795,35 @@ pub const OSC_ADDRESSES: &[Osc] = &[
         "Say where a sound of the game is in the room; lumap answers the game with its mix",
         "text: id, x, y, z, then radius if you like",
         "/lumap/stage/audio/emitter_pos \"engine 1.0 0.5 2.0\"",
+    ),
+    command(
+        "/lumap/follower/pin",
+        "Pin all follower screens onto their current wall, or unpin them",
+        "0 or 1",
+        "/lumap/follower/pin 1",
+    ),
+    command(
+        "/lumap/follower/<id>/pin",
+        "Pin one follower screen onto its current wall, or unpin it",
+        "0 or 1; nothing toggles",
+        "/lumap/follower/reading/pin 1",
+    ),
+    command(
+        "/lumap/follower/zone",
+        "Switch the follower screens to a zone's layout, or leave it",
+        "a zone's name; empty or 0 leaves",
+        "/lumap/follower/zone \"desk\"",
+    ),
+    command(
+        "/lumap/error",
+        "Only sent back to the sender: why an OSC message was refused",
+        "not answered",
+        "/lumap/error \"unknown\"",
+    ),
+    value(
+        "/camera/hands",
+        "Hand signs on or off",
+        "/camera/hands 1",
     ),
     command(
         "/notify",
@@ -640,132 +875,6 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
 ];
 
-/// What lumap sends to a game (Vision OSC), on the port Game Mode names, 9001 at first.
-pub const VISION_OSC: &[Osc] = &[
-    command(
-        "/lumap/zone/<id>",
-        "Movement or presence in a camera zone",
-        "0 to 1",
-        "/lumap/zone/door 0.8",
-    ),
-    command(
-        "/lumap/stage/point/0",
-        "A light the camera sees, where it is on the stage, as in `stage.json`",
-        "across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone)",
-        "/lumap/stage/point/0 0.42 0.61 0.9 1",
-    ),
-    command(
-        "/lumap/stage/hand/<n>",
-        "Tracked hand n (0 to 11), where it is on the stage, as in stage.json",
-        "x, y (0 to 1), pinch (0 or 1), seen (1 while seen, 0 once when gone), depth z_m (0 if 2D), confidence (0 to 1)",
-        "/lumap/stage/hand/0 0.42 0.61 0 1 0.0 0.95",
-    ),
-    command(
-        "/lumap/stage/touch/<id>",
-        "Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5)",
-        "x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released)",
-        "/lumap/stage/touch/door 0.50 0.50 0.8 1",
-    ),
-    command(
-        "/lumap/stage/viewer/0",
-        "Planned, not sent yet: a viewer's eye position and head aim from a depth sensor",
-        "x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)",
-        "/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1",
-    ),
-    command(
-        "/lumap/stage/pointer/<n>",
-        "Gyro controller pointer n (0 to 7) on the stage with trigger state and player lightbar colour",
-        "x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1)",
-        "/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17",
-    ),
-    command(
-        "/lumap/stage/audio/beat",
-        "The beat of the song that plays, when lumap has listened to that song",
-        "1 on the beat, down to 0 in a quarter of a second",
-        "/lumap/stage/audio/beat 0.8",
-    ),
-    command(
-        "/lumap/stage/audio/energy",
-        "How loud the show's songs or the ambient sound are now",
-        "0 to 1",
-        "/lumap/stage/audio/energy 0.6",
-    ),
-    command(
-        "/lumap/stage/audio/bands",
-        "How loud the low, middle and high notes are now",
-        "low, middle, high, each 0 to 1",
-        "/lumap/stage/audio/bands 0.8 0.5 0.3",
-    ),
-    command(
-        "/lumap/player/<seat>/here",
-        "A controller took that player's seat, or left it",
-        "1 or 0",
-        "/lumap/player/2/here 1",
-    ),
-    command(
-        "/lumap/player/<seat>/colour",
-        "That player's colour",
-        "red, green, blue, each 0 to 1",
-        "/lumap/player/1/colour 0.91 0.44 0.17",
-    ),
-    command(
-        "/lumap/player/<seat>/move",
-        "Their left stick, when it changes",
-        "across and up, each -1 to 1",
-        "/lumap/player/2/move 0.5 -1",
-    ),
-    command(
-        "/lumap/player/<seat>/press",
-        "Their Cross (A)",
-        "1 or 0",
-        "/lumap/player/2/press 1",
-    ),
-    command(
-        "/lumap/hello",
-        "Once a second; answer with `/game/hello` on lumap's own port",
-        "1",
-        "/lumap/hello 1",
-    ),
-    command(
-        "/lumap/point/0",
-        "The brightest moving spot the camera sees, such as a torch",
-        "across and down the camera's picture, and strength, each 0 to 1",
-        "/lumap/point/0 0.42 0.61 0.9",
-    ),
-    command(
-        "/lumap/hand/<n>",
-        "Tracked hand n (0 to 11) in the camera's picture; first 3 numbers match /lumap/hand/0",
-        "x, y (0 to 1), pinch (0 or 1), seen (0 or 1), depth z_m (0 if 2D), confidence (0 to 1)",
-        "/lumap/hand/0 0.42 0.61 1 1 0.0 0.95",
-    ),
-    command(
-        "/lumap/stage/body/<id>/joint/<idx>",
-        "Planned, not sent yet: a skeleton joint from a depth sensor such as a Kinect",
-        "x, y, z_m, confidence (0 to 1)",
-        "/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0",
-    ),
-    command(
-        "/lumap/gamepad/steer",
-        "The phone game pad's stick",
-        "-1 to 1",
-        "/lumap/gamepad/steer -0.4",
-    ),
-    command(
-        "/lumap/gamepad/pointer",
-        "Where a finger is across the phone game pad",
-        "0 to 1",
-        "/lumap/gamepad/pointer 0.5",
-    ),
-    command(
-        "/lumap/gamepad/launch",
-        "The phone game pad's launch button",
-        "1",
-        "/lumap/gamepad/launch 1",
-    ),
-    command(
-        "/lumap/gamepad/restart",
-        "The phone game pad's restart button",
-        "1",
-        "/lumap/gamepad/restart 1",
-    ),
-];
+#[path = "osc_addresses_out.rs"]
+mod out;
+pub use out::VISION_OSC;

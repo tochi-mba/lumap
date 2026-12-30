@@ -6,6 +6,9 @@
 const GO_REST_MS = 400; // two taps closer than this are one press
 const OWN_SCROLL_MS = 700; // how long the list's own move to the current cue lasts
 const LOOKING_MS = 6000; // a person who scrolled the list is left alone this long
+const STOPPED_AT_PARAM = '/cue/stopped_at';
+const TAKE_BACK_REMAINING_PARAM = '/cue/take_back_remaining';
+const TAKE_BACK_PARAM = '/cue/take_back';
 
 // ---- buttons that do nothing right now --------------------------------------------------
 
@@ -186,23 +189,65 @@ function formatClock(seconds) {
   return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
-// A running show's place: Pause or Resume, Stop, and the bar to scrub it with.
+function ensureTakeBackButton() {
+  const existing = $('take-back');
+  if (existing) return existing;
+  const stopBtn = $('stop-show');
+  const chips = stopBtn && stopBtn.parentNode;
+  if (!chips) return null;
+  const btn = document.createElement('button');
+  btn.id = 'take-back';
+  btn.className = 'chip primary';
+  btn.hidden = true;
+  btn.textContent = 'Take it back';
+  btn.setAttribute('data-roles', 'full show');
+  btn.setAttribute('aria-label', 'Take it back: resume the show from where it stopped');
+  onTap(btn, () => setParam(TAKE_BACK_PARAM, true, btn), 12);
+  chips.insertBefore(btn, stopBtn);
+  return btn;
+}
+
+// A running show's place: Pause or Resume, Stop, Take it back, and the bar to scrub it with.
 function renderTransport() {
   const t = state.transport;
   const known = state.go || null;
   const running = !!t || !!(known && known.running);
+  const mayRunShow = state.role === 'full' || state.role === 'show';
+  const params = state.params || {};
+  const rawStoppedAt = params[STOPPED_AT_PARAM];
+  const rawTakeBack = params[TAKE_BACK_REMAINING_PARAM];
+  const stoppedAt = mayRunShow && !running && Number.isFinite(rawStoppedAt) && rawStoppedAt >= 0
+    ? rawStoppedAt
+    : null;
+  const takeBackLeft = mayRunShow && !running && Number.isFinite(rawTakeBack) && rawTakeBack > 0
+    ? Math.ceil(rawTakeBack)
+    : 0;
+  const stopped = stoppedAt !== null || takeBackLeft > 0;
+  const takeBack = ensureTakeBackButton();
+  if (takeBack) {
+    takeBack.classList.toggle('role-off', !mayRunShow);
+    takeBack.hidden = !(mayRunShow && takeBackLeft > 0);
+    if (takeBackLeft > 0) {
+      takeBack.setAttribute('title', `Resume the cues and song from where they stopped (${takeBackLeft} s left)`);
+    } else {
+      takeBack.removeAttribute('title');
+    }
+  }
   [$('thumb-pause'), $('transport-pause')].forEach(btn => {
     setButtonText(btn, t?.paused ? 'Resume show' : 'Pause show');
     setOff(btn, known && !t ? (running ? 'This cue has no clock to pause.' : 'Nothing is running to pause.') : '');
   });
   setOff($('stop-show'), known && !running ? 'Nothing is running to stop.' : '');
-  $('transport-card').hidden = !t && !known;
+  $('transport-card').hidden = !t && !known && !stopped;
   $('transport-row').hidden = !t;
   const now = cueName(state.current);
   const left = known ? known.countdown : 0;
-  setText($('transport-now'), left ? `Countdown: ${cueName(known.next)} in ${left} s.` : now ? `Now: ${state.current + 1}. ${now}` : running ? 'Starting.' : 'Nothing is running.');
+  const stoppedText = takeBackLeft > 0
+    ? (stoppedAt !== null ? `Stopped at ${formatClock(stoppedAt)}. Take it back?` : 'Stopped. Take it back?')
+    : (stoppedAt !== null ? `Stopped at ${formatClock(stoppedAt)}.` : 'Nothing is running.');
+  setText($('transport-now'), left ? `Countdown: ${cueName(known.next)} in ${left} s.` : now ? `Now: ${state.current + 1}. ${now}` : running ? 'Starting.' : stoppedText);
   if (!t) {
-    setText($('transport-time'), '');
+    setText($('transport-time'), stoppedAt !== null ? formatClock(stoppedAt) : '');
     return;
   }
   setLit($('transport-pause'), t.paused);
@@ -228,14 +273,18 @@ function bindCues() {
   cancelStopHold = bindHold($('stop-show'), () => post('/api/cue/stop', {}, false, $('stop-show')),
     () => 'Stop the show and music?', () => 'Keep holding to stop the show and music');
   // The bar shows the finger's place while it moves and seeks once, where it is let go.
+  // A tap on its track does neither: the show's place moves on a drag (`dragOnly`).
   const bar = $('transport-position');
+  const tapped = dragOnly(bar);
   bar.addEventListener('input', () => {
+    if (tapped()) return;
     hold('transport', DRAG_HOLD_MS);
     $('transport-time').textContent = formatClock(parseFloat(bar.value));
   });
   bar.addEventListener('change', () => {
-    setParam('/cue/seek', parseFloat(bar.value));
+    const tap = tapped();
     release('transport');
+    if (!tap) setParam('/cue/seek', parseFloat(bar.value));
   });
   $('cues').addEventListener('scroll', () => {
     if (Date.now() > follow.ownUntil) follow.lookedAt = Date.now();

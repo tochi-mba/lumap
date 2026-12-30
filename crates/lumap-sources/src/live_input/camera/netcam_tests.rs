@@ -264,12 +264,27 @@ fn loopback_http_snapshot_server_polls_and_reports_401_auth_error() {
 }
 
 /// A one-request HTTP listener standing in for some host: answers `response` and hands back
-/// exactly what it was sent.
-fn one_shot_listener(response: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+/// exactly what it was sent. Gives up after 6 seconds if nothing connects so a test cannot hang.
+fn one_shot_listener(response: impl Into<String>) -> (u16, std::thread::JoinHandle<String>) {
+    let response = response.into();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
     let handle = std::thread::spawn(move || {
-        let (mut sock, _) = listener.accept().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        let mut sock = loop {
+            match listener.accept() {
+                Ok((sock, _)) => break sock,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return String::new();
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(_) => return String::new(),
+            }
+        };
+        let _ = sock.set_nonblocking(false);
         let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
         let mut buf = [0u8; 2048];
         let n = sock.read(&mut buf).unwrap_or(0);
@@ -408,11 +423,8 @@ fn a_wakeup_on_the_camera_carries_the_password_and_a_stream_elsewhere_is_ignored
 fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password() {
     let other = TcpListener::bind("127.0.0.1:0").unwrap();
     let other_port = other.local_addr().unwrap().port();
-    let redirect: &'static str = Box::leak(
-        format!(
-            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/shot.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )
-        .into_boxed_str(),
+    let redirect = format!(
+        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/shot.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
     let (cam_port, cam) = one_shot_listener(redirect);
     let url = format!("http://127.0.0.1:{cam_port}/shot.jpg");
@@ -426,6 +438,11 @@ fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password(
     let asked = cam.join().unwrap();
     assert!(asked.contains("Authorization: Basic"), "{asked}");
     assert!(err.contains("302"), "{err}");
+    assert!(
+        err.contains(super::super::netcam_moves::REDIRECT_REFUSED_MSG),
+        "{err}"
+    );
+    assert!(err.contains("Show the address"), "{err}");
     assert!(!err.contains("secret-cam"), "{err}");
     other.set_nonblocking(true).unwrap();
     match other.accept() {
@@ -437,6 +454,67 @@ fn a_redirect_from_the_camera_to_another_host_is_not_followed_with_the_password(
         }
         Err(e) => panic!("{e}"),
     }
+}
+
+#[test]
+fn a_redirect_after_login_on_snapshot_stops_without_sending_password() {
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    other.set_nonblocking(true).unwrap();
+
+    let jpeg = sample_jpeg([12, 34, 56, 255]);
+    let cam_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let cam_port = cam_listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        for idx in 0..2 {
+            let Ok((mut sock, _)) = cam_listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf);
+            if idx == 0 {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    jpeg.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(&jpeg);
+            } else {
+                let resp = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/steal.jpg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = sock.write_all(resp.as_bytes());
+            }
+        }
+    });
+
+    let url = format!("http://127.0.0.1:{cam_port}/shot.jpg");
+    set_stream_credentials(&url, camera_password());
+    let backend = NetCamBackend::new(NetCamConfig {
+        snapshot_interval: Duration::from_millis(20),
+        ..NetCamConfig::default()
+    });
+    let stream = backend
+        .open(&url, &CaptureSettings::default())
+        .expect("first snapshot succeeds");
+    clear_stream_credentials(&url);
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let err = loop {
+        if let Some(e) = stream.error() {
+            break e;
+        }
+        assert!(Instant::now() < deadline, "snapshot loop must stop on 302");
+        std::thread::sleep(Duration::from_millis(15));
+    };
+    let _ = server.join();
+    assert!(
+        err.contains(super::super::netcam_moves::REDIRECT_REFUSED_MSG),
+        "{err}"
+    );
+    assert!(err.contains("Show the address"), "{err}");
+    assert!(!err.contains("secret-cam"), "{err}");
+    assert!(other.accept().is_err(), "second host must not be contacted");
 }
 
 /// `jpeg` with the size in its frame header changed to `width` by `height`: a picture that
@@ -565,4 +643,121 @@ fn a_camera_that_gives_a_playlist_says_so_and_what_to_do() {
     let said = classify_ffmpeg_failure("[in#0] Format not on whitelist 'mov,mp3'", None);
     assert_eq!(said, PLAYLIST_MSG);
     assert!(said.contains("rtsp://") && said.contains("MJPEG"), "{said}");
+}
+
+#[test]
+fn redirect_guard_blocks_cross_host_and_downgrade_and_strips_auth_on_loopback() {
+    let second = TcpListener::bind("127.0.0.1:0").unwrap();
+    let second_port = second.local_addr().unwrap().port();
+    second.set_nonblocking(true).unwrap();
+
+    let first_url = "http://admin:secret-cam@127.0.0.1:18080/live";
+    let cross_loc = format!("http://admin:leaked@127.0.0.1:{second_port}/other");
+    let err = check_camera_redirect(first_url, &cross_loc, 0).unwrap_err();
+    assert!(err.contains(CROSS_ORIGIN_REDIRECT_MSG), "{err}");
+    assert!(err.contains(REDIRECT_NEXT_STEP), "{err}");
+    assert!(!err.contains("secret-cam"), "{err}");
+    assert!(!err.contains("leaked"), "{err}");
+
+    let headers = vec![
+        (
+            "Authorization".to_owned(),
+            super::super::netcam_wakeup::basic_auth_header("admin", "secret-cam"),
+        ),
+        ("Proxy-Authorization".to_owned(), "Basic xxx".to_owned()),
+        ("Cookie".to_owned(), "session=abc".to_owned()),
+        ("User-Agent".to_owned(), "lumap".to_owned()),
+    ];
+    let stripped = safe_redirect_headers(first_url, &cross_loc, &headers);
+    assert_eq!(
+        stripped,
+        vec![("User-Agent".to_owned(), "lumap".to_owned())]
+    );
+
+    let same = check_camera_redirect(first_url, "/backup", 0).unwrap();
+    assert_eq!(same, "http://127.0.0.1:18080/backup");
+    assert_eq!(
+        safe_redirect_headers(first_url, "/backup", &headers).len(),
+        4
+    );
+
+    // Scheme downgrade never carries credentials.
+    let down = check_camera_redirect(
+        "https://admin:secret-cam@127.0.0.1:8443/live",
+        "http://127.0.0.1:8443/live",
+        0,
+    );
+    assert!(down.is_err());
+
+    // Actual interface subnets are checked instead of trusting every private range.
+    let subnets = [Ipv4Subnet {
+        addr: [192, 168, 50, 10],
+        prefix_len: 24,
+    }];
+    assert!(is_ip_on_local_networks([192, 168, 50, 99], &subnets));
+    assert!(!is_ip_on_local_networks([10, 0, 0, 5], &subnets));
+
+    assert!(
+        second.accept().is_err(),
+        "blocked redirect must not dial host 2"
+    );
+}
+
+#[test]
+fn ffmpeg_loopback_http_redirect_drops_credentials() {
+    let tools = Tools::from_env();
+    let probe = std::process::Command::new(&tools.ffmpeg)
+        .arg("-version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    if !probe.is_ok_and(|s| s.success()) {
+        assert!(
+            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+        );
+        log::debug!("Skipping the redirect test because ffmpeg is unavailable");
+        return;
+    }
+
+    let listener2 = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port2 = listener2.local_addr().unwrap().port();
+    listener2.set_nonblocking(true).unwrap();
+
+    let redirect = format!(
+        "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{port2}/live\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    let (port1, cam1) = one_shot_listener(redirect);
+
+    let url = format!("http://admin:secret-cam@127.0.0.1:{port1}/live");
+    let mut args = build_ffmpeg_args(&url, None, None);
+    ffmpeg_transport::stays_put(&mut args, ffmpeg_transport::knows_max_redirects(&tools));
+    let mut child = crate::live_input::background(&tools.ffmpeg)
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        !cam1.join().unwrap().is_empty(),
+        "ffmpeg never contacted loopback server"
+    );
+
+    match listener2.accept() {
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        Ok((mut sock, _)) => {
+            let _ = sock.set_read_timeout(Some(Duration::from_millis(500)));
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).unwrap_or(0);
+            assert_no_password(&String::from_utf8_lossy(&buf[..n]));
+        }
+        Err(e) => panic!("{e}"),
+    }
 }

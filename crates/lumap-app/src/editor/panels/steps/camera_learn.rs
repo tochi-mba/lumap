@@ -27,6 +27,9 @@ pub const ASKS: &str = "I saw it three times. Is it the right one? Say so on the
 /// Why the three buttons are greyed out for a recording.
 pub const NO_RECORDING: &str =
     "The camera cannot start a recording. Use R or the Recording card instead.";
+/// Why "Learn as fader" is greyed out for Blackout.
+pub const NO_BLACKOUT_FADER: &str =
+    "Blackout is on or off, not a fader. Use Learn as button or Learn as switch.";
 
 /// The button that says yes to `key`.
 pub fn yes(key: &CamKey) -> String {
@@ -59,19 +62,27 @@ pub fn start(editor: &mut Editor, target: &str, mode: MidiMode) {
 /// The buttons that start it for the parameter `target`.
 pub fn buttons(ui: &mut egui::Ui, editor: &mut Editor, target: &str) {
     let recording = starts_a_recording(target);
+    let blackout = lumap_core::camlearn::is_blackout(target);
     ui.horizontal(|ui| {
         for (what, mode) in [
             ("Learn as fader", MidiMode::Fader),
             ("Learn as button", MidiMode::Button),
             ("Learn as switch", MidiMode::Switch),
         ] {
+            let blocked_reason = if recording {
+                Some(NO_RECORDING)
+            } else if blackout && mode == MidiMode::Fader {
+                Some(NO_BLACKOUT_FADER)
+            } else {
+                None
+            };
             if ui
-                .add_enabled(!recording, egui::Button::new(what))
+                .add_enabled(blocked_reason.is_none(), egui::Button::new(what))
                 .on_hover_text(
                     "Then do it three times: move in a zone, or make a sign with your hand. When \
                      you say yes, it does what is chosen above",
                 )
-                .on_disabled_hover_text(NO_RECORDING)
+                .on_disabled_hover_text(blocked_reason.unwrap_or_default())
                 .clicked()
             {
                 start(editor, target, mode);
@@ -80,6 +91,8 @@ pub fn buttons(ui: &mut egui::Ui, editor: &mut Editor, target: &str) {
     });
     if recording {
         ui.label(RichText::new(NO_RECORDING).weak().small());
+    } else if blackout {
+        ui.label(RichText::new(NO_BLACKOUT_FADER).weak().small());
     }
 }
 

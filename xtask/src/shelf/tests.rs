@@ -379,3 +379,166 @@ fn a_thing_adds_one_line_to_the_page_and_to_the_index() {
     let (two, three) = (lines(2), lines(3));
     assert_eq!([two[0] + 1, two[1] + 1], three);
 }
+
+#[test]
+fn hidden_direction_and_zero_width_marks_are_refused_in_every_text_key() {
+    let marks: [char; 12] = [
+        '\u{061C}', '\u{200B}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}',
+        '\u{202D}', '\u{202E}', '\u{2060}', '\u{2066}', '\u{FEFF}',
+    ];
+    let all_marks: Vec<char> = marks
+        .into_iter()
+        .chain(['\u{2067}', '\u{2068}', '\u{2069}'])
+        .collect();
+    let base = || lanterns() + "words = [\"glow\"]\n";
+    let fields: [(&str, &str, &str); 10] = [
+        ("name", "Paper <lanterns>", "name"),
+        (
+            "line",
+            "Lanterns drift up the wall & gather round a lamp.",
+            "line",
+        ),
+        (
+            "about",
+            "Paper lanterns rise slowly. They like the light.",
+            "about",
+        ),
+        ("alt", "Paper lanterns over a dark wall", "alt"),
+        ("made_by", "lumap", "made_by"),
+        ("words", "glow", "words"),
+        ("does", "Gathers round a lamp", "does"),
+        ("settings", "Colour", "settings"),
+        (
+            "without.lamps",
+            "They drift by themselves.",
+            "without.lamps",
+        ),
+        ("changed", "They rise more slowly.", "changed"),
+    ];
+    for (idx, &mark) in all_marks.iter().enumerate() {
+        let code = format!("U+{:04X}", mark as u32);
+        for (label, needle, key) in fields {
+            let repo = Repo::new(&format!("bidi-{idx}-{label}"));
+            let words = base().replacen(needle, &format!("{needle}{mark}"), 1);
+            repo.thing("lanterns", &words, "lanterns.toml", b"lamp");
+            let wrong = repo.wrong();
+            let want = format!("{key} holds a hidden character, {code}; take it out");
+            assert!(wrong.contains(&want), "missing `{want}` in {wrong}");
+        }
+        // Taken-down form checks both `name` and `why`.
+        for (label, text) in [
+            (
+                "removed-name",
+                format!("name = \"Old{mark}\"\nremoved = \"2026-12-22\"\nwhy = \"Done\"\n"),
+            ),
+            (
+                "removed-why",
+                format!("name = \"Old\"\nremoved = \"2026-12-22\"\nwhy = \"Done{mark}\"\n"),
+            ),
+        ] {
+            let key = if label == "removed-name" {
+                "name"
+            } else {
+                "why"
+            };
+            let repo = Repo::new(&format!("bidi-{idx}-{label}"));
+            repo.write("shelf/old/thing.toml", text.as_bytes());
+            let wrong = repo.wrong();
+            let want = format!("{key} holds a hidden character, {code}; take it out");
+            assert!(wrong.contains(&want), "missing `{want}` in {wrong}");
+        }
+    }
+    // Arabic, Hebrew, Hindi (with ZWNJ U+200C), and joined emoji (with ZWJ U+200D) pass.
+    let repo = Repo::new("bidi-valid-scripts");
+    let valid = lanterns()
+        .replace("Paper <lanterns>", "فوانيس ورقية")
+        .replace("made_by = \"lumap\"", "made_by = \"פנסי נייר\"")
+        .replace(
+            "Paper lanterns rise slowly. They like the light.",
+            "कागज\u{200C}लालटेन धीरे उठते हैं \u{200D}👨\u{200D}👩\u{200D}👧",
+        );
+    repo.thing("lanterns", &valid, "lanterns.toml", b"lamp");
+    build(&repo.0).unwrap();
+}
+
+#[test]
+fn a_download_file_over_the_limit_is_refused() {
+    let repo = Repo::new("oversize-file");
+    repo.thing("lanterns", &lanterns(), "lanterns.toml", b"lamp");
+    let path = repo.0.join("shelf/lanterns/lanterns.toml");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(thing::MAX_FILE as u64 + 1).unwrap();
+    let wrong = repo.wrong();
+    assert!(wrong.contains("lanterns.toml is over 10 MB"), "{wrong}");
+}
+
+#[test]
+fn total_shelf_size_limit_refuses_when_exceeded() {
+    assert!(thing::check_total_size(thing::MAX_SHELF_TOTAL, thing::MAX_SHELF_TOTAL).is_none());
+    let msg = thing::check_total_size(thing::MAX_SHELF_TOTAL + 1, thing::MAX_SHELF_TOTAL).unwrap();
+    assert!(msg.contains("shelf/: total size is over 256 MB"), "{msg}");
+    // Verify total_size_bytes sums poster, clip, and download file across multiple things.
+    let repo = Repo::filled("total-size-sum");
+    let shelf = thing::all(&repo.0, "0.10.0").unwrap();
+    assert!(shelf.problems.is_empty(), "{:?}", shelf.problems);
+    let expected: usize = shelf
+        .things
+        .iter()
+        .map(|t| t.poster.len() + t.clip.len() + t.size)
+        .sum();
+    assert_eq!(thing::total_size_bytes(&shelf.things), expected);
+    assert!(expected > 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_in_shelf_and_site_shelf_are_refused() {
+    use std::os::unix::fs::symlink;
+
+    let outside = Repo::new("symlink-outside");
+    outside.write("secret.txt", b"keep me");
+    let secret = outside.0.join("secret.txt");
+    outside.write("poster.jpg", JPEG);
+    outside.write("thing.toml", lanterns().as_bytes());
+    outside.write("thing-dir/thing.toml", lanterns().as_bytes());
+
+    // Linked poster.jpg
+    let repo = Repo::new("symlink-poster");
+    repo.thing("lanterns", &lanterns(), "lanterns.toml", b"lamp");
+    let poster_path = repo.0.join("shelf/lanterns/poster.jpg");
+    std::fs::remove_file(&poster_path).unwrap();
+    symlink(outside.0.join("poster.jpg"), &poster_path).unwrap();
+    let wrong = repo.wrong();
+    assert!(wrong.contains("poster.jpg is a symbolic link"), "{wrong}");
+
+    // Linked thing.toml
+    let repo = Repo::new("symlink-toml");
+    repo.thing("lanterns", &lanterns(), "lanterns.toml", b"lamp");
+    let toml_path = repo.0.join("shelf/lanterns/thing.toml");
+    std::fs::remove_file(&toml_path).unwrap();
+    symlink(outside.0.join("thing.toml"), &toml_path).unwrap();
+    let wrong = repo.wrong();
+    assert!(
+        wrong.contains("shelf/lanterns/thing.toml: is a symbolic link"),
+        "{wrong}"
+    );
+
+    // Linked thing folder under shelf/
+    let repo = Repo::new("symlink-shelf-dir");
+    std::fs::create_dir_all(repo.0.join("shelf")).unwrap();
+    symlink(outside.0.join("thing-dir"), repo.0.join("shelf/lanterns")).unwrap();
+    let wrong = repo.wrong();
+    assert!(
+        wrong.contains("shelf/lanterns: is a symbolic link"),
+        "{wrong}"
+    );
+
+    // Linked folder under site/shelf/ pointing outside the repo
+    let repo = Repo::filled("symlink-site-dir");
+    std::fs::create_dir_all(repo.0.join("site/shelf")).unwrap();
+    symlink(&outside.0, repo.0.join("site/shelf/escape")).unwrap();
+    let err = run(&repo.0, true).unwrap_err().to_string();
+    assert!(err.contains("symbolic link"), "{err}");
+    assert!(secret.exists());
+    assert_eq!(std::fs::read(&secret).unwrap(), b"keep me");
+}

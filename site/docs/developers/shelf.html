@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="build.html">Building lumap from source</a></li>
             <li><a href="game-kit.html">The game kit</a></li>
             <li><a href="unity.html">Unity, step by step</a></li>
             <li><a href="touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -216,10 +234,12 @@ command makes the pages from those folders: the list, and a page for each thing 
 <tr><td><code>thing.toml</code></td><td>What the thing says about itself</td></tr>
 <tr><td><code>poster.jpg</code></td><td>A still picture, 1280 by 720, at most 80 KB</td></tr>
 <tr><td><code>clip.mp4</code></td><td>A short film without sound, at most 1.5 MB</td></tr>
-<tr><td>the file named by <code>file</code></td><td>What a person gets</td></tr>
+<tr><td>the file named by <code>file</code></td><td>What a person gets, at most 10 MB</td></tr>
 </tbody></table></div>
 <p>The folder's name is the thing's id: lower-case words joined by <code>-</code>. It is in the thing's address,
-so it never changes. Anything else in the folder, such as what the film was made from, is left alone.</p>
+so it never changes. Anything else in the folder, such as what the film was made from, is left alone.
+All things on the Shelf together may be at most 256 MB (pictures, films and download files).
+Symbolic links anywhere in <code>shelf/</code> or <code>site/shelf/</code> are refused.</p>
 <h2 id="thingtoml">thing.toml <a class="heading-link" href="#thingtoml" aria-label="Link to: thing.toml"><span aria-hidden="true">#</span></a></h2>
 
 <div class="code-block"><button class="copy-button" type="button" data-copy="name = &quot;Paper lanterns&quot;&#10;kind = &quot;room-effect&quot;&#10;line = &quot;Lanterns drift up your wall and gather round a lamp.&quot;&#10;about = &quot;Paper lanterns rise slowly from the floor. They like the light and stay near it.&quot;&#10;alt = &quot;Paper lanterns rising over a dark wall&quot;&#10;needs = [&quot;lamps&quot;]&#10;without = { lamps = &quot;The lanterns drift by themselves.&quot; }&#10;uses = []&#10;does = [&quot;Gathers round a lamp&quot;]&#10;settings = [&quot;Colour&quot;, &quot;How many&quot;]&#10;heavy = false&#10;flashes = false&#10;made_by = &quot;lumap&quot;&#10;licence = &quot;CC0-1.0&quot;&#10;version = 1&#10;needs_lumap = &quot;0.16.0&quot;&#10;added = &quot;2026-12-22&quot;&#10;file = &quot;paper-lanterns.toml&quot;&#10;sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;">Copy</button><pre tabindex="0"><code class="language-toml">name = &quot;Paper lanterns&quot;
@@ -276,8 +296,10 @@ sha256 = &quot;&lt;the SHA-256 of that file, 64 letters and digits&gt;&quot;</co
 <tr><td><code>[film]</code></td><td>How its still picture and film are made</td></tr>
 </tbody></table></div>
 <p>Every other key has to be there, and a key that is not listed here is refused.</p>
-<p>All of it is shown as plain text: nothing in it becomes HTML or a link, and a line break or a tab is
-refused.</p>
+<p>All of it is shown as plain text: nothing in it becomes HTML or a link, and a line break, a tab or a
+hidden text-direction or zero-width mark (<code>U+061C</code>, <code>U+200B</code>, <code>U+200E</code>, <code>U+200F</code>, <code>U+202A</code>-<code>U+202E</code>,
+<code>U+2060</code>, <code>U+2066</code>-<code>U+2069</code>, <code>U+FEFF</code>) is refused. Letters in Arabic, Hebrew or Hindi, accents, emoji
+joiners (<code>U+200D</code>) and non-joiners (<code>U+200C</code>) are allowed.</p>
 <h2 id="the-page-of-a-thing">The page of a thing <a class="heading-link" href="#the-page-of-a-thing" aria-label="Link to: The page of a thing"><span aria-hidden="true">#</span></a></h2>
 <p>Its address, <code>shelf/&lt;id&gt;/</code>, never changes, also when the thing does. <a class="term" data-term="from-the-top" href="../perform/self-running-list.html">From the top</a> it has the film
 or the picture, the name, the kind, who made it, what was checked, the button for the file, three
@@ -295,7 +317,7 @@ why = &quot;It flashed and did not say so.&quot;</code></pre></div>
 <div class="code-block"><button class="copy-button" type="button" data-copy="cargo xtask shelf">Copy</button><pre tabindex="0"><code class="language-sh">cargo xtask shelf</code></pre></div>
 <p>writes everything in <code>site/shelf/</code>; commit it with the thing. <code>cargo xtask check-shelf</code>, which is part
 of <code>cargo xtask ci</code>, fails when a page is out of date or missing, and names everything that is wrong with
-a thing: a missing picture, film or licence, a checksum that does not fit, or a show that does
+a thing: a missing picture, film or licence, a file over the size limit, a symbolic link, a checksum that does not fit, or a show that does
 not open. It does not look inside the file of any other kind yet, so a person has to.</p>
 <p>The button on a thing's page links to the file on the release with the tag <code>shelf</code> of this repository, under the
 thing's id and version: <code>paper-lanterns-1.toml</code>. Put the file there before the page is published.
@@ -319,7 +341,7 @@ so ignore the ones you do not know.</p>
             <a class="prev" rel="prev" href="logs.html"><span>Previous</span>The logs</a>
             <a class="next" rel="next" href="../reference/platforms.html"><span>Next</span>Platforms</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/shelf.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Shelf&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fshelf.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/shelf.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20Shelf&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fshelf.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

@@ -1,13 +1,13 @@
 ---
-updated: 2026-12-22
-related: [looks.md, widgets.md, media.md]
+updated: 2026-12-27
+related: [looks.md, widgets.md, wall-apps.md, media.md]
 ---
 # The content library
 
 Find something to show and put it on a surface.
 
 A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
-The tile that is on has a bright edge. After any other change, a press puts it on again.
+The tile that is on shows an **On** badge. After any other change, a press puts it on again.
 
 In a show without a projector, **Add a projector** stands at the top. A tile you pressed before
 that is offered again afterwards, as **Put it on the wall**.
@@ -15,6 +15,10 @@ that is offered again afterwards, as **Put it on the wall**.
 The *All* view opens on the best dozen looks; *Show every look* unfolds the rest. The search box
 takes a name, or what the evening is for: *party*, *calm*, *christmas*, *kids*
 ([Find a look for an occasion](looks.md#find-a-look-for-an-occasion)).
+
+Things you use on the wall with your hands, a controller or your phone (the three ways to paint
+and *Borrow a Colour*) live under their own **Wall apps** pill right after *Room FX*
+([Wall apps](wall-apps.md)).
 
 ## Light and Set up
 
@@ -28,8 +32,8 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   Press a tile to put it on the selected surface and press it again to take it off; a light keeps
   its settings ([A light's settings](#a-lights-settings)). **Last
   Light** is a sunset to fall asleep by, which stays dark until morning or until the time you ask
-  ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)), and **Borrow a
-  Colour** takes the colour of a thing you hold up to the wall (see below).
+  ([Parts of the day](../ambient/day-parts.md#last-light-and-bedside-path-light)). *Borrow a
+  Colour* now sits on the [Wall apps](wall-apps.md) shelf (see below for how it works).
   **Hidden Strip Lights** spills a soft glow out from behind one mapped shelf or picture while
   the object itself stays dark ([Room effects](room-effects.md#hidden-strip-lights)).
   The look *Window light* (in *Looks*, *Facade*, and in *Light*) lays light from a window that is not there
@@ -44,9 +48,29 @@ Solid light tiles and alignment patterns live in two clear sections, with a `one
   black and warm light leaks out all round it onto the wall, with feet going past under it and a
   party when music plays. It adds a surface behind the door for the light
   ([Light round a closed door](somebodys-in-there.md)).
-- **Set up:** *Grid*, *Colour bars*, *Checker*, and *Grey ramp* go up on one projector, pixel for
-  pixel, over your show (the **Tool stage**). Nothing in the show changes and there is nothing to
-  undo. If the projector's window was closed it opens for the pattern and closes again after.
+- **Set up:** four cards, each named by the question it answers: *Is it straight?*, *Is it sharp?*,
+  *Dark and bright?* and *Are the colours right?* A card goes up on one projector over your show
+  (the Tool stage) and says what good looks like and what to press when it is not. Nothing in
+  the show changes and there is nothing to undo. If the projector's window was closed it opens for
+  the card and closes again after. [Test cards and test patterns](../rig/test-patterns.md) says
+  how to use them.
+  - **Put it on one surface:** drag the card onto the surface, or right-click the card and pick
+    *Put it on the selected surface only*. What the surface shows stays its own.
+  - **The next question:** *Next card* is beside the line about the wall while a card is up, with a
+    button that puts the card on the selected surface only.
+  - **Take it off:** press `Esc` in lumap or in the projector's window, press the tile again, or
+    press *Take it off* beside the line about the wall, which says which card is up and where.
+    That line is above the canvas in every workspace, and on the start page while a card is up.
+  - It comes off by itself when something else needs the projector: a scan, a check with the
+    camera, a test pattern chosen in Rig, or going live. A card cannot be put up while a scan
+    or a check runs, or during a live show.
+  - It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
+    the keys, a controller and the phone remote count as somebody; the camera and other programs
+    do not.
+  - With **Blackout** on, the wall stays black: press *End blackout* beside the line to see it.
+- **Creatures & 3D:** *Mote Pet*, *Dome over Your Mug* (a glass snow dome around one mapped
+  surface that swirls when you shake the controller), and perspective-warped 3D illusions (*3D
+  Globe*, *Recessed Box Hole*, *Floating 3D Sprite*).
 
 ### Borrow a Colour
 
@@ -75,35 +99,28 @@ and a half, and when a scan or a blackout needs the wall.
 The colour is measured against the bare wall in the same white light, which takes out most of the
 room's light and of the camera's own tint. In a very bright room, or with a camera that changes its
 colours by itself, it can still be a little off.
-  - **Take it off:** press `Esc` in lumap or in the projector's window, press the tile again, or
-    press *Take it off* beside the line about the wall (*On the wall: Grid, on projector left.*).
-    That line is above the canvas in every workspace, and on the start page while a pattern is up.
-  - It comes off by itself when something else needs the projector: a scan, a check with the
-    camera, a test pattern chosen in Rig, or going live. A pattern cannot be put up while a scan
-    or a check runs, or during a live show.
-  - It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
-    the keys, a controller and the phone remote count as somebody; the camera and other programs
-    do not.
-  - With **Blackout** on, the wall stays black: press *End blackout* beside the line to see it.
-- **Creatures & 3D:** *Mote Pet*, *Dome over Your Mug* (a glass snow dome around one mapped
-  surface that swirls when you shake the controller), and perspective-warped 3D illusions (*3D
-  Globe*, *Recessed Box Hole*, *Floating 3D Sprite*).
 
-**A tile's menu** (the *...* on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a widget, a room effect, a creature or 3D
-illusion, a pattern, the camera, content in the show) offers *Apply to selected surfaces*,
+### A tile's menu
+
+The menu is the *...* on the tile under the pointer or the keyboard, or a right-click. Every tile
+(a look, a widget, a room effect, a creature or 3D illusion, the camera, content in the show)
+offers *Apply to selected surfaces*,
 *Apply to all on this projector*, *Add to Ambient scene* (room effects and paint: *Apply
 across the whole room*) and *Inspect settings...*; content from a file adds *Make unique* (a
 copy with its own settings for the selected surfaces), *Relink file...* and *Open containing
 folder*, and content nothing shows can be taken out with *Remove from show*.
+A Set up card is not content: its menu has
+*Put it on the whole projector* and *Put it on the selected surface only*.
 
 ## A light's settings
 
 Select a surface with a light on it. The panel on the right has its settings, and each drag is one
-Undo step. With several surfaces selected, all their lights change together.
+Undo step. With several surfaces selected, all their lights change together. With no surface
+selected, the same card appears in the Library.
 
-- **Brightness**: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.
-- **Warmth**: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.
-- **Softness**: how gently it fades.
+- **Brightness** (0 to 100 %): how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.
+- **Warmth** (1800 to 6500 K): lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.
+- **Softness** (0 to 100 %): how gently it fades. It is black before the surface's edge at any setting.
 - **Controllers match this light**: a controller in the hand glows in the light's colour and at its
   brightness, and flickers with the candle. It goes back to its own light when the light leaves the
   wall, and when a cue or a person sets the lamp to something else. *Match this light again* gives

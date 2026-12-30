@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html" aria-current="page">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -194,8 +212,14 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#mote-the-pet">Mote, the pet</a></li>
+          <li class="level-3"><a href="#make-it-yours">Make it yours</a></li>
+          <li class="level-3"><a href="#what-it-does">What it does</a></li>
+          <li class="level-3"><a href="#character-and-life-of-its-own">Character and life of its own</a></li>
+          <li class="level-3"><a href="#from-a-rule-or-another-app">From a rule or another app</a></li>
           <li class="level-2"><a href="#3d-illusions">3D illusions</a></li>
           <li class="level-2"><a href="#dome-over-your-mug">Dome over Your Mug</a></li>
+          <li class="level-2"><a href="#glass-ball">Glass Ball</a></li>
+          <li class="level-2"><a href="#how-creatures-move">How creatures move</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -204,7 +228,10 @@
 <p>A small creature that walks the wall, and objects that look solid.</p>
 <h2 id="mote-the-pet">Mote, the pet <a class="heading-link" href="#mote-the-pet" aria-label="Link to: Mote, the pet"><span aria-hidden="true">#</span></a></h2>
 <p>A small creature drawn live, walking a path on its surface. Add it with the <em>Mote Pet</em> tile or
-<em>+ Add</em> &gt; <em>Mote Pet</em>. Settings: <em>Pose</em> (<em>Idle</em>, <em>Walk</em>, <em>Sit</em>, <em>Leap</em>, <em>Sleep</em>, <em>Greet</em>), <em>Mood</em>
+<em>+ Add</em> &gt; <em>Mote Pet</em>. Putting the <em>Mote Pet</em> (or a <a class="term" data-term="3d-illusion" href="#3d-illusions">3D illusion</a>) tile on another surface always
+makes a separate creature with its own id (<code>pet-2</code>, <code>illusion-2</code>, and so on), so changing one
+leaves the others alone; selecting several surfaces before clicking the tile shares one new
+creature across them, and plain looks stay shared. Settings: <em>Pose</em> (<em>Idle</em>, <em>Walk</em>, <em>Sit</em>, <em>Leap</em>, <em>Sleep</em>, <em>Greet</em>), <em>Mood</em>
 (<em>Calm</em>, <em>Playful</em>, <em>Curious</em>, <em>Sleepy</em>; it also sets how briskly it walks), <em>Path</em> (where it
 stands along its path), <em>Scale</em>, <em>Pet colour</em>, <em>Path waypoints</em> (<em>+ Waypoint</em>, <em>Reset path</em>, an x
 and y per point, and a button that says <em>Remove waypoint</em> for each; with none it walks a flat <a class="term" data-term="ledge" href="room-effects.html">ledge</a> near the bottom), and <em>Patrol speed</em> (in the
@@ -213,6 +240,64 @@ to scanned ledge</em> puts its path on the longest ledge under its surface, <em>
 them all, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do). Without a scan the button is greyed out, with
 <strong>Scan this projector</strong> under it; without a ledge it says <em>The scan found no ledge under the surface
 Mote is on.</em> Addresses: <code>/source/&lt;id&gt;/pose</code>, <code>mood</code> (by name), <code>position</code>, <code>scale</code>, <code>patrol</code>.</p>
+<h3 id="make-it-yours">Make it yours <a class="heading-link" href="#make-it-yours" aria-label="Link to: Make it yours"><span aria-hidden="true">#</span></a></h3>
+<p>The pet's settings start with what it looks like. It changes on the wall as you choose, and each
+choice is one step to undo.</p>
+<ul>
+<li><strong>Kind:</strong> eleven small pictures: <em>Mote</em>, <em>Cat</em>, <em>Dog</em>, <em>Bunny</em>, <em>Dragon</em>, <em>Owl</em>, <em>Axolotl</em>,
+<em>Slime</em>, <em>Ghost</em>, <em>Octopus</em> and <em>Robot</em>. Each has its own way of going along and its own trick:
+the owl hops and turns its head right round, the slime presses itself flat and shoots up, the
+ghost thins out until you see through it, the octopus reaches arm over arm.</li>
+<li><strong>Surprise me:</strong> a whole new pet, with colours that go together, clothes and a name. <em>Back to
+plain</em> gives every part back to the kind.</li>
+<li><strong>Parts:</strong> <em>Ears or horns</em>, <em>Tail</em>, <em>Eyes</em>, <em>Pet pattern</em>, <em>Made of</em> (its own covering, <em>Light</em>
+or <em>Neon line</em>), <em>Hat</em>, <em>Round its neck</em> and <em>Glasses</em>. Only parts that fit the kind are offered.
+A part you chose is kept when you change the kind, and used again when it fits.</li>
+<li><strong>Colours:</strong> <em>Pet colour</em>, <em>Second colour</em> (belly, marks and ears) and <em>Glow colour</em> (its light and
+its clothes; clothes that would not show on the coat take another colour).</li>
+<li><strong>Shape:</strong> <em>Round to long</em>, and a size from <em>Baby</em> to <em>Giant</em>.</li>
+<li><strong>Pet name:</strong> what lumap calls it in lists.</li>
+</ul>
+<p>A show made before the new kinds keeps the first Mote, exactly as it was. Its settings say so;
+pick a kind to make it one of the new pets.</p>
+<h3 id="what-it-does">What it does <a class="heading-link" href="#what-it-does" aria-label="Link to: What it does"><span aria-hidden="true">#</span></a></h3>
+<p><em>Pose</em> is <em>By itself</em> for a new pet; <em>Idle</em>, <em>Walk</em>, <em>Sit</em>, <em>Leap</em>, <em>Sleep</em> and <em>Greet</em> keep it at one
+thing, right where it stands. <em>Mood</em> (<em>Calm</em>, <em>Playful</em>, <em>Curious</em>, <em>Sleepy</em>) sets how briskly it
+walks and how often it rests. <em>Path</em> is where it starts along its path, <em>Scale</em> its height as a share
+of its surface's shorter side, and <em>Patrol speed</em> how fast it walks (0 keeps it in one place).</p>
+<p><em>Path waypoints</em> draw its path (<em>+ Waypoint</em>, <em>Reset path</em>, an x and y per point, and a button that
+says <em>Remove waypoint</em> for each; with none it walks a flat ledge near the bottom). After a scan,
+<em>Snap path to scanned ledge</em> puts its path on the longest ledge under its surface, <em>Roam every ledge</em>
+walks them all and leaps between them, and <em>Ledge to walk</em> picks one (<em>Choose a ledge</em> until you do).
+Without a scan or a ledge, the button is greyed out and explains why. Scan the projector in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>
+if it has no scan, or choose a surface that has a ledge.</p>
+<h3 id="character-and-life-of-its-own">Character and life of its own <a class="heading-link" href="#character-and-life-of-its-own" aria-label="Link to: Character and life of its own"><span aria-hidden="true">#</span></a></h3>
+<p>Open the <strong>Character</strong> fold on the pet's row in <em>Interactive &gt; Wall Residents</em> to shape what the
+pet chooses to do (saved with the show):</p>
+<ul>
+<li><strong>Name:</strong> what lumap calls the pet in cards and reactions.</li>
+<li><strong>Four sliders:</strong> <em>Lazy to lively</em>, <em>Shy to bold</em>, <em>Sweet to cheeky</em>, and <em>Quiet to noisy</em>,
+with a plain-English summary underneath (for example, <code>Lively, shy, sweet, quiet</code>). A lazy pet
+spends far more of the day napping and stretching than a lively one; a shy pet hides more; a
+cheeky pet nudges nearby <a class="term" data-term="widget" href="widgets.html">widgets</a> and then looks guilty; a noisy pet vocalises more often.</li>
+<li><strong>Play and care buttons:</strong> <em>Stroke</em>, <em>Throw a ball</em>, <em>Feed</em>, and <em>Call it</em>. All four work with
+no camera. Before the pet is placed on a surface, they stay greyed out with <em>Put the pet on a
+surface first</em>. On the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>, <em>Full</em> and <em>Room</em> links get all four; <em>Guest</em> links get
+<em>Stroke</em> only.</li>
+<li><strong>Kind and safe:</strong> being away for a week changes nothing (no hunger death, no begging, no sulk).
+During night hours (23:00 to 07:00) the pet sleeps unlit (dark, not dim). While a show runs, a
+<a class="term" data-term="cue" href="../perform/cues.html">cue</a>'s pose wins over the character, and <em><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></em> hides it. When a camera is connected, the
+card notes that hands and people stay on this computer.</li>
+</ul>
+<p>Character addresses: <code>/source/&lt;id&gt;/character/energy</code>, <code>boldness</code>, <code>cheekiness</code>, <code>voice</code>, and
+phone actions <code>/source/&lt;id&gt;/pet/stroke</code>, <code>throw_ball</code>, <code>feed</code>, <code>call</code>.</p>
+<h3 id="from-a-rule-or-another-app">From a rule or another app <a class="heading-link" href="#from-a-rule-or-another-app" aria-label="Link to: From a rule or another app"><span aria-hidden="true">#</span></a></h3>
+<p>Rules and <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> can change a pet. By name: <code>/source/&lt;id&gt;/kind</code>, <code>pose</code>, <code>mood</code>, <code>ears</code>, <code>tail</code>, <code>eyes</code>,
+<code>pattern</code>, <code>made_of</code>, <code>hat</code>, <code>neck</code> and <code>name</code>. The value is the choice as its list shows it, such as
+<code>top hat</code> (<code>fur</code> for its own covering); <code>own</code> gives ears, tail, eyes or pattern back to the kind, and
+the kind <code>classic</code> is the first Mote. By number: <code>position</code>, <code>scale</code>, <code>patrol</code>, <code>body</code> (0 round, 1
+long), <code>glasses</code> (0 or 1), <code>color/r</code>, <code>second/r</code>, <code>glow/r</code> (and <code>g</code>, <code>b</code>), and <code>surprise</code>, where each
+number is always the same whole pet. Set <code>kind</code> first on a first Mote: it has no parts of its own.</p>
 <h2 id="3d-illusions">3D illusions <a class="heading-link" href="#3d-illusions" aria-label="Link to: 3D illusions"><span aria-hidden="true">#</span></a></h2>
 <p>An object drawn so it looks solid from one seat: <em>3D Globe</em> (a turning banded sphere),
 <em>Recessed Box Hole</em> (a hole into the wall) and <em>Floating 3D Sprite</em> (a glowing billboard). Add one
@@ -244,14 +329,66 @@ down again in about 20 seconds. <em>Shake dome</em> is not an edit, so there is 
 dome also sways on the bars of the music, and stirs by itself every minute or two.</li>
 <li><strong>Calm:</strong> during the evening wind-down, or with <em>Reduced motion</em> on in the wall menu's
 settings, a shake lifts the snow only a little and the dome does not stir by itself.</li>
-<li><strong>When the object is gone:</strong> a dome whose object was deleted draws nothing. Select the dome:
-its card says so, and <em>Object</em> takes another one, also on another projector.</li>
+<li><strong>When the object is gone:</strong> a dome whose object was deleted cuts to black immediately and
+draws nothing. Select the dome: its card says <em>The thing this dome sat on was removed. Put it
+on another thing, or take the dome off.</em> with both buttons, and <em>Object</em> takes another one,
+also on another projector. When it returns, it fades up smoothly instead of flashing on.</li>
 <li><strong>How bright:</strong> the whole dome gives at most about a tenth of the light of a white wall, however
-large its object is. Only the running app draws it: in a picture from <code>lumap render</code> its place is
-black.</li>
+large its object is. Individual pixels softly bend below full white (<code>78%</code> peak), an <code>8x6</code>
+block rise limiter keeps brightness from jumping in a single frame, non-finite values fail
+closed to black, the outer 1-pixel border stays unlit, and settled floor snow tapers smoothly
+to the dome edges instead of forming a flat white bar. Only the running app draws it: in a
+picture from <code>lumap render</code> its place is black.</li>
 </ul>
 <p>Addresses: <code>/source/&lt;id&gt;/dome_scale</code>, <code>falls</code>, <code>shake_with_controller</code>, <code>matte_surface</code>, <code>object</code>,
 <code>shake</code>.</p>
+<h2 id="glass-ball">Glass Ball <a class="heading-link" href="#glass-ball" aria-label="Link to: Glass Ball"><span aria-hidden="true">#</span></a></h2>
+<p>A solid glass sphere that rolls along a real shelf and bends your own room photo upside down inside
+it (<code>crates/lumap-vision/src/depth_glass_ball.rs</code>, <code>crates/lumap-core/src/glass_ball.rs</code>,
+<code>crates/lumap-session/src/room/glass_ball.rs</code>).</p>
+<ul>
+<li><strong>How it looks:</strong> inside the sphere each point looks up the opposite side of the scan photo with
+stronger bend toward the rim, lifts contrast and colour so pale walls stay readable, adds a thin
+Fresnel rim, a lamp-side highlight, turning internal bubbles, and a focused caustic spot beneath
+the ball. Everything outside stays black.</li>
+<li><strong>Settings:</strong> <em>Radius</em> (<code>40</code> to <code>140</code> px, default <code>85</code>), <em>Lean</em> (<code>0</code> to <code>1</code>, default <code>0.4</code>),
+<em>Glass</em> (<em>Clear</em>, <em>Amber</em>, or <em>Smoke</em>), and <em>Tilt with the controller</em> (default on).</li>
+<li><strong>Without a scan:</strong> the card shows <em>&quot;Scan the room to let it use your shelf&quot;</em>, and the ball falls
+back to the paired surface's lower edge and a soft dark studio gradient rather than drawing an
+empty wall.</li>
+<li><strong>Privacy:</strong> the ball shows the scan photo of your own room. It stays on this computer; if you
+share the show, the photo goes with it.</li>
+<li><strong>Safety:</strong> RGB channels are capped at <code>235</code> (no pure white clipping), beat nudges are limited to
+one every <code>0.45 s</code> (under <code>3</code> flashes a second), borders/clutter/people <a class="term" data-term="mask" href="masks-and-pins.html">masks</a> stay dark, a hand
+stops the ball completely, it fades over <code>2 s</code> when toggled, and <em><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></em> clears it at once.
+Only the running app draws it: in a static <code>lumap render</code> frame its stand-in source stays black.</li>
+</ul>
+<p>Addresses: <code>/source/&lt;id&gt;/radius</code>, <code>lean</code>, <code>glass</code>, <code>tilt_with_controller</code>, <code>surface</code>.</p>
+<h2 id="how-creatures-move">How creatures move <a class="heading-link" href="#how-creatures-move" aria-label="Link to: How creatures move"><span aria-hidden="true">#</span></a></h2>
+<p>A creature lives in one place at a time, even when a room uses more than one projector:</p>
+<ul>
+<li><strong>One mind across projectors:</strong> Each creature is stepped once inside the live runtime, and each
+projector draws only the part that falls inside its frame. Crossing from one projector to the
+next leaves no gap and never draws a second copy.</li>
+<li><strong>One surface per projector:</strong> Putting the same creature on a second surface of the same
+projector is refused with <em>&quot;<code>&lt;Name&gt;</code> is already on this projector (on <code>&lt;Surface&gt;</code>). A creature lives
+in one place.&quot;</em> Choose the option to move it here to move it, or <em>Leave it</em> where it is.</li>
+<li><strong>Roads and restarts:</strong> After a scan, the <a class="term" data-term="ledge" href="room-effects.html">ledges</a>, lips, corners and peaks form one road graph of
+<em>walk</em>, <em>climb</em>, <em>leap</em> and <em>hidden</em> legs. Every leg lasts its real length divided by speed,
+including hidden legs behind cover, so a creature never jumps straight out of somewhere else.
+Its place at any hour comes from the date and the hour, so restarting brings it back where it
+would have been. With no scan, it walks the mapped surfaces' outlines instead, and its card notes
+that a scan gives it the real shelves.</li>
+<li><strong>Hides behind and light pools:</strong> Tick the mapped surfaces a creature can hide behind (surfaces
+standing off the wall start ticked). When none are ticked, the card tells you what to tick, and
+the scan's clutter <a class="term" data-term="mask" href="masks-and-pins.html">mask</a> is used as a fallback. Because a projector cannot darken a wall, a
+creature with a shadow carries a soft pool of light fading over at least 120 projector pixels
+and stopping at <a class="term" data-term="depth-step" href="room-effects.html">depth steps</a>.</li>
+<li><strong>Lamp target:</strong> A surface pin named <code>lamp</code> sets where a creature watches; otherwise it uses the
+located controller. Because the controller is located once and not followed, the card says
+<em>&quot;The controller was found at <code>&lt;time&gt;</code>. If you moved it, press Locate again.&quot;</em></li>
+<li><strong>Shows and blackout:</strong> During a show, a creature obeys its <a class="term" data-term="cue" href="../perform/cues.html">cue</a>; <em>Blackout</em> hides it completely.</li>
+</ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -259,10 +396,10 @@ black.</li>
             <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a><span>Make a picture line up from where people sit.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="style-packs.html"><span>Previous</span>Style packs</a>
+            <a class="prev" rel="prev" href="story-packs.html"><span>Previous</span>Story packs</a>
             <a class="next" rel="next" href="room-effects.html"><span>Next</span>Room effects</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/creatures-and-illusions.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Mote%20and%203D%20illusions&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcreatures-and-illusions.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/creatures-and-illusions.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Mote%20and%203D%20illusions&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fcreatures-and-illusions.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

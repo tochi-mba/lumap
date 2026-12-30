@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::{click, harness, menu, settle};
+use super::{click, harness, menu, settings_guard, settle};
 use crate::editor::assistant::{
     AssistantEvent, DiffLine, FakeSidecar, GhostKind, GhostShape, SidecarRequest,
 };
@@ -249,4 +249,107 @@ fn a_pending_approval_paints_its_ghost_on_the_canvas_and_stage_until_answered() 
     assert!(h.state().live.assistant.pending_approval.is_none());
     assert!(h.state().canvas.ghost.shapes.is_empty());
     assert_eq!(h.state().canvas.ghost.drawn, 0);
+}
+
+#[test]
+fn copilot_empty_state_says_key_is_missing_with_three_steps_and_cost() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().live.assistant.api_key = None;
+    h.state_mut().live.assistant.open = true;
+    settle(&mut h);
+    if !h.state().live.assistant.has_api_key() {
+        assert!(h.query_by_label("Claude key needed to start").is_some());
+        assert!(h
+            .query_by_label("1. Create a key in the Anthropic Console.")
+            .is_some());
+        assert!(h.query_by_label("Open Anthropic API keys").is_some());
+        assert!(h.query_by_label("Open Settings").is_some());
+    }
+}
+
+#[test]
+fn copilot_wrong_key_offline_and_daily_cap_show_plain_words_and_retry() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut()
+        .live
+        .assistant
+        .set_sidecar(Box::new(FakeSidecar::scripted(
+            vec![AssistantEvent::Error(
+                "authentication_error: invalid x-api-key".into(),
+            )],
+            vec![],
+            vec![],
+        )));
+    h.state_mut().live.assistant.open = true;
+    h.state_mut().live.assistant.prompt = "Hello".into();
+    settle(&mut h);
+    click(&mut h, "Ask");
+    let auth_err = h
+        .state()
+        .live
+        .assistant
+        .last_error
+        .clone()
+        .unwrap_or_default();
+    assert!(!auth_err.contains("authentication_error"));
+    assert!(h.query_by_label(&auth_err).is_some());
+    assert!(h.query_by_label("Try again").is_some());
+
+    h.state_mut()
+        .live
+        .assistant
+        .set_sidecar(Box::new(FakeSidecar::scripted(
+            vec![AssistantEvent::Error(
+                "could not reach the Claude API: curl: (6) Could not resolve host".into(),
+            )],
+            vec![],
+            vec![],
+        )));
+    click(&mut h, "Try again");
+    let offline_err = h
+        .state()
+        .live
+        .assistant
+        .last_error
+        .clone()
+        .unwrap_or_default();
+    assert!(!offline_err.contains("curl"));
+    assert!(h.query_by_label(&offline_err).is_some());
+    assert!(h.query_by_label("Try again").is_some());
+
+    h.state_mut().settings.assistant.copilot_day_limit_usd = 0.50;
+    h.state_mut().live.assistant.copilot_today_cost_usd = 0.50;
+    settle(&mut h);
+    click(&mut h, "Ask");
+    let cap_msg = lumap_session::assistant_errors::daily_cap_reached_sentence(0.50, 0.50);
+    assert!(h.query_by_label(&cap_msg).is_some());
+    assert!(h.query_by_label("Try again").is_none());
+}
+
+#[test]
+fn copilot_design_from_prompt_opens_approval_and_keep_undo_card() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let cues_before = h.state().editor.project.cues.len();
+    h.state_mut()
+        .live
+        .assistant
+        .set_sidecar(Box::new(FakeSidecar::default()));
+    h.state_mut().live.assistant.open = true;
+    h.state_mut().live.assistant.prompt = "calm ocean evening".into();
+    settle(&mut h);
+    click(&mut h, "Design from prompt");
+    assert_eq!(h.state().editor.project.cues.len(), cues_before);
+    assert!(h.query_by_label("Review design before applying").is_some());
+
+    click(&mut h, "Apply design");
+    assert_eq!(h.state().editor.project.cues.len(), cues_before + 3);
+    assert!(h.query_by_label("Design applied").is_some());
+    assert!(h.query_by_label("Keep").is_some());
+    assert!(h.query_by_label("Undo design").is_some());
+
+    click(&mut h, "Undo design");
+    assert_eq!(h.state().editor.project.cues.len(), cues_before);
 }

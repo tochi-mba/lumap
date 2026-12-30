@@ -15,9 +15,10 @@
 //! [`FLOWERS`] flowers, the oldest withering away as new ones grow (a ring), and at most
 //! [`SPORES`] spores of pollen. A stem does not cross another, so it never becomes a scribble.
 
-use super::fx_kit::{light_edges_near, overshoot, swell, Afterglow, BigMoments};
+use super::fx_kit::{light_edges_near, overshoot, swell, Afterglow, BigMoments, FadeEnvelope};
 use super::nature::{share, Drive};
 use super::nature_kit::{bit, dot, lamp_tone, mix, shade, turned, vec, Grain, Pulls};
+use super::wonder_kit::cap_out_rgb;
 use super::{Lamp, MAX_LAMPS};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
@@ -162,6 +163,7 @@ pub struct ShadowVines {
     shed: u64,
     glow: Afterglow,
     bloom: Bloom,
+    fade: FadeEnvelope,
 }
 
 /// `v` at unit length, or `fallback` when it has none.
@@ -171,6 +173,32 @@ fn unit(v: [f32; 2], fallback: [f32; 2]) -> [f32; 2] {
         [v[0] / len, v[1] / len]
     } else {
         fallback
+    }
+}
+
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
     }
 }
 
@@ -287,6 +315,7 @@ impl ShadowVines {
             shed: 0,
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         }
     }
 
@@ -297,6 +326,7 @@ impl ShadowVines {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        self.fade.step(dt, true);
         self.glow.fade(dt, 0.8);
         let beat = share(drive.beat);
         if drive.hit() > 0.6 && self.beat_was <= 0.6 {
@@ -450,6 +480,12 @@ impl ShadowVines {
             ];
             let away = unit(g, [-d[1], d[0]]);
             d = unit([away[0] + d[0] * 0.2, away[1] + d[1] * 0.2], away);
+        } else if !f.unreached_mask.data.is_empty()
+            && f.unreached_mask.sample(ahead[0], ahead[1]) > 0.5
+        {
+            if let Some(away) = f.unreached_outward(t.p[0], t.p[1]) {
+                d = unit([away[0] + d[0] * 0.25, away[1] + d[1] * 0.25], away);
+            }
         }
         d
     }
@@ -772,6 +808,9 @@ impl ShadowVines {
             dot(out, s.p, light::tint(tone, alpha * fade * blink, 0.35));
         }
         self.bloom.finish(out, 1.0);
+        mask_unreached(out, drive.fields);
+        cap_out_rgb(out);
+        self.fade.apply(out);
     }
 
     /// How much of segment `k` is left before it withers or is grown over, 0 to 1.

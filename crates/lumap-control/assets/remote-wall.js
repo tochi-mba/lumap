@@ -826,6 +826,7 @@
     if (scSlot && !wall.shortcutsHandle && globalThis.LumapShortcuts && typeof globalThis.LumapShortcuts.mountShortcutsPanel === 'function') {
       wall.shortcutsHandle = globalThis.LumapShortcuts.mountShortcutsPanel(scSlot, {
         doc: document,
+        fetchImpl: pageFetch,
         getState: () => state,
         getShortcuts: () => state.shortcuts || [],
         onToast: toast,

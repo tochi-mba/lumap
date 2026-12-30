@@ -6,18 +6,35 @@
 //! that draws, makes signs or is held up is never taken over from.
 
 use crate::gestures::{AlmostSign, GestureClassifier, GestureReading, HandPose};
+use crate::sign_guard::{HeadZone, RejectReason, SignGuard, SignGuardConfig};
 
 /// A hand that has shown nothing for this long, in seconds, gives way to one that does.
 pub const GIVES_WAY: f64 = 2.0;
 
 /// Reads the signs of every followed hand and says which hand leads.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct HandLead {
     /// The number of each hand, and its signs.
     hands: Vec<(u32, GestureClassifier)>,
     lead: GestureClassifier,
+    /// Room false-sign guard sitting behind the per-hand classifier.
+    guard: SignGuard,
+    /// Why the last reading was held back by the room guard, if it was.
+    last_reject: RejectReason,
     /// The number of the hand that leads.
     track: Option<u32>,
+}
+
+impl Default for HandLead {
+    fn default() -> Self {
+        Self {
+            hands: Vec::new(),
+            lead: GestureClassifier::new(),
+            guard: SignGuard::new(SignGuardConfig::post_classifier()),
+            last_reject: RejectReason::None,
+            track: None,
+        }
+    }
 }
 
 impl HandLead {
@@ -30,6 +47,16 @@ impl HandLead {
     /// Takes the hands of the picture taken at `t` and puts the one that leads first. Gives its
     /// signs, or, for a moment after it went, what it held.
     pub fn read(&mut self, hands: &mut [HandPose], t: f64) -> Vec<GestureReading> {
+        self.read_with_heads(hands, &[], t)
+    }
+
+    /// Like [`HandLead::read`], also suppressing signs made inside or just leaving `head_zones`.
+    pub fn read_with_heads(
+        &mut self,
+        hands: &mut [HandPose],
+        head_zones: &[HeadZone],
+        t: f64,
+    ) -> Vec<GestureReading> {
         self.hands
             .retain(|(track, _)| hands.iter().any(|h| h.track == *track));
         let mut told = Vec::with_capacity(hands.len());
@@ -46,6 +73,7 @@ impl HandLead {
         }
         let Some(lead) = self.who(hands, t) else {
             self.track = None;
+            self.last_reject = RejectReason::None;
             return self.lead.update(None, t);
         };
         self.track = Some(hands[lead].track);
@@ -58,7 +86,29 @@ impl HandLead {
         {
             self.lead = signs.clone();
         }
-        told.swap_remove(lead).1
+        let readings = told.swap_remove(lead).1;
+        if hands[0].carried || !t.is_finite() {
+            self.last_reject = RejectReason::None;
+            return readings;
+        }
+        let filtered = self.guard.filter(&hands[0], &readings, t, head_zones);
+        self.last_reject = filtered
+            .iter()
+            .find(|r| r.reason != RejectReason::None)
+            .map_or(RejectReason::None, |r| r.reason);
+        filtered
+            .into_iter()
+            .map(|r| GestureReading {
+                gesture: r.gesture,
+                value: r.value,
+            })
+            .collect()
+    }
+
+    /// Why the room guard held back the most recent reading, if it did.
+    #[must_use]
+    pub fn last_reject(&self) -> RejectReason {
+        self.last_reject
     }
 
     /// The place in `hands` of the one that leads.

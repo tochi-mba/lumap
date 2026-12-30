@@ -55,6 +55,20 @@ impl OutputStatus {
         }
     }
 
+    /// Plain-language reading of the wall status for tooltips and accessibility copy.
+    #[must_use]
+    pub fn plain_label(&self) -> String {
+        match self {
+            Self::Blackout => "Wall: black".into(),
+            Self::Off => "Wall: off".into(),
+            Self::Disconnected => "Wall: unplugged".into(),
+            Self::HoldingWall => "Wall: held".into(),
+            Self::LiveFullscreen(disp) => format!("Wall: on ({disp})"),
+            Self::NotFullscreen => "Wall: not full screen".into(),
+            Self::PreviewWindow => "Wall: preview".into(),
+        }
+    }
+
     /// Semantic pill tone matching severity and live status.
     #[must_use]
     pub const fn tone(&self) -> PillTone {
@@ -195,6 +209,7 @@ pub fn pill_and_popover(
 ) {
     let status = classify(editor, monitors);
     let label = status.label();
+    let plain = status.plain_label();
     let compact = if let OutputStatus::LiveFullscreen(display) = &status {
         if display.chars().count() > 18 {
             format!("LIVE: {}...", display.chars().take(15).collect::<String>())
@@ -205,7 +220,7 @@ pub fn pill_and_popover(
         label.clone()
     };
     let pill_r = interactive_pill(ui, &compact, status.tone())
-        .on_hover_text(format!("{label}\n{}", status.hint()));
+        .on_hover_text(format!("{plain}\n{label}\n{}", status.hint()));
     hint_on_hover(&mut state.info_hint, &pill_r, status.hint());
     if pill_r.clicked() {
         state.output_popover_open = !state.output_popover_open;
@@ -378,6 +393,8 @@ fn popover_wall_actions(
             state.output_popover_open = false;
         }
     });
+    ui.add_space(4.0);
+    super::steps::patterns::card_row(ui, editor);
 }
 
 fn full_frame_preview(output: &str, words: &str) -> PressPreview {
@@ -532,6 +549,111 @@ fn popover_monitor_row(
     });
 }
 
+/// Title of the non-blocking card asking whether to light the wall when reopening a recent show.
+pub(crate) const PUT_ON_WALL_TITLE: &str = "Put it on the wall?";
+/// Primary button on the recent-show wall offer card.
+pub(crate) const YES_LIGHT_WALL: &str = "Yes, light the wall";
+/// Dismiss button on the recent-show wall offer card.
+pub(crate) const OFFER_NOT_NOW: &str = "Not now";
+/// Plain message when no external projector display is connected.
+pub(crate) const NO_PROJECTOR_PLUGGED_IN: &str = "No projector is plugged in";
+/// Button to re-scan displays from the recent-show wall offer card.
+pub(crate) const LOOK_AGAIN: &str = "Look again";
+
+fn recent_wall_dismissed_id() -> egui::Id {
+    egui::Id::NULL.with("lumap-recent-wall-dismissed")
+}
+
+/// True when the user already answered **Not now** for `path` during this sitting.
+pub(super) fn recent_wall_dismissed(ctx: &egui::Context, path: &std::path::Path) -> bool {
+    ctx.data(|d| {
+        d.get_temp::<Vec<std::path::PathBuf>>(recent_wall_dismissed_id())
+            .is_some_and(|list| list.iter().any(|p| p == path))
+    })
+}
+
+fn mark_recent_wall_dismissed(ctx: &egui::Context, path: &std::path::Path) {
+    ctx.data_mut(|d| {
+        let mut list = d
+            .get_temp::<Vec<std::path::PathBuf>>(recent_wall_dismissed_id())
+            .unwrap_or_default();
+        if !list.iter().any(|p| p == path) {
+            list.push(path.to_path_buf());
+        }
+        d.insert_temp(recent_wall_dismissed_id(), list);
+    });
+}
+
+/// Non-blocking card shown when opening a recent show, asking whether to light the wall.
+/// Returns `true` once answered so the caller clears the pending offer.
+pub(super) fn recent_wall_offer_card(
+    ui: &mut egui::Ui,
+    path: &std::path::Path,
+    has_projector: bool,
+    actions: &mut Actions,
+) -> bool {
+    let show = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let mut done = false;
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        crate::theme::section_header(ui, PUT_ON_WALL_TITLE);
+        if has_projector {
+            ui.label(
+                RichText::new(format!("{show} is ready. Open its projector window now?")).small(),
+            );
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let yes = crate::theme::primary_button_enabled(ui, true, YES_LIGHT_WALL, "");
+                yes.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, YES_LIGHT_WALL)
+                });
+                if yes.clicked() {
+                    actions.open_path = Some(path.to_path_buf());
+                    actions.open_placed_outputs = true;
+                    done = true;
+                }
+                let no = ui.button(OFFER_NOT_NOW);
+                no.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, OFFER_NOT_NOW)
+                });
+                if no.clicked() {
+                    mark_recent_wall_dismissed(ui.ctx(), path);
+                    actions.open_path = Some(path.to_path_buf());
+                    done = true;
+                }
+            });
+        } else {
+            ui.label(
+                RichText::new(NO_PROJECTOR_PLUGGED_IN)
+                    .color(crate::theme::WARNING)
+                    .small(),
+            );
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let look = ui.button(LOOK_AGAIN);
+                look.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, LOOK_AGAIN)
+                });
+                if look.clicked() {
+                    actions.rescan_displays = true;
+                }
+                let no = ui.button(OFFER_NOT_NOW);
+                no.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, OFFER_NOT_NOW)
+                });
+                if no.clicked() {
+                    mark_recent_wall_dismissed(ui.ctx(), path);
+                    actions.open_path = Some(path.to_path_buf());
+                    done = true;
+                }
+            });
+        }
+    });
+    done
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -606,6 +728,10 @@ mod tests {
         assert!(h.query_by_label("Turn the wall on").is_some());
         assert!(h.query_by_label("Flash the names").is_some());
         assert!(h.query_by_label("Test picture").is_some());
+        assert!(h.query_by_label("Test cards, on projector left").is_some());
+        for card in lumap_sources::cards::Card::ALL {
+            assert!(h.query_by_label(card.question()).is_some(), "{card:?}");
+        }
         assert!(h.query_by_label("Hold the wall").is_some());
         assert!(h.query_by_label(PUSH).is_some());
         assert!(h.query_by_label("Practice wall").is_some());
@@ -635,5 +761,22 @@ mod tests {
             panic!("display button focus sets preview");
         };
         assert_eq!(req.preview.output, "left");
+    }
+
+    #[test]
+    fn plain_labels_describe_every_output_status_without_jargon() {
+        assert_eq!(OutputStatus::Off.plain_label(), "Wall: off");
+        assert_eq!(
+            OutputStatus::LiveFullscreen("Disp 2".into()).plain_label(),
+            "Wall: on (Disp 2)"
+        );
+        assert_eq!(OutputStatus::Blackout.plain_label(), "Wall: black");
+        assert_eq!(OutputStatus::Disconnected.plain_label(), "Wall: unplugged");
+        assert_eq!(OutputStatus::HoldingWall.plain_label(), "Wall: held");
+        assert_eq!(
+            OutputStatus::NotFullscreen.plain_label(),
+            "Wall: not full screen"
+        );
+        assert_eq!(OutputStatus::PreviewWindow.plain_label(), "Wall: preview");
     }
 }

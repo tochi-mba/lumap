@@ -65,11 +65,25 @@ impl Editor {
         })
     }
 
-    /// True when the made show was made from music, a tempo or a choice that has changed
-    /// since: it wants making again.
+    /// True when the made show was made from music, a tempo, a choice or surface corners that
+    /// have changed since: it wants making again.
     #[must_use]
     pub fn made_show_stale(&self) -> bool {
-        self.has_made_show() && self.project.beatmap.stale(&self.project.soundtrack)
+        self.has_made_show()
+            && (self.project.beatmap.stale(&self.project.soundtrack)
+                || self
+                    .project
+                    .beatmap
+                    .moved_surface_since_made(&self.project)
+                    .is_some())
+    }
+
+    /// The first own surface moved since the made show was built, if any.
+    #[must_use]
+    pub fn moved_surface_since_made(&self) -> Option<String> {
+        self.has_made_show()
+            .then(|| self.project.beatmap.moved_surface_since_made(&self.project))
+            .flatten()
     }
 
     /// Listens to song `track` again (its tempo, bars and loud passages) and makes the show

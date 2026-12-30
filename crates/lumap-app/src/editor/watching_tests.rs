@@ -34,6 +34,7 @@ fn app() -> LumapApp {
         view: CameraView::default(),
         beam_dimming: false,
         looks_at: Some(LooksAt::People),
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     app
 }

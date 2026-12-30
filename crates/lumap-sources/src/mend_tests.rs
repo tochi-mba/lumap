@@ -128,6 +128,77 @@ fn a_half_copied_photo_is_opened_again_when_the_rest_of_it_has_arrived() {
     assert!(set.trouble("pic").is_none());
 }
 
+fn busy_jpeg() -> Vec<u8> {
+    let img = image::RgbImage::from_fn(160, 120, |x, y| {
+        let v = (x * 7 + y * 13 + (x * y) % 31 * 5) % 256;
+        image::Rgb([v as u8, (v / 2 + 60) as u8, 255 - v as u8])
+    });
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)
+        .encode_image(&img)
+        .unwrap();
+    out
+}
+
+#[test]
+fn a_half_copied_jpeg_waits_for_the_rest_and_opens_when_it_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("copy.jpg");
+    let whole = busy_jpeg();
+    let first_px = image::load_from_memory(&whole)
+        .unwrap()
+        .into_rgba8()
+        .get_pixel(0, 0)[0];
+    std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+    let mut set = opened(dir.path(), &show(image("copy.jpg")), false);
+    assert!(run_until(&mut set, |s| s.trouble("pic").is_some()));
+    assert!(grey(&set).is_none(), "no half-grey JPEG on the wall");
+    assert!(
+        set.trouble("pic")
+            .unwrap()
+            .contains(crate::sequence::HALF_COPIED),
+        "{:?}",
+        set.trouble("pic")
+    );
+    std::fs::write(&path, &whole).unwrap();
+    assert!(run_until(&mut set, |s| grey(s) == Some(first_px)));
+    assert!(set.trouble("pic").is_none());
+}
+
+#[test]
+fn a_half_copied_jpeg_that_never_finishes_is_shown_after_a_minute() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stuck.jpg");
+    let whole = busy_jpeg();
+    std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+    let mut set = opened(dir.path(), &show(image("stuck.jpg")), false);
+    assert!(run_until(&mut set, |s| s.trouble("pic").is_some()));
+    assert!(grey(&set).is_none());
+    assert!(set
+        .trouble("pic")
+        .unwrap()
+        .contains(crate::sequence::HALF_COPIED));
+    // Advance the clock past SAME_FILE (60 s) without touching the file: half a photo shows.
+    let started = set.time();
+    let mut shown = false;
+    for _ in 0..200 {
+        let t = set.time() + 1.0;
+        set.poll_at(t);
+        std::thread::sleep(Duration::from_millis(5));
+        if set.frame("pic").is_some() {
+            shown = true;
+            break;
+        }
+    }
+    assert!(shown, "still hidden: {:?}", set.trouble("pic"));
+    assert!(
+        set.time() - started >= SAME_FILE,
+        "shown too early: {:.1}s",
+        set.time() - started
+    );
+    assert!(run_until(&mut set, |s| s.trouble("pic").is_none()));
+}
+
 #[test]
 fn a_film_with_no_ffmpeg_draws_nothing_and_nothing_waits_for_it() {
     let dir = tempfile::tempdir().unwrap();

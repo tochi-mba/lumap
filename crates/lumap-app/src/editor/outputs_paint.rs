@@ -1,6 +1,5 @@
 //! Wall rendering callbacks, test/scan pattern painting, countdowns, and wall toasts for outputs.
 
-use super::scan::{reveal, ScanData};
 use eframe::egui::{self};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use lumap_render::gpu::GpuRenderer;
@@ -50,52 +49,44 @@ impl CallbackTrait for ScenePaint {
     }
 }
 
-/// The dark boxes of `beam`, as shares of the frame (left, top, right, bottom): each run of dark
-/// pixels along a row, joined with the same run in the rows under it.
-pub(super) fn beam_boxes(beam: &lumap_render::scene::BeamRaster) -> Vec<[f32; 4]> {
-    let (w, h) = (beam.width as usize, beam.height as usize);
-    let mut done: Vec<[usize; 4]> = Vec::new();
-    let mut open: Vec<[usize; 4]> = Vec::new();
-    for (y, row) in beam.data.chunks_exact(w.max(1)).enumerate() {
-        let mut next = Vec::new();
-        let mut x = 0;
-        while x < w {
-            if row[x] < 128 {
-                x += 1;
-                continue;
-            }
-            let x0 = x;
-            while x < w && row[x] >= 128 {
-                x += 1;
-            }
-            let above = open.iter().position(|b| b[0] == x0 && b[2] == x);
-            let top = above.map_or(y, |i| open.swap_remove(i)[1]);
-            next.push([x0, top, x, y + 1]);
-        }
-        done.append(&mut open);
-        open = next;
-    }
-    done.append(&mut open);
-    let share = |v: usize, of: usize| v as f32 / of.max(1) as f32;
-    done.into_iter()
-        .map(|[l, t, r, b]| [share(l, w), share(t, h), share(r, w), share(b, h)])
-        .collect()
-}
-
-/// Paints black where `beam` says the light must be off.
+/// Paints dimming over the whole window according to `beam`'s per-pixel share: 0 lets the
+/// pixels through unchanged, 255 paints them black, and values between dim proportionally
+/// (for example 178 lets about 30 % through). Uses a cached nearest-neighbour RGBA texture.
 pub(super) fn paint_beam(
-    painter: &egui::Painter,
+    ui: &egui::Ui,
     rect: egui::Rect,
-    beam: &lumap_render::scene::BeamRaster,
+    id: &str,
+    beam: &Arc<lumap_render::scene::BeamRaster>,
+    cache: &mut Option<(Arc<lumap_render::scene::BeamRaster>, egui::TextureHandle)>,
 ) {
-    for [l, t, r, b] in beam_boxes(beam) {
-        painter.rect_filled(
-            egui::Rect::from_min_max(
-                rect.lerp_inside(egui::vec2(l, t)),
-                rect.lerp_inside(egui::vec2(r, b)),
-            ),
-            0.0,
-            egui::Color32::BLACK,
+    if beam.width == 0 || beam.height == 0 {
+        return;
+    }
+    let fresh = cache
+        .as_ref()
+        .is_none_or(|(prev, _)| !Arc::ptr_eq(prev, beam));
+    if fresh {
+        let mut rgba = Vec::with_capacity(beam.data.len() * 4);
+        for &v in &beam.data {
+            rgba.extend_from_slice(&[0, 0, 0, v]);
+        }
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [beam.width as usize, beam.height as usize],
+            &rgba,
+        );
+        let tex = ui.ctx().load_texture(
+            format!("beam-dim:{id}"),
+            image,
+            egui::TextureOptions::NEAREST,
+        );
+        *cache = Some((Arc::clone(beam), tex));
+    }
+    if let Some((_, tex)) = cache {
+        ui.painter().image(
+            tex.id(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
         );
     }
 }
@@ -215,50 +206,6 @@ pub(super) fn paint_pattern(
     }
 }
 
-/// Draws one moment of the reveal over the whole window: what this projector's scan found, on
-/// the real wall it was found on.
-pub(super) fn paint_reveal(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    id: &str,
-    moment: reveal::Moment,
-    scan: &Arc<ScanData>,
-    lamps: &[[f32; 2]],
-    cache: &mut Option<(usize, egui::TextureHandle)>,
-) {
-    let key = Arc::as_ptr(scan) as usize;
-    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
-        let glow = reveal::glow(&scan.edges, 960);
-        if glow.width == 0 || glow.height == 0 {
-            return;
-        }
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [glow.width as usize, glow.height as usize],
-            &glow.data,
-        );
-        let tex = ui.ctx().load_texture(
-            format!("scan-reveal:{id}"),
-            image,
-            egui::TextureOptions::LINEAR,
-        );
-        *cache = Some((key, tex));
-    }
-    if let Some((_, tex)) = cache {
-        let size = (scan.photo.width, scan.photo.height);
-        let found = &scan.found;
-        reveal::paint(
-            ui.painter(),
-            rect,
-            moment,
-            tex.id(),
-            found,
-            size,
-            1.0,
-            lamps,
-        );
-    }
-}
-
 /// A ring where a tracked hand points, in normalised projector coordinates, with a filled
 /// centre while it pinches. A second ring closes round it as far as `held` says (see
 /// [`held_ring`]).
@@ -362,7 +309,6 @@ pub(super) fn closing_ring(
 }
 
 /// Renders a dark-glass notification banner along the top edge of an active projector window.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(super) fn draw_wall_toast(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -444,7 +390,6 @@ pub(super) fn draw_wall_calm_dot(
 }
 
 /// Renders a dark-backdrop pre-show countdown ring + remaining seconds on projector outputs.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(super) fn draw_countdown(
     painter: &egui::Painter,
     rect: egui::Rect,

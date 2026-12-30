@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 
 /// Maximum hands emitted over Vision OSC (`/lumap/hand/<n>` and `/lumap/stage/hand/<n>`).
 pub const MAX_OSC_HANDS: usize = 12;
+/// First OSC hand index reserved for external depth-bridge hands so they never collide with
+/// webcam hands (`0..BRIDGE_HAND_INDEX_BASE`).
+pub const BRIDGE_HAND_INDEX_BASE: usize = 6;
 
 /// Maximum controller pointers emitted over Vision OSC (`/lumap/stage/pointer/<n>`).
 pub const MAX_OSC_POINTERS: usize = 8;
@@ -152,6 +155,7 @@ pub struct HandOscSample {
 #[derive(Debug, Default)]
 pub struct OscStreamTracker {
     prev_hands: usize,
+    prev_bridge_hands: Vec<usize>,
     prev_touches: BTreeMap<String, [f32; 3]>,
     smoothed_viewer: Option<[f32; 5]>,
     viewer_seen: bool,
@@ -224,6 +228,36 @@ impl OscStreamTracker {
             out.push((format!("/lumap/stage/hand/{gone}"), vec![0.0; 6]));
         }
         self.prev_hands = count;
+    }
+
+    fn emit_bridge_hands(
+        &mut self,
+        hands: &[(usize, HandOscSample)],
+        out: &mut Vec<(String, Vec<f32>)>,
+    ) {
+        let mut active = Vec::with_capacity(hands.len());
+        for &(slot, h) in hands {
+            if !(BRIDGE_HAND_INDEX_BASE..MAX_OSC_HANDS).contains(&slot) {
+                continue;
+            }
+            active.push(slot);
+            let pinch = if h.pinch { 1.0 } else { 0.0 };
+            out.push((
+                format!("/lumap/hand/{slot}"),
+                vec![h.cam_x, h.cam_y, pinch, 1.0, h.z_m, h.confidence],
+            ));
+            out.push((
+                format!("/lumap/stage/hand/{slot}"),
+                vec![h.stage_x, h.stage_y, pinch, 1.0, h.z_m, h.confidence],
+            ));
+        }
+        for gone in &self.prev_bridge_hands {
+            if !active.contains(gone) {
+                out.push((format!("/lumap/hand/{gone}"), vec![0.0; 6]));
+                out.push((format!("/lumap/stage/hand/{gone}"), vec![0.0; 6]));
+            }
+        }
+        self.prev_bridge_hands = active;
     }
 
     fn emit_touches(&mut self, touches: &[StageTouchEvent], out: &mut Vec<(String, Vec<f32>)>) {
@@ -424,9 +458,14 @@ fn collect_hand_samples(
     on_stage: impl Fn(Vec2) -> [f32; 2],
 ) -> Vec<HandOscSample> {
     let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
+    let cap = if seen.depth.active {
+        BRIDGE_HAND_INDEX_BASE
+    } else {
+        MAX_OSC_HANDS
+    };
     let mut out = Vec::new();
     if w > 0.0 && h > 0.0 {
-        for (idx, hand) in seen.hands.iter().take(MAX_OSC_HANDS).enumerate() {
+        for (idx, hand) in seen.hands.iter().take(cap).enumerate() {
             let tip = lumap_vision::gestures::pinch_point(hand);
             let stage = on_stage(tip);
             let pinch = if idx == 0 {
@@ -445,40 +484,91 @@ fn collect_hand_samples(
             });
         }
     }
-    if seen.depth.active {
-        for bh in &seen.depth.hands {
-            if out.len() >= MAX_OSC_HANDS {
-                break;
-            }
-            out.push(HandOscSample {
-                cam_x: bh.x,
-                cam_y: bh.y,
-                stage_x: bh.x,
-                stage_y: bh.y,
-                pinch: bh.pinch,
-                z_m: bh.z_m,
-                confidence: bh.confidence,
-            });
-        }
-    }
     out
+}
+
+/// Collects depth-bridge hands in their own fixed OSC slots (`BRIDGE_HAND_INDEX_BASE + bh.id`),
+/// mapped through `on_stage`. Returns empty until a scan exists so uncalibrated coordinates are
+/// never sent as stage positions.
+fn collect_bridge_hand_samples(
+    seen: &vision::Seen,
+    has_scan: bool,
+    on_stage: impl Fn(Vec2) -> [f32; 2],
+) -> Vec<(usize, HandOscSample)> {
+    let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
+    if !seen.depth.active || !has_scan || w <= 0.0 || h <= 0.0 {
+        return Vec::new();
+    }
+    seen.depth
+        .hands
+        .iter()
+        .filter_map(|bh| {
+            let slot = BRIDGE_HAND_INDEX_BASE + bh.id as usize;
+            if slot >= MAX_OSC_HANDS {
+                return None;
+            }
+            let stage = on_stage(Vec2::new(f64::from(bh.x) * w, f64::from(bh.y) * h));
+            Some((
+                slot,
+                HandOscSample {
+                    cam_x: bh.x,
+                    cam_y: bh.y,
+                    stage_x: stage[0],
+                    stage_y: stage[1],
+                    pinch: bh.pinch,
+                    z_m: bh.z_m,
+                    confidence: bh.confidence,
+                },
+            ))
+        })
+        .collect()
 }
 
 impl LumapApp {
     /// Streams camera zones, light spots, multi-hand poses, wall touches, and viewer pose over
     /// UDP OSC to the active game, and steers the built-in game's paddle/cursor when one runs.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "streams zones, light, hands, touches, and viewer OSC in one pass"
+    )]
     pub(super) fn stream_game_vision_impl(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.camera_plays_game() && w > 0.0 {
+        if self.editor.camera_plays_game() {
             let cam = self.vision.as_ref().map(|v| v.camera().to_string());
             let when = seen.at.unwrap_or_else(Instant::now);
-            if let Some(hand) = lumap_vision::pointer::main_hand(&seen.hands) {
-                let tip = lumap_vision::gestures::pinch_point(hand);
-                let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
-                self.editor.camera_points(at, when);
-            } else if let Some((pos, _)) = seen.spot {
-                let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
-                self.editor.camera_sees_light(at, when);
+            let depth_pt = seen
+                .depth
+                .active
+                .then(|| {
+                    seen.depth
+                        .touches
+                        .iter()
+                        .find(|t| t.touching)
+                        .map(|t| [t.x, t.y])
+                        .or_else(|| {
+                            seen.depth
+                                .hands
+                                .iter()
+                                .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+                                .map(|bh| [bh.x, bh.y])
+                        })
+                })
+                .flatten();
+            if w > 0.0 {
+                if let Some(hand) = lumap_vision::pointer::main_hand(&seen.hands) {
+                    let tip = lumap_vision::gestures::pinch_point(hand);
+                    let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
+                    self.editor.camera_points(at, when);
+                } else if let Some([dx, dy]) = depth_pt {
+                    let tip = Vec2::new(f64::from(dx) * w, f64::from(dy) * h);
+                    let at = self.editor.game_pointer_at(tip, seen.size, cam.as_deref());
+                    self.editor.camera_points(at, when);
+                } else if let Some((pos, _)) = seen.spot {
+                    let at = self.editor.game_pointer_at(pos, seen.size, cam.as_deref());
+                    self.editor.camera_sees_light(at, when);
+                }
+            } else if let Some([dx, dy]) = depth_pt {
+                self.editor.camera_points([dx, dy], when);
             }
         }
         if !self.ensure_game_osc(true) {
@@ -500,7 +590,11 @@ impl LumapApp {
             self.editor.game.pending_game_osc.extend(news);
             self.flush_phone_gamepad_osc();
         }
+        let has_scan = !self.editor.scans.ready().is_empty();
         let hands = collect_hand_samples(seen, pinching, |tip| {
+            self.editor.game_pointer_at(tip, seen.size, cam.as_deref())
+        });
+        let bridge_hands = collect_bridge_hand_samples(seen, has_scan, |tip| {
             self.editor.game_pointer_at(tip, seen.size, cam.as_deref())
         });
         let mut touches: Vec<StageTouchEvent> = seen
@@ -548,6 +642,7 @@ impl LumapApp {
             let tracker = map.entry(key).or_default();
             let mut pkts =
                 tracker.build_packets_with_pointers(&hands, &touches, seen.depth.viewer, &pointers);
+            tracker.emit_bridge_hands(&bridge_hands, &mut pkts);
             tracker.emit_stage_audio(audio_features, now, &mut pkts);
             tracker.emit_layout_if_changed(&stage_kit, &mut pkts);
             OscStreamTracker::emit_pointer_audio(
@@ -626,347 +721,5 @@ pub fn fallback_controller_point(pointers: &[ControllerPointerOscSample]) -> Opt
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use crate::editor::Editor;
-    use lumap_core::companion::{CellState, CompanionConfig, FollowCameraMode, SafeMap};
-    use lumap_core::project::demo_project;
-    use lumap_sources::live_input::camera::{CameraBackend, CaptureSettings, FakeCamera};
-    use lumap_sources::live_input::depth_bridge::{send_tcp_frame, DepthBridgeReceiver};
-    use lumap_vision::depth_input::{
-        encode_depth_frame, DepthMaskFrame, SensorKind, WATCHDOG_TIMEOUT_SECS,
-    };
-    use std::net::UdpSocket;
-    use std::sync::Arc;
-    use std::time::Duration;
-
-    fn sample_hand(x: f32, y: f32, pinch: bool) -> HandOscSample {
-        HandOscSample {
-            cam_x: x,
-            cam_y: y,
-            stage_x: x,
-            stage_y: y,
-            pinch,
-            z_m: 0.0,
-            confidence: 0.92,
-        }
-    }
-
-    #[test]
-    fn emits_multi_hand_zero_one_and_caps_at_twelve_with_compatible_prefixes() {
-        let mut tracker = OscStreamTracker::default();
-        let many: Vec<HandOscSample> = (0..15)
-            .map(|i| sample_hand(i as f32 * 0.05, 0.5, i % 2 == 0))
-            .collect();
-        let pkts = tracker.build_packets(&many, &[], None);
-        // 12 hands * 2 addresses (/lumap/hand/<n> and /lumap/stage/hand/<n>).
-        assert_eq!(pkts.len(), 24);
-        assert_eq!(pkts[0].0, "/lumap/hand/0");
-        assert_eq!(pkts[0].1.len(), 6);
-        assert!((pkts[0].1[0] - 0.0).abs() < 1e-6);
-        assert!((pkts[0].1[1] - 0.5).abs() < 1e-6);
-        assert!((pkts[0].1[2] - 1.0).abs() < 1e-6);
-        assert!((pkts[0].1[3] - 1.0).abs() < 1e-6);
-        assert_eq!(pkts[1].0, "/lumap/stage/hand/0");
-        assert_eq!(pkts[2].0, "/lumap/hand/1");
-        assert_eq!(pkts[3].0, "/lumap/stage/hand/1");
-        assert_eq!(pkts[22].0, "/lumap/hand/11");
-        assert!(pkts.iter().all(|(a, _)| !a.ends_with("/12")));
-
-        // Dropping to 1 hand emits zeroed `seen = 0` once for gone indices 1..12.
-        let gone = tracker.build_packets(&[sample_hand(0.25, 0.75, false)], &[], None);
-        assert_eq!(gone.iter().filter(|(a, _)| a == "/lumap/hand/1").count(), 1);
-        let gone_hand_1 = gone.iter().find(|(a, _)| a == "/lumap/hand/1").unwrap();
-        assert_eq!(gone_hand_1.1, vec![0.0; 6]);
-    }
-
-    #[test]
-    fn emits_unified_stage_touch_and_smoothed_viewer_pose() {
-        let mut tracker = OscStreamTracker::default();
-        let two_cam = StageTouchEvent::from_two_camera_touch(
-            "box",
-            TouchState::Touch {
-                u: 0.4,
-                v: 0.6,
-                distance_m: 0.015,
-            },
-        )
-        .unwrap();
-        let dwell = StageTouchEvent::from_dwell("btn", 0.1, 0.2, 0.95, true);
-        let shadow = StageTouchEvent::from_shadow_touch("wall", 0.8, 0.3, 0.85, true);
-        let pose = BridgeViewerPose {
-            x: 1.0,
-            y: 1.6,
-            z: 2.5,
-            yaw: 0.2,
-            pitch: -0.1,
-            seen: true,
-        };
-        let pkts = tracker.build_packets(&[], &[two_cam, dwell, shadow], Some(pose));
-        let box_touch = pkts
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/touch/box")
-            .unwrap();
-        assert_eq!(box_touch.1, vec![0.4, 0.6, 0.015, 1.0]);
-        assert!(pkts.iter().any(|(a, _)| a == "/lumap/stage/touch/btn"));
-        assert!(pkts.iter().any(|(a, _)| a == "/lumap/stage/touch/wall"));
-        let v0 = pkts
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/viewer/0")
-            .unwrap();
-        assert_eq!(v0.1, vec![1.0, 1.6, 2.5, 0.2, -0.1, 1.0]);
-
-        // Smooths toward new viewer pose and sends `seen = 0` once when lost.
-        let pose2 = BridgeViewerPose { x: 2.0, ..pose };
-        let pkts2 = tracker.build_packets(&[], &[], Some(pose2));
-        let v2 = pkts2
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/viewer/0")
-            .unwrap();
-        assert!(v2.1[0] > 1.0 && v2.1[0] < 2.0);
-        // Touches disappeared -> emitted once with touching = 0.0.
-        let released_box = pkts2
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/touch/box")
-            .unwrap();
-        assert_eq!(released_box.1[3], 0.0);
-
-        let pkts3 = tracker.build_packets(&[], &[], None);
-        let v3 = pkts3
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/viewer/0")
-            .unwrap();
-        assert_eq!(v3.1, vec![0.0; 6]);
-    }
-
-    #[test]
-    fn external_depth_bridge_feeds_safemap_beam_dimming_and_vision_osc() {
-        let rx = Arc::new(DepthBridgeReceiver::start(0, 0).unwrap());
-        let tcp_addr = rx.tcp_addr();
-        let udp_addr = rx.udp_addr();
-
-        // Dark room camera (`[0, 0, 0, 255]`) so RGB camera sees pitch black.
-        let fake = FakeCamera::solid("dark", 32, 18, [0, 0, 0, 255]);
-        let stream = fake.open("dark", &CaptureSettings::default()).unwrap();
-        let v = vision::Vision::start("dark", stream, None);
-        *v.shared().depth_bridge.lock().unwrap() = Some(rx);
-        v.want(vision::Wants {
-            presence: true,
-            ..vision::Wants::default()
-        });
-
-        let mut sil = vec![0u8; 32 * 18];
-        for y in 4..14 {
-            for x in 10..22 {
-                sil[y * 32 + x] = 255;
-            }
-        }
-        let wire = encode_depth_frame(&DepthMaskFrame {
-            width: 32,
-            height: 18,
-            silhouette: sil,
-            depth_mm: None,
-            sensor: SensorKind::KinectV2,
-            timestamp_ms: 100,
-        })
-        .unwrap();
-        send_tcp_frame(tcp_addr, &wire).unwrap();
-
-        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let mut osc_touch = Vec::new();
-        osc_touch.extend_from_slice(b"/lumap/bridge/touch/wall\0\0\0\0");
-        osc_touch.extend_from_slice(b",ffff\0\0\0");
-        for val in [0.5f32, 0.5, 0.02, 1.0] {
-            osc_touch.extend_from_slice(&val.to_be_bytes());
-        }
-        udp.send_to(&osc_touch, udp_addr).unwrap();
-
-        let deadline = Instant::now() + Duration::from_secs(4);
-        let seen = loop {
-            let s = v.seen();
-            if s.depth.active && !s.depth.touches.is_empty() {
-                break s;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "depth bridge did not arrive: {s:?}"
-            );
-            std::thread::sleep(Duration::from_millis(15));
-        };
-        assert!(
-            !seen.cannot_see,
-            "depth silhouette gives presence in dark room"
-        );
-        assert!(seen.presence.unwrap().energy > 0.1);
-
-        // SafeMap avoidance from external person silhouette mask.
-        let mut clutter = Vec::new();
-        merge_depth_clutter(&seen, &mut clutter);
-        assert!(!clutter.is_empty());
-        let map = SafeMap::build_with_clutter(
-            &CompanionConfig::default(),
-            &[("wall".into(), [0.0, 0.0, 1.0, 1.0])],
-            None,
-            None,
-            &clutter,
-        );
-        assert!(map.cells.contains(&CellState::AutoClutter));
-
-        // Beam dimming raster from external person silhouette mask.
-        let beam = external_beam_dimming(&seen, 32, 18).unwrap();
-        assert_eq!(beam.data[9 * 32 + 16], 255);
-        assert_eq!(beam.data[0], 0);
-
-        // Watchdog fallback verified deterministically at 1.5 s.
-        let mut ingest = lumap_vision::depth_input::DepthIngestState::default();
-        ingest.ingest_frame(DepthMaskFrame::new(4, 4, vec![255; 16]), 0.0);
-        assert!(ingest.tick_watchdog(WATCHDOG_TIMEOUT_SECS));
-        assert!(!ingest.active);
-    }
-
-    #[test]
-    fn companion_watching_receives_projected_light_floor_in_spot_inputs() {
-        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
-        app.editor
-            .scans
-            .put(crate::editor::wall::tests::leaning_scan("left"));
-        let t0 = Instant::now();
-        assert!(app.spot_inputs(t0).is_empty());
-        app.editor.project.companion.enabled = true;
-        app.editor.project.companion.follow_camera = FollowCameraMode::BesideUser;
-        let told = app.spot_inputs(t0);
-        assert_eq!(told.len(), 1);
-        assert_eq!(told[0].projector, "left");
-    }
-
-    #[test]
-    fn controller_pointer_emits_stage_pointer_and_falls_back_to_point_zero() {
-        let mut tracker = OscStreamTracker::default();
-        let pads = vec![
-            ControllerPointerOscSample {
-                seat: 0,
-                x: 0.25,
-                y: 0.75,
-                trigger: true,
-                rgb: [232, 111, 44],
-            },
-            ControllerPointerOscSample {
-                seat: 1,
-                x: 0.80,
-                y: 0.40,
-                trigger: false,
-                rgb: [56, 189, 248],
-            },
-        ];
-        let pkts = tracker.build_packets_with_pointers(&[], &[], None, &pads);
-        let p0 = pkts
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/pointer/0")
-            .unwrap();
-        assert_eq!(p0.1.len(), 7);
-        assert!((p0.1[0] - 0.25).abs() < 1e-6);
-        assert!((p0.1[1] - 0.75).abs() < 1e-6);
-        assert_eq!(p0.1[2], 1.0);
-        assert_eq!(p0.1[3], 1.0);
-        assert!((p0.1[4] - 232.0 / 255.0).abs() < 1e-4);
-
-        let p1 = pkts
-            .iter()
-            .find(|(a, _)| a == "/lumap/stage/pointer/1")
-            .unwrap();
-        assert_eq!(p1.1[2], 1.0);
-        assert_eq!(p1.1[3], 0.0);
-
-        let fb = fallback_controller_point(&pads).unwrap();
-        assert_eq!(fb, [0.25, 0.75, 1.0]);
-
-        // Removing pointers emits a zero clear packet once per departed seat.
-        let cleared = tracker.build_packets_with_pointers(&[], &[], None, &[]);
-        assert_eq!(
-            cleared
-                .iter()
-                .find(|(a, _)| a == "/lumap/stage/pointer/0")
-                .unwrap()
-                .1,
-            vec![0.0; 7]
-        );
-        assert_eq!(
-            cleared
-                .iter()
-                .find(|(a, _)| a == "/lumap/stage/pointer/1")
-                .unwrap()
-                .1,
-            vec![0.0; 7]
-        );
-    }
-
-    #[test]
-    fn vision_osc_throttles_audio_emits_layout_on_change_and_places_sound() {
-        let mut tracker = OscStreamTracker::default();
-        let t0 = Instant::now();
-        let features = lumap_core::game::LiveAudioFeatures {
-            beat: 0.9,
-            energy: 0.65,
-            bands: [0.8, 0.5, 0.3],
-            active: true,
-        };
-        let mut out = Vec::new();
-        tracker.emit_stage_audio(features, t0, &mut out);
-        assert_eq!(out.len(), 3);
-        assert_eq!(out[0].0, "/lumap/stage/audio/beat");
-        assert_eq!(out[1].0, "/lumap/stage/audio/energy");
-        assert_eq!(out[2].0, "/lumap/stage/audio/bands");
-        assert_eq!(out[2].1, vec![0.8, 0.5, 0.3]);
-
-        // Within AUDIO_OSC_INTERVAL it is throttled.
-        let mut throttled = Vec::new();
-        tracker.emit_stage_audio(features, t0 + Duration::from_millis(10), &mut throttled);
-        assert!(throttled.is_empty());
-
-        // After AUDIO_OSC_INTERVAL it emits again, then zeroes once when stopped.
-        let mut after = Vec::new();
-        tracker.emit_stage_audio(features, t0 + AUDIO_OSC_INTERVAL, &mut after);
-        assert_eq!(after.len(), 3);
-
-        let mut stopped = Vec::new();
-        tracker.emit_stage_audio(
-            lumap_core::game::LiveAudioFeatures::default(),
-            t0 + AUDIO_OSC_INTERVAL * 2,
-            &mut stopped,
-        );
-        assert_eq!(stopped.len(), 3);
-        assert_eq!(stopped[2].1, vec![0.0, 0.0, 0.0]);
-
-        // Layout emits once until changed.
-        let mut proj = demo_project();
-        let kit1 = lumap_core::game::build_stage_kit(&proj);
-        let mut l1 = Vec::new();
-        tracker.emit_layout_if_changed(&kit1, &mut l1);
-        assert_eq!(l1.len(), 1);
-        assert_eq!(l1[0].0, "/lumap/stage/layout");
-        let mut l2 = Vec::new();
-        tracker.emit_layout_if_changed(&kit1, &mut l2);
-        assert!(l2.is_empty());
-        proj.game.set_surface_role("wall-left", Some("door"));
-        let kit2 = lumap_core::game::build_stage_kit(&proj);
-        tracker.emit_layout_if_changed(&kit2, &mut l2);
-        assert_eq!(l2.len(), 1);
-
-        // /game/sound/place queues spatialized GameSound and OSC mix guidance.
-        let mut ed = Editor::new(demo_project(), None);
-        assert!(
-            ed.game_sound_place_control(&lumap_core::params::ParamValue::Text(
-                "brick 0.15 0.5 0.85".into()
-            ))
-        );
-        let sfx = ed.take_game_sfx();
-        assert_eq!(sfx.len(), 1);
-        assert_eq!(sfx[0].at, Some([0.15, 0.5]));
-        assert!(ed
-            .game
-            .pending_game_osc
-            .iter()
-            .any(|(a, args)| a == "/lumap/stage/audio/mix" && args[0] < -0.5));
-    }
-}
+#[path = "live_camera_osc_tests.rs"]
+mod tests;

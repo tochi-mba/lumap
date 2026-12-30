@@ -488,6 +488,7 @@ fn a_path_light_a_try_turned_on_fades_out_at_go_live() {
         cfg.enabled = true;
         cfg.sleep_after_minutes = 1;
         cfg.orientation_sliver = false;
+        cfg.movement_wakes_at_night = true;
     });
     e.enter_follower_zone("bed", 10.0);
     let _ = e.tick_night_mode(10.0, Some(21.0));

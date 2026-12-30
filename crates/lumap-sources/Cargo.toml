@@ -22,6 +22,7 @@ ab_glyph = "0.2"
 serde_json.workspace = true
 fs4.workspace = true
 rustix.workspace = true
+rustls.workspace = true
 thiserror.workspace = true
 log.workspace = true
 # Pinned exactly: its native code builds on every Windows build with the `spout` feature, so a new

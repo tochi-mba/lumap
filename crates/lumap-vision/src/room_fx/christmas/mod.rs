@@ -26,9 +26,10 @@ mod tree;
 
 pub use moment::Clock;
 
-use super::fx_kit::{light_edges_near, Afterglow};
+use super::fx_kit::{light_edges_near, Afterglow, FadeEnvelope};
 use super::light_kit::{Drive, Rng};
 use super::nature::apply_clutter_mask;
+use super::wonder_kit::cap_out_rgb;
 use super::Lamps;
 use crate::image::{Gray, Rgba};
 use crate::paint::light::{self, Bloom};
@@ -114,6 +115,7 @@ pub struct ChristmasRoom {
     timeline: Timeline,
     afterglow: Afterglow,
     bloom: Bloom,
+    fade: FadeEnvelope,
     nobody: Gray,
     /// How much the music chases along the strings, and how far it has run.
     chase: f32,
@@ -431,6 +433,7 @@ impl ChristmasRoom {
             timeline: Timeline::new(u64::from(seed)),
             afterglow: Afterglow::new(fields.width, fields.height),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             nobody: Gray::new(fields.width, fields.height),
             chase: 0.0,
             chased: 0.0,
@@ -482,12 +485,15 @@ impl ChristmasRoom {
         }
         self.afterglow.draw(out);
         self.bloom.finish(out, 1.0);
+        cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        self.fade.apply(out);
     }
 
     /// Moves everything on to this frame.
     fn step(&mut self, drive: &Drive<'_>, evening: &Evening, look: &ChristmasLook, lamps: &Lamps) {
         let (dt, u, quiet) = (drive.step(), self.canvas.u, evening.quiet);
+        self.fade.step(dt, true);
         let size = (self.canvas.w as f32, self.canvas.h as f32);
         self.afterglow.fade(dt, 0.7);
         self.timeline.step(dt, drive.hit(), evening.clock, quiet);

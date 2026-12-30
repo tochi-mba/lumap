@@ -10,6 +10,52 @@ use crate::live_input::camera::actioncam::{
 use crate::live_input::camera::{
     AUTH_REQUIRED_MSG, PASSWORD_REFUSED_MSG, STORE_SILENT_MSG, WAITING_FOR_YOU,
 };
+use std::collections::BTreeSet;
+use std::sync::{Mutex, OnceLock};
+
+/// Plain-English badge shown on cameras running in monochrome infrared Night Vision.
+pub const NIGHT_VISION_BADGE: &str = "Night vision";
+/// Hover help for the Night vision badge.
+pub const NIGHT_VISION_HOVER: &str =
+    "This camera sees in the dark with infrared light. Its picture is black and white.";
+/// Notice shown when a colour-sampling job only sees a Night vision camera.
+pub const NIGHT_VISION_BORROW_COLOUR_NOTICE: &str =
+    "This camera sees in black and white just now, so it cannot pick up a colour. \
+     Turn its night light off, or choose another camera.";
+/// Gentle hint shown when visible scan stripes may be washed out by IR illumination.
+pub const NIGHT_VISION_SCAN_HINT: &str =
+    "The camera's night light is on and may wash out the stripes. \
+     If the scan fails, turn night vision off on the camera for the scan.";
+/// Plain-English note shown for dark-room presence and beam-dimming camera selection.
+pub const NIGHT_VISION_DARK_JOB_HINT: &str = "Good for seeing people in the dark";
+
+fn ir_registry() -> &'static Mutex<BTreeSet<String>> {
+    static ACTIVE: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
+    ACTIVE.get_or_init(|| Mutex::new(BTreeSet::new()))
+}
+
+/// Records whether the camera opened by `key` is currently operating in IR Night Vision mode.
+pub fn set_ir_night_vision(key: &str, active: bool) {
+    let Ok(mut guard) = ir_registry().lock() else {
+        return;
+    };
+    if active {
+        guard.insert(key.to_string());
+    } else {
+        guard.remove(key);
+    }
+}
+
+/// Clears any recorded IR Night Vision flag for `key`.
+pub fn clear_ir_night_vision(key: &str) {
+    set_ir_night_vision(key, false);
+}
+
+/// True when the camera opened by `key` is currently reported as running in IR Night Vision mode.
+#[must_use]
+pub fn ir_night_vision(key: &str) -> bool {
+    ir_registry().lock().is_ok_and(|guard| guard.contains(key))
+}
 
 /// Said of a camera another program holds.
 pub(crate) const HELD: &str = "it is connected, but another program is using the camera. Close \
@@ -424,5 +470,27 @@ mod tests {
         );
         assert!(!Reason::NeedsRestart.retry_helps() && !Reason::WantsPassword.retry_helps());
         assert!(Reason::PasswordNotGiven.retry_helps() && Reason::Gone.retry_helps());
+    }
+
+    #[test]
+    fn ir_night_vision_registry_tracks_and_clears_cameras() {
+        let key = "test-ir-cam-registry-key";
+        clear_ir_night_vision(key);
+        assert!(!ir_night_vision(key));
+        set_ir_night_vision(key, true);
+        assert!(ir_night_vision(key));
+        set_ir_night_vision(key, false);
+        assert!(!ir_night_vision(key));
+        for copy in [
+            NIGHT_VISION_BADGE,
+            NIGHT_VISION_HOVER,
+            NIGHT_VISION_BORROW_COLOUR_NOTICE,
+            NIGHT_VISION_SCAN_HINT,
+            NIGHT_VISION_DARK_JOB_HINT,
+        ] {
+            assert!(!copy.is_empty());
+            assert!(!copy.contains('!'), "no exclamation marks: {copy}");
+            assert!(copy.is_ascii(), "ascii only: {copy}");
+        }
     }
 }

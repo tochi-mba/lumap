@@ -33,8 +33,8 @@ const MADE_LONG: &[&str] = &[
     "site/docs/reference/glossary.html",
 ];
 
-/// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, CSS, Python, PowerShell, Inno,
-/// JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
+/// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, MJS, CSS, Python, PowerShell,
+/// Inno, C#, JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
 pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -45,7 +45,7 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
             if path.is_dir() {
                 if !matches!(
                     name,
-                    "target" | ".git" | "node_modules" | "lab-runs" | ".claude"
+                    "target" | "dist" | ".git" | "node_modules" | "lab-runs" | ".claude"
                 ) {
                     stack.push(path);
                 }
@@ -61,10 +61,12 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
                         | "yml"
                         | "yaml"
                         | "js"
+                        | "mjs"
                         | "css"
                         | "py"
                         | "ps1"
                         | "iss"
+                        | "cs"
                         | "json"
                 )
             ) && name != "Cargo.lock"
@@ -149,6 +151,17 @@ fn ci() -> anyhow::Result<()> {
             "warnings",
         ]),
     )?;
+    run(
+        "clippy (default features)",
+        cargo(&[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ]),
+    )?;
     let mut doc = cargo(&["doc", "--workspace", "--no-deps", "--all-features"]);
     doc.env("RUSTDOCFLAGS", "-D warnings");
     run("doc", doc)?;
@@ -156,7 +169,7 @@ fn ci() -> anyhow::Result<()> {
     if has_subcommand("deny") {
         run("deny", cargo(&["deny", "check"]))?;
     } else {
-        println!("==> deny skipped (cargo-deny not installed)");
+        println!("==> deny skipped (cargo-deny not installed; install with: cargo install cargo-deny --locked)");
     }
     if has_subcommand("nextest") {
         run(
@@ -173,7 +186,7 @@ fn ci() -> anyhow::Result<()> {
     if has_subcommand("llvm-cov") {
         coverage()?;
     } else {
-        println!("==> coverage skipped (cargo-llvm-cov not installed)");
+        println!("==> coverage skipped (cargo-llvm-cov not installed; install with: cargo install cargo-llvm-cov --locked)");
     }
     println!("==> all green");
     Ok(())
@@ -254,7 +267,7 @@ fn site() -> anyhow::Result<()> {
         run("site script tests", script)?;
         scripts::remote_page(&node)?;
     } else {
-        println!("==> site script and remote page tests skipped (node not installed)");
+        println!("==> site script and remote page tests skipped (node not installed; install from https://nodejs.org/)");
     }
     Ok(())
 }
@@ -264,6 +277,11 @@ fn todo_list(python: &str) -> anyhow::Result<()> {
     let mut check = Command::new(python);
     check.args(["scripts/todo.py", "check"]).current_dir(root());
     run("todo list", check)?;
+    let mut tryout = Command::new(python);
+    tryout
+        .args(["scripts/tryout.py", "check"])
+        .current_dir(root());
+    run("tryout list", tryout)?;
     let mut tests = Command::new(python);
     tests
         .args([
@@ -411,17 +429,27 @@ pub fn test_fn_in_source(source: &str, name: &str) -> bool {
             continue;
         }
         let mut back = idx;
+        let mut attr_depth: usize = 0;
         while back > 0 {
             back -= 1;
             let trimmed = lines[back].trim();
             if trimmed.is_empty() || trimmed.starts_with("//") {
                 continue;
             }
-            if trimmed.starts_with("#[") {
-                if trimmed == "#[test]"
-                    || trimmed.starts_with("#[test(")
-                    || trimmed.contains("::test]")
-                    || trimmed.contains("::test(")
+            if attr_depth > 0 || trimmed.ends_with(']') {
+                for ch in trimmed.chars().rev() {
+                    match ch {
+                        ']' | ')' => attr_depth += 1,
+                        '[' | '(' => attr_depth = attr_depth.saturating_sub(1),
+                        _ => {}
+                    }
+                }
+                if trimmed.starts_with("#[")
+                    && attr_depth == 0
+                    && (trimmed == "#[test]"
+                        || trimmed.starts_with("#[test(")
+                        || trimmed.contains("::test]")
+                        || trimmed.contains("::test("))
                 {
                     return true;
                 }
@@ -754,5 +782,8 @@ mod tests {
         assert!(test_fn_in_source(test, "my_test"));
         let spaced = "#[test]\n// why\n\npub async fn asyncish_test() {}\n";
         assert!(test_fn_in_source(spaced, "asyncish_test"));
+        let multiline_attr =
+            "#[test]\n#[allow(\n    clippy::unwrap_used,\n    reason = \"fixture [ok]\"\n)]\nfn attr_test() {}\n";
+        assert!(test_fn_in_source(multiline_attr, "attr_test"));
     }
 }

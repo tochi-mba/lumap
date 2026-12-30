@@ -298,12 +298,140 @@ impl BezierMesh {
         }
         out
     }
+
+    /// Resamples this mesh onto `new_cols` by `new_rows` patches while keeping its shape.
+    ///
+    /// Integer subdivisions (`2 -> 4`, `1 -> 3`) are exact via de Casteljau blossom. Other
+    /// sizes fit each patch in closed form with exact boundary corners so C0 continuity is kept
+    /// and flat or single-cubic shapes stay unchanged.
+    pub fn resample(&self, new_cols: u32, new_rows: u32) -> Result<Self, WarpError> {
+        self.validate()?;
+        Self::validate_dims(new_cols, new_rows)?;
+        if new_cols == self.cols && new_rows == self.rows {
+            return Ok(self.clone());
+        }
+        let w = self.width() as usize;
+        let h = self.height() as usize;
+        let nw = (3 * new_cols + 1) as usize;
+        let nh = (3 * new_rows + 1) as usize;
+        // Separable tensor-product resample: rows along u first, then columns along v.
+        let mut mid = Vec::with_capacity(nw * h);
+        for j in 0..h {
+            let row = &self.control_points[j * w..(j + 1) * w];
+            mid.extend(resample_curve_1d(row, self.cols, new_cols));
+        }
+        let mut out = vec![Vec2::ZERO; nw * nh];
+        let mut col = Vec::with_capacity(h);
+        for i in 0..nw {
+            col.clear();
+            for j in 0..h {
+                col.push(mid[j * nw + i]);
+            }
+            let resampled = resample_curve_1d(&col, self.rows, new_rows);
+            for (j, p) in resampled.into_iter().enumerate() {
+                out[j * nw + i] = p;
+            }
+        }
+        Ok(Self {
+            cols: new_cols,
+            rows: new_rows,
+            control_points: out,
+        })
+    }
 }
 
 /// Cubic Bernstein basis at `t`.
 fn bernstein(t: f64) -> [f64; 4] {
     let s = 1.0 - t;
     [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t]
+}
+
+/// De Casteljau polar form (blossom) of a cubic Bezier segment at `(a, b, c)`.
+fn blossom(p: [Vec2; 4], a: f64, b: f64, c: f64) -> Vec2 {
+    let r0 = p[0].lerp(p[1], a);
+    let r1 = p[1].lerp(p[2], a);
+    let r2 = p[2].lerp(p[3], a);
+    let s0 = r0.lerp(r1, b);
+    let s1 = r1.lerp(r2, b);
+    s0.lerp(s1, c)
+}
+
+/// Evaluates a 1D piecewise cubic Bezier curve with `m` segments at `u` in `[0, 1]`.
+fn eval_1d(pts: &[Vec2], m: u32, u: f64) -> Vec2 {
+    let s = u.clamp(0.0, 1.0) * f64::from(m);
+    let seg = (s.floor() as u32).min(m - 1);
+    let b = bernstein(s - f64::from(seg));
+    let base = (3 * seg) as usize;
+    pts[base].scale(b[0])
+        + pts[base + 1].scale(b[1])
+        + pts[base + 2].scale(b[2])
+        + pts[base + 3].scale(b[3])
+}
+
+/// Fits interior control points `(q1, q2)` on `[a, b]` by closed-form 2x2 least squares with
+/// locked endpoints `(q0, q3)`.
+fn fit_segment_1d(pts: &[Vec2], m: u32, a: f64, b: f64, q0: Vec2, q3: Vec2) -> (Vec2, Vec2) {
+    const STEPS: usize = 8;
+    let (mut a11, mut a12, mut a22) = (0.0, 0.0, 0.0);
+    let (mut rhs1, mut rhs2) = (Vec2::ZERO, Vec2::ZERO);
+    for r in 1..STEPS {
+        let t = r as f64 / STEPS as f64;
+        let bt = bernstein(t);
+        let u = a + (b - a) * t;
+        let residual = eval_1d(pts, m, u) - q0.scale(bt[0]) - q3.scale(bt[3]);
+        a11 += bt[1] * bt[1];
+        a12 += bt[1] * bt[2];
+        a22 += bt[2] * bt[2];
+        rhs1 = rhs1 + residual.scale(bt[1]);
+        rhs2 = rhs2 + residual.scale(bt[2]);
+    }
+    let det = a11 * a22 - a12 * a12;
+    if det.abs() <= 1e-18 {
+        return (q0.lerp(q3, 1.0 / 3.0), q0.lerp(q3, 2.0 / 3.0));
+    }
+    let inv = 1.0 / det;
+    let q1 = (rhs1.scale(a22) - rhs2.scale(a12)).scale(inv);
+    let q2 = (rhs2.scale(a11) - rhs1.scale(a12)).scale(inv);
+    (q1, q2)
+}
+
+/// Resamples a 1D piecewise cubic Bezier curve from `m` segments to `new_m` segments.
+fn resample_curve_1d(pts: &[Vec2], m: u32, new_m: u32) -> Vec<Vec2> {
+    if new_m == m {
+        return pts.to_vec();
+    }
+    let mut out = vec![Vec2::ZERO; (3 * new_m + 1) as usize];
+    if new_m.is_multiple_of(m) {
+        let ratio = new_m / m;
+        for s in 0..new_m {
+            let seg = (3 * (s / ratio)) as usize;
+            let p = [pts[seg], pts[seg + 1], pts[seg + 2], pts[seg + 3]];
+            let sub = s % ratio;
+            let t0 = f64::from(sub) / f64::from(ratio);
+            let t1 = f64::from(sub + 1) / f64::from(ratio);
+            let base = (3 * s) as usize;
+            if s == 0 {
+                out[0] = blossom(p, t0, t0, t0);
+            }
+            out[base + 1] = blossom(p, t0, t0, t1);
+            out[base + 2] = blossom(p, t0, t1, t1);
+            out[base + 3] = blossom(p, t1, t1, t1);
+        }
+        return out;
+    }
+    out[0] = eval_1d(pts, m, 0.0);
+    for s in 0..new_m {
+        let a = f64::from(s) / f64::from(new_m);
+        let b = f64::from(s + 1) / f64::from(new_m);
+        let base = (3 * s) as usize;
+        let q0 = out[base];
+        let q3 = eval_1d(pts, m, b);
+        let (q1, q2) = fit_segment_1d(pts, m, a, b, q0, q3);
+        out[base + 1] = q1;
+        out[base + 2] = q2;
+        out[base + 3] = q3;
+    }
+    out
 }
 
 impl Warp for BezierMesh {

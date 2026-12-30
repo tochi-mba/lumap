@@ -212,7 +212,11 @@ pub(super) fn solar_horizon(c: &mut Canvas, p: &Paint, look: Look, s: f64, sun: 
         let (bead, is_sun) = bead(sun, s.rem_euclid(DAY) / 3600.0, u);
         let (bx, by) = sky.at(bead);
         if is_sun {
-            let ink = p.lit(1.0).glow(0.55, 0.06 * u);
+            let ink = if p.glow > 0.0 {
+                p.lit(1.0).glow(0.55 * p.glow, 0.06 * u)
+            } else {
+                p.dim(1.0)
+            };
             c.disc(bx, by, 0.03 * u * p.stroke.min(1.4), ink);
         } else {
             c.ring(bx, by, 0.022 * u, 0.007 * u * p.stroke, p.lit(0.85));

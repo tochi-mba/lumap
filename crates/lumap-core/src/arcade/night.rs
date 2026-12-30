@@ -142,7 +142,7 @@ fn without_presses(mut input: ArcadeInput) -> ArcadeInput {
 /// Where the table is written, `[x, y, width, height]` of the stage: inside one surface when
 /// one is big enough to read it on, else well inside the projector's picture, beside the
 /// clutter.
-fn page(kit: &StageKit) -> [f32; 4] {
+pub(super) fn page(kit: &StageKit) -> [f32; 4] {
     let span = words_span(kit);
     let shape = super::picture_shape(kit);
     let dark: Vec<[f32; 4]> = dark_boxes(kit);
@@ -569,12 +569,28 @@ impl RoomGame for Night {
         }
         self.game.render_rgba(width, height, out);
         if let Some((winner, left)) = self.flash {
-            // Light on light, strongest at first.
+            // Soft eased winner glow around the frame edge (never floods the whole wall).
             let rgb = colour(winner);
-            let gain = 0.5 * left / FLASH;
-            for px in out.chunks_exact_mut(4) {
-                for (c, add) in px.iter_mut().zip(rgb) {
-                    *c = (f32::from(*c) + gain * f32::from(add)).min(255.0) as u8;
+            let t = (left / FLASH).clamp(0.0, 1.0);
+            let ease = t * t * (3.0 - 2.0 * t);
+            let gain = 0.35 * ease;
+            let rim_x = (width as f32 * 0.08).max(4.0);
+            let rim_y = (height as f32 * 0.08).max(4.0);
+            for y in 0..height {
+                let dy = y.min(height.saturating_sub(1).saturating_sub(y)) as f32 / rim_y;
+                for x in 0..width {
+                    let dx = x.min(width.saturating_sub(1).saturating_sub(x)) as f32 / rim_x;
+                    let edge = (1.0 - dx.min(dy)).clamp(0.0, 1.0);
+                    if edge <= 0.0 {
+                        continue;
+                    }
+                    let w = gain * edge * edge;
+                    let i = ((y * width + x) * 4) as usize;
+                    if let Some(px) = out.get_mut(i..i + 3) {
+                        for (c, add) in px.iter_mut().zip(rgb) {
+                            *c = (f32::from(*c) + w * f32::from(add)).min(255.0) as u8;
+                        }
+                    }
                 }
             }
         }
@@ -638,6 +654,11 @@ impl RoomGame for Night {
     }
     fn paddle_x(&self) -> f32 {
         self.game.paddle_x()
+    }
+    fn would_do(&self) -> ArcadeInput {
+        let mut input = self.game.would_do();
+        input.launch |= self.phase == Phase::Table;
+        input
     }
     fn light(&self, player: usize) -> Option<[u8; 3]> {
         self.game.light(player)

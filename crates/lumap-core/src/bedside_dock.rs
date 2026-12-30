@@ -1,7 +1,6 @@
 //! Bedside Nightstand Dock configuration, 60-second Path Light ramp state machine, and the
 //! automatic "Night stand-up path light" rule preset.
 
-use crate::params::ParamValue;
 use crate::project::Project;
 use crate::rules::{Rule, RuleAction, RuleCondition, RuleEnd, RuleTrigger};
 use serde::{Deserialize, Serialize};
@@ -23,7 +22,7 @@ pub const PATH_LIGHT_FADE_OUT_SECS: f64 = 8.0;
 /// Stable id for the 1-click "Night stand-up path light" rule preset.
 pub const NIGHT_STANDUP_PRESET_ID: &str = "night_standup_path_light";
 /// Honest guidance surfaced alongside the 1-click stand-up preset.
-pub const NIGHT_STANDUP_HONEST_NOTE: &str = "Total-darkness automatic stand-up detection works best with IR-capable cameras, subtle ambient bounce, or Kinect v2 depth tracking; the giant bedside phone dock button works in 100% pitch darkness.";
+pub const NIGHT_STANDUP_HONEST_NOTE: &str = "In total darkness lumap sees you stand up with a Kinect depth sensor or an infrared camera (or a little light). The big button on the bedside phone always works.";
 
 fn default_duration_secs() -> f64 {
     DEFAULT_PATH_LIGHT_DURATION_SECS
@@ -318,9 +317,11 @@ pub fn night_standup_path_light_preset(camera_zone: Option<&str>) -> NightStandu
             },
         ],
         run_during_show: false,
-        actions: vec![RuleAction::Param {
-            address: "/ambient/path_light".to_string(),
-            value: ParamValue::Bool(true),
+        actions: vec![RuleAction::PathLight {
+            duration_secs: DEFAULT_PATH_LIGHT_DURATION_SECS as f32,
+            max_luminance: DEFAULT_PATH_LIGHT_LUMINANCE,
+            warmth: DEFAULT_PATH_LIGHT_WARMTH,
+            surfaces: Vec::new(),
         }],
         cooldown_seconds: 15.0,
     };
@@ -384,8 +385,9 @@ mod tests {
             .rule
             .conditions
             .contains(&RuleCondition::SunIs { up: false }));
-        assert!(preset.note.contains("IR-capable"));
-        assert!(preset.note.contains("100% pitch darkness"));
+        assert!(preset.note.contains("Kinect"));
+        assert!(preset.note.contains("infrared camera"));
+        assert!(preset.note.contains("bedside phone always works"));
     }
 
     #[test]

@@ -271,6 +271,7 @@ fn old_shows_load_and_roles_resolve_cleanly() {
         view: crate::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: crate::project::NightVisionMode::default(),
     });
     assert_eq!(multi.view_cameras().len(), 1);
     assert_eq!(

@@ -234,4 +234,20 @@ impl Story {
     pub(super) fn settled(&self) -> bool {
         matches!(self.act, Act::Home | Act::Lock)
     }
+
+    /// Forces an immediate jump into leaving or bursting when a person asks for the big moment.
+    /// Returns `true` when the act changed so the caller can schedule points right away.
+    pub(super) fn trigger_moment(&mut self) -> bool {
+        let next = match self.act {
+            Act::Trace | Act::Shiver | Act::Lock | Act::Rest => Act::Leave,
+            Act::Drift | Act::Gather => Act::Burst,
+            Act::Leave | Act::Burst | Act::Home => return false,
+        };
+        self.act = next;
+        self.at = 0.0;
+        if next == Act::Burst {
+            self.since_burst = 0.0;
+        }
+        true
+    }
 }

@@ -36,6 +36,9 @@ pub struct RemoteState {
     /// What is on the wall and why, in the words the app itself shows.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub wall: String,
+    /// One-line note about what *Put last night's show back on the wall* did, while unread.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last_night: String,
     /// The ambient scene, when the show has one.
     #[serde(default)]
     pub ambient: Option<RemoteAmbient>,
@@ -131,9 +134,37 @@ pub struct RemoteState {
     /// True while screens are auto-locked until the owner sits back down at the computer.
     #[serde(default)]
     pub auto_locked: bool,
+    /// Host-only beam dimming status line (`"Dimming on people: on"` or
+    /// `"Dimming on people: camera lost"`). Never sent to scoped roles, and carries no control.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beam_dimming: Option<String>,
+    /// Active Set up test card or tool on the wall (e.g. `"On the wall: Grid, on projector left."`).
+    /// Visible to `Full`, `Show`, and `Room` roles only; `None` in a live show or with no tool up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_on_wall: Option<String>,
+    /// Optional live camera-aiming overlay for the phone remote (`renderAimOverlay`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<RemoteAimGuide>,
     /// Pages and shared windows, for full links ([`super::window_remote`]).
     #[serde(default, skip)]
     pub window: super::window_remote::WindowState,
+}
+
+/// Camera-aiming overlay state broadcast to the phone remote (`renderAimOverlay`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteAimGuide {
+    /// Per-square status values: `"seen"`, `"out_of_view"`, or `"dark"`.
+    #[serde(default)]
+    pub squares: Vec<String>,
+    /// Camera-perspective arrow: `"left"`, `"right"`, `"up"`, `"down"`, `"back"`, or `"none"`.
+    #[serde(default)]
+    pub arrow: String,
+    /// Short guidance words (at most 4 words shown on screen).
+    #[serde(default)]
+    pub words: String,
+    /// True when all squares are seen and the border turns signal.
+    #[serde(default)]
+    pub border_signal: bool,
 }
 
 /// Summary of one live screen/window share exposed on the Phone Remote Cover bar.
@@ -298,6 +329,12 @@ pub struct RemoteGame {
     pub waiting_launch: bool,
     /// True once all lives are exhausted.
     pub game_over: bool,
+    /// True while the running built-in game is paused (including after a blackout).
+    #[serde(default)]
+    pub paused: bool,
+    /// Who paused the running built-in game (for example `"Sam's phone"`, `"Pad 2"`, `"Blackout"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_by: Option<String>,
     /// How hard Room Breaker plays (`/game/difficulty`), so every phone shows the same choice.
     #[serde(default)]
     pub difficulty: lumap_core::arcade::Difficulty,

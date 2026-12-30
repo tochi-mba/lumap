@@ -363,6 +363,27 @@ fn a_handful_of_photos_in_a_folder_are_photos_and_numbered_frames_are_a_film() {
 }
 
 #[test]
+fn a_dropped_folder_takes_its_photos_in_number_order() {
+    let mut r = rig();
+    let folder = r.dir.path().join("numbered");
+    std::fs::create_dir(&folder).unwrap();
+    let source = r.photo("one.png");
+    for name in ["IMG_10.png", "IMG_1.png", "IMG_2.png"] {
+        std::fs::copy(&source, folder.join(name)).unwrap();
+    }
+    let handed = Handed::sort(&[folder]);
+    assert_eq!(
+        r.e.put_files(&handed.media, &on("logo"), Several::OneAfterAnother),
+        3
+    );
+    let shown = r.shows("logo");
+    let SourceKind::Turns(turns) = &r.e.project.source(&shown).unwrap().kind else {
+        panic!("{shown} takes no turns");
+    };
+    assert_eq!(turns.of, ["IMG_1", "IMG_2", "IMG_10"]);
+}
+
+#[test]
 fn a_photo_pointed_at_a_film_becomes_a_film_and_keeps_how_it_plays() {
     let mut r = rig();
     let photo = r.photo("beach.png");

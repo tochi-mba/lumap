@@ -1,10 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { load } from './harness.mjs';
+import { load, settle } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const LumapShortcuts = require('../../crates/lumap-control/assets/remote-shortcuts.js');
+const WALL_JS = fs.readFileSync(
+  fileURLToPath(new URL('../../crates/lumap-control/assets/remote-wall.js', import.meta.url)),
+  'utf8',
+);
 
 function walk(el, pred, out = []) {
   if (pred(el)) out.push(el);
@@ -127,4 +133,54 @@ test('mountShortcutsPanel creates shortcuts, auto-shows Write NFC Tag on HTTPS, 
   await new Promise(r => setTimeout(r, 15));
   const freshPreview = walk(host, el => el.classList.contains('shortcut-url-preview'))[0];
   assert.match(freshPreview.textContent, /k=tok-999/);
+});
+
+test('a shortcut pressed through remote-wall.js is aborted when the page is hidden', async () => {
+  const h = load({
+    panels: ['remote-shortcuts.js'],
+    replies: { '/api/shortcuts': { hangs: true } },
+  });
+  h.page(WALL_JS);
+  h.page('bindWallInventory(); render();');
+  await settle();
+
+  const createBtn = h.$('shortcut-create-btn');
+  h.tap(createBtn);
+  await settle();
+
+  const post = h.requests.find(r => r.method === 'POST' && r.url === '/api/shortcuts');
+  assert.ok(post, 'shortcut POST was started');
+  assert.equal(post.dropped, false);
+
+  h.document.hidden = true;
+  h.emitDocument('visibilitychange');
+  await settle();
+
+  assert.equal(post.dropped, true, 'request must be aborted when the page is hidden');
+  // The page queues toasts while hidden and shows them when it comes back into sight.
+  h.document.hidden = false;
+  h.emitDocument('visibilitychange');
+  await settle();
+  assert.ok(
+    h.toasts().some(t => t.includes('This page went out of sight before lumap answered. Look at the wall.')),
+    `unexpected toasts: ${JSON.stringify(h.toasts())}`,
+  );
+});
+
+test('a shortcut pressed through remote-wall.js is not sent while waiting for lumap', async () => {
+  const h = load({ panels: ['remote-shortcuts.js'] });
+  h.page(WALL_JS);
+  h.page('bindWallInventory(); render();');
+  await settle();
+
+  h.page("offline('Reconnecting...')");
+  const before = h.requests.length;
+  h.tap(h.$('shortcut-create-btn'));
+  await settle();
+
+  assert.equal(h.requests.length, before, 'nothing should be sent while offline');
+  assert.ok(
+    h.toasts().some(t => t.includes('Not sent: waiting for lumap')),
+    `unexpected toasts: ${JSON.stringify(h.toasts())}`,
+  );
 });

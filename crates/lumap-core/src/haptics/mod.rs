@@ -519,7 +519,6 @@ impl LightbarConfig {
     /// Writes `/lightbar/...`. `None`: unknown address. `Some(false)`: wrong value type.
     /// `rgb` takes the whole colour in one patch (`#RRGGBB`, `r,g,b` or a preset name), so a
     /// colour picker never shows a frame with one channel from the old colour.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn apply(&mut self, rest: &[&str], value: &ParamValue) -> Option<bool> {
         let unit = || {
             value

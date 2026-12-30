@@ -82,9 +82,12 @@ fn grid(c: &Canvas) -> (f64, f64) {
     ((WHEELS * c.ax).round(), (WHEELS * c.ay).round())
 }
 
-/// Draws the wheels at time `t`. The music does not touch them: they are still.
-pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], _pulse: AudioPulse) -> Frame {
-    let there = contrast(t);
+/// Draws the wheels at time `t`. Loud music gently breathes their contrast around the same mean
+/// light, so resting frames and peak brightness stay safe.
+pub(super) fn draw(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
+    let p = pulse.clamped();
+    let boost = f64::from((p.beat_hit * 0.28 + p.env * 0.16).clamp(0.0, 0.35));
+    let there = contrast(t) * (1.0 - boost * 0.55);
     let inks = [steps(WARM, there), steps(BLUE, there)];
     let (across, down) = grid(&c);
     let (cell_w, cell_h) = (c.ax / across, c.ay / down);
@@ -283,7 +286,7 @@ mod tests {
     }
 
     #[test]
-    fn the_music_does_not_touch_it_and_the_same_moment_is_the_same_picture() {
+    fn music_gently_breathes_contrast_and_the_same_moment_is_the_same_picture() {
         let beat = AudioPulse {
             env: 0.8,
             bass: 0.6,
@@ -292,6 +295,15 @@ mod tests {
         };
         let plain = render_sized(KIND, 54.0, WHITE, 96, 64);
         assert_eq!(render_sized(KIND, 54.0, WHITE, 96, 64), plain);
-        assert_eq!(render_live(KIND, 54.0, WHITE, 96, 64, beat), plain);
+        let reactive = render_live(KIND, 54.0, WHITE, 96, 64, beat);
+        assert_eq!(render_live(KIND, 54.0, WHITE, 96, 64, beat), reactive);
+        assert_ne!(reactive, plain);
+        let most = reactive
+            .rgba
+            .chunks_exact(4)
+            .flat_map(|p| &p[..3])
+            .max()
+            .unwrap();
+        assert!(*most <= 240, "reactive max channel {most}");
     }
 }

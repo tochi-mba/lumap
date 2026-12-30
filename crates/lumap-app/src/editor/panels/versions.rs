@@ -35,6 +35,8 @@ pub const UNDONE: &str = "Undone: the show is as it was before.";
 
 /// Why a version cannot be put back while a scan runs.
 const SCANNING: &str = "A scan is running. Wait for it to finish, or stop it.";
+/// Why a version cannot be put back while the list is being read again.
+const READING: &str = "Updating the list\u{2026}";
 /// Why the version that is the show as it is now has nothing to put back.
 const IS_OPEN: &str = "This is the show as it is now.";
 /// The heading over the versions of the show the file held before.
@@ -46,14 +48,19 @@ pub struct Open {
     reader: Option<Reader>,
     /// The folder they are in.
     folder: PathBuf,
-    /// What was read, or why nothing was; `None` until it is.
+    /// What was read, or why nothing was; `None` until the first read arrives.
     rows: Option<Result<Vec<Row>, String>>,
+    /// True while a background read is in flight (keeps existing rows visible).
+    reading: bool,
     /// The pictures drawn so far. `None` for one that cannot be.
     pictures: BTreeMap<PathBuf, Option<egui::TextureHandle>>,
     /// What the last button did, or why it did nothing.
     said: Option<Result<String, String>>,
     /// A scan ran when they were read: nothing is put back under one.
     scanning: bool,
+    /// Test hook to hold back background news until released.
+    #[cfg(test)]
+    pub(crate) hold_news: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What the panels ask the app to do.
@@ -100,12 +107,28 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
         .undo_label()
         .is_some_and(|step| step.starts_with(PUT_BACK_STEP));
     let mut close = false;
-    let modal = egui::Modal::new(egui::Id::unique("lumap-earlier-versions"))
+    let id = egui::Id::unique("lumap-earlier-versions");
+    let top = ((ctx.content_rect().height() - (max_h + 180.0)) * 0.5).max(24.0);
+    let area = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, top));
+    let modal = egui::Modal::new(id)
+        .area(area)
         .frame(theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_max_width(max_w);
+            ui.set_width(max_w);
             ui.heading(TITLE);
-            ui.add_space(4.0);
+            ui.add_space(6.0);
+            // Keep Close and Undo above the list so they never jump when rows arrive or vanish.
+            ui.horizontal_wrapped(|ui| {
+                let shut = ui.button(CLOSE);
+                if ui.memory(|m| m.focused().is_none()) {
+                    shut.request_focus();
+                }
+                close = shut.clicked();
+                if undoable && ui.button(UNDO).clicked() {
+                    actions.versions = Some(Do::Undo);
+                }
+            });
+            ui.add_space(6.0);
             match &window.said {
                 Some(Ok(done)) => {
                     theme::notice(ui, done, theme::SIGNAL);
@@ -118,17 +141,6 @@ pub fn sheet(ctx: &egui::Context, editor: &Editor, open: &mut Option<Open>, acti
             egui::ScrollArea::vertical()
                 .max_height(max_h)
                 .show(ui, |ui| window.list(ui, actions));
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                let shut = ui.button(CLOSE);
-                if ui.memory(|m| m.focused().is_none()) {
-                    shut.request_focus();
-                }
-                close = shut.clicked();
-                if undoable && ui.button(UNDO).clicked() {
-                    actions.versions = Some(Do::Undo);
-                }
-            });
         });
     if close || modal.should_close() {
         *open = None;
@@ -142,34 +154,58 @@ impl Open {
             reader: None,
             folder: PathBuf::new(),
             rows: None,
+            reading: false,
             pictures: BTreeMap::new(),
             said: None,
             scanning,
+            #[cfg(test)]
+            hold_news: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         };
         window.read(editor, ctx);
         window
     }
 
-    /// Reads them again, compared with the show as it is now. The pictures stay.
+    /// Reads them again, compared with the show as it is now. Existing rows and pictures stay
+    /// visible until the new rows arrive so the list never collapses under the pointer.
     fn read(&mut self, editor: &Editor, ctx: &egui::Context) {
-        self.rows = None;
         let Some(show) = editor.path.clone() else {
             self.reader = None;
+            self.reading = false;
             self.rows = Some(Err(NOT_SAVED.into()));
             return;
         };
         self.folder = Store::of(&show).folder().to_path_buf();
+        self.reading = true;
         let wake = ctx.clone();
         self.reader = Some(Reader::start(show, editor.as_saved_now(), move || {
             wake.request_repaint();
         }));
     }
 
+    /// Whether a background read is still in flight.
+    #[cfg(test)]
+    pub(crate) fn reading(&self) -> bool {
+        self.reading
+    }
+
+    /// Drains background reader messages without stepping egui's simulated frame clock.
+    #[cfg(test)]
+    pub(crate) fn poll_news(&mut self, ctx: &egui::Context) {
+        self.take_news(ctx);
+    }
+
     /// Takes in what the thread has read since the last frame.
     fn take_news(&mut self, ctx: &egui::Context) {
+        #[cfg(test)]
+        if self.hold_news.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         for news in self.reader.iter().flat_map(Reader::news) {
             match news {
-                News::Rows(rows) => self.rows = Some(rows),
+                News::Rows(rows) => {
+                    self.rows = Some(rows);
+                    self.reading = false;
+                }
                 News::Picture(file, drawn) => {
                     let texture = drawn.map(|picture| {
                         let size = [picture.width() as usize, picture.height() as usize];
@@ -234,11 +270,11 @@ impl Open {
         if wide {
             ui.horizontal_top(|ui| {
                 self.picture(ui, row, size);
-                ui.vertical(|ui| words(ui, row, self.scanning, actions));
+                ui.vertical(|ui| words(ui, row, self.scanning, self.reading, actions));
             });
         } else {
             self.picture(ui, row, size);
-            words(ui, row, self.scanning, actions);
+            words(ui, row, self.scanning, self.reading, actions);
         }
     }
 
@@ -267,7 +303,7 @@ impl Open {
 }
 
 /// When a version is from, what it is and what it changes, and its button.
-fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
+fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, reading: bool, actions: &mut Actions) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(row.when.as_str());
         if row.why == Why::Played {
@@ -285,8 +321,14 @@ fn words(ui: &mut egui::Ui, row: &Row, scanning: bool, actions: &mut Actions) {
     if !row.no_scan.is_empty() {
         ui.colored_label(theme::WARNING, no_scan_words(&row.no_scan));
     }
-    let why_not = if scanning { SCANNING } else { IS_OPEN };
-    let can = !scanning && !row.same;
+    let why_not = if scanning {
+        SCANNING
+    } else if reading {
+        READING
+    } else {
+        IS_OPEN
+    };
+    let can = !scanning && !reading && !row.same;
     let button = theme::primary_button_enabled(ui, can, PUT_BACK, why_not);
     let name = put_back_name(&row.when);
     button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, name.as_str()));

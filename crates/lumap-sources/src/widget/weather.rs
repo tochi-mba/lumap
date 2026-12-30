@@ -93,7 +93,16 @@ pub struct Curl;
 impl Fetcher for Curl {
     fn get(&self, url: &str) -> Result<String, String> {
         let out = crate::live_input::background("curl")
-            .args(["-sSfL", "--proto", "=https", "--max-time", "15"])
+            .args([
+                "-q",
+                "-sSfL",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--max-time",
+                "15",
+            ])
             .args(["--max-filesize", "1000000", url])
             .stdin(std::process::Stdio::null())
             .output()
@@ -535,6 +544,51 @@ mod tests {
             fresh.shown("Lagos", NOW).text,
             "Fetching the weather for Lagos..."
         );
+    }
+
+    #[test]
+    fn new_weather_widget_has_no_digits_before_first_reading() {
+        use lumap_core::project::{WidgetConfig, WidgetKind};
+        let cfg = WidgetConfig::preset(WidgetKind::WeatherLocal);
+        assert!(cfg.text.is_empty());
+        assert!(!cfg.allow_internet);
+        let parsed = crate::widget::weather(&cfg.text);
+        assert_eq!(parsed.temp, None);
+        assert!(parsed.sky.is_empty());
+        assert!(parsed.hourly.is_empty());
+
+        let fake = Arc::new(Fake {
+            fail: true,
+            ..Fake::default()
+        });
+        let mut src =
+            crate::widget::WidgetSource::with_weather(cfg.clone(), WeatherFeed::new(fake.clone()));
+        let _ = crate::FrameSource::frame(&mut src, 1.0).unwrap();
+        assert_eq!(src.weather_shown, None);
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
+
+        // Opt-in enabled with no place yet: no digits invented.
+        let mut no_place = cfg.clone();
+        no_place.allow_internet = true;
+        crate::FrameSource::configure(&mut src, &lumap_core::project::SourceKind::Widget(no_place));
+        let _ = crate::FrameSource::frame(&mut src, 2.0).unwrap();
+        let shown = src.weather_shown.as_deref().unwrap_or_default();
+        assert!(!shown.chars().any(|c| c.is_ascii_digit()), "{shown}");
+
+        // Opt-in enabled with a place whose first fetch fails: no digits invented.
+        let mut with_place = cfg;
+        with_place.allow_internet = true;
+        with_place.place = "Lagos".into();
+        crate::FrameSource::configure(
+            &mut src,
+            &lumap_core::project::SourceKind::Widget(with_place),
+        );
+        let _ = crate::FrameSource::frame(&mut src, 3.0).unwrap();
+        src.wait_for_weather();
+        let _ = crate::FrameSource::frame(&mut src, 4.0).unwrap();
+        let shown = src.weather_shown.as_deref().unwrap_or_default();
+        assert_eq!(shown, "-- Weather in Lagos");
+        assert!(!shown.chars().any(|c| c.is_ascii_digit()), "{shown}");
     }
 
     #[test]

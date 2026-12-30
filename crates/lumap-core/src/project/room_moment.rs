@@ -39,7 +39,17 @@ impl RoomEffect {
             Self::BlackHole => Some("The black hole swells, bends the room in, and bursts."),
             Self::Thunderstorm => Some("Lightning strikes and every real thing throws a shadow."),
             Self::ChristmasRoom => Some("The room goes dark, the star catches, and it snows gold."),
-            Self::RoomApart => None,
+            Self::GlassLagoon => {
+                Some("A shoal of glass bubbles rises from every ledge and the sky ribbons glow.")
+            }
+            Self::SecondAgo => Some("Everybody on the wall moves as one, then falls apart again."),
+            Self::RoomApart => {
+                Some("Come apart now: the room breaks into points and returns home.")
+            }
+            Self::KeepShadow => Some("A ring of light closes and your shadow stays on the wall."),
+            Self::Stillness => Some("Every flower opens, then they all let go at once."),
+            Self::River => Some("The river turns to gold and every flower it passes opens."),
+            Self::FadeTheRoom => None,
         }
     }
 }

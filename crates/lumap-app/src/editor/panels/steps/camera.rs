@@ -20,12 +20,17 @@ pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
 pub const MORE: &str = "More for this camera";
 
 pub(crate) use super::camera_aim::paint_aim_overlay;
+pub(in crate::editor) use super::camera_aim::request_start as request_aim_start;
+#[cfg(test)]
+pub(crate) use super::camera_scan::BLACKOUT_SCAN_HINT;
 pub(crate) use super::camera_scan::{time_each, why_not};
 
 pub use super::camera_slots::CamerasUiState;
 
 /// How often the preview texture refreshes.
 pub(super) const PREVIEW_EVERY: f64 = 0.1;
+/// Consecutive frames required before toggling the black-bars warning.
+const BARS_HYSTERESIS_FRAMES: u8 = 5;
 
 /// The camera the show uses: the one that was chosen, or the first one there is.
 fn in_use(editor: &Editor, names: &[String]) -> String {
@@ -65,6 +70,19 @@ pub fn scan_card(
     ui.add_space(6.0);
 }
 
+/// Consumes a request to jump to Rig's Camera card and queues scrolling it into view.
+pub(in crate::editor) fn take_open_camera_card(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| {
+        let open_id = egui::Id::unique("lumap-open-camera-card");
+        let want = d.get_temp::<bool>(open_id).unwrap_or(false);
+        if want {
+            d.remove::<bool>(open_id);
+            d.insert_temp(egui::Id::unique("lumap-scroll-camera-card"), true);
+        }
+        want
+    })
+}
+
 /// The Camera card at the bottom of Setup's projector list, with its right-click menu (an
 /// extra camera's row has its own).
 pub fn card(
@@ -82,6 +100,17 @@ pub fn card(
             |ui| card_body(ui, editor, hub, state, actions),
         )
         .response;
+    let scroll = ui.ctx().data_mut(|d| {
+        let key = egui::Id::unique("lumap-scroll-camera-card");
+        let want = d.get_temp::<bool>(key).unwrap_or(false);
+        if want {
+            d.remove::<bool>(key);
+        }
+        want
+    });
+    if scroll {
+        menu.scroll_to_me(Some(egui::Align::Center));
+    }
     super::rig_menus::camera_card(&menu, editor, hub, state, actions);
 }
 
@@ -103,8 +132,11 @@ fn card_body(
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
     let chosen = editor.project.camera.main_camera();
     let device = in_use(editor, &names);
+    if !hub.looking() || !names.is_empty() {
+        state.cameras_ui.ever_listed = true;
+    }
     phone_camera::section(ui, editor, hub, &mut state.cameras_ui.phone_guide, &names);
-    if names.is_empty() && hub.looking() {
+    if !state.cameras_ui.ever_listed && names.is_empty() && hub.looking() {
         // The cameras are listed on a thread of their own: the list is a few frames away.
         looking(ui);
         return;
@@ -116,12 +148,16 @@ fn card_body(
     }
     if names.is_empty() && chosen.is_empty() {
         none_found(ui, editor, hub, state, actions, &names);
+        if hub.looking() {
+            looking(ui);
+        }
         return;
     }
     picker(ui, editor, hub, &names, &chosen);
-    if hub.looking() {
-        looking(ui);
+    if is_kinect_camera(&device) {
+        ui.add(egui::Label::new(RichText::new(KINECT_COLOUR_ONLY_NOTE).weak().small()).wrap());
     }
+    super::kinect_ui::section(ui, &mut state.kinect, actions);
     let health = hub.health(&device);
     ui.horizontal_wrapped(|ui| {
         if camera_light::look_button(ui, state.camera_preview, camera_light::LOOK).clicked() {
@@ -129,6 +165,13 @@ fn card_body(
         }
         if health.reason != Reason::Idle {
             camera_light::pill(ui, &health);
+        }
+        camera_light::night_vision_pill(
+            ui,
+            camera_light::key_ir_active(&editor.project.camera, &device),
+        );
+        if hub.looking() {
+            looking(ui);
         }
     });
     super::camera_slots::main_wifi_status_row(ui, editor, &device);
@@ -153,6 +196,7 @@ fn card_body(
     }
     camera_aim::controls(ui, editor, hub, state, &device, &health);
     super::turn::row(ui, editor, hub, &device, actions);
+    super::beam_ui::main_beam_row(ui, editor, state, hub);
     seldom(ui, editor, state, &device, actions);
     controller_scan_controls(ui, editor, state, actions);
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, &names);
@@ -162,6 +206,16 @@ fn card_body(
     }
     super::super::scan::place_by_light::row(ui, editor, hub, state, actions);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state, actions);
+}
+
+/// Notice shown under a Kinect camera in the camera list.
+pub(crate) const KINECT_COLOUR_ONLY_NOTE: &str =
+    "Kinect supports dark-room depth, person mask, and body tracking on Windows.";
+
+/// True when `device` names a Kinect camera.
+#[must_use]
+pub(crate) fn is_kinect_camera(device: &str) -> bool {
+    device.to_ascii_lowercase().contains("kinect")
 }
 
 /// The card while there is no camera at all: what one is for, and the ways to get one.
@@ -184,6 +238,7 @@ fn none_found(
     if ui.button("Look for cameras again").clicked() {
         hub.refresh();
     }
+    super::kinect_ui::section(ui, &mut state.kinect, actions);
     super::camera_slots::list_and_add_sheet(ui, editor, hub, state, actions, names);
     if !state.scan_sheet {
         super::camera_wifi::section(ui, editor, &mut state.cameras_ui, "Rig");
@@ -251,7 +306,7 @@ fn picker(
 fn seldom(
     ui: &mut egui::Ui,
     editor: &Editor,
-    state: &PanelState,
+    state: &mut PanelState,
     device: &str,
     actions: &mut Actions,
 ) {
@@ -261,7 +316,12 @@ fn seldom(
         .open(on.then_some(true))
         .show(ui, |ui| {
             hold_and_busy(ui, state, actions);
+            super::kinect_ui::more_row(ui, &mut state.kinect, actions);
             super::camera_slots::lag_readout(ui, editor, device);
+            let verdict = lumap_core::camera_speed::camera_speed_verdict(
+                editor.scans.timing(device).map(|t| t.lag().as_secs_f64()),
+            );
+            ui.label(RichText::new(verdict.line).weak().small());
         });
 }
 
@@ -353,6 +413,42 @@ fn no_picture(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
     }
 }
 
+/// Applies consecutive-frame hysteresis to `cameras_ui.bars` so dark scenes do not flicker.
+fn update_bars_hysteresis(ui_state: &mut CamerasUiState, next_bars: Option<String>) {
+    if next_bars == ui_state.bars {
+        ui_state.bars_streak = (None, 0);
+    } else if ui_state.bars_streak.0 == next_bars {
+        ui_state.bars_streak.1 = ui_state.bars_streak.1.saturating_add(1);
+        if ui_state.bars_streak.1 >= BARS_HYSTERESIS_FRAMES {
+            ui_state.bars = next_bars;
+            ui_state.bars_streak = (None, 0);
+        }
+    } else {
+        ui_state.bars_streak = (next_bars, 1);
+    }
+}
+
+fn paint_preview_box(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    tex: &egui::TextureHandle,
+    not_live: Option<&str>,
+) {
+    let size = tex.size_vec2();
+    let w = ui.available_width().min(320.0);
+    let h = w * size.y / size.x.max(1.0);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+    if std::mem::take(&mut state.cameras_ui.bring_picture) {
+        response.scroll_to_me(None);
+    }
+    camera_light::paint(ui, (rect, &response), tex.id(), not_live, "Camera picture");
+    footprints(ui, editor, rect);
+    if let Some(status) = editor.sightings.aim_status() {
+        paint_aim_overlay(ui.painter(), rect, &status.primary);
+    }
+}
+
 /// The camera's picture, with each scanned projector's footprint outlined in its colour.
 fn preview(
     ui: &mut egui::Ui,
@@ -362,7 +458,22 @@ fn preview(
     device: &str,
 ) {
     let now = Instant::now();
+    let tex_matches = state
+        .camera_tex_device
+        .as_deref()
+        .is_none_or(|d| d == device);
     let Some(stream) = hub.ensure(device, now) else {
+        if !hub.is_lent(device) && tex_matches {
+            if let Some((_, tex)) = state.camera_tex.clone() {
+                paint_preview_box(ui, editor, state, &tex, Some("Reconnecting..."));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(250));
+                if !hub.starting(device) {
+                    still_trying(ui);
+                }
+                return;
+            }
+        }
         no_picture(ui, hub, device);
         return;
     };
@@ -373,13 +484,15 @@ fn preview(
     let t = ui.input(|i| i.time);
     let id = egui::Id::NULL.with(("lumap-camera-preview", device));
     let last = camera_light::not_live(ui, id, &*stream, hub.health(device).reason, t);
-    let stale = state
-        .camera_tex
-        .as_ref()
-        .is_none_or(|(at, _)| t - *at >= PREVIEW_EVERY);
+    let stale = !tex_matches
+        || state
+            .camera_tex
+            .as_ref()
+            .is_none_or(|(at, _)| t - *at >= PREVIEW_EVERY);
+    let mut updated = tex_matches;
     if stale {
         if let Some(f) = stream.latest() {
-            state.cameras_ui.bars = bars_words(&f);
+            update_bars_hysteresis(&mut state.cameras_ui, bars_words(&f));
             let image = crate::editor::thumbs::downscale_rgba(&f.rgba, f.width, f.height, 480);
             if let Some((at, tex)) = &mut state.camera_tex {
                 tex.set(image, egui::TextureOptions::LINEAR);
@@ -390,27 +503,21 @@ fn preview(
                         .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
                 state.camera_tex = Some((t, tex));
             }
+            state.camera_tex_device = Some(device.to_string());
+            updated = true;
         }
     }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs_f64(PREVIEW_EVERY));
-    let Some((_, tex)) = &state.camera_tex else {
+    let Some((_, tex)) = (if updated {
+        state.camera_tex.clone()
+    } else {
+        None
+    }) else {
         ui.label(RichText::new("Waiting for the camera…").weak());
         return;
     };
-    let size = tex.size_vec2();
-    let w = ui.available_width().min(320.0);
-    let h = w * size.y / size.x.max(1.0);
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-    if std::mem::take(&mut state.cameras_ui.bring_picture) {
-        response.scroll_to_me(None);
-    }
-    let name = "Camera picture";
-    camera_light::paint(ui, (rect, &response), tex.id(), last.as_deref(), name);
-    footprints(ui, editor, rect);
-    if let Some(status) = editor.sightings.aim_status() {
-        paint_aim_overlay(ui.painter(), rect, &status.primary);
-    }
+    paint_preview_box(ui, editor, state, &tex, last.as_deref());
     ui.label(
         RichText::new("Aim it so every projector's picture is inside the frame.")
             .weak()
@@ -482,5 +589,21 @@ fn footprints(ui: &egui::Ui, editor: &Editor, rect: egui::Rect) {
                 Stroke::new(2.0, super::super::super::handles::output_color(index)),
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kinect_camera_notice_matches_d14_copy() {
+        assert!(is_kinect_camera("Kinect v2 Sensor"));
+        assert!(is_kinect_camera("xbox kinect"));
+        assert!(!is_kinect_camera("Logitech C920"));
+        assert_eq!(
+            KINECT_COLOUR_ONLY_NOTE,
+            "Kinect supports dark-room depth, person mask, and body tracking on Windows."
+        );
     }
 }

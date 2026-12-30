@@ -10,10 +10,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub use super::outputs_paint::paint_scene;
+#[path = "outputs_desk.rs"]
+pub mod desk_behind;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
 use super::outputs_paint::{
     draw_countdown, draw_hand_cursor, draw_pad_cursor, draw_wall_calm_dot, draw_wall_toast,
-    held_ring, paint_edge_glow, paint_pattern, paint_reveal,
+    held_ring, paint_edge_glow, paint_pattern,
 };
 
 /// Where and how big an output window should be, in egui points.
@@ -126,8 +128,10 @@ pub struct OutputUiState {
     pub last_pos: Option<egui::Pos2>,
     /// The scan pattern on screen, as a texture, keyed by the frame it came from.
     pub pattern: Option<(usize, egui::TextureHandle)>,
-    /// The room's edges for the reveal, as a texture, keyed by the scan they came from.
-    pub reveal: Option<(usize, egui::TextureHandle)>,
+    /// The reveal's frame as a texture, and which moment it is of.
+    pub reveal: Option<(f32, egui::TextureHandle)>,
+    /// The beam dimming overlay mask, as a texture, keyed by the raster it came from.
+    pub beam_tex: Option<(Arc<lumap_render::scene::BeamRaster>, egui::TextureHandle)>,
     /// Frames this window has been shown.
     pub frames: u32,
     /// Fullscreen has been asked for.
@@ -160,6 +164,7 @@ impl Default for OutputUiState {
             last_pos: None,
             pattern: None,
             reveal: None,
+            beam_tex: None,
             frames: 0,
             fullscreen: false,
             fullscreen_at: 0,
@@ -283,6 +288,11 @@ pub fn show_output_windows(
         // Never dump an AlwaysOnTop borderless window onto the operator's screen when an
         // assigned physical projector is unplugged mid-show; wait to reattach when it returns.
         if waiting_for_monitor(&output, monitors) {
+            if let Some(msg) =
+                desk_behind::unplugged_notice(&desk_behind::load_state(ctx), &id, true)
+            {
+                editor.status = msg;
+            }
             ui_state.remove(&id);
             continue;
         }
@@ -371,21 +381,20 @@ pub fn show_output_windows(
         let blackout = editor.project.blackout || off;
         let scene = if scan.is_some() || beacon_running || off {
             None
+        } else if editor.beams.contains_key(&id) {
+            // `paint_beam` dims the entire window (scene + overlays) once by exact share.
+            editor.undimmed_output_scene(&id)
         } else {
             editor.output_scene(&id)
         };
-        // After a scan lands, its projectors draw what it found over the show for a moment.
+        // After a scan lands, its projectors play the room it found over the show. The frame is
+        // not there yet while the reveal gets ready: the show stays until it is.
         let revealed = editor
             .reveal
             .as_ref()
-            .filter(|r| !blackout && scan.is_none() && r.covers(&id))
-            .and_then(|r| r.at(now))
-            .zip(editor.scans.get(&id));
-        let reveal_lamps: Vec<[f32; 2]> = if revealed.is_some() {
-            reveal::lamps_on_projector(editor, &id)
-        } else {
-            Vec::new()
-        };
+            .filter(|r| !blackout && !editor.show_mode && scan.is_none() && r.covers(&id))
+            .filter(|r| r.at(now).is_some())
+            .map(|r| r.picture(&id));
         let hand = editor.hand_ring(&id);
         let held = held_ring(&editor.hands);
         let vp_tag = if spec.fullscreen && !was_embedded {
@@ -413,6 +422,7 @@ pub fn show_output_windows(
         let mut child_blackout = false;
         let mut child_go = false;
         let mut child_close_all = false;
+        let mut child_skip = false;
         let mut child_game_input: Option<lumap_core::arcade::ArcadeInput> = None;
         let mut child_ppp = 1.0f32;
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
@@ -436,6 +446,9 @@ pub fn show_output_windows(
             // Under Blackout the pattern is not drawn either; the scan sees Blackout and stops.
             if let Some((true, frame)) = scan.as_ref().filter(|_| !blackout) {
                 paint_pattern(ui, rect, &id, frame, &mut state.pattern);
+                // A Set up card is drawn a pixel for a pixel of this window.
+                let pixels = rect.size() * ui.ctx().pixels_per_point();
+                editor.tool_window(&id, (pixels.x.round() as u32, pixels.y.round() as u32));
                 // Tell the scan this pattern is on the wall, once the window fills its display
                 // (a window still opening or going full screen shows it somewhere else).
                 let filled =
@@ -459,16 +472,10 @@ pub fn show_output_windows(
                     ui.ctx().request_repaint();
                 }
             }
-            if let Some((moment, found)) = &revealed {
-                paint_reveal(
-                    ui,
-                    rect,
-                    &id,
-                    *moment,
-                    found,
-                    &reveal_lamps,
-                    &mut state.reveal,
-                );
+            if let Some(picture) = &revealed {
+                if let Some(picture) = picture {
+                    reveal::paint(ui.painter(), rect, &id, picture, &mut state.reveal);
+                }
                 ui.ctx().request_repaint_after(Duration::from_millis(16));
             }
             if !blackout {
@@ -584,7 +591,7 @@ pub fn show_output_windows(
             // Over everything the window draws on top of the scene (a reveal, a countdown, a
             // notice, a flash): none of it may light somebody in the beam either.
             if let Some(beam) = editor.beams.get(&id).filter(|_| scan.is_none()) {
-                super::outputs_paint::paint_beam(ui.painter(), rect, beam);
+                super::outputs_paint::paint_beam(ui, rect, &id, beam, &mut state.beam_tex);
             }
             let pos = ui.input(|i| i.pointer.hover_pos());
             if cursor_idle(state, pos, now) || editor.show_mode {
@@ -600,26 +607,47 @@ pub fn show_output_windows(
             } else {
                 ui.ctx().pixels_per_point()
             };
+            let ask_open = super::panels::golive::game_show_ask(ui.ctx()).is_some()
+                || super::panels::steps::arcade_banner::end_night_ask(ui.ctx()).is_some();
             ui.input_mut(|i| {
                 child_touched = super::tool::by_hand(&i.raw.events);
                 let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
                 if i.consume_key(shift_cmd, egui::Key::D) {
                     child_close_all = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                // An embedded window shares the editor's input, which skips the reveal itself.
+                if revealed.is_some() && !state.embedded {
+                    child_skip = super::reveal_play::skips(i, false, true);
+                }
+                if super::shortcuts::consume_key_no_repeat(
+                    i,
+                    egui::Modifiers::NONE,
+                    egui::Key::Escape,
+                ) {
                     child_escape = true;
                 }
-                if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
+                if super::shortcuts::consume_key_no_repeat(i, egui::Modifiers::NONE, egui::Key::B) {
                     child_blackout = true;
                 }
-                if let Some(game) = editor.builtin_game_kind() {
+                if ask_open {
+                    i.events.retain(|ev| {
+                        !matches!(
+                            ev,
+                            egui::Event::Key {
+                                key: egui::Key::Space,
+                                ..
+                            }
+                        )
+                    });
+                } else if let Some(game) = editor.builtin_game_kind() {
                     let up_launches = game.up_launches();
                     let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
                         || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
                         || (up_launches
                             && (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
                                 || i.consume_key(egui::Modifiers::NONE, egui::Key::W)));
-                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    // Restart is a hold on Options/Start, never the R key (D3).
+                    let restart = false;
                     let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
                     let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
                     let up = i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W);
@@ -635,7 +663,13 @@ pub fn show_output_windows(
                             ..Default::default()
                         });
                     }
-                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                } else if editor.show_mode
+                    && super::shortcuts::consume_key_no_repeat(
+                        i,
+                        egui::Modifiers::NONE,
+                        egui::Key::Space,
+                    )
+                {
                     child_go = true;
                 }
             });
@@ -656,13 +690,22 @@ pub fn show_output_windows(
         if child_touched {
             editor.tool_touched(now);
         }
+        if child_skip {
+            editor.stop_reveal();
+        }
         if child_escape {
-            // A Set up tool covers the game: it goes first.
-            let game = editor.builtin_game_active() && !editor.tool_stage_active();
-            if !editor.show_mode && game {
-                editor.stop_builtin_game();
+            if super::panels::golive::game_show_ask(ctx).is_some() {
+                super::panels::golive::cancel_game_show_ask(ctx);
+            } else if super::panels::steps::arcade_banner::end_night_ask(ctx).is_some() {
+                super::panels::steps::arcade_banner::cancel_end_night_ask(ctx);
             } else {
-                editor.press_escape(now, Duration::from_secs(2));
+                // A Set up tool covers the game: it goes first.
+                let game = editor.builtin_game_active() && !editor.tool_stage_active();
+                if !editor.show_mode && game {
+                    super::panels::steps::arcade_banner::request_escape_game(ctx, editor);
+                } else {
+                    editor.press_escape(now, Duration::from_secs(2));
+                }
             }
         }
         if child_blackout {
@@ -713,6 +756,15 @@ pub fn show_output_windows(
         if fill {
             ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Decorations(false));
         }
+        let desk_state = desk_behind::load_state(ctx);
+        let desk_flags = desk_behind::viewport_flags(
+            &desk_state,
+            &id,
+            blackout,
+            editor.cover_screens.cover_all,
+            spec.fullscreen,
+        );
+        desk_behind::apply_viewport_flags(ctx, viewport_id, &id, desk_flags);
         if need_fill_repaint {
             ctx.request_repaint();
         }
@@ -730,6 +782,8 @@ pub fn show_output_windows(
             editor.open_outputs.retain(|o| *o != id);
         }
     }
+    super::panels::golive::show_game_show_ask(ctx, editor);
+    super::panels::steps::arcade_banner::show_end_night_ask(ctx, editor);
 }
 
 /// Ctrl+Shift+D in a projector window: closes every projector window, as the editor's own key

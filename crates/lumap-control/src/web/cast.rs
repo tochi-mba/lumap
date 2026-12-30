@@ -217,6 +217,32 @@ pub fn upload_path_for_id(id: &str) -> Option<PathBuf> {
     bare.then(|| cast_upload_dir().join(id))
 }
 
+fn validate_cast_payload(kind: CastKind, raw: &str) -> Result<String, String> {
+    match kind {
+        CastKind::Url => validate_cast_url(raw),
+        CastKind::TextNote => {
+            let t = raw.trim().to_string();
+            if t.is_empty() {
+                return Err("Enter a note before casting.".into());
+            }
+            if t.chars().count() > MAX_CAST_TEXT_CHARS {
+                return Err("Note exceeds 2000 characters.".into());
+            }
+            Ok(t)
+        }
+        CastKind::Image | CastKind::Video => upload_path_for_id(raw)
+            .map(|path| path.to_string_lossy().into_owned())
+            .ok_or_else(|| "Name an upload by its id.".into()),
+        CastKind::AmbientPreset => {
+            let t = raw.trim().to_string();
+            if t.is_empty() {
+                return Err("Cast payload cannot be empty.".into());
+            }
+            Ok(t)
+        }
+    }
+}
+
 fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) {
     let err = |status: u16, msg: &str| {
         (
@@ -259,32 +285,9 @@ fn parse_cast_submit(body: &str) -> (ParsedWebRequest, Option<CastRouteAction>) 
         (s, false)
     };
 
-    let payload = match kind {
-        CastKind::Url => match validate_cast_url(&b.payload) {
-            Ok(u) => u,
-            Err(e) => return err(400, &e),
-        },
-        CastKind::TextNote => {
-            let t = b.payload.trim().to_string();
-            if t.is_empty() {
-                return err(400, "Enter a note before casting.");
-            }
-            if t.chars().count() > MAX_CAST_TEXT_CHARS {
-                return err(400, "Note exceeds 2000 characters.");
-            }
-            t
-        }
-        CastKind::Image | CastKind::Video => match upload_path_for_id(&b.payload) {
-            Some(path) => path.to_string_lossy().into_owned(),
-            None => return err(400, "Name an upload by its id."),
-        },
-        CastKind::AmbientPreset => {
-            let t = b.payload.trim().to_string();
-            if t.is_empty() {
-                return err(400, "Cast payload cannot be empty.");
-            }
-            t
-        }
+    let payload = match validate_cast_payload(kind, &b.payload) {
+        Ok(p) => p,
+        Err(e) => return err(400, &e),
     };
 
     let policy_override = match b.policy.as_deref() {
@@ -414,7 +417,38 @@ pub fn validate_cast_upload_http(
 
 /// Streams `POST /api/cast/upload` bytes into a temporary cache directory after enforcing role,
 /// declared size limits, magic-byte validation, and actual byte cap.
-pub fn handle_cast_upload_stream(
+pub fn validate_upload_headers(
+    kind_slug: &str,
+    surface_hdr: &str,
+    declared_len: Option<usize>,
+) -> Result<(usize, CastKind, String), (u16, &'static str)> {
+    let Some(size) = declared_len.filter(|&n| n > 0) else {
+        return Err((413, "Missing or empty Content-Length for upload."));
+    };
+    let Some(kind) = CastKind::parse(kind_slug) else {
+        return Err((400, "Upload kind must be image or video."));
+    };
+    let cap = match kind {
+        CastKind::Image => MAX_CAST_IMAGE_BYTES,
+        CastKind::Video => MAX_CAST_VIDEO_BYTES,
+        _ => return Err((400, "Upload kind must be image or video.")),
+    };
+    if size > cap {
+        let msg = if kind == CastKind::Video {
+            "Video exceeds 250 MB limit."
+        } else {
+            "Image exceeds 25 MB limit."
+        };
+        return Err((413, msg));
+    }
+    let surface_id = pct_decode(surface_hdr).trim().to_string();
+    if surface_id.is_empty() {
+        return Err((400, "Pick a target wall first."));
+    }
+    Ok((size, kind, surface_id))
+}
+
+fn handle_cast_upload_stream(
     role: RemoteRole,
     kind_slug: &str,
     filename_hdr: &str,
@@ -429,14 +463,20 @@ pub fn handle_cast_upload_stream(
         body: format!("{{\"error\":{msg:?}}}"),
         commands: Vec::new(),
     };
-    let Some(size) = declared_len.filter(|&n| n > 0) else {
-        return err(fail(413, "Missing or empty Content-Length for upload."));
-    };
-    let filename = pct_decode(filename_hdr);
-    let surface_id = pct_decode(surface_hdr).trim().to_string();
-    if surface_id.is_empty() {
-        return err(fail(400, "Pick a target wall first."));
+    if !role_may_cast(role) {
+        return err(ParsedWebRequest {
+            status: 403,
+            mime: "application/json",
+            body: FORBIDDEN.into(),
+            commands: Vec::new(),
+        });
     }
+    let (size, _kind, surface_id) =
+        match validate_upload_headers(kind_slug, surface_hdr, declared_len) {
+            Ok(v) => v,
+            Err((status, msg)) => return err(fail(status, msg)),
+        };
+    let filename = pct_decode(filename_hdr);
     let mut head = [0_u8; 64];
     let head_len = read_prefix(reader, &mut head).unwrap_or(0);
     let validated =
@@ -572,6 +612,103 @@ pub fn cast_rules_ui_schema() -> serde_json::Value {
         "max_image_bytes": MAX_CAST_IMAGE_BYTES,
         "max_video_bytes": MAX_CAST_VIDEO_BYTES,
     })
+}
+
+fn authorize_upload_before_slot(
+    role: Option<RemoteRole>,
+    method: &str,
+    origin: Option<&str>,
+    host: Option<&str>,
+) -> Result<RemoteRole, (u16, &'static str)> {
+    let Some(role) = role else {
+        return Err((401, r#"{"error":"authentication required"}"#));
+    };
+    if !super::routes::post_same_origin(method, origin, host) || !role_may_cast(role) {
+        return Err((403, FORBIDDEN));
+    }
+    Ok(role)
+}
+
+fn cleanup_uploaded_cast(act: Option<&CastRouteAction>) {
+    if let Some(CastRouteAction::CastItem { payload, .. }) = act {
+        let _ = std::fs::remove_file(payload);
+    }
+}
+
+/// HTTP adapter for `POST /api/cast/upload`.
+pub(super) fn handle_cast_upload_http(
+    mut request: tiny_http::Request,
+    served: &super::Served<'_>,
+    meta: &super::RequestMeta,
+    role: Option<RemoteRole>,
+) {
+    let peer_addr = request.remote_addr().copied();
+    let role = match authorize_upload_before_slot(
+        role,
+        &meta.method,
+        meta.header("Origin"),
+        meta.header("Host"),
+    ) {
+        Ok(role) => role,
+        Err((status, body)) => {
+            served.gate.close_upload(peer_addr);
+            super::send_http_text_opt(request, status, "application/json", body.into(), None, true);
+            return;
+        }
+    };
+    let kind_hdr = meta.header("X-Lumap-Cast-Kind").unwrap_or("");
+    let filename_hdr = meta.header("X-Lumap-Cast-Filename").unwrap_or("");
+    let surface_hdr = meta.header("X-Lumap-Cast-Surface").unwrap_or("");
+    let declared_len = request.body_length();
+    if let Err((status, msg)) = validate_upload_headers(kind_hdr, surface_hdr, declared_len) {
+        served.gate.close_upload(peer_addr);
+        super::send_http_text_opt(
+            request,
+            status,
+            "application/json",
+            format!("{{\"error\":{msg:?}}}"),
+            None,
+            true,
+        );
+        return;
+    }
+    if !served.gate.begin_upload(peer_addr) {
+        served.gate.close_upload(peer_addr);
+        super::send_http_text_opt(
+            request,
+            503,
+            "application/json",
+            super::intake::UPLOADS_BUSY.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    let (resp, act) = handle_cast_upload_stream(
+        role,
+        kind_hdr,
+        filename_hdr,
+        surface_hdr,
+        declared_len,
+        request.as_reader(),
+    );
+    if !served.gate.complete(&request) {
+        cleanup_uploaded_cast(act.as_ref());
+        served.gate.drop_addr(peer_addr);
+        return;
+    }
+    if let Some(a) = act {
+        let _ = served.tx.send(super::RemoteCommand::Cast(a));
+        served.wake.notify();
+    }
+    super::send_http_text_opt(
+        request,
+        resp.status,
+        resp.mime,
+        resp.body,
+        None,
+        resp.status != 200,
+    );
 }
 
 #[cfg(test)]
@@ -756,5 +893,94 @@ mod tests {
         );
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn forbidden_roles_and_oversized_uploads_are_rejected_before_slot_or_read() {
+        struct PanicReader;
+        impl Read for PanicReader {
+            fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+                panic!("stream must not be read for rejected uploads")
+            }
+        }
+
+        assert_eq!(
+            authorize_upload_before_slot(None, "POST", None, Some("127.0.0.1:7414")),
+            Err((401, r#"{"error":"authentication required"}"#))
+        );
+        for role in [RemoteRole::Guest, RemoteRole::Game, RemoteRole::Show] {
+            assert_eq!(
+                authorize_upload_before_slot(Some(role), "POST", None, Some("127.0.0.1:7414")),
+                Err((403, FORBIDDEN)),
+                "{role:?}"
+            );
+            let (res, act) = handle_cast_upload_stream(
+                role,
+                "image",
+                "wall.png",
+                "main",
+                Some(128),
+                &mut PanicReader,
+            );
+            assert_eq!(res.status, 403, "{role:?}");
+            assert!(act.is_none());
+        }
+        for role in [RemoteRole::Full, RemoteRole::Room] {
+            assert_eq!(
+                authorize_upload_before_slot(Some(role), "POST", None, Some("127.0.0.1:7414")),
+                Ok(role),
+                "{role:?}"
+            );
+        }
+        let (big_img, act) = handle_cast_upload_stream(
+            RemoteRole::Room,
+            "image",
+            "huge.png",
+            "main",
+            Some(MAX_CAST_IMAGE_BYTES + 1),
+            &mut PanicReader,
+        );
+        assert_eq!(big_img.status, 413);
+        assert!(act.is_none());
+
+        let (big_vid, act) = handle_cast_upload_stream(
+            RemoteRole::Full,
+            "video",
+            "huge.mp4",
+            "main",
+            Some(MAX_CAST_VIDEO_BYTES + 1),
+            &mut PanicReader,
+        );
+        assert_eq!(big_vid.status, 413);
+        assert!(act.is_none());
+
+        for (k, s, len, code) in [
+            ("image", "main", Some(MAX_CAST_IMAGE_BYTES + 1), 413),
+            ("video", "main", Some(MAX_CAST_VIDEO_BYTES + 1), 413),
+            ("bogus", "main", Some(128), 400),
+            ("image", "   ", Some(128), 400),
+        ] {
+            assert_eq!(validate_upload_headers(k, s, len).unwrap_err().0, code);
+        }
+        assert!(validate_upload_headers("image", "main", Some(128)).is_ok());
+    }
+
+    #[test]
+    fn cleanup_uploaded_cast_removes_temp_file() {
+        let path =
+            std::env::temp_dir().join(format!("lumap-cleanup-test-{}.bin", std::process::id()));
+        std::fs::write(&path, b"temp upload bytes").unwrap();
+        assert!(path.exists());
+        let act = CastRouteAction::CastItem {
+            cast_id: Some("cast-99".into()),
+            kind: CastKind::Image,
+            surface_id: "wall".into(),
+            payload: path.to_string_lossy().into_owned(),
+            title: None,
+            policy_override: None,
+            via_flick: false,
+        };
+        cleanup_uploaded_cast(Some(&act));
+        assert!(!path.exists());
     }
 }

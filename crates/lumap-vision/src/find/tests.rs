@@ -315,3 +315,144 @@ fn a_door_is_named_for_its_panels_and_nothing_else_is_guessed() {
     assert!(said[3].starts_with("Panel"), "{said:?}");
     assert!(said[4].starts_with("Panel"), "{said:?}");
 }
+
+fn weighed_box(x0: f64, y0: f64, x1: f64, y1: f64, source: Source, backed: bool) -> Weighed {
+    let pts = boxed(x0, y0, x1, y1).to_vec();
+    Weighed {
+        offer: Suggestion {
+            kind: SuggestionKind::Quad,
+            points: pts.clone(),
+            score: 1.0,
+            label: "Panel".into(),
+        },
+        camera: pts,
+        source,
+        shown: 0.9,
+        least: 0.8,
+        closed: 0.9,
+        backed,
+        step: (40.0, 60.0),
+        across: 0.0,
+        read: 1.0,
+        light: (0.9, 0.8),
+        on_plane: 1.0,
+        placed: 1.0,
+        beyond: 0.0,
+        lean: (0.0, 0.0),
+        border: 0.0,
+    }
+}
+
+#[test]
+fn worth_table_refuses_small_full_frame_border_and_stretch() {
+    assert_eq!(
+        refuse_stretch(crate::square::SHALLOW + 0.5),
+        Some(LeftOutReason::TooSlanted)
+    );
+    assert_eq!(refuse_stretch(1.2), None);
+    assert_eq!(LeftOutReason::TooSmall.words(), "Too small to light");
+    assert_eq!(LeftOutReason::TooSlanted.words(), "Too slanted");
+    assert_eq!(
+        LeftOutReason::WholeFrame.words(),
+        "Almost the whole picture"
+    );
+    assert_eq!(
+        LeftOutReason::MostlyEdge.words(),
+        "Mostly the edge of the projector's light"
+    );
+
+    let map = Correspondence {
+        cam_w: 192,
+        cam_h: 108,
+        proj_w: 1920,
+        proj_h: 1080,
+        proj: vec![[0.0, 0.0]; 192 * 108],
+        confidence: vec![255; 192 * 108],
+        band: Vec::new(),
+    };
+    let mut border = weighed_box(0.0, 100.0, 300.0, 400.0, Source::Lines, true);
+    border.border = 0.60;
+    let shapes = vec![
+        // Too small (< 60 px short side).
+        weighed_box(100.0, 100.0, 300.0, 140.0, Source::Lines, true),
+        // Almost the whole picture (> 95%).
+        weighed_box(10.0, 10.0, 1910.0, 1070.0, Source::Lines, true),
+        // Mostly the border of the projector's light (> 50%).
+        border,
+        // One valid surface.
+        weighed_box(200.0, 200.0, 500.0, 500.0, Source::Lines, true),
+    ];
+    let found = worth::choose(&shapes, &map, &FindSettings::default());
+    assert_eq!(found.first, 1);
+    assert_eq!(found.offers.len(), 1);
+    assert!(found.nothing.is_none());
+}
+
+#[test]
+fn messy_room_with_twenty_plus_candidates_picks_at_most_ten_in_worth_order() {
+    let map = Correspondence {
+        cam_w: 192,
+        cam_h: 108,
+        proj_w: 1920,
+        proj_h: 1080,
+        proj: vec![[0.0, 0.0]; 192 * 108],
+        confidence: vec![255; 192 * 108],
+        band: Vec::new(),
+    };
+    let mut shapes = Vec::new();
+    // 14 clean non-overlapping backed surfaces across a 5x3 grid, descending in area.
+    for idx in 0..14u32 {
+        let col = idx % 5;
+        let row = idx / 5;
+        let x0 = 40.0 + f64::from(col) * 360.0;
+        let y0 = 40.0 + f64::from(row) * 330.0;
+        let side = 280.0 - f64::from(idx) * 8.0;
+        shapes.push(weighed_box(
+            x0,
+            y0,
+            x0 + side,
+            y0 + side,
+            Source::Lines,
+            true,
+        ));
+    }
+    // Near-duplicate of the first surface (slightly shifted, overlap >= 0.8) with weaker source.
+    shapes.push(weighed_box(45.0, 44.0, 320.0, 318.0, Source::Patch, false));
+    // 4 slivers (< 60 px shorter side) and 3 dark/border/full-frame clutter candidates.
+    for k in 0..4u32 {
+        let x = 100.0 + f64::from(k) * 200.0;
+        shapes.push(weighed_box(
+            x,
+            1000.0,
+            x + 150.0,
+            1030.0,
+            Source::Patch,
+            false,
+        ));
+    }
+    let mut dark = weighed_box(1500.0, 720.0, 1750.0, 960.0, Source::Patch, false);
+    dark.light = (0.05, 0.05);
+    shapes.push(dark);
+    let mut edge = weighed_box(0.0, 720.0, 260.0, 960.0, Source::Patch, false);
+    edge.border = 0.7;
+    shapes.push(edge);
+    shapes.push(weighed_box(5.0, 5.0, 1915.0, 1075.0, Source::Lines, true));
+    assert!(shapes.len() >= 21);
+
+    let found = worth::choose(&shapes, &map, &FindSettings::default());
+    assert!(found.first <= WORTH_TABLE.max_chosen && found.first == 10);
+    // Extras stay available for "More found (N)".
+    assert_eq!(found.offers.len(), 14);
+    // Chosen ten are strictly non-overlapping and in descending worth order.
+    for pair in found.offers[..found.first].windows(2) {
+        assert!(pair[0].score >= pair[1].score);
+    }
+    for i in 0..found.first {
+        for j in (i + 1)..found.first {
+            assert!(
+                outline::share(&found.offers[i].points, &found.offers[j].points) < 0.8,
+                "duplicate leaked into top ten"
+            );
+        }
+    }
+}

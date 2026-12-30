@@ -279,3 +279,315 @@ fn the_command_does_the_same() {
     e.show_mode = true;
     assert!(run(&mut e).unwrap_err().contains("Leave show mode"));
 }
+
+#[test]
+fn wall_minus_child_punches_hole_and_leaves_zero_accidental_overlaps() {
+    let wall = ("Wall", [10.0, 10.0, 300.0, 160.0]);
+    let panel = ("Panel", [40.0, 40.0, 60.0, 80.0]);
+    let tv = ("Box TV", [180.0, 40.0, 80.0, 50.0]);
+    let mut e = scanned(&[wall, panel, tv]);
+    all(&mut e).unwrap();
+
+    let wall_s = e.project.surface("wall").unwrap();
+    assert_eq!(wall_s.masks.iter().filter(|m| m.subtract).count(), 2);
+    let links = e.project.cut_by_of("wall");
+    assert_eq!(links.len(), 2);
+    let panel_link = links.iter().find(|l| l.child == "panel").unwrap();
+    assert_eq!(panel_link.when_hidden, CutWhenHidden::FillWall);
+    let tv_link = links.iter().find(|l| l.child == "box-tv").unwrap();
+    assert_eq!(tv_link.when_hidden, CutWhenHidden::StayDark);
+
+    // Overlap check on the resulting parent/child tree in projector px finds zero accidental
+    // double-lit pixels.
+    let faces: Vec<(String, Vec<Vec2>, Option<String>, f64)> = e
+        .project
+        .surfaces
+        .iter()
+        .map(|s| {
+            let WarpKind::Quad(q) = &s.warp else {
+                panic!("quad expected");
+            };
+            let px = q
+                .corners
+                .iter()
+                .map(|c| Vec2::new(c.x * 320.0, c.y * 180.0))
+                .collect();
+            let parent = (s.id != "wall").then(|| "wall".to_string());
+            (s.id.clone(), px, parent, 0.9)
+        })
+        .collect();
+    let report = lumap_vision::room_model::cuts::find_accidental_overlaps(&faces, 320, 180);
+    assert_eq!(report.double_lit_pixels, 0);
+}
+
+#[test]
+fn hiding_child_honors_stay_dark_and_fill_wall() {
+    let wall = ("Wall", [10.0, 10.0, 300.0, 160.0]);
+    let panel = ("Panel", [40.0, 40.0, 60.0, 80.0]);
+    let tv = ("Box TV", [180.0, 40.0, 80.0, 50.0]);
+    let mut e = scanned(&[wall, panel, tv]);
+    all(&mut e).unwrap();
+    let holes = |e: &Editor| {
+        e.project
+            .surface("wall")
+            .unwrap()
+            .masks
+            .iter()
+            .filter(|m| m.subtract)
+            .count()
+    };
+    assert_eq!(holes(&e), 2);
+
+    // Hiding a FillWall panel removes its cutout so the wall fills back in.
+    assert!(set_child_visible(&mut e, "panel", false));
+    assert!(!e.project.surface("panel").unwrap().visible);
+    assert_eq!(holes(&e), 1);
+    assert!(set_child_visible(&mut e, "panel", true));
+    assert_eq!(holes(&e), 2);
+
+    // Hiding a StayDark object keeps its cutout dark.
+    assert!(set_child_visible(&mut e, "box-tv", false));
+    assert!(!e.project.surface("box-tv").unwrap().visible);
+    assert_eq!(holes(&e), 2);
+}
+
+#[test]
+fn deleting_child_fills_wall_back_in_and_undo_restores_both() {
+    let wall = ("Wall", [10.0, 10.0, 300.0, 160.0]);
+    let panel = ("Panel", [40.0, 40.0, 60.0, 80.0]);
+    let tv = ("Box TV", [180.0, 40.0, 80.0, 50.0]);
+    let mut e = scanned(&[wall, panel, tv]);
+    all(&mut e).unwrap();
+    let holes = |e: &Editor| {
+        e.project
+            .surface("wall")
+            .unwrap()
+            .masks
+            .iter()
+            .filter(|m| m.subtract)
+            .count()
+    };
+    assert_eq!(holes(&e), 2);
+
+    assert!(delete_child_filling_wall(&mut e, "box-tv"));
+    assert!(e.project.surface("box-tv").is_none());
+    assert_eq!(holes(&e), 1);
+    assert_eq!(e.project.cut_by_of("wall").len(), 1);
+
+    assert!(e.undo());
+    assert!(e.project.surface("box-tv").is_some());
+    assert_eq!(holes(&e), 2);
+    assert_eq!(e.project.cut_by_of("wall").len(), 2);
+}
+
+#[test]
+fn dark_tv_obstacle_inside_wall_gets_automatic_cutout_hole() {
+    let wall = ("Wall", [10.0, 10.0, 300.0, 160.0]);
+    let mut scan = scan_of("left", &[wall]);
+    scan.photo = lumap_vision::Rgba::from_fn(320, 180, |x, y| {
+        if (180..240).contains(&x) && (50..90).contains(&y) {
+            [8, 8, 8, 255]
+        } else {
+            [200, 200, 200, 255]
+        }
+    });
+    let mut project = demo_project();
+    project.surfaces.clear();
+    let mut e = Editor::new(project, None);
+    e.scans.put(scan);
+    all(&mut e).unwrap();
+
+    let wall_s = e.project.surface("wall").unwrap();
+    let hole_masks: Vec<_> = wall_s.masks.iter().filter(|m| m.subtract).collect();
+    assert_eq!(hole_masks.len(), 1);
+    let WarpKind::Quad(wq) = &wall_s.warp else {
+        panic!("quad expected");
+    };
+    let h = wq.homography().unwrap();
+    let tv_local = h.unmap(Vec2::new(210.0 / 320.0, 70.0 / 180.0)).unwrap();
+    let wall_local = h.unmap(Vec2::new(40.0 / 320.0, 26.0 / 180.0)).unwrap();
+    assert!(hole_masks[0].contains(tv_local));
+    assert!(!hole_masks[0].contains(wall_local));
+}
+
+#[test]
+fn software_renderer_shows_zero_overlap_and_honors_stay_dark_vs_fill_wall() {
+    use lumap_core::project::Source;
+    use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
+    use lumap_render::software;
+    use lumap_sources::SourceSet;
+
+    let wall = ("Wall", [10.0, 10.0, 300.0, 160.0]);
+    let panel = ("Panel", [40.0, 40.0, 60.0, 80.0]);
+    let tv = ("Box TV", [180.0, 40.0, 80.0, 50.0]);
+    let mut e = scanned(&[wall, panel, tv]);
+    e.project.sources.clear();
+    e.project.sources.push(Source {
+        id: "white".into(),
+        kind: SourceKind::Solid { color: [1.0; 4] },
+    });
+    e.project.outputs[0].width = 320;
+    e.project.outputs[0].height = 180;
+    e.project.outputs[0].color.gamma = 1.0;
+    e.project.outputs[0].blend = lumap_core::blend::EdgeBlend::none();
+    all(&mut e).unwrap();
+
+    let render = |proj: &Project| {
+        let (mut sources, errs) = SourceSet::open(proj, std::path::Path::new("."));
+        assert!(errs.is_empty(), "{errs:?}");
+        sources.poll();
+        let scene = Scene::build(proj, "left", &sources, DEFAULT_MESH_DENSITY).unwrap();
+        software::render_at(&scene, 320, 180)
+    };
+
+    // Hide both children: FillWall panel lights up white, StayDark TV stays dark.
+    assert!(set_child_visible(&mut e, "panel", false));
+    assert!(set_child_visible(&mut e, "box-tv", false));
+    let img = render(&e.project);
+    let panel_px = img.get_pixel(70, 80)[0];
+    let tv_px = img.get_pixel(220, 65)[0];
+    let wall_px = img.get_pixel(140, 130)[0];
+    assert!(wall_px > 200, "wall lit: {wall_px}");
+    assert!(panel_px > 200, "FillWall panel fills in: {panel_px}");
+    assert!(tv_px < 20, "StayDark TV stays dark: {tv_px}");
+
+    // Show panel again: with wall rendered alone, zero wall light leaks into either child, and
+    // under 0.2% of visible wall pixels outside both holes are unlit.
+    assert!(set_child_visible(&mut e, "panel", true));
+    let mut wall_only = e.project.clone();
+    wall_only.surfaces.retain(|s| s.id == "wall");
+    let only = render(&wall_only);
+    assert!(only.get_pixel(70, 80)[0] < 20, "no wall leak under panel");
+    assert!(only.get_pixel(220, 65)[0] < 20, "no wall leak under TV");
+    let mut visible_wall = 0usize;
+    let mut unlit_wall = 0usize;
+    for y in 14..166u32 {
+        for x in 14..306u32 {
+            let in_panel = (36..104).contains(&x) && (36..124).contains(&y);
+            let in_tv = (176..264).contains(&x) && (36..94).contains(&y);
+            if in_panel || in_tv {
+                continue;
+            }
+            visible_wall += 1;
+            if only.get_pixel(x, y)[0] < 200 {
+                unlit_wall += 1;
+            }
+        }
+    }
+    let unlit_share = unlit_wall as f64 / visible_wall.max(1) as f64;
+    assert!(
+        unlit_share < 0.002,
+        "unlit wall share {unlit_share:.5} ({unlit_wall}/{visible_wall})"
+    );
+}
+
+#[test]
+fn collapsed_decode_scan_offers_no_places_and_refuses_map_room() {
+    let mut scan = scan_of("left", &[DOOR, FRAME]);
+    scan.stats.valid_fraction = 0.036;
+    let mut project = demo_project();
+    project.surfaces.clear();
+    let mut e = Editor::new(project, None);
+    e.scans.put(scan);
+
+    assert!(places(&e, "left").is_empty());
+    assert_eq!(all(&mut e).unwrap_err(), NOTHING);
+    assert!(e.project.surfaces.is_empty());
+}
+
+#[test]
+fn real_scan_maps_room_model_faces_when_found_is_empty() {
+    use lumap_vision::room_model::{build_model, CandidateFace, EdgeHint, FaceCurve};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut scan = scan_of("left", &[]);
+    scan.folder = dir.path().to_path_buf();
+    scan.stats.valid_fraction = 0.72;
+    let photo = scan.camera_photo();
+    scan.save(&photo).unwrap();
+
+    let lamp_pts: Vec<Vec2> = (0..12)
+        .map(|k| {
+            let a = f64::from(k) * std::f64::consts::TAU / 12.0;
+            Vec2::new(220.0 + 24.0 * a.cos(), 90.0 + 24.0 * a.sin())
+        })
+        .collect();
+    let model = build_model(
+        &crate::scan::store::room_model_io::scan_id("left", &scan.stats),
+        None,
+        vec![
+            CandidateFace {
+                id: Some("wall".into()),
+                outline: vec![
+                    Vec2::new(10.0, 10.0),
+                    Vec2::new(310.0, 10.0),
+                    Vec2::new(310.0, 170.0),
+                    Vec2::new(10.0, 170.0),
+                ],
+                curve: None,
+                kind: "wall".into(),
+                name: "Wall".into(),
+                name_from: "finder".into(),
+                size: None,
+                sure: 0.95,
+                plane_fit: None,
+                edge_hints: vec![
+                    EdgeHint {
+                        seen: 0.9,
+                        ..EdgeHint::default()
+                    };
+                    4
+                ],
+            },
+            CandidateFace {
+                id: Some("lamp".into()),
+                outline: lamp_pts,
+                curve: Some(FaceCurve {
+                    kind: "circle".into(),
+                    center: [220.0, 90.0],
+                    radii: [24.0, 24.0],
+                    angle: 0.0,
+                    control_points: Vec::new(),
+                }),
+                kind: "lamp".into(),
+                name: "Lamp".into(),
+                name_from: "finder".into(),
+                size: None,
+                sure: 0.9,
+                plane_fit: None,
+                edge_hints: vec![
+                    EdgeHint {
+                        seen: 0.9,
+                        ..EdgeHint::default()
+                    };
+                    12
+                ],
+            },
+        ],
+    );
+    crate::scan::store::room_model_io::save_room_model(dir.path(), &model).unwrap();
+
+    let mut loaded = ScanData::load("left", dir.path()).unwrap();
+    loaded.found.clear();
+    let mut project = demo_project();
+    project.surfaces.clear();
+    let mut e = Editor::new(project, None);
+    e.scans.put(loaded);
+
+    assert_eq!(places(&e, "left").len(), 2);
+    let mapped = all(&mut e).unwrap();
+    assert_eq!(mapped.added, ["wall", "lamp"]);
+    assert!(e.undo());
+
+    let skip = ["Lamp".to_string()];
+    let partial = map_room(
+        &mut e,
+        Ask {
+            projector: None,
+            leave_out: &skip,
+            guard: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(partial.added, ["wall"]);
+}

@@ -6,9 +6,9 @@ use super::super::super::camera::CameraHub;
 use super::super::super::stage::menu as stage_menu;
 use super::super::super::{Editor, MonitorInfo, Selection};
 use super::super::{Actions, PanelState};
-use super::setup::{choose_pattern, pattern_label, NO_PATTERN_IN_SHOW, TEST_PATTERNS};
+use super::patterns::{self, Choice, CHOICES, NOT_IN_SHOW};
 use eframe::egui::{self, RichText};
-use lumap_core::project::{CameraRole, CameraSlot, Overlay};
+use lumap_core::project::{CameraRole, CameraSlot};
 
 /// The projector menu's name field.
 pub const NEW_NAME: &str = "New projector name";
@@ -64,13 +64,15 @@ pub fn busy_label(busy: bool) -> &'static str {
     }
 }
 
-/// What a test pattern is called in the menu: "Put up Grid", or taking it down for none.
+/// What a test pattern is called in the menu: "Put up Grid" or "Is it sharp? (card)", or taking
+/// it down for none.
 #[must_use]
-pub fn pattern_item(pattern: Option<Overlay>) -> String {
-    pattern.map_or_else(
-        || "Take the pattern down".to_string(),
-        |p| format!("Put up {}", pattern_label(Some(p))),
-    )
+pub fn pattern_item(pattern: Option<Choice>) -> String {
+    match pattern {
+        None => "Take the pattern down".to_string(),
+        Some(Choice::Card(card)) => format!("{} (card)", card.question()),
+        Some(kept) => format!("Put up {}", kept.label()),
+    }
 }
 
 /// What a role is called in an extra camera's "Use it for" submenu.
@@ -103,10 +105,10 @@ fn projector_menu(
     actions: &mut Actions,
     id: &str,
 ) {
-    let Some(output) = editor.project.output(id).cloned() else {
+    if editor.project.output(id).is_none() {
         ui.label("This projector is gone.");
         return;
-    };
+    }
     if rename_row(ui, editor, state, id) {
         ui.close();
         return;
@@ -117,16 +119,22 @@ fn projector_menu(
     let usable = !editor.show_mode;
     ui.add_enabled_ui(usable, |ui| {
         ui.menu_button(PATTERN, |ui| {
-            for choice in std::iter::once(None).chain(TEST_PATTERNS.map(Some)) {
-                let mut on = output.overlay == choice;
-                if ui.checkbox(&mut on, pattern_item(choice)).clicked() {
-                    choose_pattern(editor, id, choice);
+            let up = patterns::up_on(editor, id);
+            for choice in std::iter::once(None).chain(CHOICES.map(Some)) {
+                let mut on = up == choice;
+                let row = ui.checkbox(&mut on, pattern_item(choice));
+                let row = match choice {
+                    Some(choice) => row.on_hover_text(choice.about()),
+                    None => row,
+                };
+                if row.clicked() {
+                    patterns::choose(editor, id, choice);
                     ui.close();
                 }
             }
         })
         .response
-        .on_disabled_hover_text(NO_PATTERN_IN_SHOW);
+        .on_disabled_hover_text(NOT_IN_SHOW);
     });
     let scanned = editor.scans.get(id).is_some();
     if ui
@@ -377,7 +385,9 @@ mod tests {
         assert_eq!(busy_label(false), "Mark it busy for another app");
         assert_eq!(busy_label(true), "Release it back to lumap");
         assert_eq!(pattern_item(None), "Take the pattern down");
-        assert_eq!(pattern_item(Some(Overlay::Grid)), "Put up Grid");
+        let grid = Choice::Kept(lumap_core::project::Overlay::Grid);
+        assert_eq!(pattern_item(Some(grid)), "Put up Grid");
+        assert_eq!(pattern_item(Some(CHOICES[1])), "Is it sharp? (card)");
         assert_eq!(role_item(CameraRole::SecondView), "Use it as Second view");
         // Not the inspector's and the cards' own labels, which can be on screen at once.
         for (mine, theirs) in [

@@ -31,6 +31,13 @@ fn with_camera(name: &str) -> Harness<'static, LumapApp> {
 }
 
 fn scan(h: &mut Harness<'static, LumapApp>) {
+    if h.state().editor.project.outputs[0].placement.is_none() {
+        h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
+    }
     let actions = Actions {
         scan: Some((Kind::Full, Some("left".into()))),
         ..Default::default()
@@ -200,6 +207,11 @@ fn that_can_be_set(name: &str) -> (Harness<'static, LumapApp>, Arc<FakeControls>
         .with_controls(Arc::clone(&controls));
     let mut h = harness(Editor::new(demo_project(), None));
     let app = h.state_mut();
+    app.editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     app.camera = listed(CameraHub::new(Arc::new(camera) as Arc<_>));
     app.editor.project.camera.device = name.into();
     app.settings.prove_camera = false;

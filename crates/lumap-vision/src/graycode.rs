@@ -1,11 +1,19 @@
 //! Gray-code pattern generation and decoding.
 use crate::{correspondence::Correspondence, Gray};
+#[path = "graycode_balance.rs"]
+mod balance;
+#[path = "graycode_clean.rs"]
+mod clean;
+pub use clean::{SteadyStatus, SteadySummary};
 #[path = "graycode_direct.rs"]
 mod direct;
 #[path = "graycode_error.rs"]
 mod error;
+pub use error::encode_noise as encode_frame_noise;
 #[path = "graycode_softread.rs"]
 pub(crate) mod softread;
+#[path = "graycode_tint.rs"]
+pub mod tint;
 /// Stripe axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
@@ -40,6 +48,8 @@ pub struct GrayCode {
     by: u32,
     sx: u32,
     sy: u32,
+    balance_x: Option<u32>,
+    balance_y: Option<u32>,
     frames: Vec<PatternFrame>,
 }
 fn bits(n: u32) -> u32 {
@@ -83,6 +93,8 @@ impl GrayCode {
             by,
             sx,
             sy,
+            balance_x: balance::threshold(w),
+            balance_y: balance::threshold(h),
             frames,
         }
     }
@@ -121,7 +133,10 @@ impl GrayCode {
                     Axis::X => x,
                     Axis::Y => y,
                 };
-                let on = (((v ^ (v >> 1)) >> bit) & 1) != 0;
+                let mut on = (((v ^ (v >> 1)) >> bit) & 1) != 0;
+                if let Some(m) = self.balance_for(axis, bit) {
+                    on ^= balance::lower_below(v, bit, m);
+                }
                 if on ^ inverted {
                     255
                 } else {
@@ -209,6 +224,12 @@ pub struct Scan {
     /// How far off each reading may be: one [`crate::reading_error::ReadingError::encode`] per
     /// camera pixel, zeros where there is no reading (see [`crate::reading_error`]).
     pub error: crate::Rgba,
+    /// Learned camera brightness response curve, when stripe pairs were available.
+    pub response: Option<crate::exposure::response::CameraResponse>,
+    /// Linear-light 16-bit RGB clean photo accumulated from colour stripe pairs, when provided.
+    pub clean: Option<crate::exposure::clean::CleanResult>,
+    /// Summary of per-pair camera slide correction performed during decode.
+    pub steady: Option<SteadySummary>,
 }
 /// Collects camera photographs.
 pub struct Decoder {
@@ -216,6 +237,8 @@ pub struct Decoder {
     cw: u32,
     ch: u32,
     photos: Vec<Option<Gray>>,
+    color_photos: Vec<Option<crate::Rgba>>,
+    noise: Vec<Option<Gray>>,
 }
 impl Decoder {
     /// Creates a decoder.
@@ -225,6 +248,8 @@ impl Decoder {
             cw,
             ch,
             photos: vec![None; code.frames.len()],
+            color_photos: vec![None; code.frames.len()],
+            noise: vec![None; code.frames.len()],
         }
     }
     /// Whether `p` is the size every photo of this decoder must be: [`Decoder::add`] leaves
@@ -236,6 +261,22 @@ impl Decoder {
     pub fn add(&mut self, i: usize, p: &Gray) {
         if i < self.photos.len() && self.fits(p) {
             self.photos[i] = Some(p.clone());
+        }
+    }
+    /// Adds a colour camera frame for linear-light clean photo accumulation.
+    pub fn add_color(&mut self, i: usize, p: &crate::Rgba) {
+        if i < self.color_photos.len()
+            && (p.width, p.height) == (self.cw, self.ch)
+            && p.is_consistent()
+        {
+            self.color_photos[i] = Some(p.clone());
+        }
+    }
+    /// Adds a frame with its per-pixel noise map (see [`encode_frame_noise`]).
+    pub fn add_with_noise(&mut self, i: usize, p: &Gray, n: &Gray) {
+        self.add(i, p);
+        if i < self.noise.len() && self.fits(n) {
+            self.noise[i] = Some(n.clone());
         }
     }
     /// Whether every frame arrived.
@@ -257,14 +298,6 @@ impl Decoder {
             .unwrap_or_else(|| Gray::new(self.cw, self.ch));
         // Only patterns that really light about half the projector can be matched by mean alone
         // in the rare fallback when no anchor exists and the sum rule leaves high spread.
-        let lit = |axis: Axis, bit: u32| {
-            let n = match axis {
-                Axis::X => self.code.w,
-                Axis::Y => self.code.h,
-            };
-            let on = (0..n).filter(|v| ((v ^ (v >> 1)) >> bit) & 1 != 0).count();
-            on as f64 / f64::from(n.max(1))
-        };
         let mut balanced = vec![false; self.photos.len()];
         let mut slot = 2;
         for (axis, n, start) in [
@@ -273,7 +306,7 @@ impl Decoder {
         ] {
             for bit in (start..start + n).rev() {
                 if let Some(b) = balanced.get_mut(slot) {
-                    *b = (0.4..=0.6).contains(&lit(axis, bit));
+                    *b = self.code.is_pair_balanced(axis, bit);
                 }
                 slot += 2;
             }
@@ -286,7 +319,7 @@ impl Decoder {
         // The levels above are what is decoded, never cut. These two are the pictures kept.
         let (white, black) =
             crate::exposure::at_one_exposure(&raw_white, &raw_black, g_white, g_black);
-        let photos_f32: Vec<Option<Vec<f32>>> = self
+        let mut photos_f32: Vec<Option<Vec<f32>>> = self
             .photos
             .iter()
             .enumerate()
@@ -295,8 +328,10 @@ impl Decoder {
                 p.as_ref().map(|img| crate::exposure::divide_f32(img, g))
             })
             .collect();
+        let mut steady_state =
+            clean::SteadyState::new(&self.code, self.cw, self.ch, &white_f32, &black_f32);
+        steady_state.round_b(&mut photos_f32);
         let n_pixels = self.cw as usize * self.ch as usize;
-        let noise = direct::estimate_noise(&self.photos, &photos_f32, n_pixels);
         let x_axis = direct::AxisLayout {
             base: 2,
             start: self.code.sx,
@@ -307,163 +342,206 @@ impl Decoder {
             start: self.code.sy,
             count: self.code.by,
         };
-        let mut proj = vec![[f32::NAN; 2]; n_pixels];
-        let mut confidence = vec![0; n_pixels];
-        let mut band = vec![0u8; n_pixels];
-        let mut unread = vec![crate::trouble::UNLIT; n_pixels];
-        let mut sharp = crate::Rgba::from_fn(self.cw, self.ch, |_, _| [crate::focus::UNKNOWN; 4]);
-        let mut contrast_f32 = vec![0.0f32; n_pixels];
-        let mut direct_f32 = vec![0.0f32; n_pixels];
-        let mut indirect_f32 = vec![0.0f32; n_pixels];
-        let mut reached = vec![false; n_pixels];
-        let mut rough_readings: Vec<Option<[AxisReading; 2]>> = vec![None; n_pixels];
-        let mut tile_contrast = crate::focus::TileContrast::new(self.cw, self.ch);
-        let mut direct_img = Gray::new(self.cw, self.ch);
-        let mut indirect_img = Gray::new(self.cw, self.ch);
-        // The photo pair of a stripe width on an axis, when the scan showed it.
-        let slot_of = |axis: Axis, width: u32| {
-            let bit = crate::focus::bit_of(width);
-            let (n, start, before) = match axis {
-                Axis::X => (self.code.bx, self.code.sx, 0),
-                Axis::Y => (self.code.by, self.code.sy, self.code.bx),
+        let gains_f32: Vec<f32> = exposure.gains.iter().map(|&g| g as f32).collect();
+        let mut rounds = 1usize;
+        let (
+            proj,
+            confidence,
+            band,
+            unread,
+            sharp,
+            direct_img,
+            indirect_img,
+            glow,
+            noise,
+            reading_error,
+            valid,
+            sum,
+        ) = loop {
+            let noise = direct::estimate_noise(&self.photos, &photos_f32, n_pixels);
+            let mut proj = vec![[f32::NAN; 2]; n_pixels];
+            let mut confidence = vec![0; n_pixels];
+            let mut band = vec![0u8; n_pixels];
+            let mut unread = vec![crate::trouble::UNLIT; n_pixels];
+            let mut sharp =
+                crate::Rgba::from_fn(self.cw, self.ch, |_, _| [crate::focus::UNKNOWN; 4]);
+            let mut contrast_f32 = vec![0.0f32; n_pixels];
+            let mut direct_f32 = vec![0.0f32; n_pixels];
+            let mut indirect_f32 = vec![0.0f32; n_pixels];
+            let mut reached = vec![false; n_pixels];
+            let mut rough_readings: Vec<Option<[AxisReading; 2]>> = vec![None; n_pixels];
+            let mut tile_contrast = crate::focus::TileContrast::new(self.cw, self.ch);
+            let mut direct_img = Gray::new(self.cw, self.ch);
+            let mut indirect_img = Gray::new(self.cw, self.ch);
+            // The photo pair of a stripe width on an axis, when the scan showed it.
+            let slot_of = |axis: Axis, width: u32| {
+                let bit = crate::focus::bit_of(width);
+                let (n, start, before) = match axis {
+                    Axis::X => (self.code.bx, self.code.sx, 0),
+                    Axis::Y => (self.code.by, self.code.sy, self.code.bx),
+                };
+                (bit >= start && bit < start + n)
+                    .then(|| 2 + 2 * (before + start + n - 1 - bit) as usize)
             };
-            (bit >= start && bit < start + n)
-                .then(|| 2 + 2 * (before + start + n - 1 - bit) as usize)
-        };
-        let (mut valid, mut sum) = (0usize, 0.0);
-        for i in 0..n_pixels {
-            let contrast = (white_f32[i] - black_f32[i]).max(0.0);
-            contrast_f32[i] = contrast;
-            sum += f64::from(contrast);
-            let ds = direct::measure_pixel(
-                &photos_f32,
+            let (mut valid, mut sum) = (0usize, 0.0);
+            for i in 0..n_pixels {
+                let contrast = (white_f32[i] - black_f32[i]).max(0.0);
+                contrast_f32[i] = contrast;
+                sum += f64::from(contrast);
+                let ds = direct::measure_pixel(
+                    &photos_f32,
+                    x_axis,
+                    y_axis,
+                    i,
+                    contrast,
+                    noise,
+                    f32::from(s.min_contrast),
+                );
+                direct_f32[i] = ds.direct;
+                indirect_f32[i] = ds.indirect;
+                direct_img.data[i] = ds.direct.round().clamp(0.0, 255.0) as u8;
+                indirect_img.data[i] = ds.indirect.round().clamp(0.0, 255.0) as u8;
+                let washed =
+                    crate::trouble::washed_f32(white_f32[i], black_f32[i], raw_white.data[i]);
+                if (washed && contrast < f32::from(s.min_contrast)) || !ds.reached {
+                    continue;
+                }
+                reached[i] = true;
+                let (mut gx, mut gy) = (0.0f32, 0.0f32);
+                let ref_contrast = if ds.direct > ds.indirect {
+                    ds.direct
+                } else {
+                    contrast
+                };
+                let need = f32::from(s.min_bit_contrast).max(direct::REACH_NOISE_MULT * noise)
+                    + ref_contrast * s.min_bit_ratio as f32;
+                let mut readable = true;
+                let mut missed = 0u32;
+                // The widest band left unread on either axis, counted from the finest stripe of a
+                // full code: a sequence that leaves the finest stripes out reads bands that wide.
+                let mut coarsest = 0u32;
+                let mut pair_readings = [AxisReading {
+                    value: 0,
+                    unknown: 0,
+                    on_edge: false,
+                }; 2];
+                for (slot_idx, (axis, layout)) in [(Axis::X, x_axis), (Axis::Y, y_axis)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let bal = self.code.balance_top(axis, layout.start, layout.count);
+                    let reading = clean::decode_axis_direct(
+                        layout,
+                        &photos_f32,
+                        i,
+                        black_f32[i],
+                        ds.direct,
+                        ds.indirect,
+                        need,
+                        noise,
+                        bal,
+                    );
+                    pair_readings[slot_idx] = reading;
+                    let unknown = reading.unknown;
+                    // Too few stripes read: this is not a pixel the projector lights directly.
+                    if unknown - layout.start + s.min_bits.min(layout.count) > layout.count {
+                        readable = false;
+                    }
+                    missed = missed.max(unknown - layout.start);
+                    coarsest = coarsest.max(unknown);
+                    let coord = reading.coord();
+                    match axis {
+                        Axis::X => gx = coord,
+                        Axis::Y => gy = coord,
+                    }
+                }
+                unread[i] = missed.min(254) as u8;
+                let stripes = |axis: Axis| {
+                    crate::focus::pixel(
+                        |width| {
+                            let at = slot_of(axis, width)?;
+                            let a = f64::from(photos_f32.get(at)?.as_ref()?[i]);
+                            let b = f64::from(photos_f32.get(at + 1)?.as_ref()?[i]);
+                            Some((a - b).abs())
+                        },
+                        f64::from(s.min_bit_contrast),
+                    )
+                };
+                let (sx_kept, sy_kept) = (stripes(Axis::X), stripes(Axis::Y));
+                if raw_white.data[i] < softread::CLIPPED {
+                    let cx = (i as u32) % self.cw.max(1);
+                    let cy = (i as u32) / self.cw.max(1);
+                    tile_contrast.push_pixel(cx, cy, sx_kept, sy_kept);
+                }
+                let px = crate::focus::encode(sx_kept, sy_kept);
+                sharp.data[i * 4..i * 4 + 4].copy_from_slice(&px);
+                if readable && gx < self.code.w as f32 && gy < self.code.h as f32 {
+                    proj[i] = [gx, gy];
+                    confidence[i] = ds.direct.round().clamp(0.0, 255.0) as u8;
+                    band[i] = coarsest.min(254) as u8;
+                    rough_readings[i] = Some(pair_readings);
+                    valid += 1;
+                }
+            }
+            let glow = direct::detect_glow(&direct::GlowInput {
+                width: self.cw,
+                height: self.ch,
+                photos_f32: &photos_f32,
+                raw_white: &raw_white,
+                contrast: &contrast_f32,
+                direct: &direct_f32,
+                indirect: &indirect_f32,
+                reached: &reached,
+                sharp: &sharp,
+                noise,
                 x_axis,
                 y_axis,
-                i,
-                contrast,
+            });
+            for (i, &g) in glow.data.iter().enumerate() {
+                if g > 0 && proj[i][0].is_finite() {
+                    proj[i] = [f32::NAN; 2];
+                    confidence[i] = 0;
+                    band[i] = 0;
+                    unread[i] = crate::trouble::UNLIT;
+                    rough_readings[i] = None;
+                    valid = valid.saturating_sub(1);
+                }
+            }
+            let reading_error = self.refine_subpixel(
+                &photos_f32,
+                [&white_f32, &black_f32],
+                &self.noise,
+                &gains_f32,
+                &tile_contrast,
+                &rough_readings,
+                &direct_f32,
                 noise,
-                f32::from(s.min_contrast),
+                x_axis,
+                y_axis,
+                &mut proj,
+                &mut band,
+                &mut unread,
             );
-            direct_f32[i] = ds.direct;
-            indirect_f32[i] = ds.indirect;
-            direct_img.data[i] = ds.direct.round().clamp(0.0, 255.0) as u8;
-            indirect_img.data[i] = ds.indirect.round().clamp(0.0, 255.0) as u8;
-            let washed = crate::trouble::washed_f32(white_f32[i], black_f32[i], raw_white.data[i]);
-            if (washed && contrast < f32::from(s.min_contrast)) || !ds.reached {
+            if rounds == 1 && steady_state.round_ab(&mut photos_f32, &proj, noise) {
+                rounds = 2;
                 continue;
             }
-            reached[i] = true;
-            let (mut gx, mut gy) = (0.0f32, 0.0f32);
-            let ref_contrast = if ds.direct > ds.indirect {
-                ds.direct
-            } else {
-                contrast
-            };
-            let need = f32::from(s.min_bit_contrast).max(direct::REACH_NOISE_MULT * noise)
-                + ref_contrast * s.min_bit_ratio as f32;
-            let mut readable = true;
-            let mut missed = 0u32;
-            // The widest band left unread on either axis, counted from the finest stripe of a
-            // full code: a sequence that leaves the finest stripes out reads bands that wide.
-            let mut coarsest = 0u32;
-            let mut pair_readings = [AxisReading {
-                value: 0,
-                unknown: 0,
-                on_edge: false,
-            }; 2];
-            for (slot_idx, (axis, layout)) in [(Axis::X, x_axis), (Axis::Y, y_axis)]
-                .into_iter()
-                .enumerate()
-            {
-                let reading = decode_axis_direct(
-                    layout,
-                    &photos_f32,
-                    i,
-                    black_f32[i],
-                    ds.direct,
-                    ds.indirect,
-                    need,
-                    noise,
-                );
-                pair_readings[slot_idx] = reading;
-                let unknown = reading.unknown;
-                // Too few stripes read: this is not a pixel the projector lights directly.
-                if unknown - layout.start + s.min_bits.min(layout.count) > layout.count {
-                    readable = false;
-                }
-                missed = missed.max(unknown - layout.start);
-                coarsest = coarsest.max(unknown);
-                let coord = reading.coord();
-                match axis {
-                    Axis::X => gx = coord,
-                    Axis::Y => gy = coord,
-                }
-            }
-            unread[i] = missed.min(254) as u8;
-            let stripes = |axis: Axis| {
-                crate::focus::pixel(
-                    |width| {
-                        let at = slot_of(axis, width)?;
-                        let a = f64::from(photos_f32.get(at)?.as_ref()?[i]);
-                        let b = f64::from(photos_f32.get(at + 1)?.as_ref()?[i]);
-                        Some((a - b).abs())
-                    },
-                    f64::from(s.min_bit_contrast),
-                )
-            };
-            let (sx_kept, sy_kept) = (stripes(Axis::X), stripes(Axis::Y));
-            if raw_white.data[i] < softread::CLIPPED {
-                let cx = (i as u32) % self.cw.max(1);
-                let cy = (i as u32) / self.cw.max(1);
-                tile_contrast.push_pixel(cx, cy, sx_kept, sy_kept);
-            }
-            let px = crate::focus::encode(sx_kept, sy_kept);
-            sharp.data[i * 4..i * 4 + 4].copy_from_slice(&px);
-            if readable && gx < self.code.w as f32 && gy < self.code.h as f32 {
-                proj[i] = [gx, gy];
-                confidence[i] = ds.direct.round().clamp(0.0, 255.0) as u8;
-                band[i] = coarsest.min(254) as u8;
-                rough_readings[i] = Some(pair_readings);
-                valid += 1;
-            }
-        }
-        let glow = direct::detect_glow(&direct::GlowInput {
-            width: self.cw,
-            height: self.ch,
-            photos_f32: &photos_f32,
-            raw_white: &raw_white,
-            contrast: &contrast_f32,
-            direct: &direct_f32,
-            indirect: &indirect_f32,
-            reached: &reached,
-            sharp: &sharp,
-            noise,
-            x_axis,
-            y_axis,
-        });
-        for (i, &g) in glow.data.iter().enumerate() {
-            if g > 0 && proj[i][0].is_finite() {
-                proj[i] = [f32::NAN; 2];
-                confidence[i] = 0;
-                band[i] = 0;
-                unread[i] = crate::trouble::UNLIT;
-                rough_readings[i] = None;
-                valid = valid.saturating_sub(1);
-            }
-        }
-        let reading_error = self.refine_subpixel(
-            &photos_f32,
-            [&white_f32, &black_f32],
-            &tile_contrast,
-            &rough_readings,
-            &direct_f32,
-            noise,
-            x_axis,
-            y_axis,
-            &mut proj,
-            &mut band,
-            &mut unread,
-        );
+            break (
+                proj,
+                confidence,
+                band,
+                unread,
+                sharp,
+                direct_img,
+                indirect_img,
+                glow,
+                noise,
+                reading_error,
+                valid,
+                sum,
+            );
+        };
+        let steady = steady_state.summary(rounds);
         let correspondence = Correspondence {
             cam_w: self.cw,
             cam_h: self.ch,
@@ -473,6 +551,16 @@ impl Decoder {
             confidence,
             band,
         };
+        let (response, clean) = clean::compute(
+            &self.code,
+            self.cw,
+            self.ch,
+            &self.photos,
+            &self.color_photos,
+            &exposure.gains,
+            Some(&steady_state),
+            noise,
+        );
         let total = correspondence.proj.len().max(1);
         Scan {
             correspondence,
@@ -494,6 +582,9 @@ impl Decoder {
             glow,
             noise,
             error: reading_error,
+            response,
+            clean,
+            steady,
         }
     }
 
@@ -502,6 +593,8 @@ impl Decoder {
         &self,
         photos_f32: &[Option<Vec<f32>>],
         [white_f32, black_f32]: [&[f32]; 2],
+        frame_noise: &[Option<Gray>],
+        gains: &[f32],
         tile_contrast: &crate::focus::TileContrast,
         rough_readings: &[Option<[AxisReading; 2]>],
         direct_f32: &[f32],
@@ -544,7 +637,6 @@ impl Decoder {
                 ty_prof[tidx] = (cy, sy);
             }
         }
-        let inv_var = 1.0 / (noise * noise).max(0.25);
         let mut pairs_buf = Vec::with_capacity(x_axis.count.max(y_axis.count) as usize);
         let mut scores_buf = Vec::with_capacity(128);
         let (mut vars_buf, mut work) = (Vec::new(), error::Work::new(self.cw, self.ch));
@@ -558,13 +650,28 @@ impl Decoder {
                 ((cy / crate::focus::BLUR_TILE) * cols + (cx / crate::focus::BLUR_TILE)) as usize;
             let mut coarsest = 0u32;
             let mut missed = 0u32;
-            for (axis_idx, (layout, rough, axis_size, prof_key, slope)) in [
-                (x_axis, rx, self.code.w, tx_prof[tidx], slopes_x[tidx]),
-                (y_axis, ry, self.code.h, ty_prof[tidx], slopes_y[tidx]),
+            for (axis_idx, (axis_kind, layout, rough, axis_size, prof_key, slope)) in [
+                (
+                    Axis::X,
+                    x_axis,
+                    rx,
+                    self.code.w,
+                    tx_prof[tidx],
+                    slopes_x[tidx],
+                ),
+                (
+                    Axis::Y,
+                    y_axis,
+                    ry,
+                    self.code.h,
+                    ty_prof[tidx],
+                    slopes_y[tidx],
+                ),
             ]
             .into_iter()
             .enumerate()
             {
+                let bal = self.code.balance_top(axis_kind, layout.start, layout.count);
                 pairs_buf.clear();
                 vars_buf.clear();
                 for step in 0..layout.count as usize {
@@ -579,11 +686,27 @@ impl Decoder {
                         });
                     let (pa, pb) = direct::pair_at(photos_f32, slot, i);
                     let wb = white_f32[i] + black_f32[i];
-                    vars_buf.push(error::pair_variance(noise, pa, pb, wb));
+                    let (pv, pw) =
+                        error::pair_var_weight(frame_noise, gains, slot, i, noise, pa, pb, wb);
+                    vars_buf.push(pv);
+                    let mut obs = pa - pb;
+                    let mut weight = if raw_ok { pw } else { 0.0 };
+                    if step == 0 {
+                        if let Some((top_bit, m)) = bal {
+                            balance::adjust_top_pair_obs(
+                                proj[i][axis_idx],
+                                axis_size,
+                                top_bit,
+                                m,
+                                &mut obs,
+                                &mut weight,
+                            );
+                        }
+                    }
                     pairs_buf.push(softread::PairObs {
                         bit: layout.bit(step),
-                        obs: pa - pb,
-                        weight: if raw_ok { inv_var } else { 0.0 },
+                        obs,
+                        weight,
                     });
                 }
                 let profile = cache.profile(prof_key.0, prof_key.1);
@@ -738,79 +861,6 @@ pub(crate) fn decode_axis_f32(
     AxisReading {
         value: gray_to_bin(g),
         unknown: start,
-        on_edge: false,
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn decode_axis_direct(
-    axis: direct::AxisLayout,
-    photos_f32: &[Option<Vec<f32>>],
-    px: usize,
-    black: f32,
-    direct_l: f32,
-    indirect_l: f32,
-    need: f32,
-    noise: f32,
-) -> AxisReading {
-    let mut g = 0u32;
-    let top = axis.start + axis.count;
-    let vote = |step: usize| {
-        let (a, b) = direct::pair_at(photos_f32, axis.slot(step), px);
-        direct::vote_bit(a, b, black, direct_l, indirect_l, need, noise)
-    };
-    for step in 0..axis.count as usize {
-        let bit = top - 1 - step as u32;
-        match vote(step) {
-            direct::BitVote::On => g |= 1 << bit,
-            direct::BitVote::Off => {}
-            direct::BitVote::Undecided => {
-                // Only attempt Gray-code transition recovery when direct light dominates so
-                // bounced light cannot masquerade as a sharp stripe seam.
-                if direct_l > indirect_l
-                    && bit > axis.start
-                    && vote(step + 1) == direct::BitVote::On
-                {
-                    let mut edge_unknown = axis.start;
-                    let mut blur_hit = false;
-                    let mut contradicted = false;
-                    for finer in (step + 2)..axis.count as usize {
-                        let j = top - 1 - finer as u32;
-                        match vote(finer) {
-                            direct::BitVote::On => {
-                                contradicted = true;
-                                break;
-                            }
-                            direct::BitVote::Off => {}
-                            direct::BitVote::Undecided => {
-                                if !blur_hit {
-                                    edge_unknown = j + 1;
-                                    blur_hit = true;
-                                }
-                            }
-                        }
-                    }
-                    if !contradicted {
-                        let bin = gray_to_bin(g);
-                        let base = bin & !((1u32 << (bit + 1)) - 1);
-                        return AxisReading {
-                            value: base + (1u32 << bit),
-                            unknown: edge_unknown,
-                            on_edge: true,
-                        };
-                    }
-                }
-                return AxisReading {
-                    value: gray_to_bin(g),
-                    unknown: bit + 1,
-                    on_edge: false,
-                };
-            }
-        }
-    }
-    AxisReading {
-        value: gray_to_bin(g),
-        unknown: axis.start,
         on_edge: false,
     }
 }

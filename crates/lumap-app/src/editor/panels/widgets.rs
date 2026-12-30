@@ -52,11 +52,20 @@ pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
         SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
         SourceKind::RoomView { content } => format!("{content} over the room"),
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
-        SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
+        SourceKind::Pet(pet) => match &pet.look {
+            Some(look) => format!(
+                "{}, {} ({})",
+                pet.called(),
+                super::steps::pet_look_ui::a_kind(look.kind),
+                pet.pose.label().to_lowercase()
+            ),
+            None => format!("Mote pet ({})", pet.pose.label()),
+        },
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
         SourceKind::Screen(s) => format!("screen {}", s.called),
         SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
         SourceKind::Turns(t) => format!("one after another: {}", t.of.join(", ")),
+        SourceKind::BringToLife(b) => format!("{} on {}", b.treatment.label(), b.projector),
     }
 }
 
@@ -187,10 +196,11 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+N / Ctrl+O", "New / open show"),
             ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
             ("B", "Blackout"),
+            ("H", "Turn hand signs on or off (live show)"),
             ("A", "Show or hide the ambient scene"),
             ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),
-            ("E", "Big moment now: every room effect on the wall"),
+            ("E", "Big moment now: every room effect and look on the wall"),
             ("? / F1", "This list"),
         ],
     ),
@@ -274,9 +284,9 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "Built-in game mode",
         &[
             ("Left / Right or A / D", "Move paddle / ship"),
-            ("Space", "Launch ball / fire"),
-            ("R", "Restart game"),
-            ("Escape", "Stop game"),
+            ("Space", "Launch ball / fire / play again"),
+            ("Hold Restart (1.5 s)", "Restart game"),
+            ("Escape", "Stop game (asks on a game night with rounds counted)"),
         ],
     ),
 ];

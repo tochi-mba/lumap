@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -205,10 +223,13 @@
           <li class="level-2"><a href="#game">/game</a></li>
           <li class="level-2"><a href="#lightbar">/lightbar</a></li>
           <li class="level-2"><a href="#tool_stage">/tool_stage</a></li>
+          <li class="level-2"><a href="#screens">/screens</a></li>
           <li class="level-2"><a href="#lumap">/lumap</a></li>
+          <li class="level-2"><a href="#camera">/camera</a></li>
           <li class="level-2"><a href="#notify">/notify</a></li>
           <li class="level-2"><a href="#companion">/companion</a></li>
           <li class="level-2"><a href="#what-lumap-sends-back">What lumap sends back</a></li>
+          <li class="level-2"><a href="#what-runs-first">What runs first</a></li>
           <li class="level-2"><a href="#what-lumap-sends-to-a-game">What lumap sends to a game</a></li>
         </ul>
       </nav>
@@ -230,6 +251,8 @@
 <tr><td><code>/cue/pause</code></td><td>Hold the show: fade, next cue, music</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/pause 1</code></td><td>no</td></tr>
 <tr><td><code>/cue/resume</code></td><td>Let a paused show run on</td><td>nothing, or 1; 0 is ignored</td><td><code>/cue/resume 1</code></td><td>no</td></tr>
 <tr><td><code>/cue/seek</code></td><td>Move the show and its music to this time</td><td>seconds</td><td><code>/cue/seek 90</code></td><td>no</td></tr>
+<tr><td><code>/cue/active</code></td><td>Only sent back: id of the active cue, or empty when stopped</td><td>not answered</td><td><code>/cue/active opening</code></td><td>no</td></tr>
+<tr><td><code>/cue/next</code></td><td>Only sent back: id of the next cue, or empty at the end</td><td>not answered</td><td><code>/cue/next verse</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="show">/show <a class="heading-link" href="#show" aria-label="Link to: /show"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /show"><table class="api-table">
@@ -238,7 +261,7 @@
 <tr><td><code>/show/blackout</code></td><td>Every projector black</td><td>0 or 1</td><td><code>/show/blackout 1</code></td><td>no</td></tr>
 <tr><td><code>/show/master</code></td><td>Brightness of the whole show</td><td>0 to 1</td><td><code>/show/master 0.8</code></td><td>no</td></tr>
 <tr><td><code>/show/go_guard</code></td><td>Seconds a doubled <a class="term" data-term="go" href="../perform/cues.html">GO</a> is ignored</td><td>0 to 5</td><td><code>/show/go_guard 0.5</code></td><td>no</td></tr>
-<tr><td><code>/show/moment</code></td><td>Every <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> on the wall does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/show/moment 1</code></td><td>no</td></tr>
+<tr><td><code>/show/moment</code></td><td>Every <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> and look on the wall does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/show/moment 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="music">/music <a class="heading-link" href="#music" aria-label="Link to: /music"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /music"><table class="api-table">
@@ -261,7 +284,7 @@
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
 <tr><td><code>/ambient/on</code></td><td>Show the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> or send it away</td><td>0 or 1</td><td><code>/ambient/on 1</code></td><td>no</td></tr>
-<tr><td><code>/ambient/toggle</code></td><td>Show it if it is away, send it away if it shows</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/toggle 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/toggle</code></td><td><a class="term" data-term="not-this-one" href="../design/widgets.html">Show it</a> if it is away, send it away if it shows</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/toggle 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/hold</code></td><td>Hold it off</td><td>0 or 1</td><td><code>/ambient/hold 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/override</code></td><td>Take the room over from its own rules, or hand it back</td><td>0 or 1</td><td><code>/ambient/override 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/resume</code></td><td>Hand the room back to its own rules</td><td>nothing, or 1; 0 is ignored</td><td><code>/ambient/resume 1</code></td><td>no</td></tr>
@@ -287,10 +310,18 @@
 <tr><td><code>/ambient/style_pack</code></td><td>The style its pieces share, by name, or none</td><td>text</td><td><code>/ambient/style_pack none</code></td><td>no</td></tr>
 <tr><td><code>/ambient/piece/&lt;id&gt;/opacity</code></td><td>How solid one piece is</td><td>0 to 1</td><td><code>/ambient/piece/moon/opacity 0.5</code></td><td>no</td></tr>
 <tr><td><code>/ambient/piece/&lt;id&gt;/visible</code></td><td>One piece shown or hidden</td><td>0 or 1</td><td><code>/ambient/piece/moon/visible 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/backdrop</code></td><td>Whether one piece is drawn behind the others</td><td>0 or 1</td><td><code>/ambient/piece/moon/backdrop 0</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/blend</code></td><td>How one piece mixes with what is under it: normal, add, screen or multiply</td><td>text</td><td><code>/ambient/piece/moon/blend screen</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/style_pack</code></td><td>Style one piece uses by name, or none</td><td>text</td><td><code>/ambient/piece/moon/style_pack none</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/layer/&lt;lid&gt;/opacity</code></td><td>How solid one layer of a piece is</td><td>0 to 1</td><td><code>/ambient/piece/moon/layer/glow/opacity 0.5</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/layer/&lt;lid&gt;/visible</code></td><td>One layer of a piece shown or hidden</td><td>0 or 1</td><td><code>/ambient/piece/moon/layer/glow/visible 1</code></td><td>no</td></tr>
+<tr><td><code>/ambient/piece/&lt;id&gt;/layer/&lt;lid&gt;/blend</code></td><td>How one layer of a piece mixes: normal, add, screen or multiply</td><td>text</td><td><code>/ambient/piece/moon/layer/glow/blend add</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/enabled</code></td><td>The room notices whether somebody is there</td><td>0 or 1</td><td><code>/ambient/presence/enabled 1</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/rest_after_secs</code></td><td>Seconds without anybody before the room rests</td><td>1 to 86400</td><td><code>/ambient/presence/rest_after_secs 300</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/dark_after_secs</code></td><td>Seconds without anybody before the room goes dark</td><td>2 to 86400</td><td><code>/ambient/presence/dark_after_secs 1800</code></td><td>no</td></tr>
 <tr><td><code>/ambient/presence/rest_level</code></td><td>How bright the resting room is</td><td>0.05 to 0.9</td><td><code>/ambient/presence/rest_level 0.3</code></td><td>no</td></tr>
+<tr><td><code>/ambient/part_cross_minutes</code></td><td>Minutes one part of the day takes to fade into the next</td><td>0 to 60</td><td><code>/ambient/part_cross_minutes 5</code></td><td>no</td></tr>
+<tr><td><code>/ambient/check_position</code></td><td>lumap may flash the wall white, then black, to see that the projector has not moved</td><td>0 or 1</td><td><code>/ambient/check_position 0</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="surface">/surface <a class="heading-link" href="#surface" aria-label="Link to: /surface"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /surface"><table class="api-table">
@@ -334,7 +365,7 @@
 <tr><td><code>/source/&lt;id&gt;/loop</code></td><td>A film starts again at its end</td><td>0 or 1</td><td><code>/source/clip/loop 1</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/speed</code></td><td>How fast it plays; 1 is as filmed</td><td>0 to 16</td><td><code>/source/clip/speed 0.5</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/restart</code></td><td>A film from its start; a look with a beginning starts again</td><td>nothing, or any value</td><td><code>/source/clip/restart</code></td><td>no</td></tr>
-<tr><td><code>/source/&lt;id&gt;/moment</code></td><td>A <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/source/arcs/moment 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/moment</code></td><td>A <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, or a look that has one, does its big moment now</td><td>nothing, or 1; 0 is ignored</td><td><code>/source/arcs/moment 1</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/audio_reactive</code></td><td>A look moves with the music</td><td>0 or 1</td><td><code>/source/look/audio_reactive 1</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/beats_per_cycle</code></td><td>A look with a pulse keeps the song's beat: beats to a round; 0 runs at its own speed</td><td>0 to 64</td><td><code>/source/look/beats_per_cycle 4</code></td><td>no</td></tr>
 <tr><td><code>/source/&lt;id&gt;/dial</code></td><td>A look with a dial of its own sets it, such as how many stars the night sky has</td><td>0 to 1</td><td><code>/source/sky/dial 0.75</code></td><td>no</td></tr>
@@ -342,6 +373,24 @@
 <tr><td><code>/source/&lt;id&gt;/warmth</code></td><td>How warm a light burns, in kelvin; lower is redder</td><td>1800 to 6500</td><td><code>/source/lamplight/warmth 2200</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/softness</code></td><td>How gently a light fades</td><td>0 to 1</td><td><code>/source/lamplight/softness 0.7</code></td><td>yes</td></tr>
 <tr><td><code>/source/&lt;id&gt;/match_controllers</code></td><td>The controllers glow as this light does</td><td>0 or 1</td><td><code>/source/lamplight/match_controllers 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/r</code></td><td>Red channel of a solid colour or <a class="term" data-term="generator" href="../design/media.html">generator</a></td><td>0 to 1</td><td><code>/source/lamplight/color/r 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/g</code></td><td>Green channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/g 0.8</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/b</code></td><td>Blue channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/b 0.5</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/a</code></td><td>Alpha channel of a solid colour or generator</td><td>0 to 1</td><td><code>/source/lamplight/color/a 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/color/&lt;r|g|b|a&gt;</code></td><td>One part of the colour of a plain colour or of a look: red, green, blue or how solid</td><td>0 to 1</td><td><code>/source/sky/color/r 0.8</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/text</code></td><td>The words a room effect writes</td><td>text</td><td><code>/source/room/text &quot;Hello&quot;</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/size</code></td><td>How wide the brush is on a wall people paint on</td><td>2 to 80</td><td><code>/source/mural/size 24</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/fade_seconds</code></td><td>Seconds until paint fades from a wall people paint on; 0 keeps it</td><td>0 to 30</td><td><code>/source/mural/fade_seconds 10</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/passes</code></td><td>How many times the notification banner shows each one</td><td>1 to 10</td><td><code>/source/banner/passes 2</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/wide</code></td><td>How wide the notification banner's letters run</td><td>1 to 32</td><td><code>/source/banner/wide 8</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/style</code></td><td>How the notification banner draws: rich or plain</td><td>rich or plain</td><td><code>/source/banner/style plain</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/images</code></td><td>The notification banner shows the picture that came with one</td><td>0 or 1</td><td><code>/source/banner/images 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/image_peak</code></td><td>How bright that picture gets</td><td>0 to 1</td><td><code>/source/banner/image_peak 0.8</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/picture_scale</code></td><td>How much of the banner's height that picture takes</td><td>0.4 to 1</td><td><code>/source/banner/picture_scale 0.7</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/frame</code></td><td>A frame around that picture</td><td>0 or 1</td><td><code>/source/banner/frame 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/frame_harmony</code></td><td>How the frame's colour is found from the picture's</td><td>auto, analogous, complementary or split</td><td><code>/source/banner/frame_harmony auto</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/text_follows_frame</code></td><td>The banner's words take the frame's colour</td><td>0 or 1</td><td><code>/source/banner/text_follows_frame 1</code></td><td>no</td></tr>
+<tr><td><code>/source/&lt;id&gt;/peak</code></td><td>How bright the notification glow gets</td><td>0 to 1</td><td><code>/source/glow/peak 0.6</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="paint">/paint <a class="heading-link" href="#paint" aria-label="Link to: /paint"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /paint"><table class="api-table">
@@ -358,6 +407,12 @@
 <tr><td><code>/game/deadzone</code></td><td>Stick <a class="term" data-term="deadzone" href="../rig/sticks-and-rumble.html#the-deadzone">deadzone</a>, in percent</td><td>0 to 40</td><td><code>/game/deadzone 15</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration</code></td><td>Controllers may vibrate</td><td>0 or 1</td><td><code>/game/vibration 1</code></td><td>no</td></tr>
 <tr><td><code>/game/vibration_percent</code></td><td>How strongly they vibrate</td><td>0 to 100</td><td><code>/game/vibration_percent 70</code></td><td>no</td></tr>
+<tr><td><code>/game/tilt</code></td><td>Tilting the controller steers the game</td><td>0 or 1</td><td><code>/game/tilt 1</code></td><td>no</td></tr>
+<tr><td><code>/game/stream_vision</code></td><td>Send what the camera sees to the game</td><td>0 or 1</td><td><code>/game/stream_vision 1</code></td><td>no</td></tr>
+<tr><td><code>/game/fallback_to_ambient</code></td><td>Show the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> when the game's picture is not there</td><td>0 or 1</td><td><code>/game/fallback_to_ambient 1</code></td><td>no</td></tr>
+<tr><td><code>/game/keep_game_focus</code></td><td>A click on a projector window never takes the keyboard from the game</td><td>0 or 1</td><td><code>/game/keep_game_focus 1</code></td><td>no</td></tr>
+<tr><td><code>/game/spout_sender</code></td><td>The name of the <a class="term" data-term="spout" href="../design/media.html">Spout</a> sender the game's picture comes from</td><td>text</td><td><code>/game/spout_sender MyGame</code></td><td>no</td></tr>
+<tr><td><code>/game/osc_port</code></td><td>The port lumap sends what the camera sees to</td><td>1 to 65535; anything else is refused</td><td><code>/game/osc_port 9001</code></td><td>no</td></tr>
 <tr><td><code>/game/rumble</code></td><td>Vibrate the player's controller</td><td>0 to 1, a preset (tap, brick, portal, door, heavy, heartbeat, max, stop), clip:a clip's name, or left,right,ms,hz</td><td><code>/game/rumble heartbeat</code></td><td>no</td></tr>
 <tr><td><code>/game/hello</code></td><td>A game's answer to <code>/lumap/hello</code>: it hears lumap</td><td>1</td><td><code>/game/hello 1</code></td><td>no</td></tr>
 <tr><td><code>/game/sound/place</code></td><td>Play a game sound from a place in the room on the room's speakers</td><td>text: sound, x, y (0 to 1) and gain</td><td><code>/game/sound/place &quot;brick 0.2 0.5 1&quot;</code></td><td>no</td></tr>
@@ -378,12 +433,20 @@
 <tr><td><code>/lightbar/brightness</code></td><td>Room lamp brightness</td><td>0 to 1</td><td><code>/lightbar/brightness 0.6</code></td><td>yes</td></tr>
 <tr><td><code>/lightbar/mode</code></td><td>What drives it: show, ambient, manual or off</td><td>text</td><td><code>/lightbar/mode ambient</code></td><td>no</td></tr>
 <tr><td><code>/lightbar/effect</code></td><td>How it moves: solid, breathe, candle or pulse</td><td>text</td><td><code>/lightbar/effect candle</code></td><td>no</td></tr>
+<tr><td><code>/lightbar/breath_rumble</code></td><td>The controller swells faintly with each breath of the lamp</td><td>0 or 1</td><td><code>/lightbar/breath_rumble 1</code></td><td>no</td></tr>
+<tr><td><code>/lightbar/tile_alert</code></td><td>The lamp flashes once when a status tile needs eyes</td><td>0 or 1</td><td><code>/lightbar/tile_alert 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="tool_stage">/tool_stage <a class="heading-link" href="#tool_stage" aria-label="Link to: /tool_stage"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /tool_stage"><table class="api-table">
 <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
 <tbody>
-<tr><td><code>/tool_stage/button</code></td><td>Take the Set up tool off the wall</td><td>back</td><td><code>/tool_stage/button back</code></td><td>no</td></tr>
+<tr><td><code>/tool_stage/button</code></td><td>Take the <a class="term" data-term="test-card" href="../rig/test-patterns.html#the-four-test-cards">Set up card</a> off the wall, or put the next one up in its place</td><td>back, next</td><td><code>/tool_stage/button back</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="screens">/screens <a class="heading-link" href="#screens" aria-label="Link to: /screens"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /screens"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/screens/cover</code></td><td>Cover every shared screen on the wall with black. <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> can cover, never uncover: that is done on the computer or the full remote</td><td>1 or cover; 0 is refused</td><td><code>/screens/cover 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="lumap">/lumap <a class="heading-link" href="#lumap" aria-label="Link to: /lumap"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /lumap"><table class="api-table">
@@ -391,6 +454,16 @@
 <tbody>
 <tr><td><code>/lumap/stage/audio/sfx_at</code></td><td>Play a game sound from a point on a surface; lumap answers the game with <code>/lumap/stage/audio/mix</code></td><td>text: sound, surface, u, v (0 to 1), then volume and pitch if you like</td><td><code>/lumap/stage/audio/sfx_at &quot;brick wall 0.5 0.5&quot;</code></td><td>no</td></tr>
 <tr><td><code>/lumap/stage/audio/emitter_pos</code></td><td>Say where a sound of the game is in the room; lumap answers the game with its mix</td><td>text: id, x, y, z, then radius if you like</td><td><code>/lumap/stage/audio/emitter_pos &quot;engine 1.0 0.5 2.0&quot;</code></td><td>no</td></tr>
+<tr><td><code>/lumap/follower/pin</code></td><td>Pin all follower screens onto their current wall, or unpin them</td><td>0 or 1</td><td><code>/lumap/follower/pin 1</code></td><td>no</td></tr>
+<tr><td><code>/lumap/follower/&lt;id&gt;/pin</code></td><td>Pin one follower screen onto its current wall, or unpin it</td><td>0 or 1; nothing toggles</td><td><code>/lumap/follower/reading/pin 1</code></td><td>no</td></tr>
+<tr><td><code>/lumap/follower/zone</code></td><td>Switch the follower screens to a zone's layout, or leave it</td><td>a zone's name; empty or 0 leaves</td><td><code>/lumap/follower/zone &quot;desk&quot;</code></td><td>no</td></tr>
+<tr><td><code>/lumap/error</code></td><td>Only sent back to the sender: why an <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> message was refused</td><td>not answered</td><td><code>/lumap/error &quot;unknown&quot;</code></td><td>no</td></tr>
+</tbody></table></div>
+<h2 id="camera">/camera <a class="heading-link" href="#camera" aria-label="Link to: /camera"><span aria-hidden="true">#</span></a></h2>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: /camera"><table class="api-table">
+<thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Value</th><th scope="col">Example</th><th scope="col">In cues</th></tr></thead>
+<tbody>
+<tr><td><code>/camera/hands</code></td><td>Hand signs on or off</td><td>0 or 1</td><td><code>/camera/hands 1</code></td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="notify">/notify <a class="heading-link" href="#notify" aria-label="Link to: /notify"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: /notify"><table class="api-table">
@@ -412,6 +485,9 @@
 </tbody></table></div>
 <h2 id="what-lumap-sends-back">What lumap sends back <a class="heading-link" href="#what-lumap-sends-back" aria-label="Link to: What lumap sends back"><span aria-hidden="true">#</span></a></h2>
 <p>Type <code>host:port</code> into <strong>Send changes to (address:port)</strong> on the <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a> card and press <strong>Send changes back</strong>. Every change, from the screen, a cue, MIDI or the phone remote, then goes out as the same address and value, so the faders on your controller follow the app.</p>
+<p>A message lumap refuses is answered there too, on <code>/lumap/error</code>: a sentence that says why (the address is not one lumap knows, the value is the wrong kind, it cannot be done now), then how many messages lumap has refused since it started. It answers at most once a second in all, with the newest. The same sentence shows on the status line, after what stands there. A game message (<code>/game/enabled</code> and the sounds) is answered on <code>/lumap/refused</code> instead. Sending a value that is set already is not refused.</p>
+<h2 id="what-runs-first">What runs first <a class="heading-link" href="#what-runs-first" aria-label="Link to: What runs first"><span aria-hidden="true">#</span></a></h2>
+<p><code>/show/blackout</code> runs before anything else that is waiting, in the frame it arrives, and is never thrown away; of several in one frame the last sent counts, so on, then off, ends lit. <a class="term" data-term="go" href="../perform/cues.html">GO</a>, Back, stop, pause, resume and seek run in the frame they arrive too (64 at most), in the order they were sent; of a run of seeks only the newest. Of everything else lumap runs 64 messages a frame, in the order they came, and keeps 4,096 waiting; past that the oldest are let go.</p>
 <h2 id="what-lumap-sends-to-a-game">What lumap sends to a game <a class="heading-link" href="#what-lumap-sends-to-a-game" aria-label="Link to: What lumap sends to a game"><span aria-hidden="true">#</span></a></h2>
 <p>While <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> is on, lumap sends what the camera sees, the players and the phone game pad to the game, on port 9001 unless Game Mode names another.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: What lumap sends to a game"><table class="api-table">
@@ -421,7 +497,7 @@
 <tr><td><code>/lumap/stage/point/0</code></td><td>A light the camera sees, where it is on the stage, as in <code>stage.json</code></td><td>across and down the stage, strength, each 0 to 1, and 1 while it is seen (0 once when it is gone)</td><td><code>/lumap/stage/point/0 0.42 0.61 0.9 1</code></td></tr>
 <tr><td><code>/lumap/stage/hand/&lt;n&gt;</code></td><td>Tracked hand n (0 to 11), where it is on the stage, as in <a class="term" data-term="stagejson" href="../developers/game-kit.html#stagejson-version-2">stage.json</a></td><td>x, y (0 to 1), pinch (0 or 1), seen (1 while seen, 0 once when gone), depth z_m (0 if 2D), confidence (0 to 1)</td><td><code>/lumap/stage/hand/0 0.42 0.61 0 1 0.0 0.95</code></td></tr>
 <tr><td><code>/lumap/stage/touch/&lt;id&gt;</code></td><td>Somebody staying in a camera zone, sent as a touch at the middle of the stage (x and y are 0.5)</td><td>x, y (0 to 1), depth_m_or_strength, touching (1 while touching, 0 once when released)</td><td><code>/lumap/stage/touch/door 0.50 0.50 0.8 1</code></td></tr>
-<tr><td><code>/lumap/stage/viewer/0</code></td><td>Planned, not sent yet: a viewer's eye position and head aim from a depth sensor</td><td>x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)</td><td><code>/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1</code></td></tr>
+<tr><td><code>/lumap/stage/viewer/0</code></td><td>A viewer's eye position and head aim from a depth sensor</td><td>x, y, z, yaw, pitch (radians), seen (1 while tracked, 0 once when lost)</td><td><code>/lumap/stage/viewer/0 0.0 1.4 2.2 0.05 -0.10 1</code></td></tr>
 <tr><td><code>/lumap/stage/pointer/&lt;n&gt;</code></td><td>Gyro controller pointer n (0 to 7) on the stage with trigger state and player <a class="term" data-term="light-bar" href="../rig/controllers.html">lightbar</a> colour</td><td>x, y (0 to 1), aiming (1 or 0), trigger (1 or 0), r, g, b (0 to 1)</td><td><code>/lumap/stage/pointer/0 0.50 0.45 1 1 0.91 0.44 0.17</code></td></tr>
 <tr><td><code>/lumap/stage/audio/beat</code></td><td>The beat of the song that plays, when lumap has listened to that song</td><td>1 on the beat, down to 0 in a quarter of a second</td><td><code>/lumap/stage/audio/beat 0.8</code></td></tr>
 <tr><td><code>/lumap/stage/audio/energy</code></td><td>How loud the show's songs or the <a class="term" data-term="soundscape" href="../ambient/sound.html">ambient sound</a> are now</td><td>0 to 1</td><td><code>/lumap/stage/audio/energy 0.6</code></td></tr>
@@ -433,7 +509,7 @@
 <tr><td><code>/lumap/hello</code></td><td>Once a second; answer with <code>/game/hello</code> on lumap's own port</td><td>1</td><td><code>/lumap/hello 1</code></td></tr>
 <tr><td><code>/lumap/point/0</code></td><td>The brightest moving spot the camera sees, such as a torch</td><td>across and down the camera's picture, and strength, each 0 to 1</td><td><code>/lumap/point/0 0.42 0.61 0.9</code></td></tr>
 <tr><td><code>/lumap/hand/&lt;n&gt;</code></td><td>Tracked hand n (0 to 11) in the camera's picture; first 3 numbers match /lumap/hand/0</td><td>x, y (0 to 1), pinch (0 or 1), seen (0 or 1), depth z_m (0 if 2D), confidence (0 to 1)</td><td><code>/lumap/hand/0 0.42 0.61 1 1 0.0 0.95</code></td></tr>
-<tr><td><code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code></td><td>Planned, not sent yet: a skeleton joint from a depth sensor such as a Kinect</td><td>x, y, z_m, confidence (0 to 1)</td><td><code>/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0</code></td></tr>
+<tr><td><code>/lumap/stage/body/&lt;id&gt;/joint/&lt;idx&gt;</code></td><td>A skeleton joint from a depth sensor such as a Kinect</td><td>x, y, z_m, confidence (0 to 1)</td><td><code>/lumap/stage/body/0/joint/11 0.52 0.44 1.85 1.0</code></td></tr>
 <tr><td><code>/lumap/gamepad/steer</code></td><td>The phone game pad's stick</td><td>-1 to 1</td><td><code>/lumap/gamepad/steer -0.4</code></td></tr>
 <tr><td><code>/lumap/gamepad/pointer</code></td><td>Where a finger is across the phone game pad</td><td>0 to 1</td><td><code>/lumap/gamepad/pointer 0.5</code></td></tr>
 <tr><td><code>/lumap/gamepad/launch</code></td><td>The phone game pad's launch button</td><td>1</td><td><code>/lumap/gamepad/launch 1</code></td></tr>
@@ -449,7 +525,7 @@
             <a class="prev" rel="prev" href="shortcuts.html"><span>Previous</span>Keyboard shortcuts</a>
             <a class="next" rel="next" href="cli.html"><span>Next</span>Command line</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/crates/lumap-app/src/editor/panels/steps/osc_addresses.rs">Made from crates/lumap-app/src/editor/panels/steps/osc_addresses.rs</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20addresses&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fosc.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

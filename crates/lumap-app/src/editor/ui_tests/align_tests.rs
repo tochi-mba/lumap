@@ -253,3 +253,209 @@ fn corrections_made_before_an_undo_or_a_deleted_surface_are_refused() {
         .edit(|p| p.surfaces.retain(|s| s.id != "wall-left"));
     apply_is_refused(&mut h, report);
 }
+
+#[test]
+fn proven_score_headline_unsure_side_details_and_stale_after_bump() {
+    let mut h = on_map();
+    let report = {
+        let editor = &h.state().editor;
+        let s = editor.project.surface("wall-left").unwrap();
+        let out = editor.project.output(&s.output).unwrap();
+        let size = (out.width, out.height);
+        let outline = align::outline_of(s, size).unwrap();
+        let good = Sample {
+            s: 0.5,
+            edge: Vec2::new(50.0, 20.0),
+            normal: Vec2::new(0.0, -1.0),
+            offset: 0.1,
+        };
+        let mut checks = vec![Check {
+            cam: vec![Vec2::new(10.0, 20.0), Vec2::new(90.0, 20.0)],
+            result: Measure::Measured(Reading {
+                samples: vec![good; 6],
+                ends: Some((0.1, 0.1)),
+                median: 0.1,
+                worst: 0.1,
+            }),
+        }];
+        checks.push(Check {
+            cam: Vec::new(),
+            result: Measure::Not(Why::NoLine),
+        });
+        for _ in 2..outline.sides.len() {
+            checks.push(Check {
+                cam: Vec::new(),
+                result: Measure::Not(Why::OnFrame),
+            });
+        }
+        Report {
+            surfaces: vec![Surface {
+                id: "wall-left".into(),
+                projector: s.output.clone(),
+                size,
+                outline: Some(outline),
+                checks,
+                shifts: vec![Shift::default(); 4],
+                skipped: None,
+            }],
+            tolerance: 2.0,
+            round: 1,
+            applied: false,
+            photos: Vec::new(),
+        }
+    };
+    {
+        let a = &mut h.state_mut().live.align;
+        a.scale_mm_per_px = Some(1.5);
+        a.report = Some(report);
+        a.open = true;
+    }
+    settle(&mut h);
+    let headline = h
+        .state()
+        .live
+        .align
+        .report
+        .as_ref()
+        .unwrap()
+        .proven_with(Some(1.5), false)
+        .headline();
+    assert!(headline.contains("proven within 3 mm."), "{headline}");
+    assert!(
+        headline.contains("Not sure: the right side of the wall-left (too dark)."),
+        "{headline}"
+    );
+    assert!(h.query_by_label(&headline).is_some());
+    assert!(h.query_by_label("Look closer").is_some());
+    assert!(h.query_by_label("Proven: top side of wall-left").is_some());
+    assert!(h
+        .query_by_label("Unsure: right side of wall-left")
+        .is_some());
+    // Expert counts and pixel tolerance live under Details.
+    click(&mut h, "Details");
+    assert!(h
+        .query_by_label("1 within, 0 off, 3 not measured")
+        .is_some());
+    assert!(h
+        .query_by_label("Within 2.0 camera pixels (3.0 mm).")
+        .is_some());
+
+    // After a bump, the score greys out and asks to check again.
+    h.state_mut().live.align.mark_stale_after_bump();
+    settle(&mut h);
+    assert!(h
+        .query_by_label("The projector may have moved since. Check again to prove this map.")
+        .is_some());
+    assert!(h.query_by_label("Check again").is_some());
+}
+
+#[test]
+fn nothing_proven_uses_honest_sentence_without_wrong_or_failed() {
+    let mut h = on_map();
+    let report = {
+        let editor = &h.state().editor;
+        let s = editor.project.surface("wall-left").unwrap();
+        let out = editor.project.output(&s.output).unwrap();
+        let size = (out.width, out.height);
+        let outline = align::outline_of(s, size).unwrap();
+        let n = outline.sides.len();
+        Report {
+            surfaces: vec![Surface {
+                id: "wall-left".into(),
+                projector: s.output.clone(),
+                size,
+                outline: Some(outline),
+                checks: vec![
+                    Check {
+                        cam: Vec::new(),
+                        result: Measure::Not(Why::NoLine),
+                    };
+                    n
+                ],
+                shifts: vec![Shift::default(); n],
+                skipped: None,
+            }],
+            tolerance: 2.0,
+            round: 1,
+            applied: false,
+            photos: Vec::new(),
+        }
+    };
+    {
+        let a = &mut h.state_mut().live.align;
+        a.report = Some(report);
+        a.open = true;
+    }
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Could not prove this map. It may still look fine.")
+        .is_some());
+}
+
+#[test]
+fn coded_check_shows_photo_k_of_8_without_jargon_and_cancel_restores_wall() {
+    let mut h = on_map();
+    let template = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .unwrap()
+        .clone();
+    let output = template.output.clone();
+    let mut scan = lumap_session::scan::leaning_scan(&output);
+    scan.corr.proj_w = 1920;
+    scan.corr.proj_h = 1080;
+    h.state_mut().editor.edit(|p| {
+        p.surfaces.clear();
+        let boxes = [
+            ("box-front", 10, [0.10, 0.10, 0.45, 0.45]),
+            ("wall-right", 0, [0.45, 0.10, 0.80, 0.45]),
+            ("wall-bottom", 0, [0.10, 0.45, 0.45, 0.80]),
+            ("wall-corner", 0, [0.45, 0.45, 0.80, 0.80]),
+        ];
+        for (id, z, [x0, y0, x1, y1]) in boxes {
+            let mut s = template.clone();
+            s.id = id.into();
+            s.z = z;
+            let mut q = lumap_core::warp::Quad::full_frame();
+            q.set_corner(0, Vec2::new(x0, y0));
+            q.set_corner(1, Vec2::new(x1, y0));
+            q.set_corner(2, Vec2::new(x1, y1));
+            q.set_corner(3, Vec2::new(x0, y1));
+            s.warp = WarpKind::Quad(q);
+            s.masks.clear();
+            p.surfaces.push(s);
+        }
+    });
+    h.state_mut().editor.open_outputs = vec![output];
+    h.state_mut().editor.scans.put(scan);
+    let before = h.state().editor.project.clone();
+
+    h.state_mut()
+        .start_align(&[], false, std::time::Instant::now())
+        .unwrap();
+    settle(&mut h);
+    let progress = h.state().live.align.run.as_ref().unwrap().progress();
+    assert!(
+        progress.contains("Checking every edge: photo 1 of 8"),
+        "{progress}"
+    );
+    let lower = progress.to_lowercase();
+    for jargon in ["code", "colour", "graph", "inset"] {
+        assert!(!lower.contains(jargon), "unexpected jargon in {progress}");
+    }
+    assert!(h.query_by_label(&progress).is_some(), "{progress}");
+    assert!(h.query_by_label("Stop the alignment check").is_some());
+
+    // Simulate a frame already projected on the wall, then Cancel.
+    h.state_mut().editor.scan_pattern = Some((
+        template.output.clone(),
+        std::sync::Arc::new(lumap_sources::Frame::solid(8, 8, [180, 180, 180, 255])),
+    ));
+    click(&mut h, "Stop the alignment check");
+    settle(&mut h);
+    assert!(h.state().live.align.run.is_none());
+    assert!(h.state().editor.scan_pattern.is_none());
+    assert_eq!(h.state().editor.project, before);
+}

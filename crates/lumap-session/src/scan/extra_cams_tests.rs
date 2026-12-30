@@ -17,6 +17,7 @@ fn slot(id: &str, device: &str) -> CameraSlot {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     }
 }
 

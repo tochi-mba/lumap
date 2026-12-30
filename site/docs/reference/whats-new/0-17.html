@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Stronger camera trust and consent, multi-adapter camera discovery, safer night presence, and real-scan Room FX improvements.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="What's new in lumap 0.17 - lumap docs - REX Technologies">
+  <meta property="og:description" content="Stronger camera trust and consent, multi-adapter camera discovery, safer night presence, and real-scan Room FX improvements.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-17.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-17.html">
+  <link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../../styles.css">
+  <link rel="stylesheet" href="../../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>What's new in lumap 0.17 - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../../index.html">Overview</a>
+        <a href="../../../docs.html">Docs</a>
+        <a href="../../../index.html#looks">Looks</a>
+        <a href="../../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../glossary.html">glossary</a>, or see <a href="../troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../../make/index.html">Make your own</a></li>
+            <li><a href="../../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../../make/07-program.html">Bring another program</a></li>
+            <li><a href="../../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
+          <details><summary>Get started</summary><ul>
+            <li><a href="../../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../../get-started/first-show.html">Your first show</a></li>
+            <li><a href="../../get-started/window.html">The window</a></li>
+            <li><a href="../../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../../rig/colour.html">Projector colour</a></li>
+            <li><a href="../../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../../rig/test-patterns.html">Test cards and test patterns</a></li>
+            <li><a href="../../rig/camera.html">The camera</a></li>
+            <li><a href="../../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../../rig/scan.html">Scan the room</a></li>
+            <li><a href="../../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../../rig/controllers.html">Controllers</a></li>
+            <li><a href="../../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../../design/canvas.html">The canvas</a></li>
+            <li><a href="../../design/whole-room.html">The whole room</a></li>
+            <li><a href="../../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../../design/library.html">The content library</a></li>
+            <li><a href="../../design/wall-apps.html">Wall apps</a></li>
+            <li><a href="../../design/media.html">Images, video and other content</a></li>
+            <li><a href="../../design/looks.html">Looks</a></li>
+            <li><a href="../../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../../design/sing-to-the-door.html">Sing to the door</a></li>
+            <li><a href="../../design/widgets.html">Widgets</a></li>
+            <li><a href="../../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../../design/clocks.html">Clocks</a></li>
+            <li><a href="../../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../../design/style-packs.html">Style packs</a></li>
+            <li><a href="../../design/story-packs.html">Story packs</a></li>
+            <li><a href="../../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../../design/room-effects.html">Room effects</a></li>
+            <li><a href="../../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../../ambient/automations.html">Automations</a></li>
+            <li><a href="../../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../../interactive/game-night.html">A game night</a></li>
+            <li><a href="../../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../../interactive/own-app.html">Make your own app</a></li>
+            <li><a href="../../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../../perform/console.html">The Perform console</a></li>
+            <li><a href="../../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../../perform/music.html">Music</a></li>
+            <li><a href="../../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../../perform/go-live.html">Go live</a></li>
+            <li><a href="../../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../../perform/party.html">A party right now</a></li>
+            <li><a href="../../perform/setlists.html">Setlists</a></li>
+            <li><a href="../../perform/recording.html">Record the show</a></li>
+            <li><a href="../../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details open><summary>Reference</summary><ul>
+            <li><a href="../shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../osc.html">OSC addresses</a></li>
+            <li><a href="../cli.html">Command line</a></li>
+            <li><a href="../project-file.html">The project file</a></li>
+            <li><a href="../glossary.html">Glossary</a></li>
+            <li><a href="../requirements.html">System requirements</a></li>
+            <li><a href="../troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="0-17.html" aria-current="page">What's new in lumap 0.17</a></li>
+            <li><a href="0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../../developers/build.html">Building lumap from source</a></li>
+            <li><a href="../../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../../developers/film-kit.html">The film kit</a></li>
+            <li><a href="../../developers/companion.html">The companion API</a></li>
+            <li><a href="../../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../../developers/mcp.html">MCP</a></li>
+            <li><a href="../../developers/lab.html">The lab</a></li>
+            <li><a href="../../developers/logs.html">The logs</a></li>
+            <li><a href="../../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#from-nothing-to-a-glowing-wall-in-six-clicks">From nothing to a glowing wall in six clicks</a></li>
+          <li class="level-2"><a href="#safer-camera-trust-failover-and-recording-honesty">Safer camera trust, failover, and recording honesty</a></li>
+          <li class="level-2"><a href="#consent-and-privacy-by-default">Consent and privacy by default</a></li>
+          <li class="level-2"><a href="#calmer-night-presence-and-cleaner-recovery">Calmer night presence and cleaner recovery</a></li>
+          <li class="level-2"><a href="#better-games-films-and-real-scan-room-fx">Better games, films, and real-scan Room FX</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../../docs.html">Docs</a></li><li><a href="../../../docs.html#reference">Reference</a></li><li aria-current="page">What's new in lumap 0.17</li></ol></nav>
+<h1 id="whats-new-in-lumap-017">What's new in lumap 0.17</h1>
+<p>Stronger camera trust and consent across every feature, multi-adapter network camera discovery, safer night presence, clearer film and game behaviour, and real-scan <a class="term" data-term="room-effect" href="../../design/room-effects.html">Room FX</a> orientation and smoothness improvements.</p>
+<h2 id="from-nothing-to-a-glowing-wall-in-six-clicks">From nothing to a glowing wall in six clicks <a class="heading-link" href="#from-nothing-to-a-glowing-wall-in-six-clicks" aria-label="Link to: From nothing to a glowing wall in six clicks"><span aria-hidden="true">#</span></a></h2>
+<p>Open lumap for the first time and press <strong><a class="term" data-term="light-up-my-wall" href="../../get-started/first-light.html">Light up my wall</a></strong>. It lights your projector, looks at the wall through your camera, and lets you pick something beautiful that plays the moment you press it. The show is saved by itself. No camera, or no projector: it works without.
+<a href="../../get-started/first-light.html">Light up your wall</a></p>
+<h2 id="safer-camera-trust-failover-and-recording-honesty">Safer camera trust, failover, and recording honesty <a class="heading-link" href="#safer-camera-trust-failover-and-recording-honesty" aria-label="Link to: Safer camera trust, failover, and recording honesty"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Display-tied camera sightings</strong>: a kept camera sighting belongs to the physical display it saw, so another display of the same size at the same desktop position cannot inherit exact beam-mask trust until checked again.</li>
+<li><strong>Aim the camera from anywhere</strong>: <strong>Aim the camera</strong> is now in the <kbd>Ctrl+K</kbd> <a class="term" data-term="command-palette" href="../../get-started/top-bar.html#command-palette">command palette</a>, <code>Full</code> and <code>Room</code> <a class="term" data-term="phone-remote" href="../../interactive/phone-remote.html">phone remote</a> links show the live aiming dots, arrow, and words, <strong>Aiming buzz</strong> can be switched off beside <strong>Aiming tick sound</strong>, and blackout stops aiming with the reason and <strong>End blackout</strong> on the Camera card.</li>
+<li><strong>Camera off stays off</strong>: turning every camera off persists across restarts until you press <strong><a class="term" data-term="turn-the-camera-on" href="../../rig/camera.html">Turn the camera on</a></strong>.</li>
+<li><strong>Truthful recording status</strong>: the camera pill names kept room scan photos alongside <strong><a class="term" data-term="do-not-keep-photos" href="../../rig/camera.html">Do not keep photos</a></strong>, <strong>Show the photo</strong>, and <strong>Delete kept photos</strong>.</li>
+<li><strong>Second camera failover and resting</strong>: a second camera that fails is left to rest instead of hammered, one that moves too far is no longer believed, and a backup camera can take over softly with <strong>Put it back</strong> and <strong><a class="term" data-term="scan-again" href="../../rig/scan.html#what-the-scan-verdict-means">Scan again</a></strong>.</li>
+<li><strong>Main camera beam dimming</strong>: the main camera may watch for beam dimming too.</li>
+<li><strong>All local adapters searched</strong>: <strong>Find cameras</strong> searches every local Wi-Fi and Ethernet adapter, not only the default route, and <a class="term" data-term="http" href="../../developers/lab.html">HTTP</a> redirects drop camera passwords before leaving the camera's own host.</li>
+<li><strong>Full room-trust checks without stalling the results sheet</strong>: single-view and fallback scans now classify what the room can measure using flat face outlines, straight photo edges, and the camera's real lens uncertainty on a background thread (keeping the honest verdict beside the room), while flat walls and sparse scans answer immediately.
+<a href="../../rig/camera.html">Camera</a></li>
+</ul>
+<h2 id="consent-and-privacy-by-default">Consent and privacy by default <a class="heading-link" href="#consent-and-privacy-by-default" aria-label="Link to: Consent and privacy by default"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Recordings start only from a person</strong>: remote and automated inputs cannot begin recording on their own.</li>
+<li><strong>Widget files ask first</strong>: files brought in by a sent show's <a class="term" data-term="widget" href="../../design/widgets.html">widget</a> require consent before opening.</li>
+<li><strong>Localhost game port asks too</strong>: a sent show's game port on this computer asks for approval before sending packets.</li>
+<li><strong>Muted microphone honesty</strong>: when the microphone is muted, lumap names what else still listens.
+<a href="../../perform/recording.html">Recording</a></li>
+</ul>
+<h2 id="calmer-night-presence-and-cleaner-recovery">Calmer night presence and cleaner recovery <a class="heading-link" href="#calmer-night-presence-and-cleaner-recovery" aria-label="Link to: Calmer night presence and cleaner recovery"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Hand on the controls wakes a dimmed room</strong>: using the controls wakes an ambient room dimmed by absence.</li>
+<li><strong>Camera gap is not a still room at night</strong>: when the camera drops out at night, presence holds safely and offers a quick path to the camera card instead of assuming the room is empty.</li>
+<li><strong>Focus asks for how long</strong>: choose <strong><a class="term" data-term="for-an-hour" href="../../rig/camera.html">For an hour</a></strong>, <strong>Until morning</strong>, or <strong>Until I turn it off</strong>.</li>
+<li><strong>Bumped leave-it recovery</strong>: leaving a bumped re-align returns the pieces cleanly as they were.
+<a href="../../ambient/presence.html">Presence</a></li>
+</ul>
+<h2 id="better-games-films-and-real-scan-room-fx">Better games, films, and real-scan Room FX <a class="heading-link" href="#better-games-films-and-real-scan-room-fx" aria-label="Link to: Better games, films, and real-scan Room FX"><span aria-hidden="true">#</span></a></h2>
+<ul>
+<li><strong>Game Mode follows hands by itself</strong> and restarting a game in the editor is a deliberate hold.</li>
+<li><strong>Films say what happened</strong>: cut-short films and probed films missing streams say clearly what was lost.</li>
+<li><strong>Surfaces let go of snap lines</strong>: a surface already resting on a snap line can be dragged a few pixels without holding <kbd>Alt</kbd>; the line pulls again only after the surface has moved away from it.</li>
+<li><strong>Whole-room editing matches the projector view</strong>: the <em><a class="term" data-term="whole-room" href="../../design/whole-room.html">Whole room</a></em> view now has draggable side handles, snapping with snap lines, and arrow-key nudging (<kbd>Shift</kbd> for 10 px, <kbd>Alt</kbd> for 0.1 px, one undo step each).</li>
+<li><strong>Slow looks are named and eased in live shows too</strong>: both the editor and live status bars name the slowest late source as <code>&lt;Name&gt; is slow here</code> with a <strong><a class="term" data-term="lighter" href="../../perform/when-something-fails.html">Lighter</a></strong> button (never reporting <em>Smooth</em> while a source is late). Stepping down now throttles update rate on both CPU and <a class="term" data-term="gpu" href="../requirements.html#graphics">GPU</a> sources (while keeping the last picture visible and carrying late status accurately across skipped frames), scales GPU look size, chooses pacing from the fastest active projector via the shared output-rate selector, and disables <strong>Lighter</strong> once a look reaches its lightest stage.</li>
+<li><strong>Saving never stalls the wall</strong>: <a class="term" data-term="autosave" href="../../get-started/files.html">autosaves</a>, kept live projector settings, the room ambient file, and <a class="term" data-term="manual-override" href="../../ambient/presence.html#the-manual-override">manual override</a> updates now run on one ordered background writer thread (override updates wait until a fader settles). Closing waits for writes in flight (showing <strong>Saving...</strong> if it takes more than half a second), and <strong>Saved</strong> is shown only after bytes are on disk.</li>
+<li><strong>Real-scan steadying</strong>: Scans are sharper when the phone's picture slides between photos.</li>
+<li><strong>True-light edges and cleaner scan photos</strong>: room scans learn your camera's brightness curve from the stripes (with a plain notice when a room has too few clear edges to measure it), keep <code>f32</code> linear-light edge gradients instead of rounding to 8-bit, refine clean-photo pair alignment with sub-pixel least squares, and save <code>clean.png</code> alongside <code>scan.toml</code> when scan photos are kept while older scans keep using <code>camera.png</code> silently.</li>
+<li><strong>Two-scan depth checked against photo edges</strong>: solved faces from both multi-camera and <a class="term" data-term="walkaround" href="../../rig/several-cameras.html#walkaround">walkaround</a> two-scan depth are checked against the photo's straight edges (3 degree rule). Featureless walls stay unchecked instead of falsely failing, and if a wall disagrees lumap keeps shapes flat and explains clearly on the scan sheet to scan again from another spot for depth.</li>
+<li><strong>Phone camera lens learned from right angles and a nudge</strong>: lumap refines its initial lens guess from level right angles in the room (refusing single pairs more than 2 errors away) and from a second scan taken after nudging the phone while the projector stays still, keyed by camera and picture size. The finish sheet confirms when the lens is known, while a moved projector stays quiet and is noted under <strong><a class="term" data-term="room-measurement-details" href="../../rig/scan-details.html">Room measurement details</a></strong>.</li>
+<li><strong>Room FX anchored to real scans</strong>: <code>Peekaboo</code>, <strong><a class="term" data-term="creeping-frost" href="../../design/room-effects.html#ten-room-wonders">Creeping frost</a></strong>, <code>Blueprint</code>, <strong>Corner cobwebs</strong>, and <strong>Hanging lanterns</strong> now orient outward from real occluders, cast shadows, and curtains instead of peeking into them or floating on flat walls.</li>
+<li><strong>Lower-layer Room FX groundwork (for developers, not yet in the app)</strong>: <code>lumap-vision</code> adds smooth bilinear upsampling for 160-wide granular effects (<code>Eyes in the Gaps</code>, <code>Your things go for a walk</code> / <code>ThingsWalk</code>, <code>Coral Edge</code>, <code>Slime Roads</code>, and <code>Wind Tunnel</code>).</li>
+<li><strong>Flat faces counted automatically</strong>: finished scans report flat faces, curved things, and unread places found directly from light readings (including white-on-white objects), list per-face errors in <strong>Scan details</strong>, and fall back clearly to colour patches when under 60 % of readings lie on flat planes.</li>
+<li><strong>Carry the camera in</strong>: during aiming, the projector shows a calm, still black-and-white grid of square tags so lumap learns the room and camera lens as you walk the camera into place, starting automatically after holding still for two seconds (or saying honestly when it only saw one place).</li>
+<li><strong>Fade the Room</strong>: turns a dark scanned room toward black and white and then an even grey mist, using measured <code>wall_return.bin</code> colours when available with a clean scan-photo fallback on older scans, safe <code>20</code> to <code>80 %</code> light levels, slow fades (<code>5</code> to <code>120 s</code>), and plain soft light so people keep their colour.</li>
+<li><strong>Keep a shadow safety hardening</strong>: <em>Keep a shadow</em> caps its closing ring, hot tint, torch, and wall blend below pure white across every phase, and adds WCAG flash-rate, 12-person pose cap, and all-scene <code>room_stage</code> border tests.</li>
+<li><strong>Optional depth picture and room photo in the Complete Game Kit</strong>: export a 16-bit greyscale <code>depth.png</code> (with <code>depth_size</code> in <code>stage.json</code>) and, only after an extra confirmation each time, <code>room.jpg</code>. Both start unticked.</li>
+<li><strong><a class="term" data-term="the-room-comes-apart" href="../../design/room-effects.html#the-room-comes-apart">The room comes apart</a></strong>: wired the <em>Big moment now</em> / <kbd>E</kbd> trigger to break the room apart immediately and return every point to the pixel, added <code>LandingGuard</code> border/white-cap/3 Hz flash protection on every live frame, exposed the post-scan reveal entrypoint, and surfaced the moved-projector warning beside the settings.</li>
+<li><strong>Your things go for a walk cut-outs (developer groundwork, not yet in the app)</strong>: <code>ThingsWalk</code> in <code>lumap-vision</code> adds inset/feathered colour-photo polygon <a class="term" data-term="cut-out" href="../../design/masks-and-pins.html">cut-outs</a> from <code>find::Suggestion</code> outlines, <code>may_walk</code> override rules, nearest-ledge walking, alternating home swaps, and red-square mutual-exclusion tests.
+<a class="term" data-term="room-effect" href="../../design/room-effects.html">Room effects</a></li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="0-16.html">What's new in lumap 0.16</a><span>A unified dark Studio refresh across every workspace, hardened phone remote controls, and automatic phone reachability diagnostics.</span></li>
+            <li><a href="0-15.html">What's new in lumap 0.15</a><span>Five new room games, any number of controllers, and cameras that recover by themselves.</span></li>
+            <li><a href="0-14.html">What's new in lumap 0.14</a><span>Sony controllers by themselves, an ambient scene that stays on its shapes, and music from any app.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="../troubleshooting.html"><span>Previous</span>Troubleshooting</a>
+            <a class="next" rel="next" href="0-16.html"><span>Next</span>What's new in lumap 0.16</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-17.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.17&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-17.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../../index.html">Product home</a><a href="../../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../../app.js"></script>
+  <script type="module" src="../../../docs.js"></script>
+  <script type="module" src="../../../search.js"></script>
+  <script type="module" src="../../../terms.js"></script>
+</body>
+</html>

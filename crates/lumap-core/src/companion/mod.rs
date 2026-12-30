@@ -8,6 +8,7 @@
 
 pub mod ambient;
 pub mod attention;
+pub mod dev_kit;
 pub mod manners;
 pub mod memory;
 pub mod mood;
@@ -34,8 +35,10 @@ pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
 pub use rights::{
     cents_rounded_up, command_right, command_right_with, companion_command_right,
-    local_intent_changes_room, local_intent_right, may_say_yes, spend_right, CompanionAsker,
-    CompanionRight, GuestCooldown, RightContext, COST_ASK_ABOVE_CENTS, GUEST_CHANGE_COOLDOWN_SECS,
+    local_intent_changes_room, local_intent_guest_answer_only, local_intent_right, may_say_yes,
+    spend_right, CompanionAsker, CompanionRight, GuestCooldown, GuestQuestionLimiter, RightContext,
+    COST_ASK_ABOVE_CENTS, GUEST_CHANGE_COOLDOWN_SECS, GUEST_QUESTIONS_PER_LINK_PER_MIN,
+    GUEST_QUESTIONS_PER_PHONE_PER_MIN,
 };
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
@@ -303,6 +306,15 @@ pub struct CompanionConfig {
     /// and nothing changes while a show has the room.
     #[serde(default = "default_true_flag")]
     pub allow_ambient_edits: bool,
+    /// Allow the companion to create new wall pieces, cues, or notes (always asks first).
+    #[serde(default)]
+    pub allow_make_things: bool,
+    /// Allow the companion to answer guests in the room (never lets guests change room settings).
+    #[serde(default)]
+    pub allow_speak_to_guests: bool,
+    /// Persisted *Go away* / *Turn companion off* state so staying hidden survives a restart.
+    #[serde(default)]
+    pub hidden_until_called: bool,
     /// Optional local microphone wake-word & speech-to-text forwarding settings.
     #[serde(default)]
     pub mic: CompanionMicConfig,
@@ -375,6 +387,9 @@ impl Default for CompanionConfig {
             allow_camera_view: false,
             allow_ai_vision_override: true,
             allow_ambient_edits: true,
+            allow_make_things: false,
+            allow_speak_to_guests: false,
+            hidden_until_called: false,
             mic: CompanionMicConfig::default(),
         }
     }

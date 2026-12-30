@@ -417,11 +417,17 @@ fn serve(
     pending: &Pending,
     tx: &Sender<SpeechOutput>,
 ) {
+    let doing = lumap_core::flight::thread("voice helper", "waiting for speech");
     let mut helper: Option<Box<dyn LineHelper>> = None;
     let mut rest_until: Option<Instant> = None;
     let mut told = false;
     while let Some(work) = next_work(link, base, rest_until, helper.is_none()) {
+        doing.now(match work {
+            Work::Speak(_) => "speaking a line",
+            Work::Warm => "warming speech helper",
+        });
         let mut result = run(&work, start, &mut helper, link);
+        doing.now("waiting for speech");
         let ended = {
             let mut shared = link.lock();
             shared.busy_since = None;

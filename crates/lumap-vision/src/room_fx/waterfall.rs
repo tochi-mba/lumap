@@ -46,6 +46,27 @@ const PARTS: f32 = 15.0;
 const BEATS: usize = 6;
 /// No cell.
 const NONE: u32 = u32::MAX;
+/// Minimum seconds between two trigger bursts on the same lamp (<= 2.22/s, under D7 3 Hz).
+const MIN_TRIGGER_GAP: f32 = 0.45;
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
 
 /// Where a droplet came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,26 +150,59 @@ pub struct Waterfall {
     /// Seconds since the last beats, and how big each was.
     beats: [(f32, f32); BEATS],
     beat_was: f32,
+    beat_cooldown: f32,
+    audio_level: f32,
+    lamp_glow: [f32; MAX_LAMPS],
     moments: BigMoments,
     pulls: Pulls,
+    trigger_cooldown: [f32; MAX_LAMPS],
     touched: u32,
     glow: Afterglow,
     bloom: Bloom,
 }
 
-/// The ledges water stands on: `(left, right, height)` of the scan's level rails, or a few
-/// steps across the wall when there are none.
+/// True when `(x, y)` sits deep inside a solid unreached patch rather than on a real ledge.
+fn deep_unreached(fields: &RoomFields, x: f32, y: f32, pad: f32) -> bool {
+    if fields.unreached_mask.data.is_empty() {
+        return false;
+    }
+    let h = fields.height.max(1) as f32 - 1.0;
+    fields.unreached_mask.sample(x, y) > 0.5
+        && fields.unreached_mask.sample(x, (y - pad).max(0.0)) > 0.5
+        && fields.unreached_mask.sample(x, (y + pad).min(h)) > 0.5
+}
+
+/// The ledges water stands on: `(left, right, height)` of the scan's level rails (merged and
+/// ranked so broken segments form clean pools, skipping unreached interiors), or a few steps
+/// across the wall when there are none.
 fn steps_of(fields: &RoomFields) -> Vec<(f32, f32, f32)> {
     let (w, h) = (fields.width as f32, fields.height as f32);
-    let level = fields.anchors.rails().filter(|r| r.is_level());
-    let mut out: Vec<_> = level
-        .map(|r| {
+    let unit = (h / 360.0).max(0.2);
+    let min_span = (12.0 * unit).max(3.0 * CELL_PX);
+    let mut ranked: Vec<_> = fields
+        .anchors
+        .rails()
+        .filter(|r| r.is_level())
+        .filter_map(|r| {
             let (x0, x1) = (r.a[0].min(r.b[0]), r.a[0].max(r.b[0]));
-            (x0, x1, f32::midpoint(r.a[1], r.b[1]))
+            let y = f32::midpoint(r.a[1], r.b[1]);
+            let span = x1 - x0;
+            (span >= min_span && !deep_unreached(fields, f32::midpoint(x0, x1), y, 3.0 * unit))
+                .then_some((x0, x1, y, r.score.max(0.1) * span))
         })
-        .filter(|(x0, x1, _)| x1 - x0 >= 3.0 * CELL_PX)
-        .take(MAX_POOLS - 1)
         .collect();
+    ranked.sort_by(|a, b| b.3.total_cmp(&a.3));
+    let mut out: Vec<(f32, f32, f32)> = Vec::new();
+    for (x0, x1, y, _) in ranked {
+        if let Some(m) = out.iter_mut().find(|m| {
+            (m.2 - y).abs() <= 4.0 * unit && x0 <= m.1 + 8.0 * unit && x1 >= m.0 - 8.0 * unit
+        }) {
+            let (lw, rw) = ((m.1 - m.0).max(1.0), (x1 - x0).max(1.0));
+            (m.0, m.1, m.2) = (m.0.min(x0), m.1.max(x1), (m.2 * lw + y * rw) / (lw + rw));
+        } else if out.len() < MAX_POOLS - 1 {
+            out.push((x0, x1, y));
+        }
+    }
     if out.is_empty() {
         out = [
             (0.16, 0.60, 0.24),
@@ -234,8 +288,12 @@ impl Waterfall {
             fountain_owed: [0.0; MAX_LAMPS],
             beats: [(f32::INFINITY, 0.0); BEATS],
             beat_was: 0.0,
+            beat_cooldown: 0.0,
+            audio_level: 0.0,
+            lamp_glow: [0.0; MAX_LAMPS],
             moments: BigMoments::new(seed, FLOOD_EVERY.0, FLOOD_EVERY.1),
             pulls: Pulls::default(),
+            trigger_cooldown: [0.0; MAX_LAMPS],
             touched: 0,
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
@@ -261,11 +319,24 @@ impl Waterfall {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        let smooth = (3.0 * dt).min(1.0);
+        self.audio_level += (share(drive.audio) - self.audio_level) * smooth;
+        self.beat_cooldown = (self.beat_cooldown - dt).max(0.0);
+        for (i, glow) in self.lamp_glow.iter_mut().enumerate() {
+            let target = drive
+                .lamps
+                .iter()
+                .filter(|l| usize::from(l.number) % MAX_LAMPS == i)
+                .map(|l| share(l.trigger))
+                .fold(0.0, f32::max);
+            *glow += (target - *glow) * smooth;
+        }
         self.glow.fade(dt, 0.5);
         for (since, _) in &mut self.beats {
             *since += dt;
         }
-        if drive.hit() > 0.6 && self.beat_was <= 0.6 {
+        if drive.hit() > 0.6 && self.beat_was <= 0.6 && self.beat_cooldown <= 0.0 {
+            self.beat_cooldown = MIN_TRIGGER_GAP;
             self.beats.rotate_right(1);
             self.beats[0] = (0.0, 0.35 + 0.65 * share(drive.beat));
         }
@@ -287,7 +358,7 @@ impl Waterfall {
         let mut pool = self.pools[k];
         let (u, t) = (self.unit, self.time);
         let flood = self.flood(pool.y);
-        let more = 0.10 * drive.strength() + 0.14 * share(drive.audio);
+        let more = 0.10 * drive.strength() + 0.14 * self.audio_level;
         // The wall's own supply is thinner than what the ledges gather.
         let least = if pool.unseen { 0.66 } else { 0.60 } - more;
         let full = 0.45 + 0.3 * drive.strength() + 0.25 * flood;
@@ -337,7 +408,7 @@ impl Waterfall {
             let lit = [0.55, 0.8, 1.0, 0.2 + 0.2 * flood];
             light_edges_near(
                 &mut self.glow,
-                drive.fields,
+                &super::fx_kit::RoomEdges::new(drive.fields),
                 [at, pool.y],
                 lit,
                 (16.0 + 22.0 * flood) * u,
@@ -399,7 +470,7 @@ impl Waterfall {
 
     /// A little fine rain, so the air is never empty.
     fn rain(&mut self, drive: &Drive<'_>, dt: f32) {
-        let rate = 34.0 * (0.3 + 0.7 * drive.strength()) * (1.0 + share(drive.audio));
+        let rate = 34.0 * (0.3 + 0.7 * drive.strength()) * (1.0 + self.audio_level);
         self.rain_owed = (self.rain_owed + rate * dt).min(32.0);
         while self.rain_owed >= 1.0 {
             self.rain_owed -= 1.0;
@@ -418,12 +489,17 @@ impl Waterfall {
     /// a burst when it is. Narrow, wide, or two jets, by the lamp's number.
     fn fountains(&mut self, drive: &Drive<'_>, dt: f32) {
         let pulled = self.pulls.step(&drive.lamps);
+        for c in &mut self.trigger_cooldown {
+            *c = (*c - dt).max(0.0);
+        }
         self.fountain_owed[drive.lamps.len()..].fill(0.0);
         let each = (3.0 / drive.lamps.len().max(1) as f32).min(1.0);
         for (i, lamp) in drive.lamps.iter().enumerate() {
+            let n = usize::from(lamp.number) % MAX_LAMPS;
             let push = share(lamp.trigger);
             self.fountain_owed[i] += (22.0 + 240.0 * push) * each * dt;
-            if pulled[i] {
+            if pulled[i] && self.trigger_cooldown[n] <= 0.0 {
+                self.trigger_cooldown[n] = MIN_TRIGGER_GAP;
                 self.fountain_owed[i] += 130.0 * each;
                 self.touched |= bit(lamp);
             }
@@ -525,6 +601,8 @@ impl Waterfall {
         self.draw_drops(out, rgb, alpha);
         self.draw_lamps(out, alpha, drive);
         self.bloom.finish(out, 0.9);
+        super::fx_kit::clip_unreached(out, drive.fields, false);
+        cap_out_rgb(out);
     }
 
     /// The sheet that falls from `pool`, column by column.
@@ -568,11 +646,12 @@ impl Waterfall {
             } else {
                 f32::from(u8::from(c.into != NONE))
             };
-            self.draw_column(out, x, (top, foot), foams, &lit, &bend);
+            self.draw_column(out, x, (top, foot), foams, &lit, &bend, drive.fields);
         }
     }
 
     /// One column of a sheet, from pixel row `top` to `foot`.
+    #[allow(clippy::too_many_arguments)]
     fn draw_column(
         &self,
         out: &mut Rgba,
@@ -581,6 +660,7 @@ impl Waterfall {
         foams: f32,
         lit: &Lit<'_>,
         bend: &Bend,
+        fields: &RoomFields,
     ) {
         let (u, t) = (self.unit, self.time);
         let at = x as f32 + 0.5;
@@ -593,10 +673,22 @@ impl Waterfall {
             self.grain.line(k as i64 + 91),
             self.grain.line(k as i64 + 92),
         );
+        let use_relief = !fields.relief.data.is_empty()
+            && fields.relief_grad.data.len() == fields.width as usize * fields.height as usize;
         for y in top..foot {
             let fall = self.falls[y - top];
             let (mut flow, mut tone, mut dyed) = straight;
             let mut rim = 0.0;
+            if use_relief {
+                let fy = y as f32 + 0.5;
+                let r = fields.relief.sample(at, fy);
+                if r > 0.08 {
+                    let dh = fields.downhill([at, fy]);
+                    (flow, tone, dyed) = self.flow_at(lit.pool, at - dh[0] * r * 14.0 * u);
+                    flow *= 1.0 - share((r - 0.35) / 0.25);
+                    rim += dh[0].abs() * r;
+                }
+            }
             if bend.any() {
                 let Some(warped) = bend.at(at, y as f32 + 0.5, u) else {
                     continue;
@@ -725,16 +817,17 @@ impl Waterfall {
     /// The light a lamp gives the wet wall round it.
     fn draw_lamps(&self, out: &mut Rgba, alpha: f32, drive: &Drive<'_>) {
         for lamp in drive.lamps.iter() {
+            let n = usize::from(lamp.number) % MAX_LAMPS;
             let tone = lamp_tone(lamp);
-            let held = share(lamp.trigger);
+            let held = self.lamp_glow[n];
             let [r, g, b] = tone;
-            let lit = [r, g, b, alpha * (0.5 + 0.4 * held)];
+            let lit = [r, g, b, alpha * (0.45 + 0.25 * held)];
             let (reach, fall) = (80.0 * self.unit, 32.0 * self.unit);
             light_edges_near(out, drive.fields, lamp.pos, lit, reach, fall);
-            let reach = f64::from((30.0 + 16.0 * held) * self.unit);
+            let reach = f64::from((30.0 + 14.0 * held) * self.unit);
             light::radial_add(out, vec(lamp.pos), reach, |d, _| {
                 let k = light::glow(d, reach * 0.45) * (1.0 - (d / reach) as f32);
-                light::tint(tone, alpha * (0.22 + 0.3 * held) * k, 0.0)
+                light::tint(tone, alpha * (0.20 + 0.22 * held) * k, 0.0)
             });
         }
     }
@@ -843,39 +936,38 @@ impl Bend {
 
     /// The water at `(x, y)`; `None` where a lamp keeps the wall dry.
     fn at(&self, x: f32, y: f32, unit: f32) -> Option<Warped> {
-        let mut out = Warped {
-            x,
-            rim: 0.0,
-            tone: [1.0; 3],
-            dye: 0.0,
-        };
+        let (mut wx, mut rim, mut tone, mut dye_sum) = (x, 0.0_f32, [1.0_f32; 3], 0.0_f32);
         for s in &self.list[..self.len] {
             let (dx, dy) = (x - s.at[0], y - s.at[1]);
             // The lee side is drawn out: water takes a while to close again.
             let along = if dy > 0.0 { dy * 0.36 } else { dy };
-            let far = dx * dx + along * along;
-            let r2 = s.r * s.r;
+            let (far, r2) = (dx * dx + along * along, s.r * s.r);
             if far < r2 {
                 return None;
             }
             // The streamlines of water going round a round post.
-            out.x -= dx * r2 / far;
+            wx -= dx * r2 / far;
             let off = far.sqrt() - s.r;
             let piles = share(1.0 - dy / (2.2 * s.r));
-            out.rim += (-off / (2.4 * unit)).exp() * piles;
+            rim += (-off / (2.4 * unit)).exp() * piles;
             let wide = 1.5 * s.r + 0.16 * dy.max(0.0);
-            let down = if dy > 0.0 {
-                (-dy / (260.0 * unit)).exp()
+            let k = if dy > 0.0 {
+                -dy / (260.0 * unit)
             } else {
-                (dy / (0.8 * s.r)).exp()
+                dy / (0.8 * s.r)
             };
-            let dye = (-(dx / wide).powi(2)).exp() * down;
+            let dye = (-(dx / wide).powi(2)).exp() * k.exp();
             if dye > 0.01 {
-                out.tone = mix(out.tone, s.tone, dye / (out.dye + dye));
-                out.dye = (out.dye + dye).min(1.0);
+                tone = mix(tone, s.tone, dye / (dye_sum + dye));
+                dye_sum = (dye_sum + dye).min(1.0);
             }
         }
-        Some(out)
+        Some(Warped {
+            x: wx,
+            rim,
+            tone,
+            dye: dye_sum,
+        })
     }
 }
 

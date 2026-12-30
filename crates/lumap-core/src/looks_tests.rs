@@ -40,6 +40,8 @@ fn the_party_looks_place_generators_that_move_with_the_music() {
     assert_eq!(
         dancing,
         vec![
+            "Under the wallpaper",
+            "The sleeping door",
             "Edge chase",
             "Neon outline",
             "Scanner",
@@ -54,6 +56,13 @@ fn the_party_looks_place_generators_that_move_with_the_music() {
             "Laser lissajous",
             "Mirror ball spots",
             "The door is a loudspeaker",
+            "Sing to the door",
+            "Flame organ",
+            "Winter window",
+            "Christmas tree",
+            "Christmas fireside",
+            "The tree that knows the date",
+            "Theatre curtain",
             "Plasma"
         ]
     );

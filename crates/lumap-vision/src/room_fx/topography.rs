@@ -53,6 +53,31 @@ const HEAVE_EVERY: (f32, f32) = (10.0, 18.0);
 const GREAT_CLIMB: f32 = 2.6;
 const BEAT_CLIMB: f32 = 0.95;
 const MOST_PULSES: usize = 10;
+/// Minimum seconds between two trigger pulses (<= 2.22/s, under D7 3 Hz).
+const MIN_TRIGGER_GAP: f32 = 0.45;
+/// Smoothing time constant for audio-driven contour width and glint, in seconds.
+const AUDIO_TAU: f32 = 0.18;
+/// Maximum white mix pushed into contour lines so highlights stay tinted.
+const MAX_WHITE: f32 = 0.55;
+/// Hard ceiling on output RGB channel (0..=255) so bright peaks never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
 
 /// What a [`Topography`]'s ground was made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +133,9 @@ pub struct Topography {
     ears: Ears,
     moments: BigMoments,
     bloom: Bloom,
+    trigger_cooldown: [f32; MAX_LAMPS],
+    any_cooldown: f32,
+    audio_env: f32,
     strikes: u32,
 }
 
@@ -179,6 +207,9 @@ impl Topography {
             ears: Ears::default(),
             moments: BigMoments::new(u64::from(seed) + 0x70, HEAVE_EVERY.0, HEAVE_EVERY.1),
             bloom: Bloom::default(),
+            trigger_cooldown: [0.0; MAX_LAMPS],
+            any_cooldown: 0.0,
+            audio_env: 0.0,
             strikes: 0,
         }
     }
@@ -226,6 +257,12 @@ impl Topography {
     /// Moves the hills and the pulses on by `dt` seconds.
     fn step(&mut self, drive: &Drive<'_>, dt: f32) {
         let heard = self.ears.step(drive, dt);
+        self.any_cooldown = (self.any_cooldown - dt).max(0.0);
+        for c in &mut self.trigger_cooldown {
+            *c = (*c - dt).max(0.0);
+        }
+        let follow = 1.0 - (-dt / AUDIO_TAU).exp();
+        self.audio_env += (unit(drive.audio) - self.audio_env) * follow;
         for p in &mut self.pulses {
             p.age += dt;
         }
@@ -237,7 +274,12 @@ impl Topography {
             strength: 1.0,
             rgb: None,
         };
-        if self.moments.step(dt, drive.hit()) || (heard.any && heard.pulled == 0) {
+        let moment = self.moments.step(dt, drive.hit());
+        let trigger_all = heard.any && heard.pulled == 0 && self.any_cooldown <= 0.0;
+        if trigger_all {
+            self.any_cooldown = MIN_TRIGGER_GAP;
+        }
+        if moment || trigger_all {
             self.send(up);
         } else if heard.beat {
             self.send(Pulse {
@@ -261,7 +303,8 @@ impl Topography {
                 *rgb = tone;
                 let want = 1.0 + 0.45 * unit(lamp.trigger.max(lamp.held));
                 *high += (want - *high) * ease;
-                if heard.from(lamp.number) {
+                if heard.from(lamp.number) && self.trigger_cooldown[i] <= 0.0 {
+                    self.trigger_cooldown[i] = MIN_TRIGGER_GAP;
                     self.strikes |= bit(lamp.number);
                     self.send(Pulse {
                         from: Some(lamp.pos),
@@ -399,7 +442,7 @@ impl Topography {
             ],
             people: drive.people_at(w, h),
             strength: drive.strength(),
-            audio: unit(drive.audio),
+            audio: self.audio_env,
             blur: fields.blur_px.data.len() == w as usize * h as usize,
         };
         let wide = HALF_WIDTH + 0.5 * sky.audio;
@@ -450,7 +493,9 @@ impl Topography {
             }
         }
         self.bloom.finish(out, 1.3);
+        cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 
     /// The light of a line at pixel `i`, which it covers by `cover`.
@@ -491,7 +536,11 @@ impl Topography {
             bright = bright.max(1.0);
             white += 0.35;
         }
-        light::tint(rgb, sky.strength * unit(bright) * cover * shore, white)
+        light::tint(
+            rgb,
+            sky.strength * unit(bright) * cover * shore,
+            white.min(MAX_WHITE),
+        )
     }
 
     /// How strongly `pulse` lights ground `high` up at `p`: full at its front, a wake behind.

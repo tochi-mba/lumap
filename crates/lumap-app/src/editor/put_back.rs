@@ -142,8 +142,70 @@ impl PutBack {
     }
 }
 
+/// Names the moved object(s) in the room's words, adding a side when guard spots tell where
+/// they sit in the projector's picture.
+fn moved_object_sentence(faces: &[String], spots: &[GuardSpot], proj_w: u32) -> String {
+    if faces.is_empty() {
+        return "Something in the room has moved; the projector has not. Nothing needs putting \
+                back."
+            .into();
+    }
+    let described: Vec<String> = faces
+        .iter()
+        .map(|face| {
+            let low = face.to_ascii_lowercase();
+            let has_side = low.contains("left")
+                || low.contains("right")
+                || low.contains("middle")
+                || low.contains("center")
+                || low.contains("centre");
+            let side = if has_side || proj_w == 0 {
+                ""
+            } else {
+                let mut sum = 0.0;
+                let mut n = 0usize;
+                for s in spots {
+                    if s.face_id.as_deref() == Some(face.as_str()) {
+                        sum += s.proj.x / f64::from(proj_w);
+                        n += 1;
+                    }
+                }
+                if n == 0 {
+                    ""
+                } else {
+                    let mean_x = sum / n as f64;
+                    if mean_x < 0.38 {
+                        " on the left"
+                    } else if mean_x > 0.62 {
+                        " on the right"
+                    } else {
+                        " in the middle"
+                    }
+                }
+            };
+            format!("{face}{side}")
+        })
+        .collect();
+    if described.len() == 1 {
+        let name = &described[0];
+        if name.to_ascii_lowercase().starts_with("the ") {
+            format!("{name} has moved; the projector has not. Nothing needs putting back.")
+        } else {
+            format!("The {name} has moved; the projector has not. Nothing needs putting back.")
+        }
+    } else {
+        let joined = described.join(", ");
+        format!("These have moved ({joined}); the projector has not. Nothing needs putting back.")
+    }
+}
+
 /// What the check found, in words, and whether the picture moved.
-fn sentence(projector: &str, report: &follow::BumpedRealignReport) -> String {
+fn sentence(
+    projector: &str,
+    report: &follow::BumpedRealignReport,
+    spots: &[GuardSpot],
+    proj_w: u32,
+) -> String {
     match &report.verdict {
         RealignVerdict::Repaired(r) if r.subject == MovedSubject::Camera => format!(
             "The camera was moved, not {projector}: lumap carried the scan to where the camera \
@@ -158,18 +220,16 @@ fn sentence(projector: &str, report: &follow::BumpedRealignReport) -> String {
         RealignVerdict::Unchanged(_) => {
             format!("{projector} has not moved: nothing changed.")
         }
-        RealignVerdict::ObjectMoved(r) => {
-            let faces = match &r.subject {
-                MovedSubject::Object { faces } => faces.join(", "),
-                _ => String::new(),
-            };
-            format!(
-                "Something in the room was moved ({faces}), not {projector}: nothing changed. \
-                 Fit it again, or scan again."
-            )
-        }
+        RealignVerdict::ObjectMoved(r) => match &r.subject {
+            MovedSubject::Object { faces } => moved_object_sentence(faces, spots, proj_w),
+            _ => moved_object_sentence(&[], spots, proj_w),
+        },
         RealignVerdict::ScanAgain { reason } => {
-            format!("Could not put {projector} back, so nothing changed. {reason}")
+            if reason.to_ascii_lowercase().contains("nothing was changed") {
+                reason.clone()
+            } else {
+                format!("Could not put {projector} back, so nothing changed. {reason}")
+            }
         }
     }
 }
@@ -535,13 +595,28 @@ impl LumapApp {
         let was_clean = !self.editor.dirty && self.editor.path.is_some();
         let report =
             follow::apply_put_back_reviving(&mut self.editor, &projector, &taken, solved, &revive);
-        let mut text = sentence(&projector, &report);
-        log::info!(
-            "put it back: {projector}: {} guard spots ({:?}): {:?}",
-            run.spots.len(),
-            run.from,
-            report.verdict
-        );
+        let mut text = sentence(&projector, &report, &run.spots, run.scan.corr.proj_w);
+        match &report.verdict {
+            RealignVerdict::Unchanged(r)
+            | RealignVerdict::Repaired(r)
+            | RealignVerdict::ObjectMoved(r) => {
+                log::info!(
+                    "put it back: {projector}: camera move {:.2} px (ECC {:.3}), {} guard spots ({:?}): {:?}",
+                    r.camera_shift_px,
+                    r.camera_score,
+                    run.spots.len(),
+                    run.from,
+                    report.verdict
+                );
+            }
+            RealignVerdict::ScanAgain { reason } => {
+                log::info!(
+                    "put it back: {projector}: {} guard spots ({:?}): scan again: {reason}",
+                    run.spots.len(),
+                    run.from,
+                );
+            }
+        }
         if let (Some(backup), Some(photo), Some(carried)) = (
             report.backup.as_ref(),
             report.photo,

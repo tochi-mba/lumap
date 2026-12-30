@@ -2,11 +2,15 @@
 //! sparklines. The readings come from [`crate::live_input::telemetry`]; the frame rate is the
 //! widget's own count of how often it is asked for a frame.
 
-use super::ctx::{Ctx, GAP, SECOND, SMALL};
+use super::ctx::{Ctx, GAP, LEAST, SECOND, SMALL};
 use super::layout::{Area, Arrangement};
+use super::motion::mark_of;
 use crate::live_input::telemetry::Reading;
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI};
+
+/// Seconds a changed gauge ring fades smoothly on the wall without a jump.
+const WALL_FADE: f64 = 1.0;
 
 /// Readings kept for each sparkline.
 pub const SAMPLES: usize = 30;
@@ -140,7 +144,11 @@ pub(crate) fn system_hud(c: &mut Ctx<'_, '_>) {
         let width = (band * 0.5).max(2.0) * s.min(1.5);
         c.canvas
             .arc(gx, gy, r, width, from, sweep, c.soft_ink(0.16));
-        let share = c.eased(("gauge", i), g.share.unwrap_or(0.0));
+        let share = c.motion.eased(
+            mark_of(&(2, ("gauge", i))),
+            g.share.unwrap_or(0.0),
+            WALL_FADE,
+        );
         if g.share.is_some() {
             let alpha = 0.95 - 0.15 * i as f32;
             let ink = c.accent_ink(alpha).glow(0.3, 6.0);
@@ -173,7 +181,14 @@ fn gauge_row(c: &mut Ctx<'_, '_>, i: usize, g: &Gauge, cell: Area) {
     let (top, line) = cell.split_down(if drawn { 0.62 } else { 1.0 }, 2.0);
     let (name, value) = top.split_across(0.42, 4.0);
     let ink = c.accent_ink(0.95);
-    c.line(g.name, name.at(0.0, 0.5), SMALL, name.w, 0.0, ink);
+    c.line(
+        g.name,
+        name.at(0.0, 0.5),
+        SMALL.max(LEAST),
+        name.w,
+        0.0,
+        ink,
+    );
     let ink = c.text_ink(0.96);
     c.value(("value", i), &g.words, value, SECOND * 1.3, 1.0, ink);
     if !drawn {
@@ -245,5 +260,85 @@ mod tests {
         assert_eq!((gpu.name, gpu.words.as_str()), ("GPU", "70%"));
         assert_eq!((disk.name, disk.words.as_str()), ("DISK", "5%"));
         assert!(HudHistory::steady(Reading::default(), None, 2).silent());
+    }
+
+    #[test]
+    fn empty_system_hud_draws_no_text_and_no_filled_panel() {
+        use super::super::{compose, render_widget_frame, Around, WidgetLive, WidgetTime};
+        use lumap_core::project::{WidgetConfig, WidgetKind};
+        let cfg = WidgetConfig::preset(WidgetKind::SystemHud);
+        let font = crate::banner::font();
+        let time = WidgetTime::sample();
+        let with_font = render_widget_frame(&cfg, 448, 288, &time, None, font.as_ref());
+        let shapes_only = render_widget_frame(&cfg, 448, 288, &time, None, None);
+        assert_eq!(
+            with_font.rgba, shapes_only.rgba,
+            "empty SystemHud must not invent text or fake readings"
+        );
+        let mid_alpha = shapes_only.rgba[((144 * 448 + 224) * 4 + 3) as usize];
+        assert_eq!(mid_alpha, 0, "interior of SystemHud rings must stay dark");
+
+        let live = WidgetLive {
+            hud: Some(HudHistory::steady(reading(42.0), Some(60.0), 4)),
+            ..WidgetLive::default()
+        };
+        let around = Around {
+            time: &time,
+            light: None,
+            font: font.as_ref(),
+            live: &live,
+        };
+        let mut motion = super::super::motion::Motion::default();
+        let scene = compose(&cfg, (448, 288), &around, &mut motion);
+        let floor = 288_f32 * 0.06 - 0.05;
+        for (text, size) in scene.text_sizes() {
+            assert!(
+                size >= floor,
+                "SystemHud drew {text:?} at {size:.2}px < {floor:.2}px"
+            );
+        }
+    }
+
+    #[test]
+    fn system_hud_arc_change_fades_over_one_second_and_then_rests() {
+        use super::super::{compose, peak_of, stage::Stage, Around, WidgetLive, WidgetTime};
+        use lumap_core::project::{WidgetConfig, WidgetKind};
+        use std::sync::Arc;
+        let cfg = WidgetConfig::preset(WidgetKind::SystemHud);
+        let font = crate::banner::font();
+        let mut stage = Stage::default();
+        let mut motion = super::super::motion::Motion::default();
+        let frame_at = |elapsed: f64,
+                        cpu: f32,
+                        stage: &mut Stage,
+                        motion: &mut super::super::motion::Motion| {
+            let time = WidgetTime {
+                elapsed,
+                ..WidgetTime::sample()
+            };
+            let live = WidgetLive {
+                hud: Some(HudHistory::steady(reading(cpu), Some(60.0), 4)),
+                ..WidgetLive::default()
+            };
+            let around = Around {
+                time: &time,
+                light: None,
+                font: font.as_ref(),
+                live: &live,
+            };
+            let scene = compose(&cfg, (448, 288), &around, motion);
+            stage.paint(scene, (448, 288), font.as_ref(), peak_of(&cfg), (0, 0))
+        };
+        let initial = frame_at(1.0, 20.0, &mut stage, &mut motion);
+        let still = frame_at(1.8, 20.0, &mut stage, &mut motion);
+        assert!(Arc::ptr_eq(&initial, &still), "idle HUD reuses frame");
+
+        let start = frame_at(2.0, 85.0, &mut stage, &mut motion);
+        let late = frame_at(2.7, 85.0, &mut stage, &mut motion);
+        let settled = frame_at(3.2, 85.0, &mut stage, &mut motion);
+        let rested = frame_at(5.0, 85.0, &mut stage, &mut motion);
+        assert!(!Arc::ptr_eq(&start, &late), "still fading at 0.7 s");
+        assert!(!Arc::ptr_eq(&late, &settled), "completes fade after 1.0 s");
+        assert!(Arc::ptr_eq(&settled, &rested), "rests after 1.0 s fade");
     }
 }

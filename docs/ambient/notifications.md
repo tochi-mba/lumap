@@ -47,8 +47,12 @@ what is up comes down.
 
 It is at the top of **Ambient**, in Perform under **Room ambient**, and on the phone. It ends by itself at 6:00 the
 next morning, or after twelve hours when lumap does not know the time, and stays on through a restart. Use it when you
-have set Windows not to disturb you, because lumap cannot see that. A rule or a controller can turn it on, but only a person can turn it
-off. Words you type on the phone still go up, and so do safety alerts.
+have set Windows not to disturb you, because lumap cannot see that. A rule, a controller, or a
+one-tap phone link can turn it on, but only this computer or a paired *Full* or *Room* phone can
+turn it off. A one-tap link or program that tries to end it is refused with "Ask at the computer
+to end this." (or told that a program cannot end it). Words you type on a paired phone still go
+up, and so do safety alerts; a message sent by a program or an unpaired link with `written: true`
+is treated like any other program notification and shows only its app's name.
 
 ## What you missed
 
@@ -81,15 +85,16 @@ flashes twice, and then glows and breathes for as long as the banner takes to ru
 ## Safety alerts and private notifications
 
 With **Focus / Do Not Disturb** on, a notification stays off the wall and becomes a small dot in the corner. With
-*Keep personal messages here* on in the phone remote, it goes to your phone instead. Only a safety alert still
-reaches the wall.
+*Keep personal messages here* on in the phone remote, whole messages and codes go only to a paired
+*Full* or *Room* phone (an unpaired link receives a redacted notice instead). Only a safety alert
+still reaches the wall.
 
 lumap knows a safety alert by who sent it, never by what it says. A message with the word "urgent" or "fire" in it is
 still private. To list your smoke alarm or doorbell:
 
 1. Find the **Focus / Do Not Disturb** card under **Room behaviors**. You do not have to turn it on.
-2. In *Safety alert sources*, type the names they send under, with commas between them, for example
-   `Smoke alarm, Doorbell`.
+2. Under *Safety alert sources*, tick any name lumap has already heard, or type names separated
+   by commas, for example `Smoke alarm, Doorbell`. Nothing is ticked by itself.
 
 Nothing is on the list at first, so nothing breaks through. The list belongs to this computer, for every
 show, and is never in a show you send. A show saved by an older lumap may hold a list: lumap asks once, and none of its

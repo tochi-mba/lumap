@@ -62,12 +62,36 @@ pub enum CardHelp {
     ShowMaker,
     /// Ambient: Automations.
     Automations,
+    /// Perform / Home: Party now.
+    #[allow(
+        dead_code,
+        reason = "registered for newcomer-reaches-first-light card help link"
+    )]
+    PartyNow,
+    /// Perform: Song strip on Beat & energy.
+    #[allow(
+        dead_code,
+        reason = "registered for newcomer-reaches-first-light card help link"
+    )]
+    SongStrip,
+    /// Design: Fit all to scan.
+    #[allow(
+        dead_code,
+        reason = "registered for newcomer-reaches-first-light card help link"
+    )]
+    FitAllToScan,
+    /// Interactive / Rig: Try your hands.
+    #[allow(
+        dead_code,
+        reason = "registered for newcomer-reaches-first-light card help link"
+    )]
+    TryYourHands,
 }
 
 impl CardHelp {
     /// Every card help topic.
     #[cfg(test)]
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::EdgeBlending,
         Self::ScanTheRoom,
         Self::CameraCard,
@@ -77,6 +101,10 @@ impl CardHelp {
         Self::PhoneRemote,
         Self::ShowMaker,
         Self::Automations,
+        Self::PartyNow,
+        Self::SongStrip,
+        Self::FitAllToScan,
+        Self::TryYourHands,
     ];
 
     /// Corresponding term key in `docs/terms.json`.
@@ -92,6 +120,10 @@ impl CardHelp {
             Self::PhoneRemote => "phone remote",
             Self::ShowMaker => "show maker",
             Self::Automations => "automation",
+            Self::PartyNow => "Party now",
+            Self::SongStrip => "song strip",
+            Self::FitAllToScan => "Fit all to scan",
+            Self::TryYourHands => "Try your hands",
         }
     }
 
@@ -108,6 +140,10 @@ impl CardHelp {
             Self::PhoneRemote => "Phone remote",
             Self::ShowMaker => "The show maker",
             Self::Automations => "Automations",
+            Self::PartyNow => "Party now",
+            Self::SongStrip => "Song strip",
+            Self::FitAllToScan => "Fit all to scan",
+            Self::TryYourHands => "Try your hands",
         }
     }
 }
@@ -129,6 +165,272 @@ pub fn workspace_target(ws: Workspace) -> &'static str {
 #[must_use]
 pub fn card_target(card: CardHelp) -> &'static str {
     goes_to(card.term_name()).unwrap_or(DOCUMENTATION_TARGET)
+}
+
+/// Maps common on-screen error phrases to anchors in `docs/reference/troubleshooting.md`.
+///
+/// Checked against real headings in `docs/reference/troubleshooting.md` by unit tests and
+/// `cargo xtask check-docs`.
+pub(crate) const ERROR_TOPICS: &[(&str, &str)] = &[
+    (
+        "no picture",
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show",
+    ),
+    (
+        "cannot be shown",
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show",
+    ),
+    (
+        "video behind",
+        "reference/troubleshooting.md#a-video-will-not-play",
+    ),
+    (
+        "video will not play",
+        "reference/troubleshooting.md#a-video-will-not-play",
+    ),
+    (
+        "ffmpeg",
+        "reference/troubleshooting.md#a-video-will-not-play",
+    ),
+    ("no sound", "reference/troubleshooting.md#no-sound"),
+    ("ffplay", "reference/troubleshooting.md#no-sound"),
+    ("speakers", "reference/troubleshooting.md#no-sound"),
+    (
+        "computer is busy",
+        "reference/troubleshooting.md#the-show-stutters",
+    ),
+    (
+        "is slow here",
+        "reference/troubleshooting.md#the-show-stutters",
+    ),
+    (
+        "no graphics card",
+        "reference/troubleshooting.md#the-show-stutters",
+    ),
+    (
+        "camera moved",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "moved since the scan",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "moved since its scan",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "stands in the light",
+        "reference/troubleshooting.md#a-projector-was-bumped",
+    ),
+    (
+        "no display",
+        "reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected",
+    ),
+    (
+        "disconnected",
+        "reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected",
+    ),
+    (
+        "blackout is on",
+        "reference/troubleshooting.md#nothing-on-the-wall",
+    ),
+    (
+        "master is at 0",
+        "reference/troubleshooting.md#nothing-on-the-wall",
+    ),
+    (
+        "missing on the disk",
+        "reference/troubleshooting.md#media-moved",
+    ),
+    (
+        "lost its file",
+        "reference/troubleshooting.md#media-moved",
+    ),
+    (
+        "fix the camera first",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "runs off the",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "fills only",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "come closer",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "black bars",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "turned its own light down",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first",
+    ),
+    (
+        "daylight",
+        "reference/troubleshooting.md#the-scan-fails-in-daylight",
+    ),
+    (
+        "washed out",
+        "reference/troubleshooting.md#the-scan-fails-in-daylight",
+    ),
+    (
+        "camera did not start",
+        "reference/troubleshooting.md#starting-the-camera-never-ends",
+    ),
+    (
+        "camera is busy",
+        "reference/troubleshooting.md#starting-the-camera-never-ends",
+    ),
+    (
+        "camera trouble",
+        "reference/troubleshooting.md#starting-the-camera-never-ends",
+    ),
+    (
+        "did not say which cameras",
+        "reference/troubleshooting.md#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has",
+    ),
+    (
+        "camera is frozen",
+        "reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black",
+    ),
+    (
+        "stopped sending pictures",
+        "reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black",
+    ),
+    (
+        "standard stream",
+        "reference/troubleshooting.md#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect",
+    ),
+    (
+        "osc message refused",
+        "reference/troubleshooting.md#osc-messages-do-not-arrive",
+    ),
+    (
+        "osc is not listening",
+        "reference/troubleshooting.md#osc-messages-do-not-arrive",
+    ),
+    (
+        "osc port",
+        "reference/troubleshooting.md#osc-messages-do-not-arrive",
+    ),
+    (
+        "midi",
+        "reference/troubleshooting.md#a-midi-controller-is-not-listed-or-stops-answering",
+    ),
+    (
+        "voice is not working",
+        "reference/troubleshooting.md#ai-companion",
+    ),
+    (
+        "voice stopped answering",
+        "reference/troubleshooting.md#ai-companion",
+    ),
+    ("notification", "reference/troubleshooting.md#notifications"),
+    ("quiet hours", "reference/troubleshooting.md#quiet-hours"),
+    ("party now", "reference/troubleshooting.md#party"),
+    (
+        "light up my wall",
+        "reference/troubleshooting.md#light-up-my-wall",
+    ),
+    (
+        "safety copy",
+        "reference/troubleshooting.md#lumap-cannot-save-a-safety-copy-next-to-your-show",
+    ),
+    (
+        "not being kept",
+        "reference/troubleshooting.md#lumap-cannot-save-a-safety-copy-next-to-your-show",
+    ),
+    (
+        "file is in use",
+        "reference/troubleshooting.md#the-file-is-in-use-by-another-program-often-onedrive",
+    ),
+    (
+        "could not be opened",
+        "reference/troubleshooting.md#a-show-will-not-open-at-start-up",
+    ),
+    (
+        "update",
+        "reference/troubleshooting.md#an-update-will-not-install",
+    ),
+    (
+        "spout",
+        "reference/troubleshooting.md#a-spout-sender-is-not-found",
+    ),
+];
+
+/// Maps a visible error phrase to its troubleshooting anchor in `docs/reference/troubleshooting.md`,
+/// falling back to [`TROUBLESHOOTING_TARGET`].
+#[must_use]
+pub fn error_topic(text: &str) -> &'static str {
+    let lower = text.to_ascii_lowercase();
+    for (phrase, target) in ERROR_TOPICS {
+        if lower.contains(phrase) {
+            return target;
+        }
+    }
+    TROUBLESHOOTING_TARGET
+}
+
+/// Plain-English heading matching a troubleshooting `target` from [`error_topic`].
+#[must_use]
+pub fn error_heading(target: &str) -> &'static str {
+    match target {
+        "reference/troubleshooting.md#a-picture-or-film-does-not-show" => {
+            "A picture or film does not show"
+        }
+        "reference/troubleshooting.md#a-video-will-not-play" => "A video will not play",
+        "reference/troubleshooting.md#no-sound" => "No sound",
+        "reference/troubleshooting.md#the-show-stutters" => "The show stutters",
+        "reference/troubleshooting.md#a-projector-was-bumped" => "A projector was bumped",
+        "reference/troubleshooting.md#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected" => {
+            "The window opened on the wrong display, or the pill says DISCONNECTED"
+        }
+        "reference/troubleshooting.md#nothing-on-the-wall" => "Nothing on the wall",
+        "reference/troubleshooting.md#media-moved" => "Media moved",
+        "reference/troubleshooting.md#the-scan-stops-at-fix-the-camera-first" => {
+            "The scan stops at \"Fix the camera first\""
+        }
+        "reference/troubleshooting.md#the-scan-fails-in-daylight" => "The scan fails in daylight",
+        "reference/troubleshooting.md#starting-the-camera-never-ends" => {
+            "\"Starting the camera\" never ends"
+        }
+        "reference/troubleshooting.md#the-camera-card-says-the-computer-did-not-say-which-cameras-it-has" => {
+            "The camera card says \"The computer did not say which cameras it has\""
+        }
+        "reference/troubleshooting.md#a-phone-camera-stops-freezes-or-shows-black" => {
+            "A phone camera stops, freezes or shows black"
+        }
+        "reference/troubleshooting.md#a-wi-fi-camera-didnt-expose-a-standard-stream-or-fails-to-connect" => {
+            "A Wi-Fi camera didn't expose a standard stream or fails to connect"
+        }
+        "reference/troubleshooting.md#osc-messages-do-not-arrive" => "OSC messages do not arrive",
+        "reference/troubleshooting.md#a-midi-controller-is-not-listed-or-stops-answering" => {
+            "A MIDI controller is not listed or stops answering"
+        }
+        "reference/troubleshooting.md#ai-companion" => "AI Companion",
+        "reference/troubleshooting.md#notifications" => "Notifications",
+        "reference/troubleshooting.md#quiet-hours" => "Quiet hours",
+        "reference/troubleshooting.md#party" => "Party",
+        "reference/troubleshooting.md#light-up-my-wall" => "Light up my wall",
+        "reference/troubleshooting.md#lumap-cannot-save-a-safety-copy-next-to-your-show" => {
+            "lumap cannot save a safety copy next to your show"
+        }
+        "reference/troubleshooting.md#the-file-is-in-use-by-another-program-often-onedrive" => {
+            "The file is in use by another program (often OneDrive)"
+        }
+        "reference/troubleshooting.md#a-show-will-not-open-at-start-up" => {
+            "A show will not open at start-up"
+        }
+        "reference/troubleshooting.md#an-update-will-not-install" => "An update will not install",
+        "reference/troubleshooting.md#a-spout-sender-is-not-found" => "A Spout sender is not found",
+        _ => "Troubleshooting",
+    }
 }
 
 /// Maps a Go-Live check line to its troubleshooting entry in `docs/reference/troubleshooting.md`.
@@ -153,6 +455,8 @@ pub fn go_live_topic(check_text: &str) -> &'static str {
         "reference/troubleshooting.md#a-picture-or-film-does-not-show"
     } else if lower.contains("missing on the disk") {
         "reference/troubleshooting.md#media-moved"
+    } else if lower.contains("uncovered, guests will see it") {
+        "reference/troubleshooting.md#the-go-live-check"
     } else if lower.contains("osc is not listening") {
         "reference/troubleshooting.md#osc-messages-do-not-arrive"
     } else if lower.contains("midi") {
@@ -379,6 +683,25 @@ pub fn help_link_button(
     resp
 }
 
+/// Renders a projector-safe `"Why?"` button for an error message, opening its troubleshooting
+/// entry with accessible name `"Why? Opens: <heading>"`.
+pub fn why_link_button(
+    ui: &mut egui::Ui,
+    error_text: &str,
+    show_mode: bool,
+    outputs_open: bool,
+) -> egui::Response {
+    let target = error_topic(error_text);
+    let heading = error_heading(target);
+    let a11y = format!("Why? Opens: {heading}");
+    let resp = help_link_button(ui, "Why?", heading, target, show_mode, outputs_open);
+    resp.widget_info({
+        let a11y = a11y.clone();
+        move || egui::WidgetInfo::labeled(egui::Role::Button, !show_mode, a11y.clone())
+    });
+    resp
+}
+
 /// Renders a projector-safe external link button (disabled in `show_mode`, sheet+QR when
 /// projectors are open, browser link otherwise).
 pub fn external_url_button(
@@ -418,7 +741,7 @@ pub fn workspace_help_button(
         .on_disabled_hover_text(DISABLED_IN_SHOW_MODE);
     resp.widget_info({
         let a11y = a11y.clone();
-        move || egui::WidgetInfo::labeled(egui::accesskit::Role::Button, !show_mode, a11y.clone())
+        move || egui::WidgetInfo::labeled(egui::Role::Button, !show_mode, a11y.clone())
     });
     if resp.clicked() {
         open_target(ui.ctx(), ws.label(), target, show_mode, outputs_open);
@@ -566,390 +889,5 @@ fn paint_qr(ui: &mut egui::Ui, url: &str) {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::terms::split_target;
-    use serde::Deserialize;
-    use std::collections::BTreeSet;
-
-    #[derive(Deserialize)]
-    struct NavDoc {
-        sections: Vec<NavSection>,
-    }
-
-    #[derive(Deserialize)]
-    struct NavSection {
-        pages: Vec<NavPage>,
-    }
-
-    #[derive(Deserialize)]
-    struct NavPage {
-        file: String,
-    }
-
-    fn repo_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .unwrap()
-            .to_path_buf()
-    }
-
-    fn heading_slug(text: &str) -> String {
-        text.trim()
-            .to_lowercase()
-            .chars()
-            .filter_map(|c| match c {
-                ' ' => Some('-'),
-                '-' | '_' => Some(c),
-                c if c.is_alphanumeric() => Some(c),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn md_headings(md: &str) -> BTreeSet<String> {
-        let mut counts = std::collections::BTreeMap::<String, usize>::new();
-        let mut ids = BTreeSet::new();
-        let mut in_code = false;
-        for line in md.lines() {
-            let t = line.trim();
-            if t.starts_with("```") {
-                in_code = !in_code;
-                continue;
-            }
-            if in_code || !t.starts_with('#') {
-                continue;
-            }
-            let hashes = t.bytes().take_while(|&b| b == b'#').count();
-            if !(1..=6).contains(&hashes) {
-                continue;
-            }
-            let raw = t[hashes..].trim().trim_end_matches(" (Studio only)");
-            let base = heading_slug(raw);
-            let n = counts.entry(base.clone()).or_insert(0);
-            let id = if *n == 0 { base } else { format!("{base}-{n}") };
-            *n += 1;
-            ids.insert(id);
-        }
-        ids
-    }
-
-    fn assert_valid_target(root: &Path, nav_pages: &BTreeSet<String>, label: &str, target: &str) {
-        let (page, frag) = split_target(target);
-        assert!(
-            nav_pages.contains(page),
-            "{label}: target {target:?} page {page:?} missing from docs/nav.json"
-        );
-        let md_path = root.join("docs").join(page);
-        let md = std::fs::read_to_string(&md_path)
-            .unwrap_or_else(|e| panic!("{label}: cannot read {}: {e}", md_path.display()));
-        let html_rel = page.strip_suffix(".md").unwrap_or(page);
-        let html_path = root.join("site/docs").join(format!("{html_rel}.html"));
-        let html = std::fs::read_to_string(&html_path)
-            .unwrap_or_else(|e| panic!("{label}: cannot read {}: {e}", html_path.display()));
-        if let Some(heading) = frag {
-            let ids = md_headings(&md);
-            assert!(
-                ids.contains(heading),
-                "{label}: anchor #{heading} missing in {} (available: {ids:?})",
-                md_path.display()
-            );
-            assert!(
-                html.contains(&format!("id=\"{heading}\"")),
-                "{label}: id=\"{heading}\" missing in generated {}",
-                html_path.display()
-            );
-        }
-    }
-
-    #[test]
-    fn every_help_topic_and_term_resolves_to_valid_page_and_heading() {
-        let root = repo_root();
-        let nav_raw = std::fs::read_to_string(root.join("docs/nav.json")).unwrap();
-        let nav: NavDoc = serde_json::from_str(&nav_raw).unwrap();
-        let nav_pages: BTreeSet<String> = nav
-            .sections
-            .into_iter()
-            .flat_map(|s| s.pages.into_iter().map(|p| p.file))
-            .collect();
-
-        for term in lumap_core::terms::all() {
-            assert_valid_target(&root, &nav_pages, &term.name, &term.goes_to);
-        }
-        assert_valid_target(&root, &nav_pages, "Documentation", DOCUMENTATION_TARGET);
-        assert_valid_target(&root, &nav_pages, "First show", FIRST_SHOW_TARGET);
-        let guide = crate::editor::panels::first_light::GUIDE;
-        assert_valid_target(&root, &nav_pages, "Light up my wall", guide);
-        assert_valid_target(&root, &nav_pages, "Troubleshooting", TROUBLESHOOTING_TARGET);
-    }
-
-    #[test]
-    fn card_workspace_param_and_go_live_help_links_all_resolve_cleanly() {
-        let root = repo_root();
-        let nav_raw = std::fs::read_to_string(root.join("docs/nav.json")).unwrap();
-        let nav: NavDoc = serde_json::from_str(&nav_raw).unwrap();
-        let nav_pages: BTreeSet<String> = nav
-            .sections
-            .into_iter()
-            .flat_map(|s| s.pages.into_iter().map(|p| p.file))
-            .collect();
-
-        for ws in Workspace::ALL {
-            assert_valid_target(&root, &nav_pages, ws.label(), workspace_target(ws));
-        }
-        for card in CardHelp::ALL {
-            assert!(
-                goes_to(card.term_name()).is_some(),
-                "CardHelp::{card:?} must resolve from docs/terms.json"
-            );
-            assert_valid_target(&root, &nav_pages, card.title(), card_target(card));
-        }
-
-        for check in [
-            "No projectors yet",
-            "Every projector is off in show mode",
-            "P1 has no display yet",
-            "No surfaces yet",
-            "1 surface still shows a test pattern",
-            "Video needs ffmpeg, and lumap cannot find it",
-            "Not saved yet: lumap keeps a draft until you save",
-            "No cues: GO has nothing to fade to",
-            "The music has lost a file: song.mp3",
-            "The music needs ffplay beside ffmpeg, and lumap cannot find it",
-            "Not checked with the camera since the scan",
-            "Moved since the scan: P1 (12 px)",
-            "The camera moved since the scan",
-            "Projector position not checked since opening",
-            "Something stands in the light of P1",
-            "The show will not be recorded: camera off",
-            "Blackout is on: the wall stays dark until it is lifted",
-            "The master is at 0: nothing will be seen",
-            "Missing on the disk: clip.mp4",
-            "Cannot be shown: clip.mp4 (clip): it is not a film",
-            "An ambient sound has lost its file: rain.wav",
-            "OSC is not listening: port 9000",
-            "The MIDI port did not open: Launchpad",
-            "The laptop is on battery: plug it in before the show",
-            "Eco is on (dimmed controller)",
-            "Camera trouble: busy",
-            "The computer is busy (running at 14 fps)",
-        ] {
-            let target = go_live_topic(check);
-            assert_valid_target(&root, &nav_pages, check, target);
-        }
-
-        for addr in [
-            "/output/left/blend/width",
-            "/output/left/blend_gamma",
-            "/output/left/color/gamma",
-            "/output/left/color/contrast",
-            "/output/left/color/gain/r",
-            "/output/left/color/temperature",
-            "/surface/wall/opacity",
-            "/surface/wall/blend_mode",
-            "/surface/wall/crop/left",
-            "/surface/wall/fit",
-            "/surface/wall/focus/x",
-            "/show/master",
-            "/show/blackout",
-            "/music/crossfade",
-            "/ambient/sound_level",
-            "/ambient/level",
-            "/room/snow/intensity",
-            "/source/look/speed",
-        ] {
-            let Some((name, target)) = param_topic(addr) else {
-                panic!("missing param topic for {addr}");
-            };
-            assert!(!name.is_empty());
-            assert_valid_target(&root, &nav_pages, addr, target);
-        }
-    }
-
-    #[test]
-    fn local_docs_resolution_and_online_url_work() {
-        let dir = tempfile::tempdir().unwrap();
-        let rig = dir.path().join("rig");
-        std::fs::create_dir_all(&rig).unwrap();
-        let edge = rig.join("edge-blending.html");
-        std::fs::write(&edge, "<html></html>").unwrap();
-
-        assert_eq!(
-            resolve_local_in(dir.path(), "rig/edge-blending.md#overlap"),
-            Some((edge, Some("overlap".into())))
-        );
-        assert_eq!(resolve_local_in(dir.path(), "rig/missing.md"), None);
-        assert_eq!(
-            online_url("perform/control.md#midi-learn"),
-            "https://tochi-mba.github.io/lumap/docs/perform/control.html#midi-learn"
-        );
-    }
-
-    #[test]
-    fn projector_safe_help_disables_in_show_mode_and_opens_qr_sheet_when_projector_open() {
-        use egui_kittest::kittest::{NodeT, Queryable};
-        let mut applied = false;
-        let mut h = egui_kittest::Harness::new_ui(move |ui| {
-            if !applied {
-                crate::theme::apply(ui.ctx());
-                applied = true;
-            }
-            help_link_button(
-                ui,
-                "Open edge blending help",
-                "Edge blending",
-                card_target(CardHelp::EdgeBlending),
-                true,
-                true,
-            );
-            sheet(ui.ctx());
-        });
-        h.run_steps(2);
-        assert!(h
-            .get_by_label("Open edge blending help")
-            .accesskit_node()
-            .is_disabled());
-        assert!(!is_sheet_open(&h.ctx));
-        drop(h);
-
-        let mut applied2 = false;
-        let mut h2 = egui_kittest::Harness::new_ui(move |ui| {
-            if !applied2 {
-                crate::theme::apply(ui.ctx());
-                applied2 = true;
-            }
-            help_link_button(
-                ui,
-                "Open edge blending help",
-                "Edge blending",
-                card_target(CardHelp::EdgeBlending),
-                false,
-                true,
-            );
-            sheet(ui.ctx());
-        });
-        h2.run_steps(2);
-        h2.get_by_label("Open edge blending help").click();
-        h2.run_steps(2);
-        assert!(is_sheet_open(&h2.ctx));
-        assert!(h2.query_by_label("Copy link").is_some());
-        assert!(h2
-            .query_by_label_contains("rig/edge-blending.html")
-            .is_some());
-        assert!(h2.query_by_label_contains(NEWER_DOCS_ONLINE).is_some());
-        h2.get_by_label("Close").click();
-        h2.run_steps(2);
-        assert!(!is_sheet_open(&h2.ctx));
-    }
-
-    /// The page a new person is sent to, written out so that a changed constant is noticed.
-    const FIRST_LIGHT_PAGE: &str = "docs/get-started/first-light.html";
-
-    /// A new person has no projector window open, so the link asks for the web page itself. The
-    /// harness keeps what the app asked for and opens nothing. A click is three events and
-    /// `step` runs a frame for each, so what is read is the frame of the release.
-    #[test]
-    fn the_newcomers_link_asks_for_the_first_light_page() {
-        use crate::editor::ui_tests::app;
-        use egui_kittest::kittest::Queryable;
-        use lumap_core::project::demo_project;
-
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::Vec2::new(1400.0, 900.0))
-            .build_ui_state(
-                |ui, app: &mut crate::editor::LumapApp| app.frame(ui),
-                app(Editor::new(demo_project(), None)),
-            );
-        crate::theme::apply(&h.ctx);
-        h.state_mut().panels.home = true;
-        h.run_steps(3);
-        h.get_by_label("New here? Follow the first show")
-            .scroll_to_me();
-        h.run_steps(6);
-        h.get_by_label("New here? Follow the first show").click();
-        h.step();
-        let asked: Vec<String> = h
-            .output()
-            .platform_output
-            .commands
-            .iter()
-            .filter_map(|c| match c {
-                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(asked, [format!("{DOCS_SITE_ROOT}{FIRST_LIGHT_PAGE}")]);
-        assert!(!is_sheet_open(&h.ctx));
-    }
-
-    #[test]
-    fn palette_start_and_settings_help_entries_obey_projector_safety() {
-        use crate::editor::ui_tests::app;
-        use egui_kittest::kittest::Queryable;
-        use lumap_core::project::demo_project;
-
-        let mut h = egui_kittest::Harness::builder()
-            .with_size(egui::Vec2::new(1400.0, 900.0))
-            .build_ui_state(
-                |ui, app: &mut crate::editor::LumapApp| app.frame(ui),
-                app(Editor::new(demo_project(), None)),
-            );
-        crate::theme::apply(&h.ctx);
-        h.state_mut().editor.open_outputs.push("left".into());
-        h.state_mut().panels.home = true;
-        h.run_steps(3);
-
-        // The welcome page is longer than the window since Party now and First light joined
-        // it: the link is under the fold until the page is scrolled to it.
-        h.get_by_label("New here? Follow the first show")
-            .scroll_to_me();
-        h.run_steps(20);
-        h.get_by_label("New here? Follow the first show").click();
-        h.run_steps(2);
-        assert!(is_sheet_open(&h.ctx));
-        assert!(
-            h.query_all_by_label_contains(FIRST_LIGHT_PAGE)
-                .next()
-                .is_some(),
-            "the welcome link leads to the page about lighting up the wall"
-        );
-        h.key_press(egui::Key::Escape);
-        h.run_steps(2);
-        assert!(!is_sheet_open(&h.ctx));
-
-        h.state_mut().panels.home = false;
-        h.state_mut().panels.settings_open = true;
-        h.run_steps(3);
-        assert!(h.query_by_label("Latest releases").is_some());
-        assert!(h.query_by_label("Newer docs online").is_some());
-        h.get_by_label("Documentation").focus();
-        h.run_steps(1);
-        h.key_press(egui::Key::Enter);
-        h.run_steps(2);
-        assert!(is_sheet_open(&h.ctx));
-        h.get_by_label("Close").click();
-        h.run_steps(2);
-        h.state_mut().panels.settings_open = false;
-
-        for (query, page) in [
-            ("Open the documentation", "docs/get-started/window.html"),
-            ("Open the first-show tutorial", FIRST_LIGHT_PAGE),
-            ("Troubleshooting", "docs/reference/troubleshooting.html"),
-        ] {
-            h.state_mut().panels.palette.open_fresh();
-            h.state_mut().panels.palette.query = query.into();
-            h.run_steps(2);
-            assert!(h.query_by_label(query).is_some(), "missing {query}");
-            h.key_press(egui::Key::Enter);
-            h.run_steps(2);
-            assert!(is_sheet_open(&h.ctx), "{query} should open QR sheet");
-            assert!(
-                h.query_all_by_label_contains(page).next().is_some(),
-                "{query} should lead to {page}"
-            );
-            h.get_by_label("Close").click();
-            h.run_steps(2);
-        }
-    }
-}
+#[path = "help_topics_tests.rs"]
+mod tests;

@@ -31,6 +31,16 @@ $exe = Join-Path $root "target\release\lumap.exe"
 if (-not (Test-Path $exe)) { throw "target\release\lumap.exe is missing." }
 Copy-Item $exe $payload
 
+$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csc)) { throw "Built-in .NET Framework compiler not found at $csc." }
+$bridgeExe = Join-Path $payload "lumap-kinect-bridge.exe"
+$bridgeSources = Get-ChildItem -Path (Join-Path $root "tools\lumap-kinect-bridge") -Filter "*.cs" | Sort-Object Name | ForEach-Object { $_.FullName }
+if (-not $bridgeSources -or $bridgeSources.Count -eq 0) { throw "No C# source files found in tools\lumap-kinect-bridge." }
+& $csc /nologo /target:exe /platform:x64 /optimize+ "/out:$bridgeExe" $bridgeSources
+if ($LASTEXITCODE -ne 0) { throw "Compiling lumap-kinect-bridge.exe failed." }
+& $bridgeExe --self-test
+if ($LASTEXITCODE -ne 0) { throw "lumap-kinect-bridge.exe --self-test failed (exit $LASTEXITCODE)." }
+
 & (Join-Path $root "installer\fetch-ffmpeg.ps1") -Destination (Join-Path $payload "ffmpeg")
 & (Join-Path $root "installer\fetch-models.ps1") -Destination (Join-Path $payload "models")
 & (Join-Path $root "installer\fetch-python.ps1") -Destination (Join-Path $payload "python")

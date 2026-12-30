@@ -10,7 +10,6 @@ use crate::mask::Mask;
 use crate::params::ParamValue;
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
 use std::path::Path;
 
 pub use flashing::{
@@ -57,7 +56,7 @@ mod shape_guess;
 pub use shape_guess::{GuessedShape, ShapeGuess};
 
 mod source_def;
-pub use source_def::{ScreenShare, ScreenShows, Source, SourceKind};
+pub use source_def::{BringToLife, MediaTreatment, ScreenShare, ScreenShows, Source, SourceKind};
 
 pub mod turns;
 pub use turns::Turns;
@@ -215,7 +214,8 @@ pub struct Project {
     #[serde(default)]
     pub name: String,
     /// Global blackout: every output renders black when true.
-    #[serde(default)]
+    /// Never written to a show file; older files with `blackout = true` still open dark.
+    #[serde(default, skip_serializing)]
     pub blackout: bool,
     /// Master brightness multiplier applied to all outputs.
     #[serde(default = "default_one")]
@@ -228,6 +228,10 @@ pub struct Project {
     /// (`/music/outside`). Off by default: on Windows the meter runs a hidden PowerShell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub outside_music: bool,
+    /// The looks that are sung to (*Sing to the door*) may hear the room through the microphone.
+    /// It counts only where this computer has said yes for this show.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub room_ear: bool,
     /// Seconds a second GO is ignored after one, so a doubled press cannot skip a cue
     /// (`/show/go_guard`). 0 switches the guard off.
     #[serde(default, skip_serializing_if = "is_no_guard")]
@@ -312,10 +316,16 @@ pub struct Project {
         skip_serializing_if = "crate::memory_pins::MemoryPinsConfig::is_empty"
     )]
     pub memory_pins: crate::memory_pins::MemoryPinsConfig,
+    /// Output-space *People walk here* areas capping projector light at 40 % with no camera.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub walk_areas: Vec<crate::mask::WalkArea>,
     /// Preserved top-level fields unknown to this build so load -> save never drops data.
     #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
     pub extra: toml::Table,
 }
+
+/// Default minimum seconds between consecutive GO presses for new shows (prevents double-tap skips).
+pub const DEFAULT_GO_GUARD: f64 = 0.3;
 
 impl Default for Project {
     fn default() -> Self {
@@ -326,7 +336,8 @@ impl Default for Project {
             master: 1.0,
             music_volume: 1.0,
             outside_music: false,
-            go_guard: 0.0,
+            room_ear: false,
+            go_guard: DEFAULT_GO_GUARD,
             walkaround: None,
             sources: Vec::new(),
             outputs: Vec::new(),
@@ -347,6 +358,7 @@ impl Default for Project {
             night_mode: crate::night::NightModeConfig::default(),
             smart_home: crate::smart_home::SmartHomeConfig::default(),
             memory_pins: crate::memory_pins::MemoryPinsConfig::default(),
+            walk_areas: Vec::new(),
             extra: toml::Table::new(),
         }
     }
@@ -445,29 +457,16 @@ impl Project {
     }
 
     /// Saves atomically: writes a sibling temp file, flushes, then renames over the target so a
-    /// crash mid-write can never leave a truncated project behind.
+    /// crash mid-write can never leave a truncated project behind. Retries a sharing violation
+    /// three times over about a second before failing with plain words.
     pub fn save(&self, path: &Path) -> Result<(), ProjectError> {
         let text = self.to_toml()?;
-        let dir = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        std::fs::create_dir_all(dir)?;
-        let file_name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let tmp = dir.join(format!(".{file_name}.tmp-{}", std::process::id()));
-        {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(text.as_bytes())?;
-            f.sync_all()?;
-        }
-        if let Err(e) = std::fs::rename(&tmp, path) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.into());
-        }
-        Ok(())
+        write_atomic_retry(
+            path,
+            text.as_bytes(),
+            is_sharing_violation,
+            std::thread::sleep,
+        )
     }
 
     /// Finds a source by id.
@@ -490,6 +489,15 @@ impl Project {
     /// Renames a surface and every cross-reference to it. Fails when invalid or taken.
     pub fn rename_surface(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
         self.rewrite_id(IdKind::Surface, old, new)
+    }
+
+    /// All valid *People walk here* areas belonging to projector `output`.
+    #[must_use]
+    pub fn walk_areas_for(&self, output: &str) -> Vec<&crate::mask::WalkArea> {
+        self.walk_areas
+            .iter()
+            .filter(|a| a.output == output && a.is_valid())
+            .collect()
     }
 
     /// Renames an output and every surface, source, companion, or parameter referencing it.
@@ -837,6 +845,11 @@ impl Project {
     }
 }
 
+mod save_retry;
+use save_retry::is_sharing_violation;
+pub use save_retry::{
+    register_sharing_violation_check, retry_rename, write_atomic_retry, IN_USE_WORDS,
+};
 /// True for ids that are safe in parameter addresses and file names.
 pub fn is_valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -881,6 +894,8 @@ mod flashing;
 mod forget;
 mod generators;
 mod groups;
+mod look_tuning;
+pub use look_tuning::LookTuning;
 mod migrate;
 mod notice;
 mod now_playing;
@@ -890,6 +905,7 @@ mod repair_walk;
 mod rewrite;
 mod rewrite_extra;
 mod room_apart;
+mod room_fade;
 mod room_moment;
 mod room_tuning;
 mod source_types;
@@ -898,21 +914,24 @@ mod validate;
 pub mod widget;
 
 pub use ambient::{
-    day_part, day_part_at, Ambient, DayPart, Hours, Piece, PieceLayer, DAY_PARTS, FASTEST_LEAVE,
-    OWN_SOURCE,
+    day_part, day_part_at, Ambient, DayPart, Hours, PeoplePolicy, Piece, PieceLayer, DAY_PARTS,
+    FASTEST_LEAVE, OWN_SOURCE,
 };
 pub use camera::{
-    redact_url, strip_url_credentials, Brush, CameraKind, CameraRole, CameraSetup, CameraSlot,
-    PaintInput, RoomEffect, ScanLayer, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
+    extract_url_credentials, inject_url_credentials, looks_like_login_in_url, redact_url,
+    strip_url_credentials, Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput,
+    RoomEffect, ScanLayer, UrlCredentials, WifiCamProtocol, Zone, ACTIONCAM_ADDRESS,
+    EXPOSURE_LIMIT,
 };
 pub use camera_looks::LooksAt;
+pub use camera_slot::NightVisionMode;
 pub use christmas::{ChristmasLook, ChristmasMood, CHRISTMAS_SNOW};
 pub use clockface::ClockFace;
 pub use colour_params::{colour_paths, SourceColour, COLOUR_PARTS};
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use fit::{Crop, Fit, FitMode, PictureEdge};
-pub use groups::SurfaceGroup;
+pub use groups::{CutEntry, CutWhenHidden, SurfaceGroup, CUT_BY_EXTRA_KEY};
 pub use migrate::migrate;
 pub use notice::{
     BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,
@@ -923,6 +942,10 @@ pub use now_playing::{
 };
 pub use rewrite::IdKind;
 pub use room_apart::{ApartTuning, APART_SECONDS};
+pub use room_fade::{
+    FadeStage, FadeTuning, DEFAULT_FADE_LIGHT, DEFAULT_FADE_SECONDS, FADE_LIGHT_RANGE,
+    FADE_SECONDS_RANGE,
+};
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use unknown::parts_lost;
@@ -949,38 +972,4 @@ mod tests_features;
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
-mod companion_shape_tests {
-    use super::*;
-
-    #[test]
-    fn with_companion_respects_scanned_wall_aspect_and_preserves_width() {
-        let mut p = demo_project();
-        p.outputs[0].width = 1920;
-        p.outputs[0].height = 1080;
-        let out_id = p.outputs[0].id.clone();
-
-        // When a scan gives a tilted-wall aspect (e.g., 1.25), height follows width * proj * aspect.
-        let tilted = p.with_companion_aspect(&out_id, [0.5, 0.5], 0.24, 1.25);
-        let s = tilted
-            .surface(crate::companion::COMPANION_SURFACE_ID)
-            .unwrap();
-        let WarpKind::Quad(q) = &s.warp else {
-            panic!("companion surface should be a quad");
-        };
-        let w_norm = q.corners[1].x - q.corners[0].x;
-        let h_norm = q.corners[2].y - q.corners[0].y;
-        assert!((w_norm - 0.24).abs() < 1e-6);
-        let expected_h = 0.24 * (1920.0 / 1080.0) * 1.25;
-        assert!((h_norm - expected_h).abs() < 1e-6);
-
-        // Passing the aspect-corrected [w_norm, h_norm] to with_companion preserves it.
-        let kept = p.with_companion(&out_id, [0.5, 0.5], [w_norm as f32, h_norm as f32]);
-        let ks = kept
-            .surface(crate::companion::COMPANION_SURFACE_ID)
-            .unwrap();
-        let WarpKind::Quad(kq) = &ks.warp else {
-            panic!("companion surface should be a quad");
-        };
-        assert!(((kq.corners[2].y - kq.corners[0].y) - expected_h).abs() < 1e-5);
-    }
-}
+mod companion_shape_tests;

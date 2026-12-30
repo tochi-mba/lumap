@@ -7,7 +7,7 @@
 //! when nothing is seen. Ends automatically 3 s after **Got it**, after 3 minutes, on `Esc`, or
 //! at once when show mode starts.
 
-use super::{shown_on, Kept, Said, Sees, Sightings, START_WAIT, WINDOW_WAIT};
+use super::{display_identity_of, shown_on, Kept, Said, Sees, Sightings, START_WAIT, WINDOW_WAIT};
 use crate::camera::CameraHub;
 use crate::state::Editor;
 use lumap_sources::Frame;
@@ -366,6 +366,7 @@ impl AimSession {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let output = editor.project.output(id).map(shown_on).unwrap_or_default();
+        let display_identity = editor.project.output(id).and_then(display_identity_of);
         for w in &self.watching {
             let said = w.guide.to_sighting().unwrap_or(super::NOTHING);
             editor.sightings.keep(Kept {
@@ -381,6 +382,7 @@ impl AimSession {
                 view: editor.project.camera.view_of(&w.key),
                 size: w.size,
                 shown_on: output.clone(),
+                display_identity: display_identity.clone(),
                 still: w.judge.still().spots,
                 light: super::light_px(&said, w.size),
                 camera: w.key.clone(),
@@ -512,6 +514,12 @@ fn format_announcement(guide: &AimGuide) -> String {
         guide.detail.clone()
     } else if guide.detail == guide.words || guide.kind == AimKind::Moving {
         guide.words.clone()
+    } else if guide.words == "Something in the light"
+        && guide.detail.starts_with("Something is in the light")
+    {
+        guide.detail.clone()
+    } else if guide.words.ends_with(['.', '?', '!']) {
+        format!("{} {}", guide.words, guide.detail)
     } else {
         format!("{}. {}", guide.words, guide.detail)
     }
@@ -663,3 +671,8 @@ fn title_id(id: &str) -> String {
         None => String::new(),
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "sighting_aim_tests.rs"]
+mod sighting_aim_tests;

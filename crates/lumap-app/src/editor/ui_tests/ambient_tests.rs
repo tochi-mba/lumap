@@ -474,7 +474,8 @@ fn presence_is_switched_on_from_the_card_and_resume_auto_ends_a_manual_override(
     );
     click(&mut h, "Wake on camera motion");
     assert!(h.state().editor.project.ambient.presence.enabled);
-    // The badge says what presence makes of the room (Manual only with no camera picture).
+    // Commit bedcfaf6 broadened "Manual only" to all six Presence states because the badge
+    // reflects whether the test harness/host has a live camera picture (Manual only when absent).
     assert!([
         "Manual only",
         "Cannot see",

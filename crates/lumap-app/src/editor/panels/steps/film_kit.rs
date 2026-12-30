@@ -1,12 +1,11 @@
 //! Film & Story Kit export dialog and 1-click Import Creator Film / Folder dialog for Blender,
 //! After Effects, `DaVinci` Resolve, Premiere, `TouchDesigner`, and AI-video creators.
 
-use super::super::super::Editor;
+use crate::editor::film_kit_chooser::{validate_picked_path, FilmKitTarget};
+use crate::editor::{Editor, LumapApp};
 use eframe::egui::{self, RichText};
 use lumap_session::stage_kit::film_kit::{build_film_kit_manifest, CreatorFilmImportReport};
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::path::Path;
 
 /// Button that opens the Film & Story Kit export dialog.
 pub const FILM_KIT: &str = "Export Film & Story Kit...";
@@ -34,19 +33,6 @@ pub const IMPORT_FILM_CLOSE: &str = "Close import film dialog";
 
 const STATE_ID: &str = "lumap-film-kit-ui-state";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PickerTarget {
-    ExportFolder,
-    ImportFolder,
-    ImportMaster,
-}
-
-#[derive(Clone)]
-struct PendingPick {
-    target: PickerTarget,
-    rx: Arc<Mutex<Receiver<Option<PathBuf>>>>,
-}
-
 #[derive(Clone, Default)]
 struct FilmKitUiState {
     export_open: bool,
@@ -55,7 +41,7 @@ struct FilmKitUiState {
     import_open: bool,
     import_path: String,
     import_report: Option<Result<CreatorFilmImportReport, String>>,
-    pending_pick: Option<PendingPick>,
+    pick_request: Option<(FilmKitTarget, u64)>,
 }
 
 fn load_state(ctx: &egui::Context) -> FilmKitUiState {
@@ -107,7 +93,6 @@ pub fn open_buttons(ui: &mut egui::Ui) {
 /// Draws the Film & Story Kit export and Import Creator Film modals when open.
 pub fn dialogs(ctx: &egui::Context, editor: &mut Editor) {
     let mut state = load_state(ctx);
-    poll_picker(ctx, editor, &mut state);
     if state.export_open {
         export_dialog(ctx, editor, &mut state);
     }
@@ -117,69 +102,64 @@ pub fn dialogs(ctx: &egui::Context, editor: &mut Editor) {
     save_state(ctx, state);
 }
 
-fn start_picker(ctx: &egui::Context, state: &mut FilmKitUiState, target: PickerTarget) {
-    if state.pending_pick.is_some() {
-        return;
-    }
-    let pick_fn = move || match target {
-        PickerTarget::ExportFolder | PickerTarget::ImportFolder => {
-            rfd::FileDialog::new().pick_folder()
-        }
-        PickerTarget::ImportMaster => {
-            let mut exts: Vec<&str> = crate::editor::state::MEDIA_EXTENSIONS.to_vec();
-            exts.push("json");
-            rfd::FileDialog::new()
-                .add_filter("Creator film or markers", &exts)
-                .pick_file()
-        }
-    };
-    if lumap_sources::live_input::os::file_dialogs_require_main_thread() {
-        let (tx, rx) = sync_channel(1);
-        let _ = tx.send(pick_fn());
-        state.pending_pick = Some(PendingPick {
-            target,
-            rx: Arc::new(Mutex::new(rx)),
-        });
-        return;
-    }
-    let (tx, rx) = sync_channel(1);
-    if std::thread::Builder::new()
-        .name("lumap-film-kit-picker".into())
-        .spawn(move || {
-            let _ = tx.send(pick_fn());
-        })
-        .is_ok()
-    {
-        state.pending_pick = Some(PendingPick {
-            target,
-            rx: Arc::new(Mutex::new(rx)),
-        });
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
-    }
+fn start_picker(
+    ctx: &egui::Context,
+    state: &mut FilmKitUiState,
+    target: FilmKitTarget,
+    session_id: u64,
+) {
+    state.pick_request = Some((target, session_id));
+    ctx.request_repaint();
 }
 
-fn poll_picker(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUiState) {
-    let Some(pending) = state.pending_pick.take() else {
+/// Runs a request through the app's shared picker and applies the reply to its dialog.
+pub(in crate::editor) fn choose_requested(app: &mut LumapApp, ctx: &egui::Context) {
+    let mut state = load_state(ctx);
+    let Some((target, session_id)) = state.pick_request.take() else {
         return;
     };
-    let recv = pending.rx.lock().ok().map(|g| g.try_recv());
-    match recv {
-        Some(Err(TryRecvError::Empty)) => {
-            state.pending_pick = Some(pending);
-            ctx.request_repaint_after(std::time::Duration::from_millis(50));
-        }
-        Some(Ok(Some(path))) => match pending.target {
-            PickerTarget::ExportFolder => {
-                state.export_folder = path.display().to_string();
-                run_export(editor, state, &path);
-            }
-            PickerTarget::ImportFolder | PickerTarget::ImportMaster => {
-                state.import_path = path.display().to_string();
-                run_import(editor, state, &path);
+    save_state(ctx, state);
+    if app.editor.session_id != session_id {
+        app.editor.status = "The show changed. Choose the file again.".into();
+        return;
+    }
+    let ctx = ctx.clone();
+    app.choose(
+        move |dialogs| match target {
+            FilmKitTarget::ExportFolder | FilmKitTarget::ImportFolder => dialogs.pick_folder(),
+            FilmKitTarget::ImportMaster => dialogs.pick_creator_film(),
+        },
+        move |app, picked| {
+            if let Some(path) = picked {
+                apply_pick(&ctx, &mut app.editor, target, &path);
             }
         },
-        Some(Ok(None) | Err(TryRecvError::Disconnected)) | None => {}
+    );
+}
+
+fn apply_pick(ctx: &egui::Context, editor: &mut Editor, target: FilmKitTarget, path: &Path) {
+    let mut state = load_state(ctx);
+    let validation = validate_picked_path(target, path);
+    match target {
+        FilmKitTarget::ExportFolder if state.export_open => match validation {
+            Ok(()) => {
+                state.export_folder = path.display().to_string();
+                run_export(editor, &mut state, path);
+            }
+            Err(reason) => state.export_notice = Some(Err(reason.into())),
+        },
+        FilmKitTarget::ImportFolder | FilmKitTarget::ImportMaster if state.import_open => {
+            match validation {
+                Ok(()) => {
+                    state.import_path = path.display().to_string();
+                    run_import(editor, &mut state, path);
+                }
+                Err(reason) => state.import_report = Some(Err(reason.into())),
+            }
+        }
+        _ => return,
     }
+    save_state(ctx, state);
 }
 
 fn run_export(editor: &mut Editor, state: &mut FilmKitUiState, dir: &Path) {
@@ -279,7 +259,7 @@ fn export_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
                     .on_hover_text("Pick a folder and write the Film & Story Kit")
                     .clicked()
                 {
-                    start_picker(ctx, state, PickerTarget::ExportFolder);
+                    start_picker(ctx, state, FilmKitTarget::ExportFolder, editor.session_id);
                 }
             });
 
@@ -303,7 +283,7 @@ fn export_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
                 {
                     let trimmed = state.export_folder.trim().to_string();
                     if trimmed.is_empty() {
-                        start_picker(ctx, state, PickerTarget::ExportFolder);
+                        start_picker(ctx, state, FilmKitTarget::ExportFolder, editor.session_id);
                     } else {
                         run_export(editor, state, Path::new(&trimmed));
                     }
@@ -353,14 +333,14 @@ fn import_dialog(ctx: &egui::Context, editor: &mut Editor, state: &mut FilmKitUi
                     .on_hover_text("Browse for a folder containing <surface_id>.mp4/.png files")
                     .clicked()
                 {
-                    start_picker(ctx, state, PickerTarget::ImportFolder);
+                    start_picker(ctx, state, FilmKitTarget::ImportFolder, editor.session_id);
                 }
                 if ui
                     .button(IMPORT_PICK_MASTER)
                     .on_hover_text("Browse for a single 1920x1080 master video or PNG")
                     .clicked()
                 {
-                    start_picker(ctx, state, PickerTarget::ImportMaster);
+                    start_picker(ctx, state, FilmKitTarget::ImportMaster, editor.session_id);
                 }
             });
 
@@ -446,6 +426,7 @@ fn render_import_checklist(ui: &mut egui::Ui, res: &Result<CreatorFilmImportRepo
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::editor::panels::FakeDialogs;
     use crate::editor::ui_tests::{click, harness, settings_guard, settle, workspace};
     use egui_kittest::kittest::Queryable;
     use lumap_core::project::demo_project;
@@ -465,11 +446,12 @@ mod tests {
         // Export Film & Story Kit modal opens and exports to folder.
         click(&mut h, FILM_KIT);
         assert!(h.query_by_label(FILM_KIT_TITLE).is_some());
-        let mut st = load_state(&h.ctx);
-        st.export_folder = dir.path().display().to_string();
-        save_state(&h.ctx, st);
+        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+            folder: Some(dir.path().to_path_buf()),
+            ..FakeDialogs::default()
+        });
+        click(&mut h, FILM_KIT_BROWSE);
         settle(&mut h);
-        click(&mut h, FILM_KIT_EXPORT);
         assert!(dir.path().join("film-kit.json").is_file());
         assert!(dir.path().join("open_in_blender.py").is_file());
         click(&mut h, FILM_KIT_CLOSE);
@@ -482,11 +464,12 @@ mod tests {
 
         click(&mut h, IMPORT_CREATOR_FILM);
         assert!(h.query_by_label(IMPORT_FILM_TITLE).is_some());
-        let mut st = load_state(&h.ctx);
-        st.import_path = render_dir.path().display().to_string();
-        save_state(&h.ctx, st);
+        h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+            folder: Some(render_dir.path().to_path_buf()),
+            ..FakeDialogs::default()
+        });
+        click(&mut h, IMPORT_PICK_FOLDER);
         settle(&mut h);
-        click(&mut h, IMPORT_FILM_APPLY);
         assert!(h
             .query_all_by_label_contains("Matched 1 surface")
             .next()

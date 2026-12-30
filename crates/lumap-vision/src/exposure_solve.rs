@@ -443,8 +443,10 @@ impl Solver {
             if most <= clear {
                 return None;
             }
-            // A tile on a stripe's edge has a bit of both sides.
-            let whole = sides.iter().filter(|(lo, hi)| hi - lo >= 0.8 * most);
+            // A tile on a stripe's edge has a bit of both sides; blurred fine stripes do too.
+            // Keeping everything within the noise band `clear` of `most` drops both while
+            // retaining normal noise fluctuations on clean pairs.
+            let whole = sides.iter().filter(|(lo, hi)| hi - lo >= most - clear);
             let (mut low, mut high, mut n) = (0.0f64, 0.0f64, 0.0f64);
             for (lo, hi) in whole {
                 (low, high, n) = (low + lo, high + hi, n + 1.0);
@@ -457,7 +459,7 @@ impl Solver {
     /// Gives the pairs whose stripe is wider than the picture their gains. One photo of such a
     /// pair is dark all over and the other lit all over. Where the light falls off enough for a
     /// clear fit they have them already, and nearer than the sides give them: the drawn rooms'
-    /// fits were within 1 %, the sides within 7 %. On an evenly lit wall the sum cannot tell
+    /// fits were within 1 %, the sides within 2 %. On an evenly lit wall the sum cannot tell
     /// them apart, and the parts of the picture agree as they do for stripes too fine to see. The
     /// order tells the two: the stripes of an axis get finer from pair to pair, so a pair before
     /// the first whose stripes show has the wider ones. `axes` is the photo each axis starts at.
@@ -475,7 +477,8 @@ impl Solver {
         ) else {
             return;
         };
-        let sides = self.sides(&told, sums);
+        let widest = widest_told(axes, &told);
+        let sides = self.sides(&widest, sums);
         let all: Vec<(usize, bool)> = pairs.collect();
         for (axis, &from) in axes.iter().enumerate() {
             let to = axes.get(axis + 1).copied().unwrap_or(usize::MAX);
@@ -702,6 +705,28 @@ impl Solver {
     }
 }
 
+/// Up to the two widest pairs on each axis whose stripes showed and told their gains apart.
+/// Wider stripes carry less blur than fine ones and keep fewer tiles on a seam, so taking the
+/// dark and lit sides from them avoids both blur bias and the order-statistic bias of taking the
+/// widest contrast across all pairs.
+fn widest_told(axes: &[usize], told: &[usize]) -> Vec<usize> {
+    let mut widest = Vec::with_capacity(axes.len() * 2);
+    for (axis, &from) in axes.iter().enumerate() {
+        let to = axes.get(axis + 1).copied().unwrap_or(usize::MAX);
+        widest.extend(
+            told.iter()
+                .copied()
+                .filter(|p| (from..to).contains(p))
+                .take(2),
+        );
+    }
+    if widest.is_empty() {
+        told.iter().copied().take(4).collect()
+    } else {
+        widest
+    }
+}
+
 /// The mean of the finite `values`, zero when there are none.
 fn mean(values: &[f64]) -> f64 {
     let (mut sum, mut count) = (0.0f64, 0usize);
@@ -793,4 +818,14 @@ fn legacy_gains(photos: &[Option<Gray>], balanced: &[bool]) -> Vec<f64> {
         }
     }
     gains
+}
+
+#[cfg(test)]
+mod swing_tests {
+    #[test]
+    fn severe_gain_swings_detected_by_trouble_check() {
+        assert!(crate::trouble::exposure_swing(&[1.0, 1.0, 0.33, 1.35]).is_some());
+        assert!(crate::trouble::exposure_swing(&[1.0, 1.0, 0.26, 0.81]).is_some());
+        assert!(crate::trouble::exposure_swing(&[1.0, 1.0, 1.05, 0.97]).is_none());
+    }
 }

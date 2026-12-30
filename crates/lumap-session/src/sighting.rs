@@ -13,7 +13,10 @@ pub use aim::{AimCameraStatus, AimSession, AimStatus, AIM_TIMEOUT, GOT_IT_HOLD};
 use crate::camera::CameraHub;
 use crate::state::Editor;
 use lumap_core::camview::CameraView;
-use lumap_core::project::Output;
+use lumap_core::project::{DisplayIdentity, Output};
+use lumap_core::sighting_display::{
+    check_display_match, trust_allows_beam_mask, DisplayStamp, SightingMatch,
+};
 use lumap_sources::Frame;
 use lumap_vision::sighting::{self, Answer, Doubt, Judge, Patchwork, Sighting, Still};
 use serde::{Deserialize, Serialize};
@@ -107,6 +110,9 @@ struct Kept {
     size: (u32, u32),
     /// Where the projector's picture went (see [`shown_on`]).
     shown_on: String,
+    /// Identity of the physical display the projector stood on when checked, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    display_identity: Option<DisplayIdentity>,
     /// What stood still in the picture.
     still: Vec<Option<u8>>,
     /// How many of the camera's pixels the projector's light fills.
@@ -167,6 +173,35 @@ pub struct Sightings {
 /// Where a projector's picture goes: another size or another display is another picture.
 fn shown_on(output: &Output) -> String {
     format!("{}x{} {:?}", output.width, output.height, output.placement)
+}
+
+/// Builds the current [`DisplayStamp`] for `output`, keeping a same-size display mark's
+/// hardware identity even if the operating system renamed the monitor key since placement.
+fn current_display_stamp(output: &Output) -> DisplayStamp {
+    let mut stamp = DisplayStamp::from_output(output);
+    if stamp.identity.is_none() {
+        stamp.identity = output
+            .display
+            .as_ref()
+            .filter(|m| m.width == output.width && m.height == output.height)
+            .and_then(|m| m.identity.clone());
+    }
+    stamp
+}
+
+/// The monitor identity currently standing behind `output`, if known.
+fn display_identity_of(output: &Output) -> Option<DisplayIdentity> {
+    current_display_stamp(output).identity
+}
+
+/// Builds a [`DisplayStamp`] for a kept sighting paired with the current output's geometry.
+fn kept_display_stamp(kept: &Kept, output: &Output) -> DisplayStamp {
+    DisplayStamp {
+        identity: kept.display_identity.clone(),
+        width: output.width,
+        height: output.height,
+        placement_key: format!("{:?}", output.placement),
+    }
 }
 
 impl Sightings {
@@ -274,20 +309,121 @@ impl Sightings {
     }
 }
 
+/// Fewest camera pixels on the lit wall before the pre-scan check warns that the scan will be
+/// coarse (about 350 x 200 px; matches small/far phone or portrait-cropped views).
+pub const MIN_WALL_PIXELS: f64 = 70_000.0;
+
 impl Editor {
+    /// True when the camera opened by `key` has a current sighting of an enabled projector that
+    /// sees the lit wall, yet covers fewer than [`MIN_WALL_PIXELS`] camera pixels.
+    #[must_use]
+    pub fn wall_too_small(&self, key: &str) -> bool {
+        self.project
+            .outputs
+            .iter()
+            .filter(|o| o.enabled)
+            .filter_map(|o| self.kept_sighting(key, &o.id))
+            .any(|k| matches!(k.light, Some(px) if px > 0.0 && px < MIN_WALL_PIXELS))
+    }
+
+    /// Records a synthetic sighting with `light_px` pixels on `projector`, for headless UI tests.
+    #[doc(hidden)]
+    pub fn set_sighting_light_for_test(
+        &mut self,
+        key: &str,
+        projector: &str,
+        size: (u32, u32),
+        light_px: f64,
+    ) {
+        let Some(output) = self.project.output(projector).cloned() else {
+            return;
+        };
+        self.sightings.standing.insert(
+            key.to_string(),
+            Standing {
+                same: true,
+                other_since: None,
+            },
+        );
+        self.sightings.keep(Kept {
+            camera: key.to_string(),
+            projector: output.id.clone(),
+            said: Said::All,
+            advice: None,
+            delay: None,
+            when: 1,
+            view: self.project.camera.view_of(key),
+            size,
+            shown_on: shown_on(&output),
+            display_identity: display_identity_of(&output),
+            still: Vec::new(),
+            light: Some(light_px),
+        });
+    }
+
     /// Whether the camera opened by `key` sees `projector`, as far as it is known now.
     pub fn sees(&self, key: &str, projector: &str) -> Sees {
         self.kept_sighting(key, projector)
             .map_or(Sees::NotChecked, Kept::sees)
     }
 
-    /// The answer for `key` and `projector`, while it counts.
+    /// Whether the camera opened by `key` has a verified same-display sighting of `projector`
+    /// safe for light and beam masks around people (refuses legacy `None == None` identities).
+    #[must_use]
+    pub fn sees_for_light(&self, key: &str, projector: &str) -> Sees {
+        self.kept_sighting_for_light(key, projector)
+            .map_or(Sees::NotChecked, Kept::sees)
+    }
+
+    /// True only when a kept sighting is cryptographically tied to the exact same physical
+    /// display currently standing behind `projector` and sees all or part of it.
+    #[must_use]
+    pub fn allows_beam_mask(&self, key: &str, projector: &str) -> bool {
+        matches!(self.sees_for_light(key, projector), Sees::All | Sees::Part)
+    }
+
+    /// How the kept sighting's display identity compares with the display standing in
+    /// `projector`'s place right now.
+    #[must_use]
+    pub fn sighting_display_match(&self, key: &str, projector: &str) -> Option<SightingMatch> {
+        let kept = self.sightings.of(key, projector)?;
+        let output = self.project.output(projector)?;
+        if kept.shown_on != shown_on(output) {
+            return Some(SightingMatch::DifferentPlacementOrSize);
+        }
+        let kept_stamp = kept_display_stamp(kept, output);
+        let current_stamp = current_display_stamp(output);
+        Some(check_display_match(&kept_stamp, &current_stamp))
+    }
+
+    /// The answer for `key` and `projector`, while it counts for UI display.
     fn kept_sighting(&self, key: &str, projector: &str) -> Option<&Kept> {
+        let kept = self.sightings.of(key, projector)?;
+        let output = self.project.output(projector)?;
+        let standing = self.sightings.standing.get(key)?;
+        let match_kind = check_display_match(
+            &kept_display_stamp(kept, output),
+            &current_display_stamp(output),
+        );
+        let fits = standing.same
+            && kept.shown_on == shown_on(output)
+            && match_kind.allowed_for_ui()
+            && kept.view == self.project.camera.view_of(key);
+        fits.then_some(kept)
+    }
+
+    /// The answer for `key` and `projector`, only when proved for the exact same physical
+    /// display so missing/legacy identities never authorize beam masks on people.
+    fn kept_sighting_for_light(&self, key: &str, projector: &str) -> Option<&Kept> {
         let kept = self.sightings.of(key, projector)?;
         let output = self.project.output(projector)?;
         let standing = self.sightings.standing.get(key)?;
         let fits = standing.same
             && kept.shown_on == shown_on(output)
+            && trust_allows_beam_mask(
+                &kept_display_stamp(kept, output),
+                &current_display_stamp(output),
+            )
             && kept.view == self.project.camera.view_of(key);
         fits.then_some(kept)
     }
@@ -582,6 +718,7 @@ impl Check {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let output = editor.project.output(id).map(shown_on).unwrap_or_default();
+        let display_identity = editor.project.output(id).and_then(display_identity_of);
         for camera in self.watching.drain(..) {
             let said = camera.said.unwrap_or(NOTHING);
             log::info!(
@@ -605,6 +742,7 @@ impl Check {
                 view: editor.project.camera.view_of(&camera.key),
                 size: camera.size,
                 shown_on: output.clone(),
+                display_identity: display_identity.clone(),
                 still: camera.judge.still().spots,
                 light: light_px(&said, camera.size),
                 camera: camera.key.clone(),

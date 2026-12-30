@@ -202,6 +202,7 @@ fn the_camera_whose_light_fills_the_most_pixels_is_the_widest() {
             view: CameraView::default(),
             size,
             shown_on: shown_on(&output),
+            display_identity: display_identity_of(&output),
             still: Vec::new(),
             light,
         });
@@ -343,4 +344,213 @@ fn aiming_ends_on_three_minute_timeout_and_show_start() {
     editor.show_mode = true;
     assert!(editor.tick_wall_aim(&mut hub, t0 + Duration::from_secs(1)));
     assert!(!editor.sightings.is_aiming());
+}
+
+#[test]
+fn another_display_of_the_same_size_at_the_same_place_drops_the_kept_sighting() {
+    use crate::eyes::trust::{trust, CameraLiveStatus, WallTrust};
+    use lumap_core::project::{DisplayMark, Placement, Standing};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let id_a = DisplayIdentity::new("0123456789abcdef", "1111111111111111").unwrap();
+    let id_b = DisplayIdentity::new("fedcba9876543210", "2222222222222222").unwrap();
+    let place = Placement {
+        monitor: r"\\.\DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    };
+    let (w, h) = (
+        editor.project.outputs[0].width,
+        editor.project.outputs[0].height,
+    );
+    editor.project.outputs[0].placement = Some(place.clone());
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor.clone(),
+        identity: Some(id_a.clone()),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    let output = editor.project.outputs[0].clone();
+    let cam = "wall-cam";
+    editor.sightings.keep(Kept {
+        camera: cam.into(),
+        projector: output.id.clone(),
+        said: Said::All,
+        advice: None,
+        delay: None,
+        when: 1,
+        view: CameraView::default(),
+        size: (128, 72),
+        shown_on: shown_on(&output),
+        display_identity: Some(id_a.clone()),
+        still: Vec::new(),
+        light: Some(1000.0),
+    });
+
+    assert_eq!(editor.sees(cam, &output.id), Sees::All);
+    assert_ne!(
+        trust(&editor, cam, &output.id, &CameraLiveStatus::default()).wall,
+        WallTrust::None
+    );
+
+    // Another display of the exact same size sits at the same desktop place: dropped for light.
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor.clone(),
+        identity: Some(id_b),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert_eq!(
+        trust(&editor, cam, &output.id, &CameraLiveStatus::default()).wall,
+        WallTrust::None
+    );
+
+    // An unidentified display also does not inherit the kept answer.
+    editor.project.outputs[0].display = None;
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert_eq!(
+        trust(&editor, cam, &output.id, &CameraLiveStatus::default()).wall,
+        WallTrust::None
+    );
+
+    // Putting the original display back matches again.
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor,
+        identity: Some(id_a),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(editor.sees(cam, &output.id), Sees::All);
+}
+
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "checks every SightingMatch case in one fixture"
+)]
+fn missing_or_legacy_display_identity_never_authorizes_light_or_beam_masks() {
+    use lumap_core::project::{DisplayMark, Placement, Standing};
+    use lumap_core::sighting_display::SightingMatch;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = editor(dir.path());
+    let id_a = DisplayIdentity::new("0123456789abcdef", "1111111111111111").unwrap();
+    let id_b = DisplayIdentity::new("fedcba9876543210", "2222222222222222").unwrap();
+    let place = Placement {
+        monitor: r"\\.\DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    };
+    let (w, h) = (
+        editor.project.outputs[0].width,
+        editor.project.outputs[0].height,
+    );
+    editor.project.outputs[0].placement = Some(place.clone());
+    let output = editor.project.outputs[0].clone();
+    let cam = "beam-cam";
+
+    // Legacy sighting with no display identity (`None == None`) must never authorize beam masks.
+    editor.project.outputs[0].display = None;
+    editor.sightings.keep(Kept {
+        camera: cam.into(),
+        projector: output.id.clone(),
+        said: Said::All,
+        advice: None,
+        delay: None,
+        when: 1,
+        view: CameraView::default(),
+        size: (128, 72),
+        shown_on: shown_on(&output),
+        display_identity: None,
+        still: Vec::new(),
+        light: Some(1000.0),
+    });
+    assert_eq!(
+        editor.sighting_display_match(cam, &output.id),
+        Some(SightingMatch::SamePlacementLegacy)
+    );
+    assert_eq!(editor.sees_for_light(cam, &output.id), Sees::NotChecked);
+    assert!(!editor.allows_beam_mask(cam, &output.id));
+
+    // Current display gains an identity while kept sighting lacks one: refused everywhere.
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor.clone(),
+        identity: Some(id_a.clone()),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(
+        editor.sighting_display_match(cam, &output.id),
+        Some(SightingMatch::MissingKeptIdentity)
+    );
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert!(!editor.allows_beam_mask(cam, &output.id));
+
+    // Matching display identity authorizes light/beam masks, even after a display rename.
+    editor.sightings.keep(Kept {
+        camera: cam.into(),
+        projector: output.id.clone(),
+        said: Said::All,
+        advice: None,
+        delay: None,
+        when: 2,
+        view: CameraView::default(),
+        size: (128, 72),
+        shown_on: shown_on(&output),
+        display_identity: Some(id_a.clone()),
+        still: Vec::new(),
+        light: Some(1000.0),
+    });
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: r"\\.\DISPLAY9".into(),
+        identity: Some(id_a),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(
+        editor.sighting_display_match(cam, &output.id),
+        Some(SightingMatch::SameDisplayExact)
+    );
+    assert_eq!(editor.sees_for_light(cam, &output.id), Sees::All);
+    assert!(editor.allows_beam_mask(cam, &output.id));
+
+    // Swapped display of the same size at the same place is rejected for light and UI.
+    editor.project.outputs[0].display = Some(DisplayMark {
+        called: place.monitor.clone(),
+        identity: Some(id_b),
+        width: w,
+        height: h,
+        standing: Standing::Placed,
+    });
+    assert_eq!(
+        editor.sighting_display_match(cam, &output.id),
+        Some(SightingMatch::DifferentDisplay)
+    );
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert_eq!(editor.sees_for_light(cam, &output.id), Sees::NotChecked);
+    assert!(!editor.allows_beam_mask(cam, &output.id));
+
+    // Current display loses its identity: also rejected.
+    editor.project.outputs[0].display = None;
+    assert_eq!(
+        editor.sighting_display_match(cam, &output.id),
+        Some(SightingMatch::MissingCurrentIdentity)
+    );
+    assert_eq!(editor.sees(cam, &output.id), Sees::NotChecked);
+    assert!(!editor.allows_beam_mask(cam, &output.id));
+
+    // Resized output reports DifferentPlacementOrSize.
+    editor.project.outputs[0].width = w / 2;
+    assert_eq!(
+        editor.sighting_display_match(cam, &output.id),
+        Some(SightingMatch::DifferentPlacementOrSize)
+    );
+    assert!(!editor.allows_beam_mask(cam, &output.id));
 }

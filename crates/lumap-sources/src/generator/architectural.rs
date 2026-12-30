@@ -28,14 +28,10 @@ const _: () = assert!(
     "drifts, never flickers"
 );
 
-/// The music's pulse as four numbers: loudness, the bar's swell, where in the beat, the hit.
-fn parts(pulse: AudioPulse) -> (f64, f64, f64, f64) {
-    (
-        f64::from(pulse.env),
-        f64::from(pulse.bass),
-        f64::from(pulse.beat_phase),
-        f64::from(pulse.beat_hit),
-    )
+/// The music's pulse as the bar's swell and the beat's hit. Raw `env` is ignored so fast
+/// loudness spikes cannot snap a look's trace or brightness.
+fn parts(pulse: AudioPulse) -> (f64, f64) {
+    (f64::from(pulse.bass), f64::from(pulse.beat_hit))
 }
 
 /// Renders one of the architectural and kinetic looks, or `None` for a kind this module does
@@ -63,7 +59,7 @@ pub(super) fn render(
 /// Contour lines of a relief that drifts and slowly changes shape, a bright line every fourth
 /// level. The bar's swell brightens them and a beat flares them.
 fn topo(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    let (_, bass, _, hit) = parts(pulse);
+    let (bass, hit) = parts(pulse);
     let (hx, hy) = (0.5 * c.ax, 0.5 * c.ay);
     let drift = t * 0.06;
     let (z1, z2) = (t * 0.11, t * 0.17 + 5.0);
@@ -121,7 +117,7 @@ fn bauhaus_shape(shape: u32, rx: f64, ry: f64) -> f64 {
 /// A grid of primary shapes, one to a cell, each turning slowly and breathing in its own time
 /// in a black gutter. On a beat half the cells flare.
 fn bauhaus(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    let (_, bass, _, hit) = parts(pulse);
+    let (bass, hit) = parts(pulse);
     let cols = (4.0 * c.ax).round().max(2.0);
     let rows = (4.0 * c.ay).round().max(2.0);
     // The cell's short side, in the square measure, and one pixel in cell units.
@@ -177,7 +173,7 @@ pub(super) fn shafts(
     pulse: AudioPulse,
     hour: Option<ShowHour>,
 ) -> Frame {
-    let (_, bass, _, hit) = parts(pulse);
+    let (bass, hit) = parts(pulse);
     let (sun, warm) = match hour.map(sun_across) {
         None => ((0.18 * (t * 0.07).sin(), -0.5 * c.ay - 0.35), (1.0, 1.0)),
         Some((across, high)) => (
@@ -238,11 +234,11 @@ fn inside_rounded(px: f64, py: f64, half: (f64, f64), r: f64) -> f64 {
 
 /// An old phosphor screen: a rounded screen in the dark with a faint graticule, an oscilloscope
 /// trace and a slowly rolling band, drawn in scanlines and red, green and blue phosphor
-/// stripes. The music's loudness swings the trace wider and a beat brightens it.
+/// stripes. The bar's swell swings the trace wider and a beat brightens it.
 fn crt(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    let (env, bass, _, hit) = parts(pulse);
+    let (bass, hit) = parts(pulse);
     let half = (0.5 * c.ax - 0.07, 0.5 * c.ay - 0.07);
-    let swing = 1.0 + 0.6 * env;
+    let swing = 1.0 + 0.6 * bass;
     let width = (0.012 + 0.008 * bass).max(c.px);
     let gain = 1.0 + 0.5 * hit;
     c.paint(color, move |x, y| {
@@ -277,7 +273,7 @@ fn crt(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
 /// moire of broad dark and light fringes drifts across the picture. Every point changes under
 /// [`MOIRE_MAX_HZ`] times a second; the music only brightens it.
 fn moire(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    let (_, bass, _, hit) = parts(pulse);
+    let (bass, hit) = parts(pulse);
     let (s, co) = (t * MOIRE_TURN).sin_cos();
     let centre = (MOIRE_ORBIT * co, MOIRE_ORBIT * s);
     let gain = 0.8 + 0.2 * bass + 0.5 * hit;
@@ -354,7 +350,7 @@ const RAYS: usize = 7;
 /// Laser ribbons tracing turning Lissajous figures over a fan of violet rays from the bottom
 /// of the picture. The rays glow faintly while nothing plays and flare on every beat, and the ribbons with them.
 fn laser(t: f64, c: Canvas, color: [f32; 4], pulse: AudioPulse) -> Frame {
-    let (_, bass, _, hit) = parts(pulse);
+    let (bass, hit) = parts(pulse);
     let mut dots = c.dots();
     ribbons(t, &c, 1.0 + 0.5 * hit, &mut dots);
     let dots = Arc::new(dots);

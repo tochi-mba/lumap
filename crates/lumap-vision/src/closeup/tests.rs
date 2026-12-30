@@ -357,3 +357,18 @@ fn the_box_is_lit_and_dark_first_to_tell_whether_it_can_be_read() {
     assert!(day < LEAST_CONTRAST, "{day}");
     assert_eq!(contrast(&lit, &dark, &[]), None);
 }
+
+#[test]
+fn short_plane_sequence_skips_2px_and_renders_multiple_boxes_together() {
+    let s = short_shots(&[2, 8, 16]);
+    assert_eq!(s.len(), 12);
+    assert!(s.iter().all(|shot| shot.width_px >= 4));
+    let s3 = short_shots(&[2, 4, 8, 16, 32]);
+    assert_eq!(s3.len(), MAX_SHORT_PHOTOS);
+    let b1 = Closeup::new((320, 180), [16, 16, 64, 64]).unwrap();
+    let b2 = Closeup::new((320, 180), [160, 48, 64, 64]).unwrap();
+    let img = render_short_boxes((320, 180), &[&b1, &b2], s[0]);
+    assert_eq!(img.get(0, 0), SURROUND);
+    assert!(img.get(32, 32) == b1.level || img.get(32, 32) == b1.low);
+    assert!(img.get(180, 64) == b2.level || img.get(180, 64) == b2.low);
+}

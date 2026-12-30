@@ -35,7 +35,7 @@ const BASS_TAU: f64 = 0.85;
 /// A bass dying away in silence is none at all under this: too little to see.
 const BASS_GONE: f64 = 1.0 / 256.0;
 /// How long the pulse of a beat takes to fall to a third of itself, in seconds: as the room's.
-const BEAT_TAU: f64 = 0.15;
+pub(crate) const BEAT_TAU: f64 = 0.15;
 /// A level under this is silence, as it is for the room's ear.
 const SILENT: f32 = 0.01;
 
@@ -81,11 +81,11 @@ pub fn bands_heard(
         .reduce(|a, b| std::array::from_fn(|i| a[i].max(b[i])))
 }
 
-/// The one gate every beat goes through before a look sees it, wherever it was heard. It counts
-/// from the frame a beat was shown on, not from when the beat fell: the light is what must not
-/// come too often.
+/// The one gate every beat goes through before a look or a room effect sees it, wherever it was
+/// heard. It counts from the frame a beat was shown on, not from when the beat fell: the light
+/// is what must not come too often.
 #[derive(Debug, Clone, Copy, Default)]
-struct BeatGate {
+pub(crate) struct BeatGate {
     /// When the last beat that was let through was shown, in seconds of the follower's clock.
     shown: Option<f64>,
     /// When that beat fell: the same frame, or a little before it.
@@ -99,7 +99,7 @@ struct BeatGate {
 impl BeatGate {
     /// One frame, shown at `now`: lets the beat that was just heard through (`fell`, when it
     /// fell), or one that waits, if the last one was shown long enough ago.
-    fn pass(&mut self, fell: Option<f64>, now: f64) {
+    pub(crate) fn pass(&mut self, fell: Option<f64>, now: f64) {
         let waiting = self.waiting.take().filter(|w| now - w <= BEAT_LATE_MOST);
         let Some(beat) = fell.or(waiting) else {
             return;
@@ -121,28 +121,28 @@ impl BeatGate {
 
     /// Silence: the last beat's light is out, and does not come back with the sound. When it was
     /// shown is kept, so the next beat still comes no sooner than it may.
-    fn silence(&mut self) {
+    pub(crate) fn silence(&mut self) {
         self.lit = false;
         self.waiting = None;
     }
 
     /// Seconds since the last beat that was let through fell.
-    fn since(&self, now: f64) -> Option<f64> {
+    pub(crate) fn since(&self, now: f64) -> Option<f64> {
         self.fell.map(|at| (now - at).max(0.0))
     }
 
     /// The light of the last beat that was let through: 1 on it, dying away after.
-    fn hit(&self, now: f64) -> f32 {
+    pub(crate) fn hit(&self, now: f64) -> f32 {
         self.since(now)
             .filter(|_| self.lit)
             .map_or(0.0, |s| (-s / BEAT_TAU).exp() as f32)
     }
 }
 
-/// The bass as the looks are given it: what is heard steps (at a listened song's bar lines, and
-/// as sound cuts in and out), this never does.
+/// The bass or bar energy as the looks and room effects are given it: what is heard steps (at
+/// a listened song's bar lines, and as sound cuts in and out), this never does.
 #[derive(Debug, Clone, Copy, Default)]
-struct EasedBass {
+pub(crate) struct EasedBass {
     level: f64,
     /// When it last moved, in seconds of the follower's clock.
     at: Option<f64>,
@@ -150,7 +150,7 @@ struct EasedBass {
 
 impl EasedBass {
     /// Moves towards `heard` and says where it is at `now`.
-    fn follow(&mut self, heard: f32, now: f64) -> f32 {
+    pub(crate) fn follow(&mut self, heard: f32, now: f64) -> f32 {
         let heard = if heard.is_finite() {
             f64::from(heard.clamp(0.0, 1.0))
         } else {

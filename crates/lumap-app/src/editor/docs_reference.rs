@@ -94,7 +94,7 @@ fn shortcuts_page() -> String {
 fn sample() -> anyhow::Result<Project> {
     Project::from_toml(
         r#"
-schema_version = 1
+schema_version = 2
 name = "Sample"
 [[sources]]
 id = "clip"
@@ -127,6 +127,9 @@ id = "shelf"
 id = "moon"
 surface = "wall"
 source = "look"
+[[ambient.pieces.layers]]
+id = "glow"
+source = "look"
 [solid_light.lamplight]
 shape = "lamplight"
 warmth_k = 2700.0
@@ -142,9 +145,18 @@ fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
         "look"
     } else if pattern.ends_with("/dial") {
         "sky"
-    } else if ["brightness", "warmth", "softness", "match_controllers"]
-        .iter()
-        .any(|p| pattern.ends_with(p))
+    } else if [
+        "brightness",
+        "warmth",
+        "softness",
+        "match_controllers",
+        "color/r",
+        "color/g",
+        "color/b",
+        "color/a",
+    ]
+    .iter()
+    .any(|p| pattern.ends_with(p))
     {
         "lamplight"
     } else {
@@ -154,6 +166,7 @@ fn concrete(pattern: &str) -> anyhow::Result<ParamAddress> {
         .replace("/surface/<id>", "/surface/wall")
         .replace("/output/<id>", "/output/left")
         .replace("/piece/<id>", "/piece/moon")
+        .replace("/layer/<lid>", "/layer/glow")
         .replace("/source/<id>", &format!("/source/{source}"))
         .replace("<number>", "1")
         .replace("<n>", "0")
@@ -241,10 +254,10 @@ fn osc_page() -> anyhow::Result<String> {
         let _ = writeln!(
             out,
             "| `{}` | {} | {} | `{}` | {} |",
-            osc.address,
+            cell(osc.address),
             cell(osc.what),
             cell(&takes(&show, osc)?).replace("<name>", "a clip's name"),
-            osc.example,
+            cell(osc.example),
             if in_cues(osc, &live) { "yes" } else { "no" }
         );
     }
@@ -254,6 +267,19 @@ fn osc_page() -> anyhow::Result<String> {
         "**Send changes back**. Every change, from the screen, a cue, MIDI or the phone remote, ",
         "then goes out as the same address and value, so the faders on your controller follow ",
         "the app.\n\n",
+        "A message lumap refuses is answered there too, on `/lumap/error`: a sentence that says ",
+        "why (the address is not one lumap knows, the value is the wrong kind, it cannot be ",
+        "done now), then how many messages lumap has refused since it started. It answers at ",
+        "most once a second in all, with the newest. The same sentence shows on the status line, ",
+        "after what stands there. A game message (`/game/enabled` and the sounds) is answered ",
+        "on `/lumap/refused` instead. Sending a value that is set already is not refused.\n\n",
+        "## What runs first\n\n",
+        "`/show/blackout` runs before anything else that is waiting, in the frame it arrives, ",
+        "and is never thrown away; of several in one frame the last sent counts, so on, then ",
+        "off, ends lit. GO, Back, stop, pause, resume and seek run in the frame they ",
+        "arrive too (64 at most), in the order they were sent; of a run of seeks only the ",
+        "newest. Of everything else lumap runs 64 messages a frame, in the order they ",
+        "came, and keeps 4,096 waiting; past that the oldest are let go.\n\n",
         "## What lumap sends to a game\n\n",
         "While Game Mode is on, lumap sends what the camera sees, the players and the phone game ",
         "pad to the game, on port 9001 unless Game Mode names another.\n\n",
@@ -423,6 +449,68 @@ mod tests {
             .collect();
         for address in lumap_core::cues::live_addresses(&sample().unwrap()) {
             assert!(listed.contains(&address), "{address} is not listed");
+        }
+    }
+
+    #[test]
+    fn every_core_and_control_osc_address_is_in_osc_addresses() {
+        let must_exist = [
+            "/camera/hands",
+            "/screens/cover",
+            "/cue/active",
+            "/cue/next",
+            "/lumap/error",
+            "/show/blackout",
+            "/show/master",
+            "/show/go_guard",
+            "/music/volume",
+            "/music/outside",
+            "/source/<id>/color/r",
+            "/source/<id>/color/g",
+            "/source/<id>/color/b",
+            "/source/<id>/color/a",
+            "/game/enabled",
+            "/game/stream_vision",
+            "/game/fallback_to_ambient",
+            "/game/keep_game_focus",
+            "/game/tilt",
+            "/game/spout_sender",
+            "/game/osc_port",
+            "/game/difficulty",
+            "/game/deadzone",
+            "/game/vibration",
+            "/game/vibration_percent",
+            "/game/rumble",
+            "/game/hello",
+            "/game/sound/place",
+            "/game/lightbar",
+            "/ambient/enabled",
+            "/ambient/part_cross_minutes",
+            "/ambient/check_position",
+            "/ambient/level",
+            "/ambient/sound",
+            "/ambient/sound_level",
+            "/ambient/style_pack",
+            "/ambient/piece/<id>/opacity",
+            "/ambient/piece/<id>/visible",
+            "/ambient/piece/<id>/backdrop",
+            "/ambient/piece/<id>/blend",
+            "/ambient/piece/<id>/style_pack",
+            "/ambient/piece/<id>/layer/<lid>/opacity",
+            "/ambient/piece/<id>/layer/<lid>/visible",
+            "/ambient/piece/<id>/layer/<lid>/blend",
+            "/ambient/follower/pin",
+            "/ambient/follower/<id>/pin",
+            "/ambient/follower/zone",
+            "/lumap/follower/pin",
+            "/lumap/follower/<id>/pin",
+            "/lumap/follower/zone",
+        ];
+        for addr in must_exist {
+            assert!(
+                OSC_ADDRESSES.iter().any(|o| o.address == addr),
+                "{addr} is missing from OSC_ADDRESSES"
+            );
         }
     }
 

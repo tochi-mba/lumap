@@ -264,6 +264,7 @@ impl Editor {
         }
         self.here.absorb(project.take_private(), true);
         self.here.try_to_keep_offers();
+        self.apply_local_shortcut_and_hook_keys(project);
     }
 
     /// Takes in what `file`, a copy of the open show about to be written over, holds that is not
@@ -706,9 +707,81 @@ impl Editor {
         let shared = self.here.show().windows.get(id)?;
         (!app.is_empty() && shared.app.eq_ignore_ascii_case(app)).then_some(shared)
     }
+
+    /// Re-attaches this computer's room shortcut keys and inbound webhook secrets to `project`
+    /// in memory (they are never written back to the `.lumap.toml` file).
+    pub(super) fn apply_local_shortcut_and_hook_keys(&self, project: &mut Project) {
+        let show = self.here.show();
+        if !show.hook_secrets.is_empty() {
+            for hook in &mut project.smart_home.inbound_hooks {
+                if hook.secret.is_empty() {
+                    if let Some(sec) = show.hook_secrets.get(hook.id.trim()) {
+                        hook.secret.clone_from(sec);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Returns the room shortcut secret kept on this computer for `id`, if any.
+    pub(super) fn shortcut_key(&self, id: &str) -> Option<String> {
+        self.here.show().shortcut_keys.get(id).cloned()
+    }
+
+    /// Saves a room shortcut's secret key on this computer only.
+    pub(super) fn remember_shortcut_key(&mut self, id: &str, secret: &str) {
+        let (id, secret) = (id.to_string(), secret.to_string());
+        if let Err(why) = self.here.change_show(|show| {
+            if secret.is_empty() {
+                show.shortcut_keys.remove(&id);
+            } else {
+                show.shortcut_keys.insert(id, secret);
+            }
+        }) {
+            log::warn!("room shortcut key was not saved on this computer: {why}");
+        }
+    }
+
+    /// Saves an inbound webhook's secret on this computer only.
+    pub(super) fn remember_hook_secret(&mut self, id: &str, secret: &str) {
+        let (id, secret) = (id.trim().to_string(), secret.trim().to_string());
+        if id.is_empty() {
+            return;
+        }
+        if let Err(why) = self.here.change_show(|show| {
+            if secret.is_empty() {
+                show.hook_secrets.remove(&id);
+            } else {
+                show.hook_secrets.insert(id, secret);
+            }
+        }) {
+            log::warn!("webhook secret was not saved on this computer: {why}");
+        }
+    }
+
+    /// Persisted phone remote, notify-only, and MCP keys on this computer, if any.
+    pub(super) fn saved_remote_keys(
+        &self,
+    ) -> Option<lumap_control::web::auth::PersistedRemoteKeys> {
+        self.here.remote_keys()
+    }
+
+    /// Persists the phone remote, notify-only, and MCP keys on this computer.
+    pub(super) fn save_remote_keys(&mut self, keys: lumap_control::web::auth::PersistedRemoteKeys) {
+        if let Err(why) = self.here.change(|book| {
+            book.remote_keys = Some(keys);
+        }) {
+            log::warn!("remote keys were not saved on this computer: {why}");
+        }
+    }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "private_here_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "private_here/keys_tests.rs"]
+mod keys_tests;

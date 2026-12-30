@@ -324,9 +324,15 @@ fn input<'a>(scan: &'a ScanData, surfaces: &'a [(String, Vec<Vec2>)]) -> Input<'
         map: &scan.map,
         white: &scan.white,
         black: &scan.black,
+        white_gain: scan.stats.gains.first().copied().unwrap_or(1.0),
+        black_gain: scan.stats.gains.get(1).copied().unwrap_or(1.0),
         steps: Some(&scan.steps),
         // Where bounced light switched stripes, as the scan saved it (none for older scans).
         glow: scan.light.glow_for((scan.corr.cam_w, scan.corr.cam_h)),
+        errors: scan
+            .light
+            .has_errors((scan.corr.cam_w, scan.corr.cam_h))
+            .then_some(&scan.light.error),
         surfaces,
     }
 }

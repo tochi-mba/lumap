@@ -18,6 +18,9 @@ const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 15000;
 const POLL_MS = 1000; // only for a browser without EventSource
 const TOAST_MS = 3500;
+const DRAG_PX = 6; // a finger that moved less than this on a guarded slider only tapped it
+const TAP_MS = 400; // how long after such a tap its late events are still the tap's
+const ROOM_FULL = 'The room is full - try again in a moment';
 const RELEASES = ['change', 'pointerup', 'pointercancel', 'touchend', 'touchcancel', 'blur'];
 const ROLE_TABS = {
   full: ['show', 'room', 'companion', 'game', 'ask'],
@@ -39,13 +42,16 @@ const blankState = () => ({
   secure_port: null, wall: '',
   room_surfaces: [], wall_items: [], phone_pointers: [],
   sketch: null, soundboard: null, shortcuts: null, private_inbox: null, screens: [],
-  allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false,
+  allow_phone_pointer: false, allow_remote_keyboard: false, auto_locked: false, beam_dimming: null,
+  tool_on_wall: null,
+  aim: null,
+  last_night: '',
 });
 const state = blankState();
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
   heardAt: 0, askSince: 0, clientId: null, party: null,
-  lostAt: null, lostTimer: null, wakeTimer: null, waking: false, refused: false,
+  lostAt: null, lostTimer: null, wakeTimer: null, waking: false, refused: false, full: false,
 };
 let activeTab = 'show';
 let lastLampMode = 'ambient';
@@ -161,7 +167,12 @@ async function post(url, body, quiet, target) {
     return false;
   }
   let why = '';
-  try { why = (await res.json()).error || ''; } catch (e) { /* not JSON */ }
+  try {
+    const body = await res.json();
+    const err = String(body.error || '').trim();
+    const because = String(body.because || '').trim();
+    why = err && because && !err.includes(because) ? `${err} ${because}` : (err || because);
+  } catch (e) { /* not JSON */ }
   toast(`Not done: ${why || `error ${res.status}`}`, 'bad');
   return false;
 }
@@ -242,8 +253,10 @@ function held(address) {
   return false;
 }
 
-function bindRange(input, address, pct, send) {
+function bindRange(input, address, pct, send, onlyDrag) {
+  const tapped = onlyDrag ? dragOnly(input) : () => false;
   input.addEventListener('input', () => {
+    if (tapped()) return;
     const v = parseFloat(input.value);
     if (pct) pct.textContent = formatPct(v);
     hold(address, DRAG_HOLD_MS);
@@ -251,6 +264,7 @@ function bindRange(input, address, pct, send) {
   });
   RELEASES.forEach(name => {
     input.addEventListener(name, () => {
+      if (name === 'change') tapped(); // a tap's late change leaves the slider where it was
       flushThrottle(address);
       release(address);
     });
@@ -315,6 +329,11 @@ async function probe() {
     lock();
     return;
   }
+  if (res && res.status === 503) {
+    offline(ROOM_FULL);
+    scheduleRetry();
+    return;
+  }
   let fresh = null;
   if (res && res.ok) {
     try { fresh = await res.json(); } catch (e) { /* not lumap */ }
@@ -364,6 +383,7 @@ function connect() {
     if (typeof applyDone === 'function') applyDone(JSON.parse(event.data));
   });
   on('ping', () => {});
+  on('full', () => lost(ROOM_FULL));
   on('bye', event => {
     let reason = '';
     try { reason = JSON.parse((event && event.data) || '{}').reason || ''; } catch (_e) {}
@@ -415,6 +435,10 @@ function applyState(s) {
   state.allow_phone_pointer = !!s.allow_phone_pointer;
   state.allow_remote_keyboard = !!s.allow_remote_keyboard;
   state.auto_locked = !!s.auto_locked;
+  state.beam_dimming = s.beam_dimming || null;
+  state.tool_on_wall = s.tool_on_wall || null;
+  state.aim = s.aim || null;
+  state.last_night = s.last_night || '';
   applyRole(s.role);
   playFromState(state.game);
   watchRoomLight();
@@ -481,8 +505,15 @@ function readLink() {
   const query = new URLSearchParams(location.search);
   const hint = query.get('role');
   const role = knownRole(hint) ? hint : 'full';
-  if (query.has('token') && typeof history.replaceState === 'function') {
+  // lumap sent the phone here instead of making it a guest: it opened a link for less than
+  // it already has (the wall's guest code, scanned by the owner's phone), and kept its own.
+  const already = query.has('already');
+  if ((already || query.has('token')) && typeof history.replaceState === 'function') {
     history.replaceState(null, '', role === 'full' ? '/' : `/?role=${role}`);
+  }
+  if (already) {
+    toast(role === 'full' ? 'You are already connected as the owner.'
+      : `You are already connected with the ${ROLE_NAMES[role]} link.`);
   }
   return role;
 }
@@ -571,6 +602,11 @@ function renderChrome() {
   if (sync.online) setStatus(state.name || 'connected');
   $('wall-line').hidden = !state.wall;
   $('wall-line').textContent = state.wall;
+  const beam = $('beam-line');
+  const beamText = state.role === 'full' && state.beam_dimming ? String(state.beam_dimming) : '';
+  beam.hidden = !beamText;
+  beam.textContent = beamText;
+  renderAimOverlay($('aim-overlay-host'), (state.role === 'full' || state.role === 'room') ? state.aim : null);
   $('room-dot').hidden = !(state.ambient && state.ambient.showing);
   $('game-dot').hidden = !(state.game && state.game.active);
 }
@@ -605,6 +641,18 @@ function renderShow() {
 // Room, board, ambient, edge and lamp renderers live in remote-companion.js alongside
 // tap tracking and bindRoom().
 
+function renderHands() {
+  const card = $('hands-card');
+  const btn = $('hands-toggle');
+  const hasHands = typeof state.params['/camera/hands'] === 'boolean';
+  card.hidden = !hasHands || (state.role !== 'full' && state.role !== 'room');
+  if (card.hidden) return;
+  const on = state.params['/camera/hands'] !== false;
+  setButtonText(btn, on ? 'Hands on' : 'Hands off');
+  setLit(btn, on);
+  $('hands-state').textContent = on ? 'on' : 'off';
+}
+
 function render() {
   if (sync.locked) return;
   settlePress();
@@ -614,6 +662,7 @@ function render() {
   renderTransport();
   renderBoards();
   renderAmbient();
+  renderHands();
   if (typeof renderPins === 'function') renderPins();
   renderEdges();
   renderMoments();
@@ -802,10 +851,13 @@ function bindShow() {
   document.querySelectorAll('.tab').forEach(btn => onTap(btn, () => switchTab(btn.dataset.tab)));
   bindCues();
   onTap($('put-back'), () => post('/api/put-back', {}, false, $('put-back')));
+  onTap($('hands-toggle'), () => {
+    setParam('/camera/hands', state.params['/camera/hands'] === false, $('hands-toggle'));
+  });
   onTap($('record'), () => {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording, $('record'));
   });
-  bindRange($('master'), '/show/master', $('master-pct'));
+  bindRange($('master'), '/show/master', $('master-pct'), null, true);
   $('board-pick').addEventListener('change', renderBoards);
   onTap($('board-send'), () => {
     sentField($('board-text'));
@@ -848,6 +900,72 @@ function bindPage() {
   });
   document.addEventListener('pointerdown', keepAwake);
   document.addEventListener('click', keepAwake);
+}
+
+// ---- camera aiming marks overlay ------------------------------------------------------
+
+const AIM_ARROWS = { left: '←', right: '→', up: '↑', down: '↓', back: '↔', none: '' };
+let lastAimAnnouncement = '';
+
+function aimShortWords(raw) {
+  const text = String(raw || '').trim();
+  if (text.startsWith('Can you read this?')) return text;
+  return text.split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
+}
+
+// Renders steady seen dots, empty out-of-view rings, camera-perspective arrow, and <= 4 words
+// onto `host` without HTML sinks. Reuses existing status node so screen readers hear changes once.
+function renderAimOverlay(host, guide) {
+  if (!host) return false;
+  if (!guide || typeof guide !== 'object') {
+    host.hidden = true;
+    host.replaceChildren();
+    lastAimAnnouncement = '';
+    return false;
+  }
+  let box = host.querySelector('.aim-overlay');
+  let grid;
+  let arrow;
+  let words;
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'aim-overlay';
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Camera aiming');
+    grid = document.createElement('div');
+    grid.className = 'aim-grid';
+    arrow = document.createElement('div');
+    arrow.className = 'aim-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    words = document.createElement('div');
+    words.className = 'aim-words';
+    words.setAttribute('role', 'status');
+    words.setAttribute('aria-live', 'polite');
+    box.append(grid, arrow, words);
+    host.replaceChildren(box);
+  } else {
+    grid = box.querySelector('.aim-grid');
+    arrow = box.querySelector('.aim-arrow');
+    words = box.querySelector('.aim-words');
+  }
+  box.className = guide.border_signal ? 'aim-overlay aim-got-it' : 'aim-overlay';
+  const squares = Array.isArray(guide.squares) ? guide.squares : [];
+  const marks = squares.map(sq => {
+    const el = document.createElement('span');
+    const seen = sq === 'seen' || sq === true;
+    el.className = seen ? 'aim-dot seen' : 'aim-ring';
+    el.setAttribute('aria-label', seen ? 'Square seen' : 'Square not seen');
+    return el;
+  });
+  grid.replaceChildren(...marks);
+  arrow.textContent = AIM_ARROWS[guide.arrow] || '';
+  const nextWords = aimShortWords(guide.words);
+  if (nextWords !== lastAimAnnouncement) {
+    lastAimAnnouncement = nextWords;
+    words.textContent = nextWords;
+  }
+  host.hidden = false;
+  return true;
 }
 
 // Starts the page. remote-ask.js calls this once every script has loaded.

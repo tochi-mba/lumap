@@ -11,6 +11,7 @@ use eframe::egui::{self, RichText};
 use std::path::PathBuf;
 
 mod acts;
+mod library_items;
 use acts::{apply_order_selected, execute_bus, execute_canvas_toggle, group_selected_surfaces};
 
 /// State of the `Ctrl+K` command palette modal.
@@ -47,6 +48,7 @@ impl PaletteState {
 }
 
 enum CommandOp {
+    TestCard(lumap_sources::cards::Card),
     Bus(lumap_core::command::Command),
     GoWorkspace(Workspace),
     GoDesignTab(DesignTab),
@@ -80,6 +82,7 @@ enum CommandOp {
     WallSimAllProjectors,
     Save,
     ScanAll,
+    AimCamera,
     OpenCalibrationStudio,
     AlignCheck,
     ToggleCoach,
@@ -90,6 +93,8 @@ enum CommandOp {
     ApplySnow,
     ApplyRoomEffect(lumap_core::project::RoomEffect),
     RescanDisplays,
+    PutOnWall,
+    LibraryTile(super::steps::content::Tile),
     OrderSelected { forward: bool, extreme: bool },
     GroupSelectedSurfaces,
 }
@@ -165,6 +170,9 @@ fn missing_step(item: &CommandItem, editor: &Editor) -> Option<(Step, &'static s
             vec![Want::ReviewWithCopilot],
         )),
         CommandOp::ScanAll => Some((Step::AddProjector, "scan with it", vec![Want::ScanRoom])),
+        CommandOp::AimCamera if editor.project.outputs.is_empty() => {
+            Some((Step::AddProjector, "aim the camera", Vec::new()))
+        }
         CommandOp::GoLive => Some((Step::AddProjector, "go live", Vec::new())),
         CommandOp::Bus(lumap_core::command::Command::Identify) => {
             Some((Step::AddProjector, "flash its name", Vec::new()))
@@ -220,11 +228,11 @@ fn collect_items(
     use CommandOp::{
         AlignCheck, ApplySnow, Bus, GoDesignTab, GoLive, GoShowTab, GoWorkspace,
         OpenCalibrationStudio, OpenDocs, OpenHelp, OpenLabActivity, OpenSaveSpot, OpenSettings,
-        PlayRoomBreaker, Redo, RescanDisplays, ReviewScanWithCopilot, Save, ScanAll, ToggleCoach,
-        ToggleCopilot, ToggleDeadZones, ToggleFeatures, ToggleFocusMap, ToggleFocusPreview,
-        ToggleFound, ToggleGrid, ToggleLabPause, ToggleProjectors, ToggleUiMode, ToggleUnreached,
-        ToggleWallPhoto, ToggleWallSim, Undo, WallSimAllProjectors, WallSimRaw, WallSimSplitWipe,
-        WallSimToggleHost,
+        PlayRoomBreaker, Redo, RescanDisplays, ReviewScanWithCopilot, Save, ScanAll, TestCard,
+        ToggleCoach, ToggleCopilot, ToggleDeadZones, ToggleFeatures, ToggleFocusMap,
+        ToggleFocusPreview, ToggleFound, ToggleGrid, ToggleLabPause, ToggleProjectors,
+        ToggleUiMode, ToggleUnreached, ToggleWallPhoto, ToggleWallSim, Undo, WallSimAllProjectors,
+        WallSimRaw, WallSimSplitWipe, WallSimToggleHost,
     };
 
     use super::dialogs::help_topics::{
@@ -335,6 +343,13 @@ fn collect_items(
         .outputs
         .is_empty()
         .then(|| "Add a projector first".into());
+    let no_aim = if editor.show_mode {
+        Some("Leave show mode to aim the camera".into())
+    } else if editor.project.blackout {
+        Some("End blackout to aim the camera".into())
+    } else {
+        no_out.clone()
+    };
     let no_surf = editor
         .project
         .surfaces
@@ -388,10 +403,17 @@ fn collect_items(
             )*
         };
     }
+    let no_card = super::steps::patterns::why_not(editor).map(str::to_string);
+    for card in lumap_sources::cards::Card::ALL {
+        let label = format!("Test card: {}", card.question());
+        let item = CommandItem::new("Action", label, card.found_by(), TestCard(card));
+        items.push(item.disabled_when(no_card.clone()));
+    }
     actions! {
         "Undo", "undo history step", Some("Ctrl+Z"), no_undo => Undo;
         "Redo", "redo history step", Some("Ctrl+Y"), no_redo => Redo;
         "Scan the room (every projector)", "scan room every projector", None, no_out.clone() => ScanAll;
+        "Aim the camera", "aim it wall squares camera check", None, no_aim => CommandOp::AimCamera;
         "Open Room Calibration Studio", "room calibration studio scan", None, None => OpenCalibrationStudio;
         "Check projector drift / alignment", "drift alignment check", None, no_surf => AlignCheck;
         super::first_light::words::START, "first light guided first run new show projector", None, None => CommandOp::FirstLight;
@@ -526,6 +548,7 @@ fn collect_items(
             CommandOp::ApplySpot(m.path.clone()),
         ));
     }
+    library_items::collect(editor, state, &mut items);
     items
 }
 
@@ -629,11 +652,23 @@ fn execute(
             editor.show_mode,
             !editor.open_outputs.is_empty(),
         ),
+        CommandOp::TestCard(card) => {
+            if let Some(projector) = super::steps::patterns::projector_for(editor) {
+                let kind = lumap_session::state::tool_stage::ToolKind::Card(card);
+                editor.toggle_tool_stage(&projector, kind);
+            }
+        }
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
+        CommandOp::PutOnWall => actions.open_placed_outputs = true,
+        CommandOp::LibraryTile(tile) => library_items::execute_tile(&tile, editor, canvas),
         CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
         CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
+        CommandOp::AimCamera => {
+            state.workspace = Workspace::Rig;
+            super::steps::camera::request_aim_start(ctx);
+        }
         other => execute_action(&other, editor, state, actions),
     }
     state.palette.open = false;
@@ -710,10 +745,7 @@ pub fn palette_modal(
     let items = collect_items(ctx, editor, canvas, state);
     let mut ranked: Vec<(i32, CommandItem)> = items
         .into_iter()
-        .filter_map(|item| {
-            let combined = format!("{} {} {}", item.category, item.label, item.keywords);
-            fuzzy_score(&state.palette.query, &combined).map(|score| (score, item))
-        })
+        .filter_map(|item| library_items::score(&state.palette.query, &item).map(|s| (s, item)))
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
     ranked.truncate(40);
@@ -911,6 +943,19 @@ mod tests {
         assert_eq!(find("Blackout:").action_hint, Some("turn off"));
         assert!(items.iter().any(|i| i.label == "Undo"));
         assert!(items.iter().any(|i| i.label == "Redo"));
+        assert_eq!(
+            find("Aim the camera").disabled_reason.as_deref(),
+            Some("End blackout to aim the camera")
+        );
+
+        // Every card by its question, and by what it used to be called.
+        let sharp = find("Test card: Is it sharp?");
+        assert!(sharp.disabled_reason.is_none() && sharp.keywords.contains("focus"));
+        assert!(find("Test card: Are the").keywords.contains("colour bars"));
+        editor.enter_show_mode();
+        let items = collect_items(&ctx, &editor, &canvas, &state);
+        let blocked = items.iter().filter(|i| i.label.starts_with("Test card:"));
+        assert_eq!(blocked.filter(|i| i.disabled_reason.is_some()).count(), 4);
     }
 
     #[test]

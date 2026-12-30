@@ -34,6 +34,12 @@ points across with the map.
 
 ## 1. Look closely and name the faces
 
+When a scan has at least 60 % of its readings on flat planes, lumap's automatic finder
+(`facets::Planes` and `find::in_scan_with_planes`) already extracts flat faces from the readings
+first (including white-on-white objects) and labels them by shape and place, while falling back to
+colour patches below 60 %. Per-face residuals (middle miss in projector px) are shown under
+**Scan details**. When fitting or checking objects manually, inspect `camera.png` as below.
+
 Crop and enlarge regions of `camera.png` with Pillow (3x to 4x, one object per crop, no grid
 drawn over it: a grid hides the edges) and Read the crops. For each object write down, in camera px:
 

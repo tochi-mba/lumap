@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -208,7 +226,7 @@
 <ul>
 <li><strong>Pick a window or display.</strong> Choose from <em>Windows</em> or <em>Whole displays</em>. Give it a plain name in lumap (window titles never leave the picker or get written to disk or logs), and toggle <em>Show mouse pointer</em> as needed.</li>
 <li><strong>Projector safety.</strong> Displays hosting a lumap projector window are locked out of capture so you cannot create a mirror loop. On Windows 10 (2004 / build 19041) or newer, capturing the editor's own display automatically excludes the lumap window itself. If you drag an open projector onto a captured display, capture stops cleanly and says why.</li>
-<li><strong>Show it, Choose again, Take off.</strong> Screen sources start in <em>Waiting</em> on show load or Undo so nothing shares your screen unasked. Use <em>Show it</em> to start one, <em>Choose again</em> if a window closed, or <em>Take off</em> to restore whatever was on the surface before.</li>
+<li><strong>Show it, Choose again, Take off.</strong> Screen sources start in <em>Waiting</em> on show load or Undo so nothing shares your screen unasked. Use <em><a class="term" data-term="not-this-one" href="widgets.html">Show it</a></em> to start one, <em>Choose again</em> if a window closed, or <em>Take off</em> to restore whatever was on the surface before.</li>
 <li><strong>A capture that will not start waits before it tries again.</strong> When a capture fails to start, or a whole-display capture ends, lumap tries again after 2, 4 and then every 8 seconds, as it does for a camera, instead of on every frame.</li>
 </ul>
 <h2 id="get-a-shows-windows-back">Get a show's windows back <a class="heading-link" href="#get-a-shows-windows-back" aria-label="Link to: Get a show's windows back"><span aria-hidden="true">#</span></a></h2>
@@ -220,10 +238,10 @@
 <li><strong>Choose another</strong>: the program has no window open. lumap does not start it, because it does not know what you had open in it. Start it yourself, and its window is offered on the same line.</li>
 <li><strong>Paste its link</strong>: it was a web page that lumap opened. lumap keeps no addresses, so paste the link again.</li>
 <li><strong>Choose its window</strong> or <strong>Choose its display</strong>: it was a whole display, or it was not shared from this show on this computer before. This is always so for a show somebody sent you: lumap does not look for its windows, and you choose each one.</li>
-<li><strong>Leave them off</strong> (or <strong>Leave it off</strong>) hides the line until you open the show again. <em>Show it</em> beside a surface's content still brings one back.</li>
+<li><strong>Leave them off</strong> (or <strong>Leave it off</strong>) hides the line until you open the show again. <em><a class="term" data-term="not-this-one" href="widgets.html">Show it</a></em> beside a surface's content still brings one back.</li>
 </ul>
 <p>lumap looks for the windows for two minutes and then rests. <strong>Look again</strong> starts it again. The line is not there in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>, also when a show starts live with the computer: nothing is shared then, and the line comes when you leave show mode.</p>
-<p>To know its windows again, lumap keeps the program's name (such as <code>vlc.exe</code>) for each window you share, in <code>this-computer.toml</code> in the settings folder. It keeps no window titles and no web addresses, and none of this is in the show's file. A window you shared with an older lumap has to be chosen once more. The lab gets no picture of the editor while a title is on this line, and no title in its list of buttons and texts.</p>
+<p>To know its windows again, lumap keeps the program's name (such as <code>vlc.exe</code>) for each window you share, in <code>this-computer.toml</code> in the settings folder. It keeps no window titles and no web addresses, and none of this is in the show's file. A window you shared with an older lumap has to be chosen once more. The lab gets no picture of the editor while a title is on this line or the window picker is open, and no title from either in its list of buttons and texts (<code>(the title of a window)</code> stands in for it, including inside longer labels and values, while the screen reader still reads the real title).</p>
 <h2 id="put-a-web-page-on-a-surface">Put a web page on a surface <a class="heading-link" href="#put-a-web-page-on-a-surface" aria-label="Link to: Put a web page on a surface"><span aria-hidden="true">#</span></a></h2>
 <p>On Windows, paste a link and the page plays on the wall. No window has to be open first.</p>
 <ol>
@@ -280,7 +298,7 @@
             <a class="prev" rel="prev" href="camera-as-content.html"><span>Previous</span>The camera as content</a>
             <a class="next" rel="next" href="../ambient/first-evening.html"><span>Next</span>Make the room look good when nothing is on</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/screens.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Screens%20and%20windows&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fscreens.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

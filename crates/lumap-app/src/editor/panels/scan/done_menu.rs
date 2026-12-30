@@ -12,6 +12,11 @@ pub const REVIEW: &str = "Review them in Design";
 pub const REVEAL: &str = "Play the room on the wall";
 /// Stops the reveal while it plays on the wall.
 pub const REVEAL_STOP: &str = "Stop playing the room";
+/// Plays the reveal once more, after it has played.
+pub const REVEAL_AGAIN: &str = "Play it again";
+/// What the sheet says while the reveal plays.
+pub const REVEAL_PLAYING: &str =
+    "Playing on your wall now. Press any key or click anywhere to skip it.";
 /// The submenu of room effects to try on the wall.
 pub const TRY: &str = "Try an effect on the wall";
 /// Puts the effect that is being tried in the show.
@@ -39,6 +44,42 @@ pub const EFFECTS: [(&str, RoomEffect); 3] = [
     ("Try trace", RoomEffect::Trace),
     ("Try bounce", RoomEffect::Bounce),
 ];
+
+/// Where the reveal is, and so what its button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevealNow {
+    /// It has not played for this scan.
+    Waiting,
+    /// It plays on the wall.
+    Playing,
+    /// It has played.
+    Played,
+}
+
+impl RevealNow {
+    /// Where it is, from whether it plays and whether it has played.
+    #[must_use]
+    pub fn of(playing: bool, played: bool) -> Self {
+        match (playing, played) {
+            (true, _) => Self::Playing,
+            (false, true) => Self::Played,
+            (false, false) => Self::Waiting,
+        }
+    }
+
+    /// The button and what it says when pointed at.
+    #[must_use]
+    pub fn button(self) -> (&'static str, &'static str) {
+        const HINT: &str = "A pulse of light spreads over your real wall, finds its edges and \
+                            surfaces, and lights your lamps as it reaches them. If the lines \
+                            sit beside the real edges, scan again.";
+        match self {
+            Self::Playing => (REVEAL_STOP, "Gives the wall and the lamps back now"),
+            Self::Played => (REVEAL_AGAIN, HINT),
+            Self::Waiting => (REVEAL, HINT),
+        }
+    }
+}
 
 /// The picture's layers: each is `None` when this scan has nothing to show for it, else
 /// whether it is on.
@@ -94,7 +135,7 @@ impl Layers {
 pub fn show(
     ui: &mut egui::Ui,
     projector: &str,
-    playing: bool,
+    reveal: RevealNow,
     show_mode: bool,
     active_try: Option<RoomEffect>,
     layers: &mut Layers,
@@ -109,14 +150,9 @@ pub fn show(
         actions.review_found = true;
         ui.close();
     }
-    let reveal_label = if playing { REVEAL_STOP } else { REVEAL };
-    let reveal_hint = if playing {
-        "Stop playing the room's edges on the wall"
-    } else {
-        "Draw the room's edges and the found surfaces on the real wall"
-    };
+    let (reveal_label, reveal_hint) = reveal.button();
     if ui.button(reveal_label).on_hover_text(reveal_hint).clicked() {
-        if playing {
+        if reveal == RevealNow::Playing {
             stop_reveal = true;
         } else {
             actions.scan_reveal = true;
@@ -185,5 +221,13 @@ mod tests {
         *layers.each()[2].0 = Some(true);
         assert_eq!(layers.unreached, Some(true));
         assert_eq!(layers.relief, None);
+    }
+
+    #[test]
+    fn the_reveals_button_says_what_a_press_does_now() {
+        assert_eq!(RevealNow::of(false, false).button().0, REVEAL);
+        assert_eq!(RevealNow::of(true, false).button().0, REVEAL_STOP);
+        assert_eq!(RevealNow::of(true, true).button().0, REVEAL_STOP);
+        assert_eq!(RevealNow::of(false, true).button().0, REVEAL_AGAIN);
     }
 }

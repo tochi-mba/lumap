@@ -34,7 +34,7 @@ to what one change can finish: split a bigger one.
   music), the MIDI map (`midimap.rs`), undo,
   and the TOML project format in `project/` (`mod.rs` types and ids, `params.rs` get/apply,
   `validate.rs`, `migrate.rs`, `demo.rs`, `tests.rs`). No GPU, no I/O beyond the project
-  file. Coverage floor 95 %.
+  file. Line coverage floor 75 % (per-crate floors live in `xtask/src/coverage.rs`).
 - `crates/lumap-sources/`: RGBA frames, test patterns, calibration overlays (`overlay.rs`),
   images, video via an `ffmpeg` subprocess (`video/`; a film nothing shows rests and comes back where its clock is), image sequences and GIFs, generators,
   songs (`audio/`: `ffprobe` for length and title, `listen.rs` finds tempo, bars and loud
@@ -113,9 +113,11 @@ to what one change can finish: split a bigger one.
 
 - Toolchain is pinned in `rust-toolchain.toml`; `rust-version` in `Cargo.toml` is the MSRV CI
   checks.
-- `cargo xtask ci` before every push. It runs the file-length check, fmt, clippy (`-D
-  warnings`, pedantic), rustdoc, cargo-deny, all tests and the coverage floors (85 %
-  workspace, 95 % core).
+- `cargo xtask ci` before every push. It runs file-lengths, em-dash check, platforms, docs,
+  site-docs, shelf, platforms-isolation, prints, secrets, fmt, clippy (`-D warnings`, pedantic),
+  rustdoc, website/to-do/lab/remote script checks, cargo-deny (when installed), all tests, and
+  the coverage floors (`cargo-llvm-cov`, when installed: 85 % workspace lines and regions;
+  per-crate line floors in `xtask/src/coverage.rs`, including 75 % in `lumap-core`).
 - GPU tests need a Vulkan adapter. In this container `apt-get install mesa-vulkan-drivers`
   provides lavapipe; run tests with `WGPU_BACKEND=vulkan`. `LUMAP_REQUIRE_GPU=1` turns a
   missing adapter into a failure (CI sets it on Linux). Video tests use `ffmpeg` from the

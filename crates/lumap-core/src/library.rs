@@ -4,8 +4,8 @@
 //! The kind of a thing is said here and nowhere else ([`Item::kind`]). A person's own media and
 //! the things they made are not in it: they belong to a show, not to lumap.
 //!
-//! The Library panel still keeps its own rows (`todo/wall-apps-a-third-kind.md` is the change
-//! that has it read this list); until then a name changed there is changed here too.
+//! The Library panel (`wall_apps_ui.rs`, `content_widgets.rs`, `bundled_library.rs`) and the
+//! game launcher (`steps/game_launcher.rs`, `steps/game.rs`) read directly from this list.
 
 use crate::arcade::GameKind;
 use crate::illusion::IllusionShape;
@@ -351,7 +351,7 @@ impl Item {
                 "The track playing on your laptop, how it sounds, and how loud it is.",
             ),
             Self::DeviceStatus => (
-                "Device status",
+                "Battery & Wi-Fi",
                 "Your laptop's battery and Wi-Fi, and your linked phone's battery.",
             ),
             Self::Clock(face) => clock_words(face),
@@ -414,7 +414,8 @@ impl Item {
                 | RoomEffect::Frost
                 | RoomEffect::Lanterns
                 | RoomEffect::Peekaboo
-                | RoomEffect::Cobwebs,
+                | RoomEffect::Cobwebs
+                | RoomEffect::FadeTheRoom,
             ) => &[Need::Scan],
             // For paint with light, the scan says where on the wall the camera sees the torch.
             Self::Paint(PaintInput::Light) => &[Need::Camera, Need::Scan],
@@ -476,7 +477,7 @@ const fn clock_words(face: ClockFace) -> (&'static str, &'static str) {
         ),
         ClockFace::SplitFlip => (
             "Split flap clock",
-            "Amber tiles that fall at each minute, wide for a shelf.",
+            "Amber split-flap cards that flip at each minute, wide for a shelf.",
         ),
         ClockFace::SolarHorizon => (
             "Sun horizon clock",

@@ -224,7 +224,8 @@ impl Updater {
         }
         if self.can_install && flow::should_download(settings, moment) {
             if let Some(p) = &settings.pending {
-                self.worker.start_download(p.clone(), self.dir.clone());
+                self.worker
+                    .start_download_for(p.clone(), self.dir.clone(), self.running);
             }
         }
         message

@@ -55,7 +55,9 @@ pub fn copilot_card_answer(cmd: &RemoteCommand) -> Option<(&str, bool)> {
         return None;
     };
     match command.as_ref() {
-        RemoteCommand::AssistantApprove { id, allow } if may_say_yes(*asker) => {
+        RemoteCommand::AssistantApprove { id, allow }
+            if may_say_yes(*asker, CompanionAsker::CoPilot) =>
+        {
             Some((id.as_str(), *allow))
         }
         _ => None,
@@ -73,7 +75,7 @@ impl Editor {
         asker: CompanionAsker,
         who: Option<String>,
     ) -> Result<bool, String> {
-        if !may_say_yes(asker) {
+        if !may_say_yes(asker, CompanionAsker::CoPilot) {
             self.status = CARD_ANSWER_REFUSED.into();
             self.remote_dirty = true;
             return Err(CARD_ANSWER_REFUSED.into());

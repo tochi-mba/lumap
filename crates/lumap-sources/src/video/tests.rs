@@ -115,39 +115,66 @@ fn ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path() {
     assert_eq!(Origin::Path.describe(), "from the PATH");
 }
 
-/// A stand-in for ffmpeg/ffprobe written in shell: probe prints a fixed stream, decode
-/// writes `N` solid 4×2 RGBA frames whose red channel is the frame index.
-#[cfg(unix)]
-fn fake_tools(dir: &Path, frames: u32) -> Tools {
-    use std::os::unix::fs::PermissionsExt;
-    let probe = dir.join("ffprobe");
-    std::fs::write(&probe, "#!/bin/sh\necho '4,2,10/1'\necho '0.3'\n").unwrap();
-    let decode = dir.join("ffmpeg");
-    let script = format!(
-        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then echo fake; exit 0; fi\ni=0\nwhile [ $i -lt {frames} ]; do\n  printf \"\\\\$(printf '%03o' $i)\\\\000\\\\000\\\\377\" > /tmp/px.$$\n  for p in 1 2 3 4 5 6 7 8; do cat /tmp/px.$$; done\n  i=$((i+1))\ndone\nrm -f /tmp/px.$$\n"
-    );
-    std::fs::write(&decode, script).unwrap();
-    for p in [&probe, &decode] {
-        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+/// Real ffmpeg/ffprobe from the environment, or `None` when absent (failing if
+/// `LUMAP_REQUIRE_FFMPEG` is set).
+fn real_tools() -> Option<Tools> {
+    let tools = Tools::from_env();
+    if tools.available() {
+        return Some(tools);
     }
-    Tools {
-        ffmpeg: decode,
-        ffprobe: probe,
+    assert!(
+        std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+        "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+    );
+    eprintln!("skipping: ffmpeg not available");
+    None
+}
+
+/// Encodes a 16x16, 10 fps greyscale clip where frame `N` (`0..=255`) is stored as two neutral
+/// grey bars: high nibble on top (`Y < 8`) and low nibble below (`Y >= 8`), centered in 16-wide
+/// RGB buckets (`k * 16 + 8`) with `cb=cr=128` so BT.601/BT.709 match identically.
+fn encode_indexed_clip(tools: &Tools, path: &Path, duration: &str) {
+    let filter = format!(
+        "color=black:size=16x16:rate=10:duration={duration},\
+         geq=lum='23+((1-floor(Y/8))*floor(N/16)+floor(Y/8)*(N-16*floor(N/16)))*13.73':cb=128:cr=128"
+    );
+    let status = Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg(&filter)
+        .args(["-pix_fmt", "yuv420p", "-g", "10"])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(status.success(), "failed to encode indexed clip");
+}
+
+fn frame_index(f: &Frame) -> u8 {
+    (f.pixel(8, 2)[0] / 16) * 16 + (f.pixel(8, 13)[0] / 16)
+}
+
+fn indexed_at(v: &mut VideoSource, t: f64, want: u8) -> u8 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let got = v.frame(t).map(|f| frame_index(&f));
+        if got == Some(want) || std::time::Instant::now() > deadline {
+            return got.unwrap_or(u8::MAX);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn fake_decoder_paces_loops_and_restarts() {
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
-    let tools = fake_tools(dir.path(), 3);
-    assert!(tools.available());
-    let mut v = VideoSource::open(tools, Path::new("clip.mp4"), Playback::default()).unwrap();
+    let clip = dir.path().join("pace.mp4");
+    encode_indexed_clip(&tools, &clip, "0.3");
+    let mut v = VideoSource::open(tools, &clip, Playback::default()).unwrap();
     assert_eq!(v.info().fps, 10.0);
-    assert_eq!(v.info().duration, Some(0.3));
+    assert!(v.info().duration.is_some_and(|d| (d - 0.3).abs() < 0.1));
     assert!(v.is_live());
     // Let the reader thread deliver.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut first = None;
     while std::time::Instant::now() < deadline {
         if let Some(f) = v.frame(0.0) {
@@ -157,25 +184,11 @@ fn fake_decoder_paces_loops_and_restarts() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let first = first.expect("first frame arrives");
-    assert_eq!(first.pixel(0, 0), [0, 0, 0, 255]);
+    assert_eq!(frame_index(&first), 0);
     // Advance 0.25 s at 10 fps: frame index 2.
-    let mut f = v.frame(0.25).unwrap();
-    for _ in 0..200 {
-        if f.pixel(0, 0)[0] == 2 {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        f = v.frame(0.25).unwrap();
-    }
-    assert_eq!(f.pixel(0, 0)[0], 2);
-    // Past the end with looping: the decoder restarts and the position rewinds.
-    for _ in 0..200 {
-        v.frame(0.45);
-        if v.position() < 0.1 {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    assert_eq!(indexed_at(&mut v, 0.25, 2), 2);
+    // Past the end with looping: the decoder continues from the start and the position wraps.
+    assert_eq!(indexed_at(&mut v, 0.35, 0), 0);
     assert!(v.position() < 0.1, "looped: {}", v.position());
     // A restart token also rewinds.
     let mut pb = Playback::default();
@@ -194,7 +207,7 @@ fn fake_decoder_paces_loops_and_restarts() {
             break;
         }
     }
-    assert!(v.position() <= 0.31, "{}", v.position());
+    assert!(v.position() <= 0.35, "{}", v.position());
     assert!(v.error.is_none());
     // Paused: nothing moves.
     pb.paused = true;
@@ -205,14 +218,14 @@ fn fake_decoder_paces_loops_and_restarts() {
     assert_eq!(v.position(), 0.0);
 }
 
-#[cfg(unix)]
 #[test]
 fn decoder_failure_is_reported() {
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
-    let tools = fake_tools(dir.path(), 1);
-    let mut v =
-        VideoSource::open(tools.clone(), Path::new("clip.mp4"), Playback::default()).unwrap();
-    std::fs::remove_file(&tools.ffmpeg).unwrap();
+    let clip = dir.path().join("fail.mp4");
+    encode_indexed_clip(&tools, &clip, "0.1");
+    let mut v = VideoSource::open(tools, &clip, Playback::default()).unwrap();
+    v.tools.ffmpeg = dir.path().join("missing-ffmpeg");
     let mut pb = Playback::default();
     pb.restart_token = 1;
     v.set_playback(&pb);
@@ -222,15 +235,7 @@ fn decoder_failure_is_reported() {
 
 #[test]
 fn real_ffmpeg_decodes_a_generated_clip() {
-    let tools = Tools::from_env();
-    if !tools.available() {
-        assert!(
-            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
-            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
-        );
-        eprintln!("skipping: ffmpeg not available");
-        return;
-    }
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
     let clip = dir.path().join("test.mp4");
     let status = Command::new(&tools.ffmpeg)
@@ -273,15 +278,7 @@ fn real_ffmpeg_decodes_a_generated_clip() {
 /// that jumps to catch up lands where its clock is, not near it.
 #[test]
 fn a_decoder_started_part_way_begins_at_the_very_frame() {
-    let tools = Tools::from_env();
-    if !tools.available() {
-        assert!(
-            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
-            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
-        );
-        eprintln!("skipping: ffmpeg not available");
-        return;
-    }
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
     let clip = dir.path().join("count.mp4");
     // Every frame a flat grey that says which frame it is.
@@ -434,66 +431,18 @@ fn time_a_real_film() {
     }
 }
 
-/// A fake ffmpeg that starts where `-ss` says and writes a 25 s film of 10 pictures a second
-/// as fast as it is read; each picture's red says which it is.
-#[cfg(unix)]
-fn seeking_tools(dir: &Path) -> Tools {
-    use std::os::unix::fs::PermissionsExt;
-    let probe = dir.join("ffprobe");
-    std::fs::write(&probe, "#!/bin/sh\necho '4,2,10/1'\necho '25.0'\n").unwrap();
-    let decode = dir.join("ffmpeg");
-    let script = r#"#!/bin/sh
-if [ "$1" = "-version" ]; then echo fake; exit 0; fi
-i=0
-while [ $# -gt 0 ]; do
-  if [ "$1" = "-ss" ]; then i=$(awk "BEGIN{printf \"%d\", $2*10+0.6}"); fi
-  shift
-done
-while [ $i -lt 250 ]; do
-  printf "\\$(printf '%03o' $i)\000\000\377" > /tmp/px.$$
-  for p in 1 2 3 4 5 6 7 8; do cat /tmp/px.$$; done
-  i=$((i+1))
-done
-rm -f /tmp/px.$$
-"#;
-    std::fs::write(&decode, script).unwrap();
-    for p in [&probe, &decode] {
-        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    Tools {
-        ffmpeg: decode,
-        ffprobe: probe,
-    }
-}
-
-/// Polls at `t` until the picture is film frame `want`, and says which it ended on.
-#[cfg(unix)]
-fn picture_at(v: &mut VideoSource, t: f64, want: u8) -> u8 {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        let got = v.frame(t).map(|f| f.pixel(0, 0)[0]);
-        if got == Some(want) || std::time::Instant::now() > deadline {
-            return got.unwrap_or(u8::MAX);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-}
-
 /// A film nothing shows decodes nothing, lets its ffmpeg go after a while, never says it is
 /// behind, and when it is shown again is where its clock says at once, without playing
 /// through the time it was away. A paused film stays where it was.
-#[cfg(unix)]
 #[test]
 fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
-    let mut v = VideoSource::open(
-        seeking_tools(dir.path()),
-        Path::new("clip.mp4"),
-        Playback::default(),
-    )
-    .unwrap();
+    let clip = dir.path().join("count25.mp4");
+    encode_indexed_clip(&tools, &clip, "25");
+    let mut v = VideoSource::open(tools, &clip, Playback::default()).unwrap();
     assert!(!v.rests(), "not before its first picture");
-    assert_eq!(picture_at(&mut v, 0.0, 0), 0);
+    assert_eq!(indexed_at(&mut v, 0.0, 0), 0);
     assert!(v.rests());
 
     // A short rest keeps the decoder, and the film goes on from its queue.
@@ -502,7 +451,7 @@ fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
         v.rest(f64::from(i) / 10.0);
         assert_eq!(v.behind(), 0.0);
     }
-    assert_eq!(picture_at(&mut v, 0.55, 5), 5);
+    assert_eq!(indexed_at(&mut v, 0.55, 5), 5);
     assert_eq!(
         v.decoder.as_ref().unwrap().child.as_ref().unwrap().id(),
         child,
@@ -515,7 +464,7 @@ fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
         assert_eq!(v.behind(), 0.0, "never behind while away");
     }
     assert!(v.decoder.is_none(), "its ffmpeg is let go");
-    let at = picture_at(&mut v, 30.05, 50);
+    let at = indexed_at(&mut v, 30.05, 50);
     assert_eq!(at, 50, "30 s into a 25 s loop is 5 s in");
     assert_eq!(v.jumps(), 0);
     assert!(v.error.is_none());
@@ -530,13 +479,13 @@ fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
     }
     v.frame(40.0);
     assert_eq!(v.position(), held);
-    assert_eq!(picture_at(&mut v, 40.0, at), at);
+    assert_eq!(indexed_at(&mut v, 40.0, at), at);
 
     // Seeking while it rests brings the picture asked for.
     v.rest(40.1);
     assert_eq!(v.seek(12.0), Some(12.0));
     assert!(!v.rests(), "kept going until the picture comes");
-    assert_eq!(picture_at(&mut v, 40.2, 120), 120);
+    assert_eq!(indexed_at(&mut v, 40.2, 120), 120);
 }
 
 #[test]
@@ -641,15 +590,7 @@ fn json_probe_extracts_rotation_exact_fps_and_hdr() {
 
 #[test]
 fn real_ffmpeg_portrait_phone_film_stays_upright() {
-    let tools = Tools::from_env();
-    if !tools.available() {
-        assert!(
-            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
-            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
-        );
-        eprintln!("skipping: ffmpeg not available");
-        return;
-    }
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
     let raw = dir.path().join("raw.mp4");
     let rotated = dir.path().join("phone_portrait.mp4");
@@ -698,15 +639,7 @@ fn real_ffmpeg_portrait_phone_film_stays_upright() {
 
 #[test]
 fn real_ffmpeg_vfr_film_plays_at_true_average_rate() {
-    let tools = Tools::from_env();
-    if !tools.available() {
-        assert!(
-            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
-            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
-        );
-        eprintln!("skipping: ffmpeg not available");
-        return;
-    }
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
     let part_a = dir.path().join("a.mp4");
     let part_b = dir.path().join("b.mp4");
@@ -763,15 +696,7 @@ fn real_ffmpeg_vfr_film_plays_at_true_average_rate() {
 
 #[test]
 fn real_ffmpeg_looping_film_runs_three_passes_gaplessly() {
-    let tools = Tools::from_env();
-    if !tools.available() {
-        assert!(
-            std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
-            "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
-        );
-        eprintln!("skipping: ffmpeg not available");
-        return;
-    }
+    let Some(tools) = real_tools() else { return };
     let dir = tempfile::tempdir().unwrap();
     let clip = dir.path().join("loop1s.mp4");
     let status = Command::new(&tools.ffmpeg)
@@ -934,28 +859,39 @@ fn background_open_returns_immediately_and_reports_standby() {
 
 /// The first HDR film asks ffmpeg whether it can tone-map on its probe thread, so the frame
 /// loop that polls it never waits for `ffmpeg -filters`, however slow that is.
-#[cfg(unix)]
 #[test]
 fn an_hdr_film_asks_about_tone_mapping_off_the_frame_loop() {
-    use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, Instant};
     let dir = tempfile::tempdir().unwrap();
-    let ffprobe = dir.path().join("ffprobe");
-    std::fs::write(
-        &ffprobe,
-        "#!/bin/sh\necho '{\"streams\":[{\"width\":4,\"height\":2,\"avg_frame_rate\":\"10/1\",\"duration\":\"0.3\",\"color_transfer\":\"smpte2084\"}]}'\n",
-    )
-    .unwrap();
-    // `-filters` takes two seconds and lists no tone-mapping; decoding writes one 4x2 picture.
-    let ffmpeg = dir.path().join("ffmpeg");
-    std::fs::write(
-        &ffmpeg,
-        "#!/bin/sh\nif [ \"$2\" = \"-filters\" ]; then sleep 2; exit 0; fi\nhead -c 32 /dev/zero\n",
-    )
-    .unwrap();
-    for p in [&ffprobe, &ffmpeg] {
-        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let json = r#"{"streams":[{"width":4,"height":2,"avg_frame_rate":"10/1","duration":"0.3","color_transfer":"smpte2084"}]}"#;
+    #[cfg(unix)]
+    let (ffprobe, ffmpeg) = {
+        use std::os::unix::fs::PermissionsExt;
+        let ffprobe = dir.path().join("ffprobe");
+        std::fs::write(&ffprobe, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
+        let ffmpeg = dir.path().join("ffmpeg");
+        std::fs::write(
+            &ffmpeg,
+            "#!/bin/sh\nif [ \"$2\" = \"-filters\" ]; then sleep 2; exit 0; fi\nhead -c 32 /dev/zero\n",
+        )
+        .unwrap();
+        for p in [&ffprobe, &ffmpeg] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        (ffprobe, ffmpeg)
+    };
+    #[cfg(windows)]
+    let (ffprobe, ffmpeg) = {
+        let ffprobe = dir.path().join("ffprobe.cmd");
+        std::fs::write(&ffprobe, format!("@echo off\r\necho {json}\r\n")).unwrap();
+        let ffmpeg = dir.path().join("ffmpeg.cmd");
+        std::fs::write(
+            &ffmpeg,
+            "@echo off\r\nif \"%~2\"==\"-filters\" goto slow\r\nexit /b 1\r\n:slow\r\nping -n 3 127.0.0.1 >nul\r\nexit /b 0\r\n",
+        )
+        .unwrap();
+        (ffprobe, ffmpeg)
+    };
     let film = dir.path().join("hdr.mp4");
     std::fs::write(&film, b"not really a film").unwrap();
     let tools = Tools { ffmpeg, ffprobe };

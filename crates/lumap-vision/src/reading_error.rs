@@ -176,7 +176,7 @@ pub fn error_at(layer: &Rgba, corr: &Correspondence, i: usize) -> Option<Reading
 /// 1 px. The size is a choice, not a measurement: where a camera pixel spans several projector
 /// pixels (about 3 in those scans) the slide is larger than this. Measure it again once the
 /// slide is taken out of the photos.
-const PLANE_PX: f64 = 0.5;
+pub(crate) const PLANE_PX: f64 = 0.5;
 
 /// How far a plane fit may trust camera pixel `i` of `corr`: by its own error in `layer`, each
 /// axis by itself, or by its band where the layer holds none. `base` is how far any reading may
@@ -242,6 +242,202 @@ pub fn forget_moved(layer: &Rgba, before: &[[f32; 2]], after: &[[f32; 2]]) -> Rg
         }
     }
     out
+}
+
+/// Fitted errors at or above this many projector pixels count as unsure for display.
+pub const UNSURE_PX: f64 = 1.5;
+/// Chance-wrong threshold above which a reading counts as unsure for display.
+const UNSURE_WRONG: f64 = 0.10;
+/// White-minus-black lift below this counts as too dark to read.
+const DARK_LIFT: u8 = 16;
+
+/// Plain-English reason a scan reading is marked unsure (never mentions "sigma" or "band").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsureWhy {
+    /// Projector added too little light over the room's own.
+    Dark,
+    /// Bounced light or glare corrupted the stripe reading.
+    Shiny,
+    /// Stripes were too fine to resolve reliably.
+    TooFine,
+    /// Rival peak, weak stripe bit, or isolated reading.
+    Unsure,
+}
+
+impl UnsureWhy {
+    /// Short plain-English tooltip text.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Dark => "Too dark to read",
+            Self::Shiny => "Shiny: the light bounced",
+            Self::TooFine => "The stripes were too fine here",
+            Self::Unsure => "The scan is unsure here",
+        }
+    }
+}
+
+/// Summary sentence for the *Show where the scan is unsure* view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsureSummary {
+    /// Whole-number percent of read pixels marked unsure.
+    pub percent: u32,
+    /// Plain-English line shown beside the view toggle.
+    pub line: String,
+}
+
+/// Why `error` at a pixel counts as unsure, or `None` when it is reliable (a clean stripe edge
+/// without warning flags is never marked unsure).
+#[must_use]
+pub fn unsure_reason(error: ReadingError, glow: bool, dark: bool) -> Option<UnsureWhy> {
+    if glow {
+        return Some(UnsureWhy::Shiny);
+    }
+    if dark {
+        return Some(UnsureWhy::Dark);
+    }
+    let flagged = (error.reason & (FLAG_WEAK_BIT | FLAG_RIVAL | FLAG_ALONE)) != 0;
+    if error.kind() == KIND_EDGE && !flagged && error.wrong < UNSURE_WRONG {
+        return None;
+    }
+    let worst = error.sigma[0].max(error.sigma[1]);
+    if error.kind() == KIND_BAND || (error.kind() != KIND_EDGE && worst >= UNSURE_PX) {
+        return Some(UnsureWhy::TooFine);
+    }
+    (flagged || error.wrong >= UNSURE_WRONG).then_some(UnsureWhy::Unsure)
+}
+
+/// Expert pixel-error phrasing (for example `"about 1.5 projector pixels"`).
+#[must_use]
+pub fn expert_error_words(error: ReadingError) -> String {
+    format!(
+        "about {:.1} projector pixels",
+        error.sigma[0].max(error.sigma[1])
+    )
+}
+
+fn layer_fits(layer: &Rgba, corr: &Correspondence) -> bool {
+    layer.width > 0
+        && layer.height > 0
+        && (layer.width, layer.height) == (corr.cam_w, corr.cam_h)
+        && layer.data.len() == layer.width as usize * layer.height as usize * 4
+}
+
+fn pixel_flags(
+    white: &crate::Gray,
+    black: &crate::Gray,
+    glow: Option<&crate::Gray>,
+    x: u32,
+    y: u32,
+) -> (bool, bool) {
+    let is_glow = glow.is_some_and(|g| g.width > x && g.height > y && g.get(x, y) > 0);
+    let lift = if white.width > x && white.height > y && black.width > x && black.height > y {
+        white.get(x, y).saturating_sub(black.get(x, y))
+    } else {
+        u8::MAX
+    };
+    (is_glow, lift < DARK_LIFT)
+}
+
+/// Builds a summary line for `layer`; `None` when the scan has no error picture.
+#[must_use]
+pub fn unsure_summary(
+    layer: &Rgba,
+    corr: &Correspondence,
+    white: &crate::Gray,
+    black: &crate::Gray,
+    glow: Option<&crate::Gray>,
+) -> Option<UnsureSummary> {
+    if !layer_fits(layer, corr) {
+        return None;
+    }
+    let (mut read, mut unsure, mut shiny, mut dark, mut fine) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
+    for y in 0..corr.cam_h {
+        for x in 0..corr.cam_w {
+            let i = (y * corr.cam_w + x) as usize;
+            let Some(err) = ReadingError::decode([
+                layer.data[i * 4],
+                layer.data[i * 4 + 1],
+                layer.data[i * 4 + 2],
+                layer.data[i * 4 + 3],
+            ]) else {
+                continue;
+            };
+            read += 1;
+            let (is_glow, is_dark) = pixel_flags(white, black, glow, x, y);
+            if let Some(why) = unsure_reason(err, is_glow, is_dark) {
+                unsure += 1;
+                match why {
+                    UnsureWhy::Shiny => shiny += 1,
+                    UnsureWhy::Dark => dark += 1,
+                    UnsureWhy::TooFine => fine += 1,
+                    UnsureWhy::Unsure => {}
+                }
+            }
+        }
+    }
+    if read == 0 || unsure == 0 {
+        return Some(UnsureSummary {
+            percent: 0,
+            line: "Every reading looks solid.".into(),
+        });
+    }
+    let percent = ((unsure * 100) + read / 2) / read;
+    let mut ranked = [(shiny, "shiny"), (dark, "dark"), (fine, "fine-stripe")];
+    ranked.sort_by_key(|item| std::cmp::Reverse(item.0));
+    let top: Vec<&str> = ranked
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .take(2)
+        .map(|(_, label)| *label)
+        .collect();
+    let line = if top.is_empty() {
+        format!("Unsure: {percent} % of the picture.")
+    } else {
+        format!(
+            "Unsure: {percent} % of the picture, mostly {} things.",
+            top.join(" and ")
+        )
+    };
+    Some(UnsureSummary {
+        percent: percent as u32,
+        line,
+    })
+}
+
+/// Camera-sized hatched mask (`255` on diagonal hatch stripes over unsure pixels, `0`
+/// elsewhere); `None` when the scan has no error picture.
+#[must_use]
+pub fn unsure_hatch_mask(
+    layer: &Rgba,
+    corr: &Correspondence,
+    white: &crate::Gray,
+    black: &crate::Gray,
+    glow: Option<&crate::Gray>,
+) -> Option<crate::Gray> {
+    if !layer_fits(layer, corr) {
+        return None;
+    }
+    let mut mask = crate::Gray::new(corr.cam_w, corr.cam_h);
+    for y in 0..corr.cam_h {
+        for x in 0..corr.cam_w {
+            let i = (y * corr.cam_w + x) as usize;
+            let Some(err) = ReadingError::decode([
+                layer.data[i * 4],
+                layer.data[i * 4 + 1],
+                layer.data[i * 4 + 2],
+                layer.data[i * 4 + 3],
+            ]) else {
+                continue;
+            };
+            let (is_glow, is_dark) = pixel_flags(white, black, glow, x, y);
+            if unsure_reason(err, is_glow, is_dark).is_some() && (x + y) % 6 < 2 {
+                mask.data[i] = 255;
+            }
+        }
+    }
+    Some(mask)
 }
 
 #[cfg(test)]

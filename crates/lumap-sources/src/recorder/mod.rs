@@ -20,7 +20,6 @@ mod angle_tests;
 pub mod angles;
 pub mod beats;
 pub mod card_film;
-pub mod cut_music;
 pub mod exposure;
 pub mod files;
 pub mod finish;
@@ -28,6 +27,7 @@ pub mod finish;
 mod finish_tests;
 pub mod montage;
 pub mod multicam;
+pub mod phone_film;
 pub mod sound;
 #[cfg(test)]
 mod sound_tests;
@@ -635,14 +635,18 @@ impl Recorder {
             // Ending the encoder frees the thread, and the file plays up to there.
             let hung = job.stop_at.is_some_and(|at| now >= at + HANG);
             if hung && !job.killed {
-                job.killed = true;
+                let mut killed_any = false;
                 let shared =
                     std::iter::once(&job.shared).chain(job.angles.iter().map(|a| &a.shared));
                 for shared in shared {
                     if let Some(killer) = lock(&shared.killer).as_ref() {
                         log::warn!("the recording does not finish: ending its encoder");
                         killer.kill();
+                        killed_any = true;
                     }
+                }
+                if killed_any {
+                    job.killed = true;
                 }
             }
             return None;

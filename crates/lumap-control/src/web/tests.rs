@@ -38,6 +38,10 @@ fn http_with(
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "covers every core route in one table"
+)]
 fn routing_is_pure() {
     let mut state = RemoteState::default();
     state
@@ -120,15 +124,20 @@ fn routing_is_pure() {
     );
     assert_eq!(
         cmds,
-        vec![RemoteCommand::Notify {
-            topic: "alert".into(),
-            title: "Front Door".into(),
-            body: String::new(),
-            color: None,
-            written: false,
+        vec![RemoteCommand::Asked {
+            asker: lumap_core::companion::rights::CompanionAsker::OutsideAi,
+            who: None,
+            command: Box::new(RemoteCommand::Notify {
+                topic: "alert".into(),
+                title: "Front Door".into(),
+                body: String::new(),
+                color: None,
+                written: false,
+            }),
         }]
     );
-    // The page's own form says that somebody typed it for the wall.
+    // The page's own form says that somebody typed it for the wall; without a paired phone
+    // it is tagged as OutsideAi so the session refuses to bypass Friends are here (D12).
     let sent = commands(
         "POST",
         "/api/notify",
@@ -136,7 +145,11 @@ fn routing_is_pure() {
     );
     assert!(matches!(
         sent.as_slice(),
-        [RemoteCommand::Notify { written: true, .. }]
+        [RemoteCommand::Asked {
+            asker: lumap_core::companion::rights::CompanionAsker::OutsideAi,
+            who: None,
+            command,
+        }] if matches!(command.as_ref(), RemoteCommand::Notify { written: true, .. })
     ));
 }
 
@@ -157,7 +170,7 @@ fn server_round_trip() {
         fade: 2.0,
     });
     server.publish(state);
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let (status, page) = http_auth(addr, &tok, "GET", "/", "");
     assert_eq!(status, 200);
     assert!(page.contains("lumap remote"));
@@ -233,7 +246,7 @@ fn only_json_from_this_page_may_post() {
 fn cross_site_posts_change_nothing() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let body = r#"{"address":"/show/master","value":0.3}"#;
     let plain = format!("Authorization: Bearer {tok}\r\nContent-Type: text/plain\r\n");
     assert_eq!(http_with(addr, "POST", "/api/param", body, &plain).0, 403);
@@ -259,7 +272,7 @@ fn pin_pairing_cookie_and_rate_limit() {
         401
     );
 
-    // Pairing with token returns Set-Cookie: HttpOnly; SameSite=Strict and authenticates API calls.
+    // Pairing with token returns Set-Cookie: HttpOnly; SameSite=Lax and authenticates API calls.
     let pair_body = serde_json::json!({ "token": server.token() }).to_string();
     let (st, head, _) = http_with_raw(
         addr,
@@ -273,7 +286,7 @@ fn pin_pairing_cookie_and_rate_limit() {
         .lines()
         .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
         .unwrap();
-    assert!(cookie_line.contains("HttpOnly") && cookie_line.contains("SameSite=Strict"));
+    assert!(cookie_line.contains("HttpOnly") && cookie_line.contains("SameSite=Lax"));
     let cookie_kv = cookie_line
         .split_once(':')
         .unwrap()
@@ -337,6 +350,7 @@ fn page_never_builds_markup_from_names() {
         ("remote-sketchpad.js", assets::PAGE_SKETCHPAD_JS),
         ("remote-soundboard.js", assets::PAGE_SOUNDBOARD_JS),
         ("remote-shortcuts.js", assets::PAGE_SHORTCUTS_JS),
+        ("remote-go.js", assets::PAGE_GO_JS),
         ("remote-trackpad.js", assets::PAGE_TRACKPAD_JS),
         ("remote-room-walk.js", assets::PAGE_ROOM_WALK_JS),
         ("remote-crowd.js", assets::PAGE_CROWD_JS),
@@ -348,6 +362,9 @@ fn page_never_builds_markup_from_names() {
             "outerHTML",
             "insertAdjacentHTML",
             "document.write",
+            "eval(",
+            "new Function",
+            "srcdoc",
         ] {
             assert!(!text.contains(unsafe_sink), "{name} uses {unsafe_sink}");
         }
@@ -500,7 +517,7 @@ fn reading_the_companion_event_feed_is_how_an_outside_ai_is_seen() {
 
     let server = RemoteServer::bind(0).unwrap();
     assert!(!server.recent_events_read(30));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     let _ = http_auth(addr, &token, "GET", "/api/companion/zones", "");
     assert!(!server.recent_events_read(30), "other reads do not count");

@@ -123,7 +123,9 @@ impl Editor {
         } else {
             cap
         };
-        let asleep = wall.blackout || wall.master < 0.5;
+        let asleep = wall.blackout
+            || wall.master < 0.5
+            || (laid && self.night_status().asleep && path_light <= 0.0);
         let over = NightOver {
             dims_to,
             path_light,
@@ -165,7 +167,6 @@ pub fn last_light_scan(scan: &Arc<ScanData>) -> Arc<LastLightScan> {
 
 /// The level ledges of `fields` in `[0, 1]^2`, and its relief at no more than
 /// [`RELIEF_MOST`] across (none when the scan found nothing standing off the wall).
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 fn shape_of(fields: &RoomFields) -> LastLightScan {
     let (w, h) = (fields.width.max(1), fields.height.max(1));
     let (wf, hf) = (w as f32, h as f32);

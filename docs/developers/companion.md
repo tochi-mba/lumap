@@ -62,7 +62,7 @@ companion did it: a refusal or a question comes afterwards, said by the companio
 | Method & Path | Payload | Purpose |
 |---|---|---|
 | `GET /api/companion` | - | Returns live `position`, `target`, `mood`, `placement`, `camera_person`, `surfaces`, `vision`, `surface_policy`, `permissions`, `dead_zones`, and `safe_spots`. |
-| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In `live_camera` mode there is a picture only for 30 s after a person's message went to an outside AI (`user_message` with `answered_by: outside_ai`, sent by voice, in lumap or from a paired phone); before and after that it answers `503`, and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn. |
+| `GET /api/companion/view.png` | - | Returns the rendered PNG frame of what lumap exposes to the AI (simulated wall, clean projector, split compare, or masked cutout). In `live_camera` mode there is a picture only for 30 s after a person's message went to an outside AI (`user_message` with `answered_by: outside_ai`, sent by voice, in lumap or from a paired phone); before and after that it answers `503` (canonical reason: `"no one has asked in the last 30 s"`), and polling does not change it. Wait for the event, then ask, and ask again after a moment: the first answer may come before the picture is drawn. |
 | `GET /api/companion/zones` | - | Returns per-surface legibility stats (`SurfaceZoneStats`), blurry/shadow/clutter/unmapped rect clusters, scanned `room_features`, and active policies. |
 | `GET /api/companion/events` | `?since=<seq>` | Returns what happened after event `<seq>`: `protocol`, `latest_seq` and `events`, each with `seq`, `kind`, `at_s`, `message`, and `position` and `data` when it has them. |
 | `POST /api/companion/vision` | `{"mode"?: "simulated_wall", "mask_blurry_zones"?: true, "mask_fill"?: "transparent", ...}` | Refused to an outside AI ("... The owner changes this in lumap, on the AI Companion card."): the owner sets what the AI sees in lumap. |
@@ -108,7 +108,7 @@ The companion's AI can customise what the room shows between shows the way a per
 - **`what`** is one of `{"widget": "clock"}` (also `hands clock`, `now playing`, `devices`, `timer pomodoro`, `countdown`, `moon sun`, `photo frame`, `quote of day`, `todo list`, `message board`, `weather local`), `{"look": "Candlelight"}`, `{"illusion": "globe"}` (also `box hole`, `sprite`), `{"soundscape": "rain"}` (given to the piece already on that place), or `{"name": "..."}` for any of them.
 - **A place** is a surface's id, its name in words (`wall-left` is "the left wall"), one of its **nicknames** (set in the surface inspector, or with the `set_surface_nicknames` command), `"surface N"` (the `number` the listing gives), a **scanned feature** on it (with a scan, the edges and corners it found, by name such as `long ledge, upper left`; the listing gives each surface's `features`; a feature on more than one surface comes back with the candidates), or a position worked out from where the surfaces sit on the projectors: `left`, `right`, `top`, `bottom`, `middle`, `smallest`, and `in front` / `main` / `biggest` (the largest, most central). Words that are not positions narrow the choice ("the wall in front" looks among surfaces with "wall" in their name or nicknames). No camera or scan is needed: without a scan there are simply no features.
 - **`zone`** is `whole`, `middle`, `top`, `bottom`, `left`, `right` or a corner (`top left`); without one a widget finds a free, sharp spot by itself and anything else takes the whole surface.
-- **Unclear is never guessed**: "surface 2" when one surface is numbered 2 and another is called `surface-2`, two clocks for "the clock" (say `"all": true` to take both), or an unknown place, come back as `409` with the `candidates` so the AI can ask the person which.
+- Ambiguous instructions such as "surface 2" when one surface is numbered 2 and another is called `surface-2`, two clocks for "the clock" (say `"all": true` to take both), or an unknown place, come back as `409` with the `candidates` so the AI can ask the person which.
 - **One undo step each**, named `Companion: ...` in the editor's undo list, kept in the room's ambient file like any ambient edit. Nothing changes while a show has the room (a running cue list, music, a fade).
 - **Permission**: *Let the AI change the ambient scene* in the studio's Voice & Senses tab (beside *Allow AI to access live camera*), on by default; `allow_ambient_edits` in `[companion]`.
 
@@ -166,10 +166,9 @@ asks first.
 
 **One gate.** `Editor::companion_verdict` (`state/companion_rights.rs`) is the only place the
 groups become a decision, and every road calls it: it refuses `Never` with "The companion is never
-allowed to ...", refuses `AsksFirst` from a guest's phone, holds `AsksFirst` for a yes, and gives
-each guest one change every 20 seconds (`GuestCooldown`, keyed by the remembered phone; guests on a
-link no phone was paired with share one, and a seat code never names a guest; the list forgets a
-guest once their 20 seconds are over). A bus dispatch as `Actor::Companion` goes through it
+allowed to ...", refuses every action and sound from a guest's phone (guests may only ask
+read-only questions and read written answers, limited to 6 a minute per phone and 20 a minute per
+guest link across re-joins via `GuestQuestionLimiter`), and holds `AsksFirst` for a yes. A bus dispatch as `Actor::Companion` goes through it
 (`check_companion_dispatch_rights`; `dispatch_approved` is the yes, and the guest's phone id rides
 in `batch_id`). Nothing waits: a refusal or a question is said at once.
 
@@ -189,13 +188,16 @@ redo are `Never`: show mode is the owner's alone, and undo would take back the o
 work (*Undo what it did tonight* takes back the companion's). Saving writes the show's file,
 and showing or hiding the projector windows and a room effect are done by lumap's own window,
 so a yes would run nothing; they are `Never` too, as is selecting a surface (the editor's
-selection is the owner's, and the companion has no use for it). The test
+selection is the owner's, and the companion has no use for it). When any of the six shell-only
+commands (`save`, `toggle_projectors`, `rescan_displays`, `scan_all`, `align_check`,
+`apply_room_effect`) is sent directly on the headless command bus, it returns an error with a
+plain sentence telling the person what to do instead (never `deferred-to-shell` or fake success). The test
 `every_asks_first_command_runs_after_a_yes_and_every_never_is_refused` walks
 `command_examples` and fails when the table promises a yes that the bus refuses.
 
 | Road | Who asked | How it reaches the gate |
 | --- | --- | --- |
-| Offline phrase (`tell_companion_as`) | typed in lumap: `owner`; spoken: `voice`; a phone: from its link | `local_intent_right`; a question or *stop* is not a guest's change, and a guest's *stop* only hushes the companion (the owner's Claude run and its queue go on); what the phrases cannot do goes to Claude or an outside AI, never for a guest, who gets the offline answer |
+| Offline phrase (`tell_companion_as`) | typed in lumap: `owner`; spoken: `voice`; a phone: from its link | `local_intent_right`; a guest may only ask read-only questions (`WhatTimeIsIt`, `WhatCanYouDo`) for a written reply (no sound, no room change, no ending quiet or focus), and anything else is refused with a plain sentence; guest messages are marked `"A guest says: ..."` in the event feed and never reach Claude or an outside AI |
 | Claude answering the companion | whoever sent the message (`CompanionRun::asker`) | every tool call is tried and run on the bus as `Actor::Companion(asker)`; `Never` is refused before any card, and a step skips its card only when the table, weighed with `companion_right_context` (a light on a person, the sound level), says `DoesIt`; only a step whose card the owner approved runs with `dispatch_approved`, any other meets the gate as it is |
 | Paired owner or room phone, guest phone (`/api/companion/*`, `/api/companion/tell`, `/api/companion/ambient`) | `RemoteRole::asked` wraps the request in `RemoteCommand::Asked` with `companion_asker_for` and the remembered phone's id (never a seat code) | move, mood, card and on or off go through the bus; the rest, ambient changes included, through the gate with `companion_command_right` |
 | Outside AI: MCP, or the HTTP companion API with the full or room token and no paired phone | `outside_ai` (`Asked` with `outside_ai`, or a bare companion request) | the same gate as a phone, but it may never say yes (nor answer a Co-Pilot card, `POST /remote/assistant/approve`), and a refused companion setting says the owner changes it in lumap; `/api/companion/ambient` changes are `DoesIt` and kept for tonight |
@@ -204,7 +206,9 @@ selection is the owner's, and the companion has no use for it). The test
 A bus command costs nothing (it runs on this computer), so the bus passes 0 cents; only a Claude
 run spends money. `CompanionAsk` holds the one request waiting for a yes; "yes" or "no" typed or
 spoken, **Yes, do it** under the talk box, or `Editor::approve_companion_ask` answers it, and
-`may_say_yes` lets only `owner`, `phone` and `voice` approve. A question lapses after
+`may_say_yes(answerer, raiser)` lets `owner` and `phone` approve any ask, while `voice` may
+approve only asks raised by `owner` or `voice` (others reply with `SPOKEN_YES_NEEDS_TAP` and keep
+the waiting ask open). A question lapses after
 `ASK_LAPSES_AFTER_SECS` (60 s) and the companion says nothing was done; a late yes runs nothing.
 While one waits, a new question from an outside AI or the Co-Pilot is refused with a sentence, and
 one from the owner, a phone or a voice replaces it by saying which question now waits. Each
@@ -215,9 +219,18 @@ sent it is a guest's, and a Co-Pilot queue that lost track of its senders treats
 guest's. The owner's own clicks, keys, OSC, MIDI and the show and studio MCP profiles are not the
 companion and do not pass the gate.
 
-A guest phone's companion message that mentions saving, deleting, the scan, the camera, keys,
-files, rights, blackout, going live, the show or undo is also refused at the web boundary
-(`guest_phrase_permitted`).
+A guest phone may only ask read-only questions and read written answers; every command that
+changes the room, ends quiet or focus, or makes sound is refused at the companion gate with a
+plain reason (`Err(why)`, never `done`).
+
+**Live camera view and helper clocks.** For `GET /api/companion/view.png` in `live_camera` mode,
+a wake-word utterance from an ear helper (`LUMAP_STT_CMD` or `lumap-ears`) opens the 30-second
+camera window only when the current helper sent an `open` event with a finite `at_s`, the `final`
+event carries a finite `start_s`, and the mapped span lies within `[opened_at, now]`. Anything
+else is treated as untimed and cannot open the camera view. The push-to-talk button still works as
+before. A program's alert (`mood: "alert"`) never opens the 6-second microphone follow-up window.
+Point `LUMAP_STT_CMD` directly to the recogniser binary rather than a wrapper shell or `.cmd`
+script so muting stops it cleanly.
 
 **Undo tonight.** Each companion change, from a Claude run or an offline phrase, is kept in
 `bus.tonight` with its evening (`lumap_core::undo::evening_key`, which rolls over at 06:00 local
@@ -235,8 +248,8 @@ touch the wrong value: the show is undone back to just after it.
 
 Click **Export Companion SDK…** in the studio's Connect AI tab, under *Developers*, (or `{"do": "companion", "export_sdk": "<dir>"}`) to write:
 - `companion_protocol.json` (schema + current room `safe_spots` + `dead_zones`)
-- `lumap_companion.py` (zero-dependency `CompanionClient`)
-- `lumap_companion.mjs` (zero-dependency ES module `CompanionClient`)
+- `lumap_companion.py` (zero-dependency `CompanionClient`; sends `Authorization: Bearer` from `token` or `LUMAP_TOKEN`)
+- `lumap_companion.mjs` (zero-dependency ES module `CompanionClient`; sends `Authorization: Bearer` from `token` or `LUMAP_TOKEN` and throws on non-OK HTTP status)
 - `README.md`
 - `mcp_tools.json` (each MCP tool of the `companion` profile with its input schema, and the endpoint)
 - `avatar_rig_examples.json` (a sprite-sheet and a layered rig to post to `avatar_rig`)

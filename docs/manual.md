@@ -8,7 +8,7 @@ This page is now several pages, one for each job:
 - [Stage view](rig/stage-view.md)
 - [Projector colour](rig/colour.md)
 - [Edge blending](rig/edge-blending.md)
-- [Test patterns](rig/test-patterns.md)
+- [Test cards and test patterns](rig/test-patterns.md)
 - [The camera](rig/camera.md)
 - [A phone as the camera](rig/phone-camera.md)
 - [Scan the room](rig/scan.md)

@@ -420,6 +420,10 @@ impl ShapedLight {
         }
     }
 
+    pub(crate) fn is_stale(&self) -> bool {
+        self.tick.is_none()
+    }
+
     fn stale(&mut self) {
         self.shades.clear();
         self.tick = None;
@@ -427,7 +431,7 @@ impl ShapedLight {
 
     /// How often it is worth drawing again: a candle every frame of film, a lamp ten times a
     /// second, a light that never moves once.
-    const fn a_second(&self) -> f64 {
+    pub(crate) const fn a_second(&self) -> f64 {
         match self.light.shape {
             _ if self.room.calm => 0.0,
             LightShape::CandleGlow => 30.0,
@@ -532,3 +536,204 @@ fn paint(field: &Field, drawn: &Drawn, alpha: u8) -> Frame {
 #[path = "light_shapes_tests.rs"]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::print_stderr)]
+mod proof_tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn make_light(shape: LightShape, aspect: f64, brightness: f32) -> ShapedLight {
+        let settings = LightSettings {
+            brightness,
+            ..LightSettings::new(shape)
+        };
+        let mut light = ShapedLight::new(settings, [1.0; 4]);
+        light.set_aspect(Some(aspect));
+        light
+    }
+
+    fn peak_pixel(f: &Frame) -> [u8; 3] {
+        let mut best = [0_u8; 3];
+        let mut best_sum = 0_u32;
+        for px in f.rgba.chunks_exact(4) {
+            let sum = u32::from(px[0]) + u32::from(px[1]) + u32::from(px[2]);
+            if sum > best_sum {
+                best_sum = sum;
+                best = [px[0], px[1], px[2]];
+            }
+        }
+        best
+    }
+
+    fn max_neighbour_step(f: &Frame) -> u8 {
+        let (w, h) = (f.width as usize, f.height as usize);
+        let mut max_step = 0_u8;
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 4;
+                if x + 1 < w {
+                    let r = i + 4;
+                    for c in 0..3 {
+                        max_step = max_step.max(f.rgba[i + c].abs_diff(f.rgba[r + c]));
+                    }
+                }
+                if y + 1 < h {
+                    let d = i + w * 4;
+                    for c in 0..3 {
+                        max_step = max_step.max(f.rgba[i + c].abs_diff(f.rgba[d + c]));
+                    }
+                }
+            }
+        }
+        max_step
+    }
+
+    #[test]
+    fn every_light_has_no_pure_white_blowout_in_default() {
+        for shape in LightShape::OFFERED {
+            let f = make_light(shape, 16.0 / 9.0, 1.0).frame(0.0);
+            let white = f
+                .rgba
+                .chunks_exact(4)
+                .any(|p| p[0] == 255 && p[1] == 255 && p[2] == 255);
+            assert!(!white, "{shape:?} clipped to pure white [255, 255, 255]");
+            let peak = peak_pixel(&f);
+            assert!(
+                peak[1] < 255 && peak[2] < 255,
+                "{shape:?} default peak is too close to pure white: {peak:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_light_has_no_banding_steps_over_one_across_dim_falloff() {
+        let top = (STEPS - 1) as f32;
+        for shape in LightShape::OFFERED {
+            let settings = LightSettings {
+                brightness: 0.12,
+                ..LightSettings::new(shape)
+            };
+            let mut light = ShapedLight::new(settings, [1.0; 4]);
+            light.set_aspect(Some(16.0 / 9.0));
+            let field = Field::new(settings, Some(16.0 / 9.0), &[], LIGHT_SIZE);
+            let life = shape.life(0.0, false);
+            let drawn = Drawn {
+                table: light.table(life.level),
+                drift: [life.dx, life.dy],
+            };
+            // Check the undithered table values: every adjacent pixel step across the falloff
+            // must be at most 1/255 (256 in 256ths of an 8-bit step).
+            let (w, h) = (field.width as usize, field.height as usize);
+            let still = field.drift.is_empty();
+            let sample = |x: usize, y: usize| -> [u32; 3] {
+                let idx = y * w + x;
+                let fall = if still {
+                    field.fall[idx]
+                } else {
+                    let [dx, dy] = field.drift[idx];
+                    field.fall[idx] + dx * drawn.drift[0] + dy * drawn.drift[1]
+                };
+                drawn.table[((fall * top + 0.5).clamp(0.0, top)) as usize]
+            };
+            let mut max_raw_step = 0_u32;
+            for y in 0..h {
+                for x in 0..w {
+                    let cur = sample(x, y);
+                    if x + 1 < w {
+                        let right = sample(x + 1, y);
+                        for c in 0..3 {
+                            max_raw_step = max_raw_step.max(cur[c].abs_diff(right[c]));
+                        }
+                    }
+                    if y + 1 < h {
+                        let down = sample(x, y + 1);
+                        for c in 0..3 {
+                            max_raw_step = max_raw_step.max(cur[c].abs_diff(down[c]));
+                        }
+                    }
+                }
+            }
+            assert!(
+                max_raw_step <= 256,
+                "{shape:?} dim undithered falloff step {max_raw_step}/256 > 1/255"
+            );
+            // With 8x8 Bayer dither, adjacent pixels can flip by one extra rounding bit (<= 2).
+            let dim = paint(&field, &drawn, 255);
+            let dim_step = max_neighbour_step(&dim);
+            assert!(
+                dim_step <= 2,
+                "{shape:?} dim dithered falloff has neighbour step {dim_step} > 2/255"
+            );
+            let default = make_light(shape, 16.0 / 9.0, 1.0).frame(0.0);
+            let default_step = max_neighbour_step(&default);
+            eprintln!(
+                "{shape:?}: dim raw_step={max_raw_step}/256 dither_step={dim_step}/255 default_step={default_step}/255"
+            );
+            // At full brightness, intentional shade cones and top edges (TableLamp ~7/255,
+            // PictureLight ~15/255 on a 312-px-tall grid) slope faster than the dim falloff,
+            // which is not 8-bit banding (strictly checked above via max_raw_step <= 256 and
+            // dim_step <= 2).
+            assert!(
+                default_step <= 20,
+                "{shape:?} default falloff jumped {default_step}/255 between neighbours"
+            );
+        }
+    }
+
+    #[test]
+    fn every_light_dims_warmer_in_rendered_pixels() {
+        for shape in LightShape::OFFERED {
+            let full = peak_pixel(&make_light(shape, 16.0 / 9.0, 1.0).frame(0.0));
+            let dim = peak_pixel(&make_light(shape, 16.0 / 9.0, 0.25).frame(0.0));
+            assert!(
+                dim[0] < full[0] && dim[0] > 20,
+                "{shape:?} full={full:?} dim={dim:?}"
+            );
+            let ratio = |px: [u8; 3], ch: usize| f64::from(px[ch]) / f64::from(px[0]);
+            assert!(
+                ratio(dim, 1) < ratio(full, 1),
+                "{shape:?} green/red did not warm when dimmed: full={full:?} dim={dim:?}"
+            );
+            assert!(
+                ratio(dim, 2) < ratio(full, 2),
+                "{shape:?} blue/red did not warm when dimmed: full={full:?} dim={dim:?}"
+            );
+        }
+    }
+
+    /// 1080p frame-time check for all 5 lamps (`side = 1440` at `16:9` yields exact `1920x1080`).
+    /// Run with: `cargo test -p lumap-sources --release --lib -- frame_time_at_1080p --ignored --nocapture`
+    #[test]
+    #[ignore = "1080p timing check; run in release with --ignored --nocapture"]
+    fn frame_time_at_1080p() {
+        for shape in LightShape::OFFERED {
+            let settings = LightSettings::new(shape);
+            let cold_start = Instant::now();
+            let field = Field::new(settings, Some(16.0 / 9.0), &[], 1440);
+            let cold_field_ms = cold_start.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!((field.width, field.height), (1920, 1080));
+
+            let mut light = ShapedLight::with_side(settings, [1.0; 4], 1440);
+            light.set_aspect(Some(16.0 / 9.0));
+            let life = shape.life(0.0, false);
+            let drawn = Drawn {
+                table: light.table(life.level),
+                drift: [life.dx, life.dy],
+            };
+            let frames = 10_u32;
+            let warm_start = Instant::now();
+            for _ in 0..frames {
+                let frame = paint(&field, &drawn, 255);
+                assert_eq!((frame.width, frame.height), (1920, 1080));
+            }
+            let warm_ms = warm_start.elapsed().as_secs_f64() * 1000.0 / f64::from(frames);
+            eprintln!("{shape:?} 1920x1080: field={cold_field_ms:.2} ms warm={warm_ms:.2} ms");
+            #[cfg(not(debug_assertions))]
+            assert!(
+                warm_ms <= 8.0,
+                "{shape:?} 1080p warm frame took {warm_ms:.2} ms (ceiling 8 ms)"
+            );
+        }
+    }
+}

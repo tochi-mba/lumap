@@ -30,18 +30,8 @@ well before the edges of the picture, so no lit rectangle shows on a dark wall; 
 the middle of the projector's light to throw a shadow. Paint with your hand
 needs the hand tracking models (a `models` folder beside lumap, or `LUMAP_MODELS`).
 
-## Light along the room's lines
-
-*Trace the room* sends comets of light along every edge the scan found. They leap from one
-edge to the next and throw sparks at the corners, and every edge goes on glowing for a moment behind
-them. With no scan they race round the tracks of a drawn circuit board.
-
-*Letters* lets a poem fall letter by letter. Each word lands on a ledge of its own, flares up when
-its last letter arrives, stands for a few seconds and falls away. Loose letters land on anyone
-standing in the light. About every twenty seconds the letters fly together and write a whole line
-large across the wall. Type your own words in *Letters text*; left empty, it uses the ones it comes
-with (*Default falling poem*). Letters are always capitals. A mark the font does not have is left
-out. With no scan the words stand on rows of their own.
+*Letters* lets words fall and settle on the ledges. Type your own in *Letters text*; left empty, it
+uses the one it comes with (*Default falling poem*).
 
 ## Paint on the wall
 
@@ -131,6 +121,15 @@ in the colour of its light. Several work at once.
 A controller feels a light tap when its trigger does this, and when a bolt strikes it. A trigger
 pulled on a controller nobody has located still does something: the room answers for it.
 
+*Tesla arcs* strikes now and then, it does not flicker. A bolt swells in a tenth of a second, lights
+the room's own edges near it, strikes once or twice more, fainter, along the same path, and fades
+over about half a second. *Intensity* and loud music bring strikes more often and brighter, never
+faster: the wall never flashes more than three times a second, however hard it is driven and at any
+speed. A trigger or *Big moment now* brings a strike at once; asked again within a third of a
+second, the bolt that is there gets brighter and no flash is added. Several *Tesla arcs* in one room
+strike together or take turns, so between them they keep the same limit. With *Live camera
+reaction* on, some bolts go to the top of whoever stands in the light, a raised hand first.
+
 ## Effects that play round a controller
 
 *Relief contours*, *Tesla arcs*, *Kintsugi*, *Cascade and pool*, *Bioluminescent overgrowth*,
@@ -168,6 +167,9 @@ It needs no camera, no controller and no music. Darken the room for the best res
   Xbox controller cannot tell that it is shaken.
 - **With *Live camera reaction* on**, people's shadows push the points aside.
 - **With no scan**, a drawn room comes apart in place of yours. On a bare wall, drifts of stars do.
+- **Big moment** (*Big moment now* or `E`): breaks the room apart immediately into points (or bursts the gathered shape) and brings every point back home to the pixel.
+- **Moved projector or camera**: if alignment drift is detected after the scan, the panel warns that the projector or camera has moved while letting the effect keep running.
+- **Safety and frame budget**: every live frame passes through `LandingGuard` (outer border cleared to black, large pale-wall areas capped below white, and a sliding 3 Hz flash limit on transitions). The point ceiling defaults to `40,000` points at a third of `1920x1080` (`640x360`); `point_budget_for_8ms` scales the ceiling down from a real laptop timing measurement when hardware benchmarks are recorded.
 
 Its settings are above the ones every room effect has:
 
@@ -185,10 +187,11 @@ A room effect's source also carries four settings, in the project file and live 
 `/source/<id>/intensity` (0 to 1, 0.75 when not given), `/source/<id>/audio_react` (how far
 the music moves it, 0 to 1, 0.5 when not given), `/source/<id>/respect_clutter` (stay off the
 scan's keep-dark clutter, on when not given) and `/source/<id>/camera_react` (let the live
-camera add to an effect that works without it, off when not given). They are there for the
-effects that read them, whose content panel shows them as *Intensity*, *Audio reactivity*,
+camera add to an effect that works without it, off when not given). They are there for every room effect, whose content panel shows them as *Intensity*, *Audio reactivity*,
 *Respect keep-dark clutter* and *Live camera reaction*, each with a MIDI learn button, under badges
-for the scan layers the effect reads. An effect shows only the settings it uses.
+for the scan layers the effect reads. An effect shows only the settings it uses, with a short hover
+hint saying what each one changes. A negative or non-finite *Speed* is clamped so every room effect
+holds still instead of running backwards.
 
 Five effects are simulations that run from the scan and answer to the room.
 For all of them, *Intensity* sets how much there is and how bright, *Audio reactivity* how
@@ -210,6 +213,16 @@ by themselves.
   of bloom opens every flower it passes.
 - **Perching fireflies** (`fireflies`) settle on the tops of the ledges and in the corners, the
   darker the wall the better, and come to flash together.
+- **Glass Lagoon** (`glass_lagoon`) fills the lower wall with calm aqua water, drifting caustics and
+  a gently swelling water line while glossy glass bubbles rise from real ledges and pop at the
+  surface. Ledges under water catch a wet highlight; dry ledges above grow short grass with dew.
+  Upper-wall ribbons of cyan and leaf green drift from one soft light at the upper left, fading to
+  black before the border. A big moment sends a shoal of bubbles from every ledge at once. Find it
+  by searching *frutiger aero*, *aero*, *2000s*, *glossy*, *bubbles* or *aqua*. It contains no
+  saturated red, holds brightness under two thirds of full light (half on a pale wall), and limits
+  each block of the wall to at most a quarter of full light per second of real time. It runs with
+  no scan, no camera and no music. Note: on a very dark wall where the camera cannot reliably spot
+  people, the people mask can miss someone standing in front of the beam.
 
 With *Live camera reaction* on, people's shadows part the water, shut the flowers, push waves and
 scatter the fireflies. Snow always watches the camera. A controller's value
@@ -318,7 +331,72 @@ A controller gives a light tap when a ball knocks it, and when its own trigger s
 walks is put a little ahead of them and trails behind like smoke, and balls turn away just before they
 touch you. The soft pool of light on a dark wall takes the colours of the tint, but it always reads as
 bright to the camera as before, because the camera needs that light to find your shadow. With no
-camera watching there is no pool.
+camera watching there is no pool. To keep bright effect light off people and faces, *Shadow fill* and
+*Shadow monsters* hold a person's shadow mask briefly through dropped camera frames (about 0.4 s in
+real time, avoiding rapid flicker) and strip effect light inside the shadow grown by a safety margin
+(about 3 cm on a typical wall projection), leaving no pixel there brighter than the steady backlight
+pool (or black when there is no backlight). When two projectors reach the same spot, the second does
+not yet coordinate with the first projector's shadow.
+
+## Steer the river
+
+Move a tracked controller through the room to stir the projected current. The light flows around
+features found by the scan.
+
+## Stillness grows
+
+Stay still in the scanned room to let the projected growth gather. Moving breaks up the growth
+near you.
+
+## A second ago
+
+Move in front of the projector to see rings trace where you have just been. The effect uses the
+tracked silhouettes and fades the older positions.
+
+## Your things go for a walk
+
+The walking objects effect (`lumap_vision::room_fx::things_walk`) shines a soft plain white
+light inside the real outline of found room objects, fades the home spot dark over at least `0.6` s,
+and walks a feathered colour photo cut-out on two short legs of light along the nearest level ledge
+or the foot of the wall before climbing home. With two or more walkers, alternating return rounds
+swap their home spots.
+
+- **Clean cut-outs:** automatic candidates need a confidence score of at least `0.35` and at least
+  `1 %` of the projector frame. The per-outline `may_walk` override allows or prevents walking.
+  Each outline is pulled inward by `2 px` and
+  feathered by `2 px`, gently brightened so dark objects stay visible, given a thin rim line, and
+  never drawn larger than its real size.
+- **Safety:** fades in and out over `2` real seconds, caps peak light at two thirds on dark/mid
+  walls and one third on pale walls, limits block brightness rises and beat hops within `3` Hz, and
+  stays black on people, keep-dark clutter, and the border of the projector's light.
+- **Not yet wired here:** `ThingsWalk` is mounted in `lumap-vision` but not yet hooked into a
+  `RoomEffect` variant, Library tile, or the canvas right-click menu (to allow or prevent walking) in `lumap-app`.
+
+## Keep a shadow
+
+*Keep a shadow* paints the wall in glow-in-the-dark light.
+A ring of light closes for 4 seconds while everyone holds still, the wall fills softly with light
+(holding until a delayed camera has seen it), and when the light fades back down each person's
+shadow stays dark on the glowing wall. New poses lie over older, fainter ones.
+
+After about 9 seconds each kept figure scratches its head, turns sideways, and walks off to stand
+in line along the longest level ledge (or along the foot of the wall when there is no ledge) at a
+fifth of its height. Up to 12 people are taken in one pose and up to 30 figures stay in memory; when
+the line is full, the oldest figure walks off. Kept outlines live only in memory and are forgotten
+when lumap closes.
+
+- **Without a camera:** the room's own shadows stay. A crossing lamp sweeps the wall now and then
+  and charges it, located controllers charge it in their own colours from where they stand, and a
+  held trigger or a torch writes on it.
+- **Camera expectations:** everything drawn comes from shapes already taken, never the live mask
+  of the moment, so the effect's whole picture stays inside what the camera expects and kept dark
+  shapes are never re-detected as people.
+- **Safety:** the charging wash rises slowly (`0.8` s), falls slowly (`1.3` s), never starts twice
+  within `8` real seconds regardless of *Speed* or repeated triggers, and caps light below pure
+  white (`0.94` effective channel ceiling, `0.92` on the closing ring and hot tint). Press `E`, use
+  **Big moment now**, or send `/source/<id>/moment` to start a ring by hand.
+- **Not yet wired here:** a separate pool-only mode, configurable countdown/count/walk-off controls,
+  and saving kept outlines inside the show file are not part of this build.
 
 ## Christmas room
 
@@ -353,7 +431,9 @@ effect already saved in a show keeps the colour it has. If you pick another *Eff
 whose colour you never changed, the colour changes with it.
 
 With music, big moments such as a bloom, a drop on the water or a wave of gold come on the beat at
-any *Audio reactivity* above 0. That setting decides how big they are.
+any *Audio reactivity* above 0. That setting decides how big they are. Room effects share the same
+beat gate as looks, so they answer at most three beats a second and their bar energy eases instead
+of stepping at bar lines or silence.
 
 *Perching fireflies* flash one after another across the room, and each lights the ledge it sits on.
 About every twenty seconds a ring of light runs out across the whole room, on the bar when music
@@ -368,11 +448,11 @@ within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent ov
 
 | From | How |
 |---|---|
-| The keyboard | `E` asks every room effect on the wall, also while the show is live |
+| The keyboard | `E` asks every room effect and look on the wall, also while the show is live |
 | A live show | **Big moments** in the console on the right |
 | The phone | *Big moment now* on the Room tab, or on the Show tab of a *Show operator* link. A guest's link does not have it |
 | MIDI | *MIDI* beside the button, then press the control you want |
-| OSC and other apps | `/source/<id>/moment`, or `/show/moment` for every effect on the wall |
+| OSC and other apps | `/source/<id>/moment`, or `/show/moment` for everything on the wall that has one |
 | A rule | **+ Big moment** ([Automations](../ambient/automations.md#actions)) |
 | A cue | **Big moment with this cue** in the cue's right-click menu ([Cues](../perform/cues.md)). It comes when the fade is over, so the wall is there to see it |
 
@@ -386,7 +466,7 @@ within about a quarter of a second. *Tesla arcs*, *Kintsugi*, *Bioluminescent ov
 ## For developers: see every effect without a projector
 
 This draws the effects in a drawn test room and writes one picture for each effect and scene (silent,
-beat, people, one lamp, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
+beat, people, three lamps, blank wall), with six moments on it. It also prints the milliseconds a
 frame took.
 
 ```text
@@ -428,6 +508,11 @@ and `paint/light.rs` in `crates/lumap-vision/src`. An effect makes its `RoomEdge
 7. `bloom.finish(out, 1.0)`, in place of `light::finish` and never as well as it.
 8. `nature::apply_clutter_mask`, last.
 
+`room_fx/fx_kit.rs` also provides `FadeEnvelope` with `FADE_IN_SECS` and `FADE_OUT_SECS` (both
+`2.0` seconds) for a shared way in (`ease_in_out`) and way out (`ease_out`) applied to the finished
+straight-alpha frame. Reversing mid-fade continues smoothly from the current level. Blackout calls
+`cut_black()` to drop to black on the same frame without waiting two seconds.
+
 Four things that go wrong easily:
 
 - Mask the clutter after the bloom. The glow and the lit edges do not know where the clutter is, so
@@ -465,3 +550,22 @@ wooden foot round one mapped object, such as a mug on a shelf. Its snow lies on 
 top edge and flies up when you shake a controller, press *Shake dome*, set `/source/<id>/shake` or
 pass a hand through it.
 See [Mote and 3D illusions](creatures-and-illusions.md#dome-over-your-mug).
+
+## Fade the Room
+
+*Fade the Room* (Design > *Library*, under *Light* and *Room FX*) uses a dark room scan to shine
+inverse-coloured light across the wall so real colours drain toward black and white and, in *Blank*
+mode, pale doors and darker walls sink toward an even grey mist.
+
+- **Measured colours or fallback**: when a scan includes `wall_return.bin` (measured by the six
+  plain colour photos at the end of a scan), *Fade the Room* uses that 3x3 colour-return map
+  directly. Older scans without `wall_return.bin` still work by falling back cleanly to the scan's
+  colour photo and showing a plain-English note suggesting a fresh scan.
+- **Settings**: *How far* (*Colour*, *Black and white*, or *Blank*; default *Black and white*),
+  *Time to fade* (`5` to `120 s`, default `40 s`), *Light level* (`20` to `80 %`, default `45 %`),
+  and *People keep their colour* (on by default; shines plain soft light on people seen by the
+  camera). Each setting has a parameter address under `/source/<id>/` (`fade_stage`,
+  `fade_seconds`, `fade_light_level`, `people_keep_colour`) and supports undo and MIDI learn.
+- **Safety and ambient light**: the level stays between `20` and `80 %` (never full white) with
+  fades of five seconds or longer so nothing flashes. When the scan's black frame is too bright, a
+  warning reminds you to close the curtains. Do not look into the projector.

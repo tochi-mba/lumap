@@ -46,7 +46,10 @@ A careful scan of a projector that already has a scan, from the same camera and 
 the earlier scan could not read, and the finer reading of a place wins where both read it.
 
 If daylight or a room lamp shifts smoothly during a scan, lumap photographs black and white again in place, and goes by the
-one nearest in time.
+one nearest in time. Before white and black are taken, lumap holds a steady half-lit grey picture for about a second
+(**Letting the camera settle**) and balances the widest stripe pair so it lights about half the projector, preventing
+auto-exposure from swinging sharply between wide stripes. If the camera never holds within 2 %, the scan continues and
+notes that brightness kept changing.
 
 The lab asks for a careful scan with `{"careful": true}` on `/lab/scan`.
 

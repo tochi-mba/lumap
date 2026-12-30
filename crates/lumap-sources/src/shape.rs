@@ -2,7 +2,7 @@
 //! generator, the alignment grid) is drawn at that one, so a circle in it comes out round on a
 //! wall that is not square and its pixels are spent evenly across the surface.
 
-use lumap_core::project::{Project, Surface};
+use lumap_core::project::{FitMode, Project, Surface};
 use lumap_core::warp::WarpKind;
 
 /// The size of a picture `aspect` times as wide as it is tall with about as many pixels as a
@@ -18,6 +18,24 @@ pub fn size_at_aspect(aspect: f64, side: u32) -> (u32, u32) {
     (
         pixels(f64::from(side) * stretch),
         pixels(f64::from(side) / stretch),
+    )
+}
+
+/// How many pixels across and down something of the shape `warp` is on a picture `width` by
+/// `height`: the middle of its two sides each way.
+#[must_use]
+pub fn pixels_across(warp: &WarpKind, (width, height): (u32, u32)) -> (f64, f64) {
+    let corners = match warp {
+        WarpKind::Quad(quad) => quad.corners,
+        WarpKind::Bezier(mesh) => mesh.outer_quad().corners,
+    };
+    let (ow, oh) = (f64::from(width), f64::from(height));
+    let side = |a: usize, b: usize| {
+        ((corners[a].x - corners[b].x) * ow).hypot((corners[a].y - corners[b].y) * oh)
+    };
+    (
+        0.5 * (side(0, 1) + side(3, 2)),
+        0.5 * (side(0, 3) + side(1, 2)),
     )
 }
 
@@ -139,19 +157,51 @@ pub(crate) fn largest_showing<'a>(
     project: &'a Project,
     source: &str,
 ) -> Option<(&'a Surface, f64)> {
-    project
+    let direct = project
         .surfaces
         .iter()
         .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
-        .filter_map(|surface| shape_of(project, surface).map(|shape| (surface, shape)))
+        .filter_map(|surface| shape_of(project, surface).map(|shape| (surface, shape)));
+    let ambient = project
+        .ambient
+        .pieces
+        .iter()
+        .filter(|piece| piece.source == source)
+        .filter_map(|piece| {
+            let surface = project.surface(&piece.surface)?;
+            if takes_a_slanted_part(surface) {
+                return None;
+            }
+            let (wide, tall) = size_of(project, surface)?;
+            let (zw, zh) = piece.zone.map_or((1.0, 1.0), |z| (z.w, z.h));
+            let (pw, ph) = (wide * zw, tall * zh);
+            let sound = |v: f64| v.is_finite() && v > 0.0;
+            if !sound(pw) || !sound(ph) || !sound(pw / ph) {
+                return None;
+            }
+            let area = pw * ph * surface.crop.w * surface.crop.h;
+            Some((surface, (area, pw / ph)))
+        });
+    direct
+        .chain(ambient)
         .max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
         .map(|(surface, (_, aspect))| (surface, aspect))
+}
+
+/// How a person chose that pictures sit on the largest surface showing `source`, when somebody
+/// has (`None` when nobody has, or when no surface shows it). A fit moved off `Stretch` (by a
+/// cue or a controller) counts as a choice too.
+#[must_use]
+pub fn chosen_fit(project: &Project, source: &str) -> Option<FitMode> {
+    let (surface, _) = largest_showing(project, source)?;
+    let fit = surface.fit;
+    (fit.chosen || !fit.is_stretch()).then_some(fit.mode)
 }
 
 /// The place the source `source` is shown in: that of the largest surface that shows it (see
 /// [`shown_aspect`]).
 pub fn shown_place(project: &Project, source: &str) -> Option<ShownPlace> {
-    project
+    let direct = project
         .surfaces
         .iter()
         .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
@@ -163,7 +213,33 @@ pub fn shown_place(project: &Project, source: &str) -> Option<ShownPlace> {
                 short: wide.min(tall),
             };
             Some((area, place))
-        })
+        });
+    let ambient = project
+        .ambient
+        .pieces
+        .iter()
+        .filter(|piece| piece.source == source)
+        .filter_map(|piece| {
+            let surface = project.surface(&piece.surface)?;
+            if takes_a_slanted_part(surface) {
+                return None;
+            }
+            let (wide, tall) = size_of(project, surface)?;
+            let (zw, zh) = piece.zone.map_or((1.0, 1.0), |z| (z.w, z.h));
+            let (pw, ph) = (wide * zw, tall * zh);
+            let sound = |v: f64| v.is_finite() && v > 0.0;
+            if !sound(pw) || !sound(ph) || !sound(pw / ph) {
+                return None;
+            }
+            let area = pw * ph * surface.crop.w * surface.crop.h;
+            let place = ShownPlace {
+                aspect: pw / ph,
+                short: pw.min(ph),
+            };
+            Some((area, place))
+        });
+    direct
+        .chain(ambient)
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, place)| place)
 }
@@ -186,10 +262,81 @@ pub fn stretched_on(project: &Project, source: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether the place the source `source` is shown in is round: the largest surface that shows it
+/// has a window cut in it (a mask that hides what is outside) that is close to a circle or an
+/// oval filling the surface. A round table, a plate or a clock is mapped that way.
+pub fn shown_round(project: &Project, source: &str) -> bool {
+    project
+        .surfaces
+        .iter()
+        .filter(|surface| surface.source == source)
+        .filter_map(|surface| Some((shape_of(project, surface)?.0, surface)))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .is_some_and(|(_, surface)| {
+            surface
+                .masks
+                .iter()
+                .any(|mask| !mask.subtract && is_oval(&mask.points))
+        })
+}
+
+/// Whether a closed outline is close to an oval that fills most of its unit square.
+fn is_oval(points: &[lumap_core::Vec2]) -> bool {
+    if points.len() < 8 {
+        return false;
+    }
+    let range = |of: fn(&lumap_core::Vec2) -> f64| {
+        points
+            .iter()
+            .map(of)
+            .fold((f64::MAX, f64::MIN), |(low, high), v| {
+                (low.min(v), high.max(v))
+            })
+    };
+    let ((left, right), (top, low)) = (range(|p| p.x), range(|p| p.y));
+    let (rx, ry) = (0.5 * (right - left), 0.5 * (low - top));
+    rx > 0.3
+        && ry > 0.3
+        && points.iter().all(|p| {
+            let r = ((p.x - left - rx) / rx).hypot((p.y - top - ry) / ry);
+            (0.9..1.1).contains(&r)
+        })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_round_window_makes_a_place_round_and_a_square_one_does_not() {
+        let ring = |n: u32, r: f64| -> Vec<Vec2> {
+            (0..n)
+                .map(|i| {
+                    let (sin, cos) =
+                        (f64::from(i) / f64::from(n) * std::f64::consts::TAU).sin_cos();
+                    Vec2::new(0.5 + r * cos, 0.5 + r * sin)
+                })
+                .collect()
+        };
+        let mut p = one_wall();
+        assert!(!shown_round(&p, "grid"));
+        let mut mask = lumap_core::mask::Mask::hole(ring(24, 0.49));
+        p.surfaces[0].masks = vec![mask.clone()];
+        assert!(
+            !shown_round(&p, "grid"),
+            "a round hole is not a round place"
+        );
+        mask.subtract = false;
+        p.surfaces[0].masks = vec![mask.clone()];
+        assert!(shown_round(&p, "grid"));
+        assert!(!shown_round(&p, "radar"), "another surface's window");
+        for points in [ring(4, 0.49), ring(24, 0.1)] {
+            mask.points = points;
+            p.surfaces[0].masks = vec![mask.clone()];
+            assert!(!shown_round(&p, "grid"));
+        }
+    }
     use lumap_core::project::{demo_project, Crop};
     use lumap_core::warp::Quad;
     use lumap_core::Vec2;
@@ -304,6 +451,7 @@ mod tests {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
             },
         });
         let mut dish = p.surfaces[0].clone();
@@ -430,5 +578,102 @@ mod tests {
         assert_eq!(stretched_on(&p, "both"), vec!["door".to_string()]);
         assert!(stretched_on(&p, "nothing").is_empty());
         assert_eq!(shown_place(&p, "nothing"), None);
+    }
+
+    #[test]
+    fn a_tall_scene_fits_itself_until_somebody_chooses_how() {
+        use lumap_core::project::{Fit, GeneratorKind, LookTuning, Source, SourceKind};
+        let drawn = |set: &crate::SourceSet| {
+            let f = set.frame("subway").unwrap();
+            (f.width, f.height)
+        };
+        let subway_kind = SourceKind::Generator {
+            pattern: GeneratorKind::NeonSubway,
+            speed: 1.0,
+            color: [1.0; 4],
+            audio_reactive: false,
+            beats_per_cycle: None,
+            dial: None,
+            restart_token: 0,
+            own: LookTuning::default(),
+        };
+        let mut p = one_wall();
+        p.sources.push(Source {
+            id: "subway".into(),
+            kind: subway_kind.clone(),
+        });
+        p.surfaces[1].source = "subway".into();
+        let (mut set, errors) = crate::SourceSet::open(&p, std::path::Path::new("."));
+        assert!(errors.is_empty(), "{errors:?}");
+        // Nobody chose: the 16:9 wall gets the tall scene whole with soft sides.
+        assert_eq!(chosen_fit(&p, "subway"), None);
+        assert_eq!(chosen_fit(&p, "nothing"), None);
+        set.poll_at(0.0);
+        assert_eq!(drawn(&set), (811, 456));
+
+        // Choosing Fill or Stretch hands the art straight to the surface.
+        for mode in [FitMode::Fill, FitMode::Stretch] {
+            p.surfaces[1].fit = Fit {
+                chosen: true,
+                ..Fit::of(mode)
+            };
+            assert_eq!(chosen_fit(&p, "subway"), Some(mode));
+            set.sync(&p);
+            set.poll_at(0.1);
+            assert_eq!(drawn(&set), (256, 456), "{mode:?}");
+        }
+
+        // A cue or controller moving off 0 counts as a choice too.
+        p.surfaces[1].fit = Fit::of(FitMode::Fill);
+        assert_eq!(chosen_fit(&p, "subway"), Some(FitMode::Fill));
+        set.sync(&p);
+        set.poll_at(0.2);
+        assert_eq!(drawn(&set), (256, 456));
+
+        // Back to Automatic (Fit::for_content) restores automatic fitting.
+        p.surfaces[1].fit = Fit::for_content(&subway_kind);
+        assert_eq!(chosen_fit(&p, "subway"), None);
+        set.sync(&p);
+        set.poll_at(0.3);
+        assert_eq!(drawn(&set), (811, 456));
+
+        // On a surface near the art's shape (0.7), Automatic cuts and Whole shows all of it.
+        p.surfaces[1].warp = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.0, 0.0),
+                Vec2::new(0.39375, 0.0),
+                Vec2::new(0.39375, 1.0),
+                Vec2::new(0.0, 1.0),
+            ],
+        });
+        set.sync(&p);
+        set.poll_at(0.4);
+        assert_eq!(drawn(&set), (256, 366));
+        p.surfaces[1].fit = Fit {
+            chosen: true,
+            ..Fit::of(FitMode::Whole)
+        };
+        assert_eq!(chosen_fit(&p, "subway"), Some(FitMode::Whole));
+        set.sync(&p);
+        set.poll_at(0.5);
+        assert_eq!(drawn(&set), (319, 456));
+
+        // When two surfaces show one tall scene, the largest surface's choice wins.
+        let mut small = p.surfaces[1].clone();
+        small.id = "small".into();
+        small.fit = Fit {
+            chosen: true,
+            ..Fit::of(FitMode::Fill)
+        };
+        small.warp = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.0, 0.0),
+                Vec2::new(0.1, 0.0),
+                Vec2::new(0.1, 0.2),
+                Vec2::new(0.0, 0.2),
+            ],
+        });
+        p.surfaces.push(small);
+        assert_eq!(chosen_fit(&p, "subway"), Some(FitMode::Whole));
     }
 }

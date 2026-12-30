@@ -11,6 +11,7 @@
 use super::scan::text_bands::measure_face;
 use super::scan::ScanData;
 use super::Editor;
+use lumap_core::bumped_pieces::{BumpChoice, BumpHideState, PieceVisibilitySnapshot};
 use lumap_core::geom::{Homography, Vec2};
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
@@ -86,6 +87,10 @@ pub struct FollowWatch {
     /// Per projector, the scan whose light was said to stay as it is now: not checked by itself
     /// until it is scanned again.
     left: HashMap<String, usize>,
+    /// Transient piece hiding while a bumped-projector alert waits for a choice.
+    pub bump_hide: BumpHideState,
+    /// Instant of the last soft fade step for recently released pieces.
+    bump_fade_last: Option<Instant>,
 }
 
 impl FollowWatch {
@@ -159,6 +164,34 @@ impl FollowWatch {
     pub fn followed_now(&mut self, projector: &str, scan_id: usize, total: (f64, f64)) {
         self.followed
             .insert(projector.to_string(), (scan_id, total));
+    }
+
+    /// Begins transient piece hiding for a bumped-projector alert on `projector`.
+    /// Only pieces whose saved `visible` flag is `true` are paused.
+    pub fn begin_bump_alert(&mut self, projector: &str, pieces: &[PieceVisibilitySnapshot]) {
+        self.bump_hide.begin_alert(projector, pieces);
+        self.bump_fade_last = None;
+    }
+
+    /// Answers an active bump alert and starts softly restoring the pieces it hid.
+    pub fn answer_bump_alert(&mut self, choice: BumpChoice) {
+        let _ = self.bump_hide.answer(choice);
+        self.bump_fade_last = None;
+    }
+
+    /// Advances the soft fade-in for pieces released after answering a bump alert.
+    pub fn step_bump_fade(&mut self, now: Instant, blackout: bool) {
+        let dt = self.bump_fade_last.map_or(0.0, |prev| {
+            now.saturating_duration_since(prev).as_secs_f64()
+        });
+        self.bump_fade_last = Some(now);
+        self.bump_hide.step_fade(dt, blackout);
+    }
+
+    /// Drops any transient bump hiding when closing lumap or opening another show.
+    pub fn reset_bump_for_show_change(&mut self) {
+        self.bump_hide.reset_for_show_change();
+        self.bump_fade_last = None;
     }
 }
 
@@ -403,15 +436,31 @@ pub fn evaluate_slide(
             px,
             missing_faces,
         } => {
+            let snapshots: Vec<PieceVisibilitySnapshot> = editor
+                .project
+                .ambient
+                .pieces
+                .iter()
+                .filter_map(|piece| {
+                    let s = editor.project.surface(&piece.surface)?;
+                    Some(PieceVisibilitySnapshot {
+                        id: piece.id.clone(),
+                        projector: s.output.clone(),
+                        saved_visible: piece.visible,
+                    })
+                })
+                .collect();
+            let mut hide = BumpHideState::new();
+            hide.begin_alert(projector, &snapshots);
             let mut affected_pieces = Vec::new();
             let mut piece_specs = Vec::new();
             for piece in &editor.project.ambient.pieces {
+                if !hide.hidden_ids().contains(&piece.id) {
+                    continue;
+                }
                 let Some(s) = editor.project.surface(&piece.surface) else {
                     continue;
                 };
-                if s.output != projector {
-                    continue;
-                }
                 let q = match &s.warp {
                     WarpKind::Quad(q) => q.corners,
                     WarpKind::Bezier(b) => b.outer_quad().corners,
@@ -419,16 +468,9 @@ pub fn evaluate_slide(
                 affected_pieces.push(piece.id.clone());
                 piece_specs.push((piece.id.clone(), s.id.clone(), surface_area_norm(&q)));
             }
-            if !affected_pieces.is_empty() {
-                let to_stop = affected_pieces.clone();
-                editor.edit_ambient(|p| {
-                    for piece in &mut p.ambient.pieces {
-                        if to_stop.contains(&piece.id) {
-                            piece.visible = false;
-                        }
-                    }
-                });
-            }
+            // Keep paused piece ids on the alert without mutating `project.ambient` so saving or
+            // reopening while the alert stands never loses pieces, and ignoring the alert adds no
+            // Undo entry that could hide them again.
             let proposals = propose_redesign(&piece_specs, candidates);
             let alert = MovedAlert {
                 projector: projector.to_string(),
@@ -450,14 +492,13 @@ pub fn evaluate_slide(
 }
 
 /// Applies the user's choice `"Re-fit"` from a [`MovedAlert`]: shifts surfaces by `(-dx, -dy)`
-/// and re-enables stopped ambient pieces.
+/// without overwriting saved piece visibility (alerts pause pieces transiently).
 pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
     let Some(out) = editor.project.output(&alert.projector) else {
         return;
     };
     let (pw, ph) = (out.width, out.height);
     let (dx, dy) = (alert.dx_proj, alert.dy_proj);
-    let pieces = alert.stopped_pieces.clone();
     let proj = alert.projector.clone();
     editor.edit(|p| {
         for s in &mut p.surfaces {
@@ -474,13 +515,14 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
             };
             shift_unclamped(points, dx, dy, pw, ph);
         }
-        for pc in &mut p.ambient.pieces {
-            if pieces.contains(&pc.id) {
-                pc.visible = true;
-            }
-        }
     });
     editor.status = format!("Re-fitted {} ambient surfaces", alert.projector);
+}
+
+/// Applies `"Leave it where it is"` from a [`MovedAlert`]: dismisses the alert without moving
+/// surfaces or adding an Undo entry, leaving every piece as it was before the bump.
+pub fn ignore_alert(editor: &mut Editor, alert: &MovedAlert) {
+    editor.status = format!("Left {} where it is", alert.projector);
 }
 
 pub(crate) fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[Vec2; 4]> {
@@ -497,10 +539,9 @@ pub(crate) fn camera_quad_for(scan: &ScanData, proj_quad: [Vec2; 4]) -> Option<[
 }
 
 /// Applies `"Apply redesign"` from a [`MovedAlert`]: warps each affected surface onto its proposed
-/// candidate face, updates `face_anchor`, and re-enables stopped pieces.
+/// candidate face and updates `face_anchor`, without overwriting saved piece visibility.
 pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
     let proposals = alert.proposals.clone();
-    let stopped = alert.stopped_pieces.clone();
     let cam_quads: Vec<Option<[Vec2; 4]>> = {
         let scan = editor.scans.get(&alert.projector);
         proposals
@@ -522,11 +563,6 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
                 });
             }
         }
-        for pc in &mut p.ambient.pieces {
-            if stopped.contains(&pc.id) {
-                pc.visible = true;
-            }
-        }
     });
     editor.status = format!(
         "Redesigned {placements}",
@@ -537,3 +573,35 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod visibility_tests {
+    use super::*;
+    use lumap_core::project::{demo_project, Piece};
+
+    #[test]
+    fn refit_and_redesign_preserve_manually_hidden_pieces() {
+        let mut p = demo_project();
+        let out_id = p.outputs[0].id.clone();
+        let src_id = p.sources[0].id.clone();
+        let mut hidden = Piece::new("manual-hidden", "wall-left", &src_id);
+        hidden.visible = false;
+        p.ambient.put(hidden);
+        let mut e = Editor::new(p, None);
+        let alert = MovedAlert {
+            projector: out_id,
+            dx_proj: 25.0,
+            dy_proj: 0.0,
+            px: 25.0,
+            missing_faces: Vec::new(),
+            stopped_pieces: vec!["manual-hidden".into()],
+            proposals: Vec::new(),
+            wizard_open: false,
+        };
+        refit_from_alert(&mut e, &alert);
+        assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
+        apply_redesign(&mut e, &alert);
+        assert!(!e.project.ambient.piece("manual-hidden").unwrap().visible);
+    }
+}

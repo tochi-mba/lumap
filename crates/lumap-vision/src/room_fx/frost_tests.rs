@@ -155,3 +155,38 @@ fn every_controller_keeps_a_patch_of_its_own_warm() {
     let cooled = grown(two.collect());
     assert!(cooled.iter().all(|&a| a < 20), "{cooled:?}");
 }
+
+#[test]
+fn frost_never_bleeds_inside_solid_unreached_tv_rectangle() {
+    let tv = Gray::from_fn(160, 90, |x, y| {
+        if (55..105).contains(&x) && (25..65).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let f = crate::room_fx::nature::fixture::fields((160, 90), None, None, Some(&tv), &[]);
+    let mut frost = Frost::new(&f, 7);
+    let mut out = Rgba::default();
+    for _ in 0..40 {
+        frost.render(
+            &mut out,
+            &f,
+            &Drive {
+                dt: 1.0,
+                intensity: 1.0,
+                ..Drive::default()
+            },
+        );
+    }
+    assert!(lit(&out) > 50, "frost renders around the TV bezel");
+    for y in 25..65 {
+        for x in 55..105 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

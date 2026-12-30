@@ -107,7 +107,7 @@ fn a_bare_or_unattributed_card_answer_is_never_taken() {
     for (asker, taken) in [
         (CompanionAsker::Owner, true),
         (CompanionAsker::Phone, true),
-        (CompanionAsker::Voice, true),
+        (CompanionAsker::Voice, false),
         (CompanionAsker::GuestPhone, false),
         (CompanionAsker::OutsideAi, false),
         (CompanionAsker::CoPilot, false),
@@ -130,6 +130,7 @@ fn a_bare_or_unattributed_card_answer_is_never_taken() {
     // Through the session, every refused asker is told the same plain sentence.
     let mut e = Editor::new(demo_project(), None);
     for asker in [
+        CompanionAsker::Voice,
         CompanionAsker::GuestPhone,
         CompanionAsker::OutsideAi,
         CompanionAsker::CoPilot,

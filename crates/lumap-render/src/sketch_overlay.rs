@@ -287,6 +287,7 @@ pub fn append_sketch_overlays_with_sizes<S: std::hash::BuildHasher>(
             id: format!("sketch:{}", surface.id),
             mesh,
             frame: Arc::new(frame),
+            look: None,
             source_id: format!("sketch:{}:{hash:016x}", surface.id),
             opacity: surface.opacity.clamp(0.0, 1.0),
             level: 1.0,

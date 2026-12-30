@@ -1,9 +1,10 @@
 //! Where recordings go and what they are called.
 //!
 //! A recording is named after its show and numbered: `<show> - take 03.mp4`, in a `recordings`
-//! folder beside the show. While it is written it ends in `.recording.mp4`; that file plays
-//! however the recording ended, and is turned into the plain `.mp4` when it ends well, or the
-//! next time a recording starts in the same folder.
+//! folder beside the show. While it is written it ends in `.recording.mp4` with a sidecar
+//! `.lumap-part` marker beside it; that file plays however the recording ended, and is turned
+//! into the plain `.mp4` when it ends well, or the next time a recording starts in the same
+//! folder. Only files lumap marked or wrote itself are ever tidied.
 
 use crate::record::{Encoders, PART_SUFFIX};
 use std::path::{Path, PathBuf};
@@ -24,6 +25,11 @@ const LEFTOVER_AGE: Duration = Duration::from_mins(1);
 const NAME_CHARS: usize = 60;
 /// What a film ends in while the music is laid under it, beside the silent one.
 const SOUND_SUFFIX: &str = ".sound.tmp";
+/// Sidecar marker written beside each part file lumap creates so leftover cleanup never
+/// touches a user's own `*.recording.mp4` or a card pull's part file.
+const MARKER_SUFFIX: &str = ".lumap-part";
+/// Bytes stored inside each sidecar marker file.
+const MARKER_CONTENTS: &[u8] = b"lumap-recording-part\n";
 
 /// Where the film `file` is written with its music before it takes the silent one's place.
 pub fn sound_temp(file: &Path) -> PathBuf {
@@ -31,6 +37,61 @@ pub fn sound_temp(file: &Path) -> PathBuf {
     let mut name = stem.to_os_string();
     name.push(SOUND_SUFFIX);
     file.with_file_name(name)
+}
+
+/// Sidecar marker path for a recorder-owned part file `part`.
+pub fn marker_for(part: &Path) -> PathBuf {
+    let mut name = part.file_name().unwrap_or(part.as_os_str()).to_os_string();
+    name.push(MARKER_SUFFIX);
+    part.with_file_name(name)
+}
+
+/// Creates a new part file exclusively and marks it as lumap's own with a sidecar file.
+fn create_marked_part(part: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(part)?;
+    if let Err(e) = std::fs::write(marker_for(part), MARKER_CONTENTS) {
+        let _ = std::fs::remove_file(part);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// True when `stem` matches lumap's own take naming (`<show> - take NN` or
+/// `<show> - take NN - <camera>`, excluding card-pull clips).
+fn is_lumap_take_stem(stem: &str) -> bool {
+    let lower = stem.to_lowercase();
+    if lower.ends_with(" card") {
+        return false;
+    }
+    let Some((_, rest)) = lower.split_once(" - take ") else {
+        return false;
+    };
+    let digits_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits_len == 0 {
+        return false;
+    }
+    let after = &rest[digits_len..];
+    after.is_empty() || after.starts_with(" - ")
+}
+
+/// True when `path` is a `.sound.tmp` file lumap itself made: either it carries lumap's
+/// sidecar marker, or its stem matches lumap's take naming (excluding card clips) and its
+/// silent `.mp4` sits beside it.
+fn is_own_sound_temp(dir: &Path, path: &Path, sound_stem: &str) -> bool {
+    if marker_for(path).is_file() {
+        return true;
+    }
+    is_lumap_take_stem(sound_stem) && dir.join(format!("{sound_stem}.mp4")).is_file()
+}
+
+fn is_old_enough(meta: &std::fs::Metadata, now: SystemTime) -> bool {
+    meta.modified()
+        .ok()
+        .and_then(|at| now.duration_since(at).ok())
+        .is_some_and(|age| age >= LEFTOVER_AGE)
 }
 
 /// What a recording needs to know about where it goes.
@@ -135,7 +196,13 @@ pub fn claim(dir: &Path, name: &str) -> std::io::Result<(PathBuf, PathBuf)> {
     std::fs::create_dir_all(dir)?;
     let last = std::fs::read_dir(dir)?
         .flatten()
-        .filter_map(|e| take_of(&e.file_name().to_string_lossy(), name))
+        .filter_map(|e| {
+            let file = e.file_name().to_string_lossy().into_owned();
+            if file.ends_with(MARKER_SUFFIX) {
+                return None;
+            }
+            take_of(&file, name)
+        })
         .max()
         .unwrap_or(0);
     let mut why = std::io::Error::other("no take number is free");
@@ -146,12 +213,8 @@ pub fn claim(dir: &Path, name: &str) -> std::io::Result<(PathBuf, PathBuf)> {
             continue;
         }
         let part = dir.join(format!("{stem}{PART_SUFFIX}"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&part)
-        {
-            Ok(_) => return Ok((part, done)),
+        match create_marked_part(&part) {
+            Ok(()) => return Ok((part, done)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => why = e,
             Err(e) => return Err(e),
         }
@@ -179,10 +242,7 @@ pub fn claim_angle(
     }
     let stem = name.strip_suffix(".mp4").unwrap_or(&name);
     let part = dir.join(format!("{stem}{PART_SUFFIX}"));
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&part)?;
+    create_marked_part(&part)?;
     Ok((part, done))
 }
 
@@ -190,19 +250,25 @@ pub fn claim_angle(
 /// part file that cannot be tidied is kept under the finished name (it still plays), or where
 /// it is when even that fails. An empty one is removed: nothing was recorded.
 pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathBuf> {
+    let marker = marker_for(part);
     if std::fs::metadata(part).map_or(0, |m| m.len()) == 0 {
         let _ = std::fs::remove_file(part);
+        let _ = std::fs::remove_file(&marker);
         return None;
     }
     match encoders.tidy(part, done) {
         Ok(()) => {
             let _ = std::fs::remove_file(part);
+            let _ = std::fs::remove_file(&marker);
             Some(done.to_path_buf())
         }
         Err(why) => {
             log::warn!("{} is kept as it was written: {why}", part.display());
             Some(match std::fs::rename(part, done) {
-                Ok(()) => done.to_path_buf(),
+                Ok(()) => {
+                    let _ = std::fs::remove_file(&marker);
+                    done.to_path_buf()
+                }
                 Err(_) => part.to_path_buf(),
             })
         }
@@ -210,9 +276,12 @@ pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathB
 }
 
 /// Finishes the part files that recordings left in `dir` when lumap or the computer stopped
-/// under them. A part file touched in the last minute may be another lumap's recording and is
-/// left alone, as is one that cannot be read. Returns how many were finished. A film with sound
-/// that was never completed is removed: its silent film is there.
+/// under them. Only part files carrying lumap's sidecar marker (written by [`claim`] and
+/// [`claim_angle`]) are ever touched, so a foreign `*.recording.mp4` or a card pull's part
+/// file is left alone. A file touched in the last minute may still be written and is left
+/// alone, as is one that cannot be read. Returns how many were finished. A half-made
+/// `.sound.tmp` file lumap wrote is removed once old enough when its silent film sits beside
+/// it (or it carries a marker). Stale orphan markers whose part file is gone are also cleared.
 pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
@@ -221,28 +290,32 @@ pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize 
     for entry in entries.flatten() {
         let part = entry.path();
         let file = entry.file_name().to_string_lossy().into_owned();
-        let half_made = file.ends_with(SOUND_SUFFIX);
-        let stem = file.strip_suffix(PART_SUFFIX);
-        if stem.is_none() && !half_made {
-            continue;
-        }
         let Ok(meta) = entry.metadata() else {
             continue;
         };
-        let age = meta
-            .modified()
-            .ok()
-            .and_then(|at| now.duration_since(at).ok());
-        if age.is_none_or(|age| age < LEFTOVER_AGE) {
+        if let Some(target_name) = file.strip_suffix(MARKER_SUFFIX) {
+            if !dir.join(target_name).exists() && is_old_enough(&meta, now) {
+                let _ = std::fs::remove_file(&part);
+            }
             continue;
         }
-        let Some(stem) = stem else {
-            // A film with sound that was never completed.
-            let _ = std::fs::remove_file(&part);
+        if let Some(sound_stem) = file.strip_suffix(SOUND_SUFFIX) {
+            if is_old_enough(&meta, now) && is_own_sound_temp(dir, &part, sound_stem) {
+                let _ = std::fs::remove_file(&part);
+                let _ = std::fs::remove_file(marker_for(&part));
+            }
+            continue;
+        }
+        let Some(stem) = file.strip_suffix(PART_SUFFIX) else {
             continue;
         };
+        let marker = marker_for(&part);
+        if !marker.is_file() || !is_old_enough(&meta, now) {
+            continue;
+        }
         if meta.len() == 0 {
             let _ = std::fs::remove_file(&part);
+            let _ = std::fs::remove_file(&marker);
             continue;
         }
         let Some(done) = [format!("{stem}.mp4"), format!("{stem} (recovered).mp4")]
@@ -255,6 +328,7 @@ pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize 
         if encoders.tidy(&part, &done).is_ok() {
             log::info!("finished an interrupted recording: {}", done.display());
             let _ = std::fs::remove_file(&part);
+            let _ = std::fs::remove_file(&marker);
             finished += 1;
         }
     }
@@ -362,34 +436,40 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = FakeEncoders::default();
         let (part, done) = claim(dir.path(), "Dream").unwrap();
-        // Nothing recorded: no file at all.
+        assert!(marker_for(&part).is_file());
+        // Nothing recorded: no file at all, and the marker is removed too.
         assert_eq!(finish(&fake, &part, &done), None);
-        assert!(!part.exists() && !done.exists());
-        // Tidied: the plain file stays, the part file goes.
+        assert!(!part.exists() && !done.exists() && !marker_for(&part).exists());
+        // Tidied: the plain file stays, the part file and its marker go.
+        let (part, done) = claim(dir.path(), "Dream").unwrap();
         std::fs::write(&part, b"video").unwrap();
         assert_eq!(finish(&fake, &part, &done), Some(done.clone()));
-        assert!(!part.exists() && std::fs::read(&done).unwrap() == b"video");
-        // Cannot be tidied: the part file is kept under the finished name.
+        assert!(!part.exists() && !marker_for(&part).exists());
+        assert_eq!(std::fs::read(&done).unwrap(), b"video");
+        // Cannot be tidied: the part file is kept under the finished name, marker removed.
         fake.tidy_fails(true);
         let (part, done) = claim(dir.path(), "Dream").unwrap();
         std::fs::write(&part, b"fragments").unwrap();
         assert_eq!(finish(&fake, &part, &done), Some(done.clone()));
-        assert!(!part.exists() && std::fs::read(&done).unwrap() == b"fragments");
+        assert!(!part.exists() && !marker_for(&part).exists());
+        assert_eq!(std::fs::read(&done).unwrap(), b"fragments");
     }
 
     #[test]
     fn interrupted_recordings_are_finished_the_next_time() {
         let dir = tempfile::tempdir().unwrap();
         let fake = FakeEncoders::default();
-        let part = |name: &str| dir.path().join(format!("{name}{PART_SUFFIX}"));
-        std::fs::write(part("Dream - take 01"), b"one").unwrap();
-        std::fs::write(part("Dream - take 02"), b"two").unwrap();
+        let (p1, _) = claim(dir.path(), "Dream").unwrap();
+        let (p2, _) = claim(dir.path(), "Dream").unwrap();
+        let (p3, _) = claim(dir.path(), "Dream").unwrap();
+        std::fs::write(&p1, b"one").unwrap();
+        std::fs::write(&p2, b"two").unwrap();
         std::fs::write(dir.path().join("Dream - take 02.mp4"), b"already").unwrap();
-        std::fs::write(part("Dream - take 03"), b"").unwrap();
+        std::fs::write(&p3, b"").unwrap();
         std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
         // Just written: they may be another lumap's, recording now.
         assert_eq!(leftovers(&fake, dir.path(), SystemTime::now()), 0);
-        assert!(part("Dream - take 01").exists());
+        assert!(p1.exists() && marker_for(&p1).exists());
         // Two minutes on, they are nobody's.
         let later = SystemTime::now() + Duration::from_mins(2);
         assert_eq!(leftovers(&fake, dir.path(), later), 2);
@@ -397,8 +477,8 @@ mod tests {
         assert_eq!(read("Dream - take 01.mp4"), b"one");
         assert_eq!(read("Dream - take 02.mp4"), b"already");
         assert_eq!(read("Dream - take 02 (recovered).mp4"), b"two");
-        for n in 1..=3 {
-            assert!(!part(&format!("Dream - take 0{n}")).exists());
+        for p in [&p1, &p2, &p3] {
+            assert!(!p.exists() && !marker_for(p).exists());
         }
         // A film with sound that was never completed goes, once it is nobody's; its silent
         // film stays.
@@ -410,12 +490,105 @@ mod tests {
         assert!(half.exists());
         assert_eq!(leftovers(&fake, dir.path(), later), 0);
         assert!(!half.exists() && read("Dream - take 01.mp4") == b"one");
-        // One that cannot be read is left where it is.
-        std::fs::write(part("Dream - take 04"), b"broken").unwrap();
+        // One that cannot be read is left where it is with its marker.
+        let (p4, _) = claim(dir.path(), "Dream").unwrap();
+        std::fs::write(&p4, b"broken").unwrap();
         fake.tidy_fails(true);
         assert_eq!(leftovers(&fake, dir.path(), later), 0);
-        assert!(part("Dream - take 04").exists());
+        assert!(p4.exists() && marker_for(&p4).exists());
         assert_eq!(leftovers(&fake, &dir.path().join("nowhere"), later), 0);
+    }
+
+    #[test]
+    fn foreign_and_card_pull_part_files_survive_leftovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = FakeEncoders::default();
+        let foreign = dir.path().join(format!("x{PART_SUFFIX}"));
+        let foreign_empty = dir.path().join(format!("empty{PART_SUFFIX}"));
+        let foreign_named_like_take = dir.path().join(format!("Dream - take 01{PART_SUFFIX}"));
+        let card_part = dir
+            .path()
+            .join(format!("Dream - take 01 - Action card{PART_SUFFIX}"));
+        let foreign_sound = dir.path().join(format!("other{SOUND_SUFFIX}"));
+        let orphan_sound = dir.path().join(format!("Dream - take 09{SOUND_SUFFIX}"));
+        let card_sound = dir
+            .path()
+            .join(format!("Dream - take 01 - Action card{SOUND_SUFFIX}"));
+        let stale_marker = marker_for(&dir.path().join(format!("Dream - take 05{PART_SUFFIX}")));
+
+        std::fs::write(&foreign, b"foreign film").unwrap();
+        std::fs::write(&foreign_empty, b"").unwrap();
+        std::fs::write(&foreign_named_like_take, b"user film").unwrap();
+        std::fs::write(&card_part, b"card pull bytes").unwrap();
+        std::fs::write(&foreign_sound, b"user tmp").unwrap();
+        std::fs::write(&orphan_sound, b"no silent film").unwrap();
+        std::fs::write(&card_sound, b"card tmp").unwrap();
+        std::fs::write(&stale_marker, MARKER_CONTENTS).unwrap();
+
+        let later = SystemTime::now() + Duration::from_mins(2);
+        assert_eq!(leftovers(&fake, dir.path(), later), 0);
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"foreign film");
+        assert!(foreign_empty.exists());
+        assert_eq!(
+            std::fs::read(&foreign_named_like_take).unwrap(),
+            b"user film"
+        );
+        assert_eq!(std::fs::read(&card_part).unwrap(), b"card pull bytes");
+        assert_eq!(std::fs::read(&foreign_sound).unwrap(), b"user tmp");
+        assert_eq!(std::fs::read(&orphan_sound).unwrap(), b"no silent film");
+        assert_eq!(std::fs::read(&card_sound).unwrap(), b"card tmp");
+        assert!(!stale_marker.exists(), "orphan marker is cleared when old");
+    }
+
+    #[test]
+    fn angle_part_files_are_marked_and_tidied_only_when_owned() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = FakeEncoders::default();
+        let (angle_part, angle_done) = claim_angle(dir.path(), "Dream", 1, "Side").unwrap();
+        assert!(marker_for(&angle_part).is_file());
+        std::fs::write(&angle_part, b"angle video").unwrap();
+        let later = SystemTime::now() + Duration::from_mins(2);
+        assert_eq!(leftovers(&fake, dir.path(), later), 1);
+        assert!(!angle_part.exists() && !marker_for(&angle_part).exists());
+        assert_eq!(std::fs::read(&angle_done).unwrap(), b"angle video");
+    }
+
+    #[test]
+    fn foreign_recording_mp4_survives_a_real_recorder_start_and_stop() {
+        use super::super::tests::{eventually, plan, room, Cam, ROOMY};
+        use super::super::{By, Recorder};
+        use std::sync::atomic::AtomicU64;
+        use std::time::Instant;
+
+        let dir = tempfile::tempdir().unwrap();
+        let foreign = dir.path().join(format!("x{PART_SUFFIX}"));
+        std::fs::write(&foreign, b"keep me").unwrap();
+
+        let fake = FakeEncoders::default();
+        let free = Arc::new(AtomicU64::new(ROOMY));
+        let cam = Cam::new("foreign part file survives recorder start (files test)");
+        let mut rec = Recorder::new(Arc::new(fake.clone()));
+        assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+        rec.feed(Some(Arc::clone(&cam.stream)));
+        cam.show(room(60));
+        assert!(eventually(|| rec.rolling()));
+
+        let own_part = dir.path().join(format!("Dream - take 01{PART_SUFFIX}"));
+        assert!(marker_for(&own_part).is_file());
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"keep me");
+
+        assert!(rec.stop(Duration::ZERO, Instant::now()));
+        let mut outcome = None;
+        assert!(eventually(|| {
+            outcome = rec.poll(Instant::now());
+            outcome.is_some()
+        }));
+        assert!(outcome.is_some());
+        assert!(!marker_for(&own_part).exists());
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"keep me");
+        let later = SystemTime::now() + Duration::from_mins(2);
+        assert_eq!(leftovers(&fake, dir.path(), later), 0);
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"keep me");
     }
 
     #[test]

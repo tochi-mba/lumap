@@ -93,6 +93,67 @@ pub fn blur(g: &Gray, sigma: f64) -> Gray {
     }
 }
 
+/// Horizontal and vertical 3x3 Sobel derivatives of an `f32` buffer (`w * h`, edges clamped),
+/// keeping full floating-point precision without 8-bit rounding.
+pub(crate) fn sobel_f32(data: &[f32], w: usize, h: usize) -> (Vec<f32>, Vec<f32>) {
+    let mut gx = vec![0.0f32; w * h];
+    let mut gy = vec![0.0f32; w * h];
+    if w == 0 || h == 0 || data.len() != w * h {
+        return (gx, gy);
+    }
+    let px = |row: usize, x: usize| data[row * w + x];
+    for y in 0..h {
+        let (ym, yp) = (y.saturating_sub(1), (y + 1).min(h - 1));
+        for x in 0..w {
+            let (xm, xp) = (x.saturating_sub(1), (x + 1).min(w - 1));
+            let sx = (px(ym, xp) - px(ym, xm))
+                + 2.0 * (px(y, xp) - px(y, xm))
+                + (px(yp, xp) - px(yp, xm));
+            let sy = (px(yp, xm) - px(ym, xm))
+                + 2.0 * (px(yp, x) - px(ym, x))
+                + (px(yp, xp) - px(ym, xp));
+            let i = y * w + x;
+            gx[i] = sx;
+            gy[i] = sy;
+        }
+    }
+    (gx, gy)
+}
+
+/// Separable Gaussian blur on an `f32` buffer (`w * h`, edges clamped), keeping full
+/// floating-point precision. Reuses [`gaussian_kernel`].
+pub(crate) fn blur_f32(data: &[f32], w: usize, h: usize, sigma: f64) -> Vec<f32> {
+    if !(sigma.is_finite() && sigma > 0.0) || w == 0 || h == 0 || data.len() != w * h {
+        return data.to_vec();
+    }
+    let kernel = gaussian_kernel(sigma);
+    let r = kernel.len() / 2;
+    let mut tmp = vec![0.0f32; w * h];
+    for (row, out) in data.chunks_exact(w).zip(tmp.chunks_exact_mut(w)) {
+        for (x, o) in out.iter_mut().enumerate() {
+            let mut acc = 0.0f32;
+            for (k, kv) in kernel.iter().enumerate() {
+                let sx = (x + k).saturating_sub(r).min(w - 1);
+                acc += kv * row[sx];
+            }
+            *o = acc;
+        }
+    }
+    let mut out_data = vec![0.0f32; w * h];
+    let mut acc = vec![0.0f32; w];
+    for (y, out) in out_data.chunks_exact_mut(w).enumerate() {
+        acc.fill(0.0);
+        for (k, kv) in kernel.iter().enumerate() {
+            let sy = (y + k).saturating_sub(r).min(h - 1);
+            for (a, s) in acc.iter_mut().zip(&tmp[sy * w..sy * w + w]) {
+                *a += kv * s;
+            }
+        }
+        out.copy_from_slice(&acc);
+    }
+    out_data
+}
+
 /// Canny edges of `g`: 255 on thin (one pixel wide) edge pixels, 0 elsewhere. `low` and `high`
 /// are the hysteresis thresholds on the Sobel gradient magnitude (see [`sobel`]: a blurred step
 /// of height `h` peaks near `3h`): pixels above `high` start an edge, which then extends through

@@ -152,6 +152,9 @@ fn a_bent_lens_does_not_change_the_drift() {
         }
     };
     let old = scan(0.0).invert();
+    // Commit 6211064c moved these from 1.0 / 0.6 to 1.8 / 1.5 beside the half-pixel fix in
+    // `realign_point`: under k1 = -0.25 inversion rounding, still stays under what the Go live
+    // check calls moved (about one camera pixel) and a 6 px shift stays within 1.5 projector px.
     assert!(drift(&old, &scan(0.0)).mean < 1.8 && (drift(&old, &scan(6.0)).mean - 6.0).abs() < 1.5);
 }
 
@@ -409,10 +412,11 @@ fn the_white_and_black_check_repairs_only_from_a_believed_camera_and_a_bump_size
         "{v:?}"
     );
     // A camera move measured at 0.6 (a pulled cabinet drags the measure) is not believed, nor is
-    // a camera that could not be measured: the footprint's move cannot be told from the
-    // camera's, so nothing is repaired.
+    // a camera that could not be measured, nor a low-correlation still reading (since white/black
+    // has no guard dots to check `still_projector`): nothing is repaired.
     let dragged = CameraMove::from_measure((knocked, 0.6, 3.2), &s);
-    for cam in [dragged, CameraMove::unmeasured()] {
+    let low_still = CameraMove::from_measure((Homography::identity(), 0.6, 0.4), &s);
+    for cam in [dragged, low_still, CameraMove::unmeasured()] {
         let v = finish_white_black(&corr, cam, then, moved, &s);
         assert!(matches!(v, RealignVerdict::ScanAgain { .. }), "{v:?}");
         // With the footprint where the scan saw it, nothing moved.

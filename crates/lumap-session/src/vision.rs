@@ -10,6 +10,8 @@
 mod catch;
 #[path = "vision_clock.rs"]
 pub mod clock;
+#[path = "vision_depth.rs"]
+mod depth_poll;
 #[path = "vision_hands.rs"]
 mod hand_runner;
 
@@ -32,6 +34,7 @@ use lumap_vision::gestures::{AlmostSign, GestureReading, HandPose};
 use lumap_vision::hand_lead::HandLead;
 use lumap_vision::motion::{MotionDetector, Stay};
 use lumap_vision::spots::{SpotSettings, SpotTracker};
+use lumap_vision::what_is_it::{CellShares, FurnitureNotice};
 use lumap_vision::{shadow, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -232,10 +235,58 @@ pub struct Seen {
     pub skipped_duplicates: u64,
     /// True when the picture was too dark to judge whether anyone is in the room.
     pub cannot_see: bool,
+    /// True when the picture is black and even all over (a covered lens, not a dark room).
+    pub lens_covered: bool,
     /// True when the camera delay past the projector exceeded 6 seconds.
     pub expect_too_late: bool,
     /// External depth/body bridge snapshot (mask, 3D hands, wall touches, viewer pose, status).
     pub depth: DepthReport,
+    /// Per-projector classification shares (`Empty`, `Shadow`, `Body`, `Unknown`, `OtherLight`).
+    pub cell_shares: HashMap<String, CellShares>,
+    /// Furniture notices emitted when static non-person shapes age in after 10 minutes.
+    pub furniture_notices: Vec<(String, FurnitureNotice)>,
+}
+
+/// True when `grey` is black and even all over, matching a covered lens rather than a dark
+/// room that still contains dim silhouettes, light leaks, or gain noise.
+#[must_use]
+pub fn is_lens_covered(grey: &Gray) -> bool {
+    const MAX_MEAN: f64 = 10.0;
+    const MAX_P95: u8 = 14;
+    const MAX_SPREAD: u8 = 6;
+    const MAX_STD: f64 = 2.5;
+    let total = (grey.width as usize).saturating_mul(grey.height as usize);
+    if total == 0 || grey.data.len() < total {
+        return false;
+    }
+    let step = (total / 1024).max(1);
+    let mut hist = [0usize; 256];
+    let (mut n, mut sum, mut sum_sq) = (0usize, 0.0_f64, 0.0_f64);
+    for &v in grey.data[..total].iter().step_by(step) {
+        hist[usize::from(v)] += 1;
+        let f = f64::from(v);
+        sum += f;
+        sum_sq += f * f;
+        n += 1;
+    }
+    if n == 0 {
+        return false;
+    }
+    let mean = sum / n as f64;
+    let std_dev = (sum_sq / n as f64 - mean * mean).max(0.0).sqrt();
+    let pct = |q: f64| -> u8 {
+        let mut seen = 0usize;
+        let need = (n as f64 * q).ceil() as usize;
+        for (v, &c) in hist.iter().enumerate() {
+            seen += c;
+            if seen >= need {
+                return v as u8;
+            }
+        }
+        255
+    };
+    let (p5, p95) = (pct(0.05), pct(0.95));
+    mean <= MAX_MEAN && p95 <= MAX_P95 && p95.saturating_sub(p5) <= MAX_SPREAD && std_dev <= MAX_STD
 }
 
 /// How long the camera may say nothing new before what it held is let go, beside the delay it
@@ -296,6 +347,8 @@ pub struct Shared {
     delay_ms: AtomicU64,
     /// Where `delay_ms` came from ([`DelaySource`] encoded as `u8`).
     delay_source: AtomicU8,
+    /// Night vision mode override (`0` = Auto, `1` = On, `2` = Off).
+    night_vision_mode: AtomicU8,
     shown_queue: Mutex<Vec<ShownUpdate>>,
     active_projectors: Mutex<Option<Vec<String>>>,
     /// Optional external depth/body bridge receiver polled each frame.
@@ -349,6 +402,16 @@ impl Vision {
             stream,
             started: started_at,
         }
+    }
+
+    /// Sets the camera's Night vision detection mode (`Auto` / `On` / `Off`) on the worker.
+    pub fn set_night_vision_mode(&self, mode: lumap_core::project::NightVisionMode) {
+        let code = match mode {
+            lumap_core::project::NightVisionMode::Auto => 0,
+            lumap_core::project::NightVisionMode::On => 1,
+            lumap_core::project::NightVisionMode::Off => 2,
+        };
+        self.shared.night_vision_mode.store(code, Ordering::Relaxed);
     }
 
     /// Records a newly shown projector luma frame for the shared expectation store.
@@ -591,6 +654,9 @@ struct VisionDetectors<'a> {
     hand_rgba: Rgba,
     fps: f32,
     depth: DepthIngestState,
+    webcam_presence: Option<RoomMotion>,
+    webcam_cannot_see: bool,
+    ir_detector: lumap_vision::ir_detect::NightVisionDetector,
 }
 
 fn expect_delay(det: &VisionDetectors<'_>) -> Option<f64> {
@@ -683,6 +749,9 @@ fn run(
         hand_rgba: Rgba::default(),
         fps: 0.0,
         depth: DepthIngestState::default(),
+        webcam_presence: None,
+        webcam_cannot_see: false,
+        ir_detector: lumap_vision::ir_detect::NightVisionDetector::default(),
     };
     // A person walking past a repeating look can make the pictures fit best a whole round of
     // the look late, and the clock of hands and shadows would stop for as long: see
@@ -692,26 +761,29 @@ fn run(
     let mut count = 0u32;
     let mut window = Instant::now();
     let mut rested = Instant::now();
+    let mut depth_polled = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
         sync_expect_queue(&mut det);
 
-        let seen = stream.frames_seen();
-        let Some(frame) = (seen != last).then(|| stream.latest()).flatten() else {
-            std::thread::sleep(Duration::from_millis(5));
-            continue;
-        };
         let wants = shared
             .wants
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        if wants.only_presence() && rested.elapsed() < PRESENCE_EVERY {
+        let seen = stream.frames_seen();
+        let waiting = seen == last || (wants.only_presence() && rested.elapsed() < PRESENCE_EVERY);
+        let frame = (!waiting).then(|| stream.latest()).flatten();
+        let Some(frame) = frame else {
+            // Poll depth and advance its 1.5 s watchdog on its own clock even with no webcam frame.
+            let t = started.elapsed().as_secs_f64();
+            depth_poll::maybe_poll_depth_at(&mut det, &mut depth_polled, wants.presence, t);
             std::thread::sleep(Duration::from_millis(5));
             continue;
-        }
+        };
         rested = Instant::now();
         last = seen;
         if process_vision_frame(&mut det, &frame, &wants) {
+            depth_polled = rested;
             count += 1;
             let dt = window.elapsed().as_secs_f32();
             if dt >= 1.0 {
@@ -719,24 +791,10 @@ fn run(
                 count = 0;
                 window = Instant::now();
             }
+        } else {
+            let t = started.elapsed().as_secs_f64();
+            depth_poll::maybe_poll_depth_at(&mut det, &mut depth_polled, wants.presence, t);
         }
-    }
-}
-
-fn poll_depth_bridge(det: &mut VisionDetectors<'_>, t: f64) {
-    let poll = det
-        .shared
-        .depth_bridge
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_deref()
-        .map(DepthBridgeReceiver::poll)
-        .unwrap_or_default();
-    if det
-        .depth
-        .poll_raw(poll.latest_frame.as_deref(), &poll.osc_packets, t)
-    {
-        log::info!("{}", det.depth.status_text());
     }
 }
 
@@ -764,7 +822,17 @@ fn ingest_fresh_frame(
     det.last_taken_spread = Some(stamp.spread);
     det.last_delay_known = stamp.delay_known;
     det.last_delay_source = stamp.source;
-    poll_depth_bridge(det, t_arrived);
+    depth_poll::poll_depth_bridge(det, t_arrived);
+    match det.shared.night_vision_mode.load(Ordering::Relaxed) {
+        1 => lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, true),
+        2 => lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, false),
+        _ => {
+            let active = det
+                .ir_detector
+                .observe(t_arrived, &frame.rgba, frame.width, frame.height);
+            lumap_sources::camera_hub::health::set_ir_night_vision(det.camera, active);
+        }
+    }
     (expected_range, stamp)
 }
 
@@ -821,6 +889,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         delay_source: det.last_delay_source,
         skipped_duplicates: det.skipped_duplicates,
         cannot_see: lumap_vision::expect::too_dark_to_judge(&det.grey),
+        lens_covered: is_lens_covered(&det.grey),
         expect_too_late: det.expect.any_too_late(),
         depth: det.depth.report(),
         ..Seen::default()
@@ -875,7 +944,16 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
             }
             None => &det.rgba,
         };
-        let people: Vec<&Gray> = report.shadows.values().map(AsRef::as_ref).collect();
+        let depth_gray = report
+            .depth
+            .mask
+            .as_deref()
+            .filter(|_| report.depth.active)
+            .map(|m| m.to_gray(frame.width, frame.height));
+        let mut people: Vec<&Gray> = report.shadows.values().map(AsRef::as_ref).collect();
+        if let Some(dg) = &depth_gray {
+            people.push(dg);
+        }
         report.hands = det
             .hands
             .follow(&det.rgba, search, &people, t_det, det.models);
@@ -886,12 +964,7 @@ fn process_vision_frame(det: &mut VisionDetectors<'_>, frame: &Frame, wants: &Wa
         report.look = det.looker.look(&det.grey, &report.hands, t_det);
     }
     report.fps = det.fps;
-    if let Some((energy, centre)) = det.depth.fallback_presence() {
-        report.cannot_see = false;
-        if wants.presence {
-            report.presence = Some(RoomMotion { energy, centre });
-        }
-    }
+    depth_poll::finalize_depth_fusion(det, &mut report, wants);
     *det.shared
         .seen
         .lock()

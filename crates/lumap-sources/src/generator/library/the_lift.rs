@@ -54,8 +54,9 @@ const LAST_LAMP: f64 = 6.0;
 /// beat their wings up to twice a second and rain falls 1.3 times: at speed 10 and this rate
 /// that is once a second and less.
 const SLOW: f64 = 0.05;
-/// How much of its light a place keeps, so that no lamp in it is pure white.
-const PLACE_LIGHT: f64 = 0.9;
+/// How much of its light a place keeps, so that no floor (including its shared glow pass) puts
+/// large bright-white regions on the doorway.
+const PLACE_LIGHT: f64 = 0.78;
 /// The most any part of the picture is lit, `0..=1`: nothing is ever white.
 const MOST: f64 = 0.92;
 

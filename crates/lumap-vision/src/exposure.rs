@@ -16,6 +16,10 @@
 
 use crate::Gray;
 
+#[path = "clean.rs"]
+pub mod clean;
+#[path = "response.rs"]
+pub mod response;
 #[path = "exposure_solve.rs"]
 mod solving;
 #[cfg(test)]
@@ -222,7 +226,10 @@ pub fn anchor_white_gain(white: &Gray, black: &Gray) -> Option<f64> {
 /// highlights to `255.0`).
 #[must_use]
 pub fn divide_f32(raw: &Gray, gain: f64) -> Vec<f32> {
-    let inv = 1.0 / gain.max(1e-6) as f32;
+    if !gain.is_finite() || gain <= 0.0 {
+        return vec![0.0_f32; raw.data.len()];
+    }
+    let inv = (1.0 / gain) as f32;
     raw.data.iter().map(|&v| f32::from(v) * inv).collect()
 }
 

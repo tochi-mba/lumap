@@ -3,7 +3,7 @@
 
 use lumap_core::game::{AmbientLampMode, LampEffect};
 use lumap_core::project::{
-    ClockFace, DeviceStatus, Hours, NowPlaying, SourceKind, WidgetConfig, WidgetKind,
+    ClockFace, DeviceStatus, Hours, NowPlaying, RoomEffect, SourceKind, WidgetConfig, WidgetKind,
 };
 use lumap_core::style_pack::StylePack;
 use lumap_sources::soundscape::Soundscape;
@@ -98,6 +98,10 @@ pub(super) struct Recipe {
     pub(super) breath_rumble: bool,
     pub(super) pack: StylePack,
     pub(super) sound: Option<Soundscape>,
+    /// Optional scan-aware Room FX layer blended on top of the backdrop when a scan is ready.
+    pub(super) room_fx: Option<RoomEffect>,
+    /// Optional scan-aware Room FX layer for the night backdrop of a day/night suite.
+    pub(super) night_room_fx: Option<RoomEffect>,
     /// The scene's hours follow the sun (its day and night looks keep to sunrise and sunset
     /// each day, not the day it was put up).
     pub(super) by_the_sun: bool,
@@ -116,6 +120,8 @@ const PLAIN: Recipe = Recipe {
     breath_rumble: false,
     pack: StylePack::Minimal,
     sound: None,
+    room_fx: None,
+    night_room_fx: None,
     by_the_sun: false,
 };
 
@@ -204,6 +210,7 @@ impl AmbientPreset {
                 lamp: [255, 150, 70],
                 pack: StylePack::Organic,
                 sound: Some(Soundscape::Hearth),
+                room_fx: Some(RoomEffect::Lanterns),
                 ..PLAIN
             },
             Self::DeskFocus => Recipe {
@@ -219,6 +226,7 @@ impl AmbientPreset {
                 lamp: [235, 240, 255],
                 pack: StylePack::Minimal,
                 sound: Some(Soundscape::Focus),
+                room_fx: Some(RoomEffect::Kintsugi),
                 ..PLAIN
             },
             Self::CalmNight => Recipe {
@@ -226,10 +234,11 @@ impl AmbientPreset {
                 fallback: [0.08, 0.06, 0.18, 1.0],
                 look_opacity: 0.8,
                 widgets: &[(Widget::Clock(ClockFace::Orbit), 0.34, 1.0, [0.78, 0.3])],
-                level: 0.55,
+                level: 0.72,
                 lamp: [168, 85, 247],
                 pack: StylePack::Gallery,
                 sound: Some(Soundscape::Night),
+                room_fx: Some(RoomEffect::Fireflies),
                 ..PLAIN
             },
             Self::RainyDay => Recipe {
@@ -244,6 +253,7 @@ impl AmbientPreset {
                 lamp: [120, 160, 220],
                 pack: StylePack::RetroLcd,
                 sound: Some(Soundscape::Rain),
+                room_fx: Some(RoomEffect::Waterfall),
                 ..PLAIN
             },
             suite => suite.suite(),
@@ -282,6 +292,8 @@ impl AmbientPreset {
                 breath_rumble: false,
                 pack: StylePack::Gallery,
                 sound: Some(Soundscape::MorningWind),
+                room_fx: Some(RoomEffect::WindowLight),
+                night_room_fx: Some(RoomEffect::Fireflies),
                 by_the_sun: true,
             },
             Self::ListeningLounge => Recipe {
@@ -310,6 +322,8 @@ impl AmbientPreset {
                 breath_rumble: false,
                 pack: StylePack::Horology,
                 sound: None,
+                room_fx: Some(RoomEffect::AcousticRipples),
+                night_room_fx: None,
                 by_the_sun: false,
             },
             Self::Sanctuary => Recipe {
@@ -325,13 +339,15 @@ impl AmbientPreset {
                         [0.68, 0.6],
                     ),
                 ],
-                level: 0.6,
+                level: 0.75,
                 lamp: [90, 200, 180],
                 lamp_mode: AmbientLampMode::Fixed,
                 effect: LampEffect::BreathSync,
                 breath_rumble: true,
                 pack: StylePack::Organic,
                 sound: Some(Soundscape::Tanpura),
+                room_fx: Some(RoomEffect::Stillness),
+                night_room_fx: None,
                 by_the_sun: false,
             },
             Self::CommandStudio => Recipe {
@@ -360,6 +376,8 @@ impl AmbientPreset {
                 breath_rumble: false,
                 pack: StylePack::Synthwave,
                 sound: Some(Soundscape::Focus),
+                room_fx: Some(RoomEffect::Topography),
+                night_room_fx: None,
                 by_the_sun: false,
             },
             _ => Recipe {
@@ -383,6 +401,8 @@ impl AmbientPreset {
                 breath_rumble: false,
                 pack: StylePack::Cinema,
                 sound: Some(Soundscape::Hearth),
+                room_fx: Some(RoomEffect::Lanterns),
+                night_room_fx: None,
                 by_the_sun: false,
             },
         }
@@ -511,6 +531,16 @@ impl Season {
             Self::Spring => "Cherry blossoms",
             Self::Summer | Self::Autumn => "Sky lanterns",
             Self::Winter => "Frost crystal",
+        }
+    }
+
+    /// The subtle Room FX paired with a scanned seasonal hearth.
+    #[must_use]
+    pub const fn room_fx(self) -> RoomEffect {
+        match self {
+            Self::Spring => RoomEffect::Stillness,
+            Self::Summer | Self::Autumn => RoomEffect::Lanterns,
+            Self::Winter => RoomEffect::Frost,
         }
     }
 }

@@ -108,3 +108,135 @@ fn a_hand_that_is_only_tried_has_its_ring_and_moves_nothing() {
     e.hands.trying = false;
     assert_eq!(e.hand_ring("left"), None);
 }
+
+#[test]
+fn external_show_game_port_asks_first_for_localhost_loopback_and_lan() {
+    use lumap_core::game_port_consent::default_send_hands_ticked;
+
+    assert!(!default_send_hands_ticked(ShowOrigin::External));
+    assert!(default_send_hands_ticked(ShowOrigin::MadeHere));
+
+    for host in [
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "[::1]",
+        "0.0.0.0",
+        "192.168.1.44",
+    ] {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.game.enabled = true;
+        e.project.game.stream_vision = true;
+        e.project.game.osc_host = host.into();
+        e.project.game.osc_port = 9000;
+
+        // Unknown origin fails closed as External; neither gate allows sending before a yes.
+        assert!(!e.hands_may_follow_for_game(), "{host}");
+        assert!(!e.game_messages_may_go(), "{host}");
+        assert!(
+            matches!(e.game_port_decision(), SendDecision::AskFirst { .. }),
+            "expected AskFirst for {host}"
+        );
+
+        // Approving allows only this exact host and port.
+        assert!(e.approve_game_port(), "{host}");
+        assert!(e.hands_may_follow_for_game(), "{host}");
+        e.project.game.osc_port = 9001;
+        assert!(
+            !e.hands_may_follow_for_game(),
+            "different port must ask again for {host}"
+        );
+
+        // Revoking withdraws permission immediately.
+        e.project.game.osc_port = 9000;
+        e.revoke_game_port();
+        assert!(!e.hands_may_follow_for_game(), "revoked {host}");
+    }
+}
+
+#[test]
+fn made_here_show_allows_loopback_but_still_asks_for_lan_ports() {
+    let mut e = Editor::new(demo_project(), None);
+    e.set_game_show_origin(ShowOrigin::MadeHere);
+    e.project.game.enabled = true;
+    e.project.game.stream_vision = true;
+    e.project.game.osc_host = "127.0.0.1".into();
+    e.project.game.osc_port = 9000;
+    assert_eq!(e.game_port_decision(), SendDecision::Allow);
+    assert!(e.hands_may_follow_for_game());
+
+    e.project.game.osc_host = "192.0.2.7".into();
+    let SendDecision::AskFirst { prompt } = e.game_port_decision() else {
+        panic!("expected AskFirst for LAN host even when made here");
+    };
+    assert!(!prompt.is_local);
+    assert!(!e.hands_may_follow_for_game());
+
+    // Invalid port is refused cleanly.
+    e.project.game.osc_port = 0;
+    assert!(matches!(
+        e.game_port_decision(),
+        SendDecision::Refuse { .. }
+    ));
+    assert!(!e.approve_game_port());
+}
+
+#[test]
+fn set_hands_enabled_off_mentions_dark_wall_only_when_blackout_is_on() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.set_hands_enabled(false, 1.0));
+    assert_eq!(e.status, HANDS_OFF_STATUS);
+
+    assert!(e.set_hands_enabled(true, 2.0));
+    e.project.blackout = true;
+    assert!(e.set_hands_enabled(false, 3.0));
+    assert_eq!(e.status, format!("{HANDS_OFF_STATUS}{BLACKOUT_KEPT_NOTE}"));
+}
+
+#[test]
+fn editor_people_and_hands_accessors_keep_dimming_held_when_unsure() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.people().is_empty());
+    assert!(e.hands().is_empty());
+    assert!(!e.keep_dimmed_by_people());
+
+    let snap = crate::vision_people::PeopleSnapshot::from_tracks_with_notice(
+        vec![crate::vision::Track {
+            id: 42,
+            sharp: Vec2::new(1.2, 0.8),
+            drawn: Vec2::new(1.2, 0.8),
+            vel: Vec2::ZERO,
+            last_taken: 1.0,
+            last_arrived: 1.1,
+            state: crate::vision::TrackState::Guessed,
+            cameras: vec!["cam-a".into()],
+            steering_camera: Some("cam-a".into()),
+            count_only: false,
+            delay_hints: Vec::new(),
+        }],
+        vec![crate::vision::Track {
+            id: 7,
+            sharp: Vec2::new(0.9, 0.6),
+            drawn: Vec2::new(0.9, 0.6),
+            vel: Vec2::ZERO,
+            last_taken: 1.0,
+            last_arrived: 1.1,
+            state: crate::vision::TrackState::Seen,
+            cameras: vec!["cam-b".into()],
+            steering_camera: Some("cam-b".into()),
+            count_only: false,
+            delay_hints: Vec::new(),
+        }],
+        Some(14.0),
+        Some("Two cameras disagree by 14 cm near the door. Check them.".into()),
+    );
+    e.set_people_snapshot(snap);
+    assert_eq!(e.people().len(), 1);
+    assert_eq!(e.hands().len(), 1);
+    assert!(e.keep_dimmed_by_people());
+    assert_eq!(
+        e.people_snapshot().disagreement_notice.as_deref(),
+        Some("Two cameras disagree by 14 cm near the door. Check them.")
+    );
+    assert_eq!(e.people_osc_messages()[0].0, "/people/count");
+}

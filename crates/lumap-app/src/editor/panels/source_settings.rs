@@ -145,7 +145,11 @@ pub(in crate::editor::panels) fn source_settings(
             );
             beat_toggle(ui, editor, id, *pattern, *beats_per_cycle);
             look_dial(ui, editor, id, *pattern, *dial);
+            super::steps::sing_ui::section(ui, editor, id, kind);
             start_again(ui, editor, id, *pattern);
+            if !lumap_session::room_ear::listens(kind) {
+                super::steps::room::moment::button(ui, editor, id);
+            }
             reset_look(ui, editor, id, kind);
         }
         SourceKind::Sequence { fps, path, .. } => {
@@ -176,7 +180,7 @@ pub(in crate::editor::panels) fn source_settings(
             super::steps::room::controls(ui, editor, id, kind, camera, state, actions);
         }
         SourceKind::Clock { .. } => {
-            super::steps::ambient::clock_controls(ui, editor, id, kind);
+            super::steps::ambient::clock_controls(ui, editor, id, kind, state);
         }
         SourceKind::NoticeGlow { .. } => {
             super::steps::ambient::notice_glow_controls(ui, editor, id, kind);
@@ -205,6 +209,9 @@ pub(in crate::editor::panels) fn source_settings(
             super::steps::screens_picker::screen_controls(ui, editor, id, share, state);
         }
         SourceKind::Turns(turns) => super::steps::turns::controls(ui, editor, id, turns),
+        SourceKind::BringToLife(cfg) => {
+            super::steps::bring_to_life_ui::controls(ui, editor, id, cfg);
+        }
     }
 }
 
@@ -272,6 +279,13 @@ fn generator_controls(
         colour_menu(&cr, editor, id);
     });
     music_toggle(ui, editor, id, reactive, studio);
+    if chosen == GeneratorKind::FlameOrgan && !reactive {
+        ui.label(
+            RichText::new("This look needs the music to do anything.")
+                .small()
+                .color(crate::theme::WARNING),
+        );
+    }
 }
 
 /// The label of the switch that holds a look with a pulse on the song's beats.
@@ -435,15 +449,19 @@ fn sequence_controls(
 ) {
     ui.separator();
     file_row(ui, id, path, actions);
-    if !path.to_ascii_lowercase().ends_with(".gif") {
-        let mut f = fps;
-        let r = ui.add(egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"));
-        apply_source_drag(editor, id, &r, |k| {
-            if let SourceKind::Sequence { fps, .. } = k {
-                *fps = f;
-            }
-        });
-    }
+    let is_gif = path.to_ascii_lowercase().ends_with(".gif");
+    let mut f = fps;
+    let r = ui
+        .add_enabled(
+            !is_gif,
+            egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"),
+        )
+        .on_disabled_hover_text("GIFs use their own frame timing; adjust Speed instead.");
+    apply_source_drag(editor, id, &r, |k| {
+        if let SourceKind::Sequence { fps, .. } = k {
+            *fps = f;
+        }
+    });
 }
 
 fn solid_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4]) {

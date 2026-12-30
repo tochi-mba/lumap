@@ -78,6 +78,7 @@ fn slot(name: &str, kind: CameraKind) -> CameraSlot {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     }
 }
 
@@ -318,22 +319,55 @@ fn every_camera_the_show_names_is_asked_about_once() {
 }
 
 #[test]
-fn a_game_s_messages_stay_here_until_somebody_says_where_they_may_go() {
+fn a_game_s_messages_ask_before_sending_even_on_this_computer() {
     let pc = Computer::new();
     let mut p = Project::default();
     p.game.enabled = true;
+    p.game.osc_port = 0;
+    p.game.osc_host = "127.0.0.1".into();
+    let e = pc.open(&pc.write("off", &p));
+    assert!(e.game_messages_may_go(), "port 0 sends nowhere");
+    assert!(e.here_questions().is_empty());
+
     p.game.osc_port = 9001;
-    for home in ["127.0.0.1", "localhost", " LOCALHOST ", "::1"] {
+    for (home, expected) in [
+        ("127.0.0.1", "osc://127.0.0.1:9001"),
+        ("localhost", "osc://127.0.0.1:9001"),
+        (" LOCALHOST ", "osc://127.0.0.1:9001"),
+        ("::1", "osc://[::1]:9001"),
+        ("[::1]", "osc://[::1]:9001"),
+    ] {
         p.game.osc_host = home.into();
         let e = pc.open(&pc.write("home", &p));
-        assert!(e.game_messages_may_go(), "{home}");
-        assert!(e.here_questions().is_empty(), "{home}");
+        assert!(!e.game_messages_may_go(), "{home} must ask first");
+        let asked = e.asked_game().unwrap();
+        assert_eq!(asked.key, expected, "{home}");
+        assert_eq!(
+            asked.does,
+            "Send the game's messages to a program on this computer"
+        );
+        assert_eq!(e.here_questions().addresses.len(), 1, "{home}");
     }
+
+    // Allowing localhost:9001 consents for normalised 127.0.0.1:9001, not port 9002.
+    p.game.osc_host = "localhost".into();
+    let mut e = pc.open(&pc.write("home-yes", &p));
+    yes_to_all(&mut e);
+    assert!(e.game_messages_may_go());
+    e.game_settings(|g| g.osc_host = "127.0.0.1".into());
+    assert!(
+        e.game_messages_may_go(),
+        "normalised loopback shares consent"
+    );
+    e.game_settings(|g| g.osc_port = 9002);
+    assert!(!e.game_messages_may_go(), "another port is another yes");
+
     p.game.osc_host = "Collector.example.invalid".into();
     let mut e = pc.open(&pc.write("sent", &p));
     assert!(!e.game_messages_may_go());
     let asked = e.asked_game().unwrap();
     assert_eq!(asked.key, "osc://collector.example.invalid:9001");
+    assert_eq!(asked.does, "Send the game's messages to another computer");
     assert_eq!(e.here_questions().addresses.len(), 1);
     yes_to_all(&mut e);
     assert!(e.game_messages_may_go());

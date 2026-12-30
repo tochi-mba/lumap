@@ -17,10 +17,11 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | `Ctrl+N` / `Ctrl+O` | New / open show |
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |
 | `B` | Blackout |
+| `H` | Turn hand signs on or off (live show) |
 | `A` | Show or hide the ambient scene |
 | `M` | Ambient sound on and off |
 | `R` | Record the show (twice to stop when live) |
-| `E` | Big moment now: every room effect on the wall |
+| `E` | Big moment now: every room effect and look on the wall |
 | `?` / `F1` | This list |
 
 ## Rig
@@ -65,9 +66,9 @@ Every key lumap knows, grouped by where it works. The same list is in the app: p
 | Key | What it does |
 |---|---|
 | Left / Right or A / D | Move paddle / ship |
-| `Space` | Launch ball / fire |
-| `R` | Restart game |
-| `Escape` | Stop game |
+| `Space` | Launch ball / fire / play again |
+| `Hold Restart (1.5 s)` | Restart game |
+| `Escape` | Stop game (asks on a game night with rounds counted) |
 
 ## While you type
 

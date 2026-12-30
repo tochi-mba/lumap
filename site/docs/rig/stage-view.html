@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="stage-view.html" aria-current="page">Stage view</a></li>
             <li><a href="colour.html">Projector colour</a></li>
             <li><a href="edge-blending.html">Edge blending</a></li>
-            <li><a href="test-patterns.html">Test patterns</a></li>
+            <li><a href="test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="camera.html">The camera</a></li>
             <li><a href="camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -210,6 +228,8 @@ are many, that strip scrolls sideways. Point at a free display to read which pro
 <ul>
 <li>The display is missing: check that the projector is on, then press <strong>Look for displays again</strong> in the
 projector's <strong>Placement</strong>.</li>
+<li>A surface shows a warning mark and <em>No picture</em>: its file is missing or cannot be read. Click the
+mark to pick the file again. The mark is only in the editor and is never drawn on the projector.</li>
 <li><a href="../reference/troubleshooting.html#the-window-opened-on-the-wrong-display-or-the-pill-says-disconnected">The window opened on the wrong display</a></li>
 </ul>
         <footer class="docs-foot">
@@ -222,7 +242,7 @@ projector's <strong>Placement</strong>.</li>
             <a class="prev" rel="prev" href="projectors.html"><span>Previous</span>Projectors and displays</a>
             <a class="next" rel="next" href="colour.html"><span>Next</span>Projector colour</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/stage-view.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Stage%20view&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fstage-view.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/stage-view.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Stage%20view&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fstage-view.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

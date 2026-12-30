@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [surfaces.md, canvas.md]
 ---
 # Align, lock and order
@@ -12,7 +12,7 @@ Select it first. Most of these are in more than one place:
 
 | To do this | Do this |
 |---|---|
-| Lock it, so that nothing nudges it | `L`, or *Lock* on the bar beside it. The handles go away. The same again unlocks it. |
+| Lock it, so that nothing changes its shape or place | `L`, or *Lock* on the bar beside it. The handles go away, disabled edit controls say *Locked. Press L to unlock.*, and drags, nudges, Align, Precise fields, *Fill the whole picture*, Delete and mask edits are refused until unlocked. The same again unlocks it. |
 | Make a copy | `Ctrl+D`, or *Duplicate* on the bar beside it |
 | Put it in front or behind | *Front*, *Up*, *Down* and *Back* under *Layer order*, or drag its row in the *Layers* list |
 | Turn or mirror it | The *Align* menu: *Flip horizontal*, *Flip vertical* |
@@ -26,6 +26,15 @@ quarter too.
 
 A right-click on a surface's row in the *Layers* list, or the *...* on the row, opens a menu with the
 rest: see [The canvas](canvas.md#right-click-menus).
+
+## What Lock protects
+
+Lock is about a surface's **shape and place**:
+
+- Dragging, arrow-key nudges, *Fill the whole picture*, *Align*, *Precise* fields, cut-out/mask edits, *Delete*, and camera square/snap/level edits are refused with one status line (*"Left wall is locked. Press L to unlock it."*).
+- Clicks on the canvas pass straight through a locked surface to whatever lies underneath. Select the locked surface from the *Layers* list (where it shows a padlock and *Locked*) to unlock it.
+- Cues and live values (*Opacity*, *Level*, *Visible*) still play on a locked surface.
+- Locking and unlocking are each one Undo step.
 
 ## The bar beside a surface
 

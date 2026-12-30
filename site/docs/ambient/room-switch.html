@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -273,8 +291,7 @@ morning a line gives the number, and <strong>Got it</strong> clears it. See
 <li><strong>For one night.</strong> <strong>Lift it for tonight</strong> lets everything through until the hours end. <strong>Quiet again</strong>
 takes that back.</li>
 <li><strong>Let one thing through.</strong> <em>Let through</em> offers the doorbell and whatever else your rules listen for.</li>
-<li><strong>Safety alerts are never held.</strong> They are the sources you list yourself, and nothing is one until
-you list it: see
+<li><strong>Safety alerts are never held.</strong> They are the sources you tick or type yourself under <em>Safety alert sources</em> on the Focus card, and nothing is ticked by itself: see
 <a href="notifications.html#safety-alerts-and-private-notifications">Safety alerts</a>.</li>
 <li><strong>A show has the room.</strong> Nothing is held while a show runs, while a game is played, or after you press
 <em><a class="term" data-term="on-now" href="#the-switch">On Now</a></em> during the hours. A scene left on since the evening does not count.</li>
@@ -297,19 +314,30 @@ off, and opens when you turn it on. Most are off until you want them.</p>
 <tr><td><em>Wake on camera motion</em></td><td>Dims an empty room and greets whoever walks in: <a href="presence.html">Presence</a></td></tr>
 <tr><td><em>Follower screens</em></td><td>A screen that moves to the wall you are near</td></tr>
 <tr><td><em>Grab &amp; move in the room</em></td><td>Pick a piece up with your hand or a controller and put it on another wall</td></tr>
-<tr><td><em>Evening wind-down</em></td><td>Warm and dim in the evening, asleep when nobody moves. <a class="term" data-term="quiet-hours" href="#quiet-hours">Quiet hours</a> are here too</td></tr>
-<tr><td><em>Focus / Do Not Disturb</em></td><td>Alerts become a small dot in the corner</td></tr>
+<tr><td><em>Evening wind-down</em></td><td>Warm and dim in the evening, asleep when nobody moves. A wind-down switched on by hand ends at the morning end hour, fading back over its ramp duration. <a class="term" data-term="quiet-hours" href="#quiet-hours">Quiet hours</a> are here too</td></tr>
+<tr><td><em>Focus / Do Not Disturb</em></td><td>Alerts become a small dot in the corner. Choose <em><a class="term" data-term="for-an-hour" href="../rig/camera.html">For an hour</a></em>, <em>Until morning</em> (end of quiet hours), or <em>Until I turn it off</em>; timed Focus ends by itself and does not come back if it expired while lumap was closed. Safety alerts still break through</td></tr>
 <tr><td><em>Notifications</em></td><td>What each app may put on the wall: <a href="notifications.html">Notifications</a></td></tr>
 <tr><td><em>Wall controls &amp; menus</em></td><td>Spatial menus on your pieces, and Wall Buttons you can press on the wall</td></tr>
 </tbody></table></div>
 <p><a href="room-behaviors.html">What the room can do by itself</a> has the steps for each. It also covers
 Saved room Atmospheres, Piece audio &amp; chimes, Interaction sound packs and Gyro pointer audio.</p>
 <h2 id="kept-in-the-room">Kept in the room <a class="heading-link" href="#kept-in-the-room" aria-label="Link to: Kept in the room"><span aria-hidden="true">#</span></a></h2>
-<p>The scene belongs to the room as well as to the show. lumap keeps it on this computer whenever it changes,
-with your follower screens, wind-down and grab settings. A new show, a show opened without a scene
-of its own, and the next start of lumap all take it back. There is one such scene for each computer.</p>
+<p>The scene belongs to the room as well as to the show. lumap keeps each room's scene separately on
+this computer under <code>rooms/&lt;id&gt;/ambient-room.toml</code> in its settings folder, with your follower
+screens, wind-down and grab settings. A show file can name its room with <code>room = &quot;&lt;id&gt;&quot;</code>; older
+shows without a room id use the <code>default</code> room.</p>
+<p>If you used an older lumap with a single <code>ambient-room.toml</code>, lumap copies it once into
+<code>rooms/default/ambient-room.toml</code> and leaves the original file untouched as a copy. <strong>New</strong> and
+<strong>New show, keep the projectors</strong> stay in the same room. Opening a show never merges another
+show's pins, followers, surfaces, or ambient pieces into it, and never marks the show unsaved;
+opening a show from another room switches cleanly to that room's own saved file (and says so in
+the status line when that room has a scene). An older show with no room id joins the room that is
+open without changing the show file.</p>
 <p>What you change on the card while live is written into the show file a couple of seconds later, so you do
-not have to stop the room to give it a clock.</p>
+not have to stop the room to give it a clock. Shows, <a class="term" data-term="autosave" href="../get-started/files.html">autosaves</a>, the room ambient file, and <a class="term" data-term="manual-override" href="presence.html#the-manual-override">manual
+override</a> updates are all written on one ordered background writer thread so saving never holds the
+wall, and override updates wait until a fader settles before writing. Closing lumap waits for writes
+in flight (showing <strong>Saving...</strong> if it takes more than half a second).</p>
 <h2 id="addresses">Addresses <a class="heading-link" href="#addresses" aria-label="Link to: Addresses"><span aria-hidden="true">#</span></a></h2>
 <p>For a controller or another program: <code>/ambient/on</code> (1 shows the scene, 0 sends it away),
 <code>/ambient/hold</code> (1 keeps it off), <code>/ambient/level</code> and <code>/ambient/quiet</code> (0 lifts the quiet hours, 1 keeps
@@ -332,7 +360,7 @@ them). All are in <a href="../reference/osc.html#ambient">OSC addresses</a>.</p>
             <a class="prev" rel="prev" href="first-evening.html"><span>Previous</span>Make the room look good when nothing is on</a>
             <a class="next" rel="next" href="room-behaviors.html"><span>Next</span>What the room can do by itself</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/room-switch.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20ambient%20scene&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Froom-switch.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/room-switch.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20ambient%20scene&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Froom-switch.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

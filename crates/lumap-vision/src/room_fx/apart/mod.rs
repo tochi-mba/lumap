@@ -24,18 +24,6 @@ use motion::{Tick, World};
 use points::{Point, State};
 use story::{Act, Plan, Story, Way};
 
-/// TIMING
-#[doc(hidden)]
-pub static TT: [std::sync::atomic::AtomicU64; 4] =
-    [const { std::sync::atomic::AtomicU64::new(0) }; 4]; // TIMING
-#[doc(hidden)] // TIMING
-pub fn tt(i: usize, s: std::time::Instant) {
-    TT[i].fetch_add(
-        s.elapsed().as_nanos() as u64,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-} // TIMING
-
 /// The most points there are.
 pub const MOST_POINTS: usize = 40_000;
 /// The fewest a person can ask for.
@@ -92,6 +80,8 @@ struct View {
     middle: [f32; 2],
     /// Looking round a little: what is out in front slides over what is behind.
     sway: [f32; 2],
+    /// How far this frame’s wave of light has travelled.
+    wave: f32,
     shiver: f32,
     tint: [f32; 3],
     /// Fewer points are each a little brighter, so the room does not go dark.
@@ -129,6 +119,8 @@ pub struct RoomApart {
     /// Seconds since the last frame was drawn, and whether none was.
     passed: f32,
     fresh: bool,
+    /// Latched when somebody presses the big moment (`"Come apart now"` / `E`).
+    moment_pending: bool,
 }
 
 impl RoomApart {
@@ -173,6 +165,7 @@ impl RoomApart {
             against: points::against(photo),
             passed: 0.0,
             fresh: true,
+            moment_pending: false,
             seed,
             points,
             edges,
@@ -196,6 +189,7 @@ impl RoomApart {
     fn begin(&mut self) {
         self.story = Story::new(self.seed);
         self.fresh = true;
+        self.moment_pending = false;
         (self.now, self.ahead, self.since_beat) = (0.0, 0.0, 1.0e6);
         for p in &mut self.points {
             p.p = [p.home[0], p.home[1], 0.0];
@@ -210,6 +204,16 @@ impl RoomApart {
         (LEAST_POINTS + more as usize).min(self.points.len())
     }
 
+    /// Switches the 2 s way-in / way-out envelope without jumping.
+    pub fn set_active(&mut self, active: bool) {
+        self.light.set_active(active);
+    }
+
+    /// Instant bypass for Blackout: drops the output to dark immediately.
+    pub fn cut_black(&mut self) {
+        self.light.cut_black();
+    }
+
     /// Moves on by `drive.dt` and draws the frame into `out`.
     pub fn render(
         &mut self,
@@ -219,12 +223,8 @@ impl RoomApart {
         look: &ApartLook,
     ) {
         self.plan = Plan::whole(look.apart);
-        let s0 = std::time::Instant::now(); // TIMING
         self.step(drive.step(), drive, look);
-        tt(0, s0);
-        let s0 = std::time::Instant::now(); // TIMING
         self.draw(out, drive, look);
-        tt(1, s0); // TIMING
         apply_clutter_mask(out, fields, drive.respect_clutter);
     }
 
@@ -301,6 +301,9 @@ impl RoomApart {
     }
 
     fn step(&mut self, dt: f32, drive: &Drive<'_>, look: &ApartLook) {
+        if drive.raw_beat > 1.0 {
+            self.moment_pending = true;
+        }
         self.passed += dt;
         let due = self.ahead + dt / TICK;
         let ticks = (due.floor().max(0.0) as u32).min(CATCH_UP);
@@ -320,7 +323,10 @@ impl RoomApart {
         let home = self.points.iter().all(|p| p.state == State::Home);
         let ground = (self.world.door.is_some(), self.world.has_shelves());
         let music = self.since_beat < MUSIC_KEEPS;
-        if self.story.step(&self.plan, TICK, beat, music, home, ground) {
+        let called = std::mem::take(&mut self.moment_pending);
+        if (called && self.story.trigger_moment())
+            || self.story.step(&self.plan, TICK, beat, music, home, ground)
+        {
             self.turn_the_page(look);
         }
         let tick = Tick {
@@ -389,19 +395,24 @@ impl RoomApart {
     }
 
     /// How bright a point at home is at `d` pixels from the heart of the round, on this act.
-    fn glow(&self, d: f32, at: f32) -> f32 {
+    fn glow(&self, d: f32, at: f32, wave: f32) -> f32 {
         const STILL: f32 = 0.8;
         const LOW: f32 = 0.22;
         let far = self.size.0 as f32;
         match self.story.act {
             Act::Trace => {
                 let low = if self.story.round == 0 { 0.0 } else { LOW };
-                let r = far * 1.1 * share(at / self.plan.trace).powf(1.3);
-                let crest = (-((d - r) / (far * 0.035)).powi(2)).exp();
+                let r = far * 1.1 * wave;
+                let offset = (d - r).abs() / (far * 0.035);
+                let crest = if offset < 3.0 {
+                    (-offset.powi(2)).exp()
+                } else {
+                    0.0
+                };
                 low + (STILL - low) * share((r - d) / (far * 0.05)) + 1.3 * crest
             }
             Act::Lock => {
-                let r = far * 1.2 * ease_out(at / 1.1);
+                let r = far * 1.2 * wave;
                 let since = share((r - d) / (far * 0.03)) * (-(at * 1.5)).exp();
                 STILL + 2.2 * since
             }
@@ -435,6 +446,11 @@ impl RoomApart {
                 (now * 0.37).sin() * h * 0.07,
                 (now * 0.29).cos() * h * 0.035,
             ],
+            wave: match self.story.act {
+                Act::Trace => share(at / self.plan.trace).powf(1.3),
+                Act::Lock => ease_out(at / 1.1),
+                _ => 0.0,
+            },
             shiver: if self.story.act == Act::Shiver {
                 unit * 1.6 * share(at / self.plan.shiver).powi(2)
             } else {
@@ -482,7 +498,7 @@ impl RoomApart {
     /// The dot of a point on its own place.
     fn at_home(&self, p: &Point, view: &View, wink: f32) -> Dot {
         let d = (p.home[0] - view.heart[0]).hypot(p.home[1] - view.heart[1]);
-        let mut bright = self.glow(d, view.at) * wink + 1.4 * p.spark;
+        let mut bright = self.glow(d, view.at, view.wave) * wink + 1.4 * p.spark;
         let mut at = p.home;
         if view.shiver > 0.0 {
             let fast = view.now * 46.0 + p.dice[0] * 60.0;

@@ -27,3 +27,8 @@ What other options were evaluated and why were they rejected?
 ## Consequences
 What becomes easier, what becomes harder or requires ongoing invariants (e.g. `SCHEMA_VERSION` compatibility, platform isolation, privacy/redaction)?
 ```
+
+## Index
+
+- [0022-know-what-kind-of-room-it-is.md](0022-know-what-kind-of-room-it-is.md): One `Knows` enum and `others_off_deg` check before any stage trusts depth or sizes from a scan.
+- [0023-creases-and-steps-meet-exactly.md](0023-creases-and-steps-meet-exactly.md): Shared creases from three-number planes, three-crease corners, epipolar step jump search, and `"edge guessed"` fallback.

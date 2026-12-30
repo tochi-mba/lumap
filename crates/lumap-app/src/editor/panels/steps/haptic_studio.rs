@@ -3,11 +3,6 @@
 //! motors' curves, play it on Player 1 and save it with the show.
 
 // Times are milliseconds under `MAX_RUMBLE_MS` and screen sizes are small: exact in `f32`.
-#![allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
 
 use super::super::super::Editor;
 use super::super::missing;

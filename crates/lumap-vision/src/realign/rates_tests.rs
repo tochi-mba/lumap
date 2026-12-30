@@ -409,6 +409,32 @@ fn what_moved_is_named_right_in_95_percent_of_rooms_second_twenty() {
     assert!(right >= 19, "{right} of 20 right: {wrong:#?}");
 }
 
+/// Second run, trial 19 (seed `0x0B0E_D002`, index 19, `Truth::Cabinet`): previously took a
+/// wrong ~7 px camera move and offered a ~11.7 px projector repair. A pulled cabinet must
+/// never produce a repair.
+#[test]
+fn second_run_trial_19_never_offers_a_projector_repair() {
+    let kinds = [
+        Truth::Nothing,
+        Truth::Camera,
+        Truth::Projector,
+        Truth::Cabinet,
+    ];
+    let mut dice = Dice(0x0B0E_D002);
+    let mut verdict = None;
+    for i in 0..=19 {
+        let (_, v) = trial(kinds[i % kinds.len()], &mut dice);
+        if i == 19 {
+            verdict = Some(v);
+        }
+    }
+    let v = verdict.unwrap();
+    assert!(
+        !matches!(v, RealignVerdict::Repaired(_)),
+        "second run trial 19 offered a repair: {v:?}"
+    );
+}
+
 /// Neither the projector nor the camera moved in any of these rooms, only the cabinet, by 5 to
 /// 30 cm: too little to spoil the whole picture's correlation (0.79 to 0.94 in most), so the
 /// camera's measure followed the cabinet by 1 to 7 camera pixels and was believed, and the

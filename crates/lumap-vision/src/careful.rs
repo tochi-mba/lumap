@@ -166,7 +166,7 @@ pub fn merge(
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::graycode::{Axis, Decoder, PatternFrame};
+    use crate::graycode::Decoder;
 
     /// A camera that sees a 256 x 64 projector one to one in a sunlit room: `ambient` with the
     /// projector black, and the projector's white adding `gain` on top, with a level of noise.
@@ -229,22 +229,11 @@ mod tests {
         assert_eq!(code.frames().len(), 2 + 2 * 16);
         // A camera that sees every eighth projector pixel, in a sunlit room: every reading is
         // the middle of an 8-pixel band, and says so.
-        let lit = |f: &PatternFrame, x: u32, y: u32| match *f {
-            PatternFrame::White => true,
-            PatternFrame::Black => false,
-            PatternFrame::Bit {
-                axis,
-                bit,
-                inverted,
-            } => {
-                let v = if axis == Axis::X { x } else { y };
-                (((v ^ (v >> 1)) >> bit) & 1 != 0) ^ inverted
-            }
-        };
         let mut dec = Decoder::new(&code, 240, 135);
-        for (i, f) in code.frames().iter().enumerate() {
+        for (i, frame) in code.frames().iter().enumerate() {
+            let pattern = code.render(frame);
             let photo = Gray::from_fn(240, 135, |x, y| {
-                if lit(f, 8 * x + 3, 8 * y + 3) {
+                if pattern.get(8 * x + 3, 8 * y + 3) == 255 {
                     162
                 } else {
                     150

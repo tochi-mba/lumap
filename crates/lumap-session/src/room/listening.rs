@@ -168,4 +168,150 @@ mod tests {
         assert_eq!(told, 1, "one shake, one pulse");
         assert!(lamp.feel(None, 9.0) < 0.01, "gone, it dies away");
     }
+
+    fn live_snap(
+        bpm: f64,
+        beat_phase: f32,
+        peak: f32,
+        bar_energy: f32,
+    ) -> lumap_sources::audio::live_ear::LiveEarSnapshot {
+        use lumap_sources::audio::live_ear::LiveEarSnapshot;
+        LiveEarSnapshot {
+            place: lumap_sources::SongPlace { beats: 0.0, bpm },
+            known: true,
+            peak,
+            bar_energy,
+            beat_hit: (-f64::from(beat_phase) * (60.0 / bpm) / 0.15).exp() as f32,
+            beat_phase,
+            ..LiveEarSnapshot::default()
+        }
+    }
+
+    fn rises(values: &[(f64, f32)]) -> Vec<f64> {
+        let (mut low, mut high) = (values[0].1, values[0].1);
+        let mut rising = false;
+        let mut at = Vec::new();
+        for &(secs, v) in values {
+            (low, high) = (low.min(v), high.max(v));
+            if !rising && v - low >= 0.1 {
+                (rising, high) = (true, v);
+                at.push(secs);
+            } else if rising && high - v >= 0.1 {
+                (rising, low) = (false, v);
+            }
+        }
+        at
+    }
+
+    #[test]
+    fn runtime_listen_never_beats_faster_than_three_a_second_even_at_480_bpm_or_tempo_snap() {
+        use std::time::Duration;
+        let gap_least = crate::pulse::BEAT_GAP_LEAST;
+        let t0 = Instant::now();
+
+        for (name, bpm, snap_every) in [
+            ("480 bpm known beat", 480.0_f64, None),
+            ("240 bpm known beat", 240.0_f64, None),
+            ("tempo snap", 120.0_f64, Some(0.2)),
+        ] {
+            let mut e = Editor::new(lumap_core::project::demo_project(), None);
+            let mut room = Runtime::default();
+            let mut beat_at = Vec::new();
+            let mut raw_at = Vec::new();
+            let mut drives = Vec::new();
+            let (mut last_beat, mut last_raw) = (0.0_f32, 0.0_f32);
+            let mut phase = 0.0_f64;
+            let mut cur_bpm = bpm;
+            for k in 0..600u32 {
+                let secs = f64::from(k) / 60.0;
+                if let Some(every) = snap_every {
+                    let prev_slot = ((secs - 1.0 / 60.0).max(0.0) / every).floor() as u32;
+                    let slot = (secs / every).floor() as u32;
+                    if k > 0 && slot != prev_slot {
+                        cur_bpm = if slot.is_multiple_of(2) { 120.0 } else { 210.0 };
+                        phase = 0.01;
+                    }
+                }
+                phase = (phase + (1.0 / 60.0) * cur_bpm / 60.0).fract();
+                e.last_outside.live_ear = Some(live_snap(cur_bpm, phase as f32, 0.8, 0.7));
+                let s = room.listen(&e, t0 + Duration::from_secs_f64(secs));
+                if s.beat_pulse > last_beat + 1e-4 {
+                    beat_at.push(secs);
+                }
+                let raw = s.raw_beat(1.0);
+                if raw > last_raw + 1e-4 {
+                    raw_at.push(secs);
+                }
+                drives.push((secs, s.audio_drive(1.0)));
+                last_beat = s.beat_pulse;
+                last_raw = raw;
+            }
+            assert!(beat_at.len() >= 15, "{name}: only {} beats", beat_at.len());
+            for pair in beat_at.windows(2) {
+                assert!(
+                    pair[1] - pair[0] >= gap_least - 1e-5,
+                    "{name}: beats at {:.4} and {:.4} s",
+                    pair[0],
+                    pair[1]
+                );
+            }
+            for pair in raw_at.windows(2) {
+                assert!(
+                    pair[1] - pair[0] >= gap_least - 1e-5,
+                    "{name}: raw_beat at {:.4} and {:.4} s",
+                    pair[0],
+                    pair[1]
+                );
+            }
+            for w in rises(&drives).windows(4) {
+                assert!(w[3] - w[0] >= 1.0 - 1e-5, "{name}: audio_drive rises {w:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn runtime_listen_eases_bar_energy_and_keeps_silence_from_resurrecting_a_beat() {
+        use std::time::Duration;
+        let t0 = Instant::now();
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let mut room = Runtime::default();
+        let mut bars = Vec::new();
+        for k in 0..1200u32 {
+            let secs = f64::from(k) / 60.0;
+            // Alternate bar_energy between 0.0 and 1.0 every 3 frames (10 Hz).
+            let energy = if (k / 3).is_multiple_of(2) { 1.0 } else { 0.0 };
+            let peak = if energy > 0.0 { 0.8 } else { 0.0 };
+            e.last_outside.live_ear = Some(live_snap(120.0, 0.5, peak, energy));
+            let s = room.listen(&e, t0 + Duration::from_secs_f64(secs));
+            bars.push((secs, s.bar_energy));
+        }
+        for w in rises(&bars).windows(4) {
+            assert!(w[3] - w[0] >= 1.0 - 1e-5, "bar_energy rises {w:?}");
+        }
+        for w in bars.windows(2) {
+            assert!((w[1].1 - w[0].1).abs() < 0.05, "bar_energy step {w:?}");
+        }
+
+        // Silence extinguishes a dying beat so returning sound does not bring it back.
+        let mut e2 = Editor::new(lumap_core::project::demo_project(), None);
+        let mut room2 = Runtime::default();
+        let mut beat_rises = 0usize;
+        let mut was = 0.0_f32;
+        for k in 0..120u32 {
+            let secs = f64::from(k) / 60.0;
+            let phase = (secs * 0.5).fract() as f32;
+            let (peak, energy) = if k == 0 || k % 2 == 1 {
+                (0.8, 0.7)
+            } else {
+                (0.0, 0.0)
+            };
+            e2.last_outside.live_ear = Some(live_snap(30.0, phase, peak, energy));
+            let s = room2.listen(&e2, t0 + Duration::from_secs_f64(secs));
+            if s.beat_pulse > was + 1e-4 {
+                beat_rises += 1;
+            }
+            was = s.beat_pulse;
+        }
+        assert_eq!(beat_rises, 1, "one beat only, never resurrected by silence");
+    }
 }

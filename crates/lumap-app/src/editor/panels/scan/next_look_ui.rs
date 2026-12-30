@@ -5,16 +5,16 @@ use super::next_look_decide::{advise, Advice};
 use super::ScanData;
 use crate::theme::{self, LINE, RAISED};
 use eframe::egui::{self, RichText, Stroke};
+use lumap_vision::next_look::{GOOD_ENOUGH, OFFER_TIMEOUT_SECS, TAKE_ONE_MORE_LOOK};
 use lumap_vision::next_place::{Place, Stand};
+use std::time::{Duration, Instant};
 
 /// Goes to the room map, with the place to stand on it.
-pub(super) const SHOW_ME: &str = "Take that look";
+pub(super) const SHOW_ME: &str = TAKE_ONE_MORE_LOOK;
 /// Scans again, once the camera is turned.
 pub(super) const ONCE_MORE: &str = "Scan once more";
 /// Goes to where corners are dragged.
 pub(super) const BY_HAND: &str = "Set the corners by hand";
-/// Puts the offer away.
-const GOOD_ENOUGH: &str = "Good enough";
 
 /// What the person pressed.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,8 +43,10 @@ struct Kept {
     scan: usize,
     labels: Vec<String>,
     advice: Advice,
-    /// The offer was put away.
+    /// The offer was put away (by the person, or after `OFFER_TIMEOUT_SECS`).
     put_away: bool,
+    /// When the offer was first shown, for auto-dismiss.
+    shown_at: Option<Instant>,
 }
 
 /// Draws what `scan` (kept at `key`) says about another look.
@@ -58,17 +60,41 @@ pub(super) fn show(ui: &mut egui::Ui, scan: &ScanData, labels: &[String], key: u
             labels: labels.to_vec(),
             advice: advise(scan, labels),
             put_away: false,
+            shown_at: None,
         });
-    let said = draw(ui, &kept.advice, &mut kept.put_away);
+    let said = draw_at(
+        ui,
+        &kept.advice,
+        &mut kept.put_away,
+        &mut kept.shown_at,
+        Instant::now(),
+    );
     ui.ctx().data_mut(|d| d.insert_temp(id, kept));
     said
 }
 
-fn draw(ui: &mut egui::Ui, advice: &Advice, put_away: &mut bool) -> Said {
+fn draw_at(
+    ui: &mut egui::Ui,
+    advice: &Advice,
+    put_away: &mut bool,
+    shown_at: &mut Option<Instant>,
+    now: Instant,
+) -> Said {
     let mut said = Said::default();
     if matches!(advice, Advice::Enough { .. }) {
         line(ui, &advice.says(), true);
         return said;
+    }
+    let timeout = Duration::from_secs(OFFER_TIMEOUT_SECS);
+    if !*put_away {
+        let since = *shown_at.get_or_insert(now);
+        let elapsed = now.saturating_duration_since(since);
+        if elapsed >= timeout {
+            *put_away = true;
+        } else {
+            ui.ctx()
+                .request_repaint_after(timeout.saturating_sub(elapsed).min(Duration::from_secs(1)));
+        }
     }
     if *put_away {
         line(ui, "The scan is kept as it is.", true);
@@ -82,7 +108,7 @@ fn draw(ui: &mut egui::Ui, advice: &Advice, put_away: &mut bool) -> Said {
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            line(ui, &advice.says(), false);
+            status_line(ui, &advice.says());
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 let (label, hint, pressed) = match advice {
@@ -130,6 +156,17 @@ fn line(ui: &mut egui::Ui, text: &str, weak: bool) {
     shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }
 
+/// An offer line exposed as a polite live status message for screen readers.
+fn status_line(ui: &mut egui::Ui, text: &str) {
+    let shown = ui.add(egui::Label::new(RichText::new(text).small()).wrap());
+    let spoken = text.to_owned();
+    ui.ctx().accesskit_node_builder(shown.id, |node| {
+        node.set_role(egui::accesskit::Role::Status);
+        node.set_live(egui::accesskit::Live::Polite);
+        node.set_label(spoken);
+    });
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -138,22 +175,32 @@ mod tests {
     use egui_kittest::Harness;
 
     /// The card for `advice`, and what was last pressed on it.
-    fn card(advice: Advice) -> Harness<'static, (Advice, bool, Option<Pressed>)> {
+    fn card(
+        advice: Advice,
+    ) -> Harness<'static, (Advice, bool, Option<Instant>, Instant, Option<Pressed>)> {
+        let t0 = Instant::now();
         let mut h = Harness::builder()
             .with_size(egui::vec2(520.0, 240.0))
             .build_ui_state(
-                |ui, (advice, put_away, pressed): &mut (Advice, bool, Option<Pressed>)| {
+                |ui,
+                 (advice, put_away, shown_at, now, pressed): &mut (
+                    Advice,
+                    bool,
+                    Option<Instant>,
+                    Instant,
+                    Option<Pressed>,
+                )| {
                     if ui.ctx().cumulative_frame_nr() == 0 {
                         theme::apply(ui.ctx());
                         ui.ctx().request_repaint();
                         return;
                     }
-                    let said = draw(ui, advice, put_away);
+                    let said = draw_at(ui, advice, put_away, shown_at, *now);
                     if said.pressed.is_some() {
                         *pressed = said.pressed;
                     }
                 },
-                (advice, false, None),
+                (advice, false, None, t0, None),
             );
         h.run_steps(2);
         h
@@ -180,7 +227,7 @@ mod tests {
             .is_some());
         h.get_by_label(SHOW_ME).click();
         h.run_steps(2);
-        assert_eq!(h.state().2, Some(Pressed::Go(place(Stand::Left))));
+        assert_eq!(h.state().4, Some(Pressed::Go(place(Stand::Left))));
         h.get_by_label(GOOD_ENOUGH).click();
         h.run_steps(2);
         assert!(h.query_by_label(SHOW_ME).is_none());
@@ -192,7 +239,7 @@ mod tests {
         let mut h = card(Advice::Go(place(Stand::Turn("up"))));
         h.get_by_label(ONCE_MORE).click();
         h.run_steps(2);
-        assert_eq!(h.state().2, Some(Pressed::Again));
+        assert_eq!(h.state().4, Some(Pressed::Again));
     }
 
     #[test]
@@ -203,10 +250,26 @@ mod tests {
         assert!(h.query_by_label(SHOW_ME).is_none());
         h.get_by_label(BY_HAND).click();
         h.run_steps(2);
-        assert_eq!(h.state().2, Some(Pressed::ByHand));
+        assert_eq!(h.state().4, Some(Pressed::ByHand));
 
         let h = card(Advice::Enough { flat: false });
         assert!(h.query_by_label("One look was enough.").is_some());
         assert!(h.query_by_label(GOOD_ENOUGH).is_none());
+    }
+
+    #[test]
+    fn an_ignored_offer_goes_away_after_twenty_seconds() {
+        let mut h = card(Advice::Go(place(Stand::Left)));
+        let t0 = h.state().3;
+        assert!(h.query_by_label(SHOW_ME).is_some());
+
+        h.state_mut().3 = t0 + Duration::from_secs(OFFER_TIMEOUT_SECS - 1);
+        h.run_steps(2);
+        assert!(h.query_by_label(SHOW_ME).is_some());
+
+        h.state_mut().3 = t0 + Duration::from_secs(OFFER_TIMEOUT_SECS);
+        h.run_steps(2);
+        assert!(h.query_by_label(SHOW_ME).is_none());
+        assert!(h.query_by_label("The scan is kept as it is.").is_some());
     }
 }

@@ -8,6 +8,7 @@
 //! makes the notes jump. With no such song it keeps a steady beat of its own and ticks it.
 
 use super::crowd::Choice;
+use super::games::pointing;
 use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
 use super::table::{point_in, sides, table_game, Table, CURSOR_SPEED, GOLD, WHITE};
@@ -486,9 +487,9 @@ impl BeatCatch {
         let a = self.scores[0];
         let race = self.table.crowd() > 1;
         let over = match self.winner() {
-            Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None if race => "TIE - PRESS R".to_string(),
-            None => format!("{a} POINTS - PRESS R"),
+            Some(p) => format!("P{} WINS - PRESS SPACE", p + 1),
+            None if race => "TIE - PRESS SPACE".to_string(),
+            None => format!("{a} POINTS - PRESS SPACE"),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
@@ -532,9 +533,28 @@ impl BeatCatch {
     }
 }
 
+impl BeatCatch {
+    /// Under the note that lands next, pressing as it does.
+    fn next_move(&self) -> ArcadeInput {
+        let hand = self.table.hands[0];
+        let coming = self.notes.iter().filter(|n| n.got[0] == 0);
+        let Some(note) = coming.min_by(|a, b| a.beat.total_cmp(&b.beat)) else {
+            let mut input = pointing(hand);
+            input.launch = matches!(self.phase, Phase::Ready | Phase::Over);
+            return input;
+        };
+        let mut input = pointing(self.lanes[note.lane].bar);
+        input.launch = (self.count - note.beat).abs() < 0.08;
+        input
+    }
+}
+
 table_game!(
     BeatCatch,
     GameKind::BeatCatch;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
     fn crowd_choice(&self) -> Option<[Choice; 2]> {
         self.crowd_choices()
     }

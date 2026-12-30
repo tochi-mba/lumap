@@ -192,11 +192,11 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
     assert!(h.state().editor.show_running());
     assert_eq!(out.started().len(), 1);
     assert!(!h.get_by_label("Stop all").accesskit_node().is_disabled());
-    assert!(h.query_by_label("From the top").is_none());
+    assert!(h.query_by_label("Take it back").is_none());
     click(&mut h, "Stop all");
     assert!(!h.state().editor.show_running());
     assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
-    click(&mut h, "From the top");
+    click(&mut h, "Take it back");
     assert_eq!(h.state().editor.cues.current, Some(0));
     assert!(h.state().editor.show_running());
     assert_eq!(out.started().len(), 2);
@@ -426,7 +426,6 @@ fn strip_point(h: &mut Harness<'static, LumapApp>, at: f64) -> egui::Pos2 {
         .next()
         .unwrap()
         .rect();
-    #[allow(clippy::cast_possible_truncation)]
     let x = rect.left() + rect.width() * (at / 60.0) as f32;
     egui::pos2(x, rect.center().y)
 }

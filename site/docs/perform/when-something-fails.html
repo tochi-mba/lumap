@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -206,13 +224,15 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">When something fails in a show</li></ol></nav>
 <h1 id="when-something-fails-in-a-show">When something fails in a show</h1>
 <p>What lumap does by itself when the <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>, the computer or lumap stops.</p>
+<p>In a live show, <kbd>B</kbd> always turns the wall black and <kbd>B</kbd> again brings it back, whatever is on the
+laptop's screen. Held <kbd>B</kbd>, <kbd>Space</kbd> and <kbd>Escape</kbd> keys do not repeat.</p>
 <p>Find what happened. Do the last column first.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: When something fails in a show"><table class="api-table">
 <thead><tr><th scope="col">What happened</th><th scope="col">What lumap does by itself</th><th scope="col">What you see</th><th scope="col">What you do</th></tr></thead>
 <tbody>
 <tr><td>The graphics card stops</td><td>Starts itself again with the same show</td><td>Often the desktop for a few seconds, then the show</td><td>Wait. <a href="#the-graphics-card-stops-or-lumap-hangs">More</a></td></tr>
 <tr><td>The picture stutters</td><td>Plays on, and says what is heavy</td><td><em>The computer is busy: playing at 14 fps</em></td><td>Close other programs. <a href="#the-picture-stutters">More</a></td></tr>
-<tr><td>A projector's cable comes out</td><td>Keeps its window waiting</td><td>A red pill, <em>Projector: unplugged</em></td><td>Plug it back in. The picture returns by itself</td></tr>
+<tr><td>A projector's cable comes out</td><td><a class="term" data-term="keep" href="party.html">Keeps</a> its window waiting</td><td>A red pill, <em>Projector: unplugged</em></td><td>Plug it back in. The picture returns by itself</td></tr>
 <tr><td>A projector is bumped</td><td>Nothing until you ask, while the show plays</td><td>The picture is beside the real edges</td><td><a href="#a-projector-is-bumped">Put the picture back</a></td></tr>
 <tr><td>The camera goes away</td><td>The show plays on</td><td>The camera pill says what is wrong</td><td><a href="#the-camera-goes-away">Bring the camera back</a></td></tr>
 <tr><td>A controller is unplugged</td><td>Connects it again when it is back</td><td>A red pill, <em>MIDI: unplugged</em></td><td>Plug it back in. Until then use the keys</td></tr>
@@ -233,12 +253,17 @@ show the desktop.</p>
 <li>Run <code>lumap logs why</code> in a terminal to read what happened.</li>
 </ol>
 <h2 id="the-picture-stutters">The picture stutters <a class="heading-link" href="#the-picture-stutters" aria-label="Link to: The picture stutters"><span aria-hidden="true">#</span></a></h2>
-<p>The line at the bottom of the live screen says <em>Smooth</em>, or how many pictures were missed in the last minute and what is
-heavy.</p>
+<p>The line at the bottom of the editor and live screen says <em>Smooth</em>, or how many pictures were missed in the last minute and
+what is heavy. When one or more sources keep falling behind, the line names the slowest one as <code>&lt;Name&gt; is slow here</code> with
+a <strong>Lighter</strong> button beside it. Frame pacing follows the fastest active projector's refresh rate (up to 240 Hz, or 30 fps
+while saving power). When a look cannot keep up, the shared step-down ladder eases its update rate on CPU and <a class="term" data-term="gpu" href="../reference/requirements.html#graphics">GPU</a> (full
+rate, half rate, or quarter rate) and halves GPU look resolution while keeping its last picture on the wall so films and
+cameras stay responsive. Once a look is already at half size and quarter rate, <strong>Lighter</strong> disables itself (unless a screen
+share can still lower its capture rate).</p>
 <ol>
 <li>Close other programs: browsers with video, games, screen recorders.</li>
 <li>Plug a laptop in.</li>
-<li>Go to a <a class="term" data-term="cue" href="cues.html">cue</a> with a lighter look.</li>
+<li>Press <strong>Lighter</strong> beside the slow source, or go to a <a class="term" data-term="cue" href="cues.html">cue</a> with a lighter look.</li>
 <li>After the show, change the content that the line named.</li>
 </ol>
 <h2 id="a-projector-is-bumped">A projector is bumped <a class="heading-link" href="#a-projector-is-bumped" aria-label="Link to: A projector is bumped"><span aria-hidden="true">#</span></a></h2>
@@ -294,7 +319,7 @@ outside a live show too.</p>
             <a class="prev" rel="prev" href="beat-cut.html"><span>Previous</span>Takes and beat cut</a>
             <a class="next" rel="next" href="../reference/shortcuts.html"><span>Next</span>Keyboard shortcuts</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/when-something-fails.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20something%20fails%20in%20a%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fwhen-something-fails.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/when-something-fails.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20something%20fails%20in%20a%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fwhen-something-fails.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

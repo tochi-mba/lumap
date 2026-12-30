@@ -376,6 +376,19 @@ impl VerifyState {
         Outcome::Accept
     }
 
+    /// Records a frozen-stream trouble line into `scan.stats.troubles` when closing check or
+    /// suspect pairs reported a late/frozen camera stream.
+    pub(super) fn attach_frozen_trouble(&self, scan: &mut crate::scan::ScanData) {
+        let froze = self.closing_check == Some(RepeatReason::Late)
+            || self
+                .suspect_pairs
+                .iter()
+                .any(|p| p.reason == RepeatReason::Late);
+        if froze {
+            super::story::record_frozen_trouble(scan);
+        }
+    }
+
     /// Compares closing white and black against the first white and black in the same way.
     pub(super) fn check_closing(
         &mut self,
@@ -394,7 +407,7 @@ impl VerifyState {
         }
         let reason = if stats.edge_aligned {
             RepeatReason::CameraMoved
-        } else if stats.smooth_same_sign {
+        } else if stats.smooth_same_sign && stats.alarm_fraction >= DAYLIGHT_INSTANT_AREA {
             RepeatReason::Daylight
         } else if self
             .prev_sig

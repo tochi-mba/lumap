@@ -242,6 +242,40 @@ fn word(a: Answer) -> &'static str {
 
 /// What the live white and black photos say about `projector`, against its scan's own photos
 /// and map.
+fn camera_report(
+    projector: &str,
+    scan_black: &Gray,
+    black: &Gray,
+    camera: (f64, f64),
+    camera_known: bool,
+) -> Value {
+    let ecc = lumap_vision::shift::ecc_homography(
+        scan_black,
+        black,
+        &lumap_vision::shift::EccSettings {
+            reach: REACH,
+            ..lumap_vision::shift::EccSettings::default()
+        },
+    );
+    let round = |v: f64| (v * 10.0).round() / 10.0;
+    let round3 = |v: f64| (v * 1000.0).round() / 1000.0;
+    let ecc_shift = ecc.map(|r| round(r.max_corner_shift));
+    let ecc_score = ecc.map(|r| round3(r.score));
+    log::info!(
+        "projector_check: {projector}: camera shift ({:.1}, {:.1}) px (sure={camera_known}), \
+         ecc_shift_px={ecc_shift:?}, ecc_score={ecc_score:?}",
+        camera.0,
+        camera.1,
+    );
+    json!({
+        "dx": round(camera.0),
+        "dy": round(camera.1),
+        "sure": camera_known,
+        "ecc_shift_px": ecc_shift,
+        "ecc_score": ecc_score,
+    })
+}
+
 pub(crate) fn verdict(
     projector: &str,
     scan: (&Gray, &Gray, &Correspondence),
@@ -271,11 +305,7 @@ pub(crate) fn verdict(
     let camera_known = shift.is_some();
     let camera = shift.unwrap_or_default();
     let round = |v: f64| (v * 10.0).round() / 10.0;
-    let camera_json = json!({
-        "dx": round(camera.0),
-        "dy": round(camera.1),
-        "sure": camera_known,
-    });
+    let camera_json = camera_report(projector, scan_black, black, camera, camera_known);
     let (then_lift, now_lift) = (
         placed::lift(scan_white, scan_black),
         placed::lift(white, black),
@@ -404,6 +434,11 @@ mod tests {
         let nudged = answer("wall", s, &white, &black).unwrap();
         assert_eq!(nudged["moved"], false, "{nudged}");
         assert_eq!(nudged["camera"]["dx"], 5.0, "{nudged}");
+        assert!(nudged["camera"]["ecc_score"].as_f64().is_some(), "{nudged}");
+        assert!(
+            nudged["camera"]["ecc_shift_px"].as_f64().is_some(),
+            "{nudged}"
+        );
         // The projector knocked 10 px left.
         let white = photo(Some([30, 20, 150, 100]), (0, 0));
         let knocked = answer("wall", s, &white, &b0).unwrap();

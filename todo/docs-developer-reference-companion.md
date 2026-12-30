@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: docs
 files: [docs/developers/companion.md, crates/lumap-control/src/web/companion.rs, crates/lumap-control/src/web/routes.rs]
-depends: [companion-sdk-clients-send-the-token]
+depends: []
 added: 2026-12-22
 ---
 Split from `docs-developers-area` on 2026-12-22.

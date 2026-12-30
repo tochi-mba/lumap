@@ -289,11 +289,25 @@ impl PassItOn {
 
     fn score(&self) -> ArcadeHud {
         ArcadeHud {
+            score: self.bangs,
             wave: self.bangs,
             lives: self.left() as u32,
             game_over: self.phase == Phase::Over,
             waiting_launch: self.phase == Phase::Ready,
             ..ArcadeHud::of(GameKind::PassItOn)
+        }
+    }
+
+    /// What a player who knows the game presses next so the demo tile plays through rounds.
+    fn next_move(&self) -> ArcadeInput {
+        let launch = match self.phase {
+            Phase::Ready | Phase::Handed | Phase::Over => self.stood >= GRIP,
+            Phase::Ticking => self.stood >= 1.5,
+            Phase::Bang(_) => false,
+        };
+        ArcadeInput {
+            launch,
+            ..ArcadeInput::default()
         }
     }
 
@@ -326,7 +340,7 @@ impl PassItOn {
             Phase::Over => vec![whose("WINS")],
         };
         self.table.draw_parts(canvas, &top);
-        let won = format!("P{} WINS - PRESS R", self.holder + 1);
+        let won = format!("P{} WINS - PRESS SPACE", self.holder + 1);
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
             Phase::Handed => Some("SPACE TO TAKE IT"),
@@ -391,6 +405,9 @@ table_game!(
     GameKind::PassItOn;
     fn light(&self, player: usize) -> Option<[u8; 3]> {
         self.glow().filter(|_| player == 0)
+    }
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
     }
 );
 
@@ -802,5 +819,66 @@ mod tests {
                 g.render_rgba(320, 180, &mut buf);
             }
         }
+    }
+
+    #[test]
+    fn one_controller_and_one_phone_seat_pass_the_lamp_both_ways() {
+        use crate::arcade::PadAim;
+
+        let mut g = game();
+        g.gather(2);
+        let pad_press = ArcadeInput {
+            launch: true,
+            held: Held::Pad,
+            ..ArcadeInput::default()
+        };
+        let phone_press = ArcadeInput {
+            player2: Some(PadAim {
+                launch: true,
+                ..PadAim::default()
+            }),
+            held: Held::Phone,
+            ..ArcadeInput::default()
+        };
+
+        // Controller starts the round and holds the lamp.
+        g.step(DT, pad_press);
+        assert_eq!((g.phase, g.holder, g.named), (Phase::Ticking, 0, Held::Pad));
+        assert_eq!(g.light(0), Some(colour(0)));
+        let _ = g.take_sounds();
+
+        // Phone seat cannot steal it before GRIP expires.
+        g.step(DT, phone_press);
+        assert_eq!((g.holder, g.named), (0, Held::Pad));
+
+        let wait_held = |g: &mut PassItOn, steps: usize, held: Held| {
+            let idle = ArcadeInput {
+                held,
+                ..ArcadeInput::default()
+            };
+            for _ in 0..steps {
+                g.step(DT, idle);
+            }
+        };
+
+        // After GRIP, phone seat passes the lamp from controller (0) to phone (1).
+        wait_held(&mut g, 14, Held::Pad);
+        g.step(DT, phone_press);
+        assert_eq!((g.holder, g.named), (1, Held::Phone));
+        assert_eq!(g.light(0), Some(colour(1)));
+        assert!(g
+            .take_sounds()
+            .iter()
+            .any(|s| s.sfx == ArcadeSfx::PaddleBounce && s.player == Some(1)));
+
+        // After GRIP, controller passes the lamp back from phone (1) to controller (0).
+        wait_held(&mut g, 14, Held::Phone);
+        g.step(DT, pad_press);
+        assert_eq!((g.holder, g.named), (0, Held::Pad));
+        assert_eq!(g.light(0), Some(colour(0)));
+        assert!(g
+            .take_sounds()
+            .iter()
+            .any(|s| s.sfx == ArcadeSfx::PaddleBounce && s.player == Some(0)));
     }
 }

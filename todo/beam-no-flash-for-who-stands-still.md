@@ -5,7 +5,7 @@ status: blocked
 priority: 1
 area: vision
 files: [crates/lumap-session/src/beam.rs, crates/lumap-session/src/beam_tests.rs]
-depends: [beam-says-when-it-cannot-tell, beam-light-comes-back-softly]
+depends: []
 added: 2026-12-22
 ---
 Item 1 of the plan, and the fault it starts from, which is real: with the light off, the camera cannot see whether they are still there, so `Hold` lets full light back after 3 s, then 6, 12, 24, 30. Worked out in a script from beam.rs: a camera 0.64 s late lights them in full at about 4, 11, 25, 50 and 81 s and every 31 s after, for 1.0 s each (not 0.7: the 0.35 s of slack counts too); 0.1 s late, 0.5 s each; 1.5 s late, 1.9 s each.

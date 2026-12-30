@@ -3,6 +3,7 @@
 //! draws, and glare results in plain words.
 
 use super::*;
+use crate::editor::panels::steps::patterns::{Choice, CHOICES};
 use egui_kittest::kittest::NodeT;
 use lumap_core::blend::EdgeBlend;
 use lumap_core::project::{Overlay, Project};
@@ -33,7 +34,7 @@ fn one_picker_holds_every_test_pattern() {
     // Closed, the picker is the one control named for test patterns, it shows that none is on,
     // and neither the old row of chips nor the old menu's items are beside it.
     assert_eq!(picker_shows(&h).as_deref(), Some("Off"));
-    for gone in ["Off", "Grid", "Crosshair", "Checker", "Black", "White"] {
+    for gone in ["Off", "Is it sharp?", "Grid", "Black", "White"] {
         assert_eq!(
             h.query_all_by_label(gone).count(),
             0,
@@ -41,41 +42,45 @@ fn one_picker_holds_every_test_pattern() {
         );
     }
 
-    // Open, it lists Off and every pattern the two old controls had between them, each once.
+    // Open, it lists Off and the one list there is, each once, and none of what was dropped.
     click(&mut h, "Test pattern");
-    for option in [
-        "Off",
-        "Grid",
-        "Crosshair",
-        "Colour bars",
-        "Grey steps",
-        "Blend check (white)",
-        "Checker",
-        "Black",
-    ] {
+    for option in std::iter::once("Off").chain(CHOICES.map(Choice::label)) {
         assert_eq!(
             h.query_all_by_label(option).count(),
             1,
             "the picker lists {option}"
         );
     }
-    assert_eq!(h.query_all_by_label("White").count(), 0);
+    for gone in ["White", "Crosshair", "Checker", "Colour bars"] {
+        assert_eq!(h.query_all_by_label(gone).count(), 0, "{gone}");
+    }
 
-    // Checker was only in the old menu; it goes on this projector and no other.
-    click(&mut h, "Checker");
-    assert_eq!(pattern_on(&h, "left"), Some(Overlay::Checker));
-    assert_eq!(pattern_on(&h, "right"), None);
-    assert_eq!(picker_shows(&h).as_deref(), Some("Checker"));
+    // A card goes on this projector and into no show.
+    tool_tests::windows_apart(&h.ctx);
+    click(&mut h, "Is it sharp?");
+    let up = h.state().editor.tool_up().cloned().unwrap();
+    assert_eq!((up.projector.as_str(), up.surface), ("left", None));
+    assert_eq!(pattern_on(&h, "left"), None);
+    assert_eq!(picker_shows(&h).as_deref(), Some("Is it sharp?"));
     assert_eq!(
-        h.query_all_by_label("Crosshair").count(),
+        h.query_all_by_label("Grey steps").count(),
         0,
         "choosing closes the list"
     );
 
-    // Crosshair was only in the old chips.
+    // A plain picture takes its place and is kept, on this projector and no other.
     click(&mut h, "Test pattern");
-    click(&mut h, "Crosshair");
-    assert_eq!(pattern_on(&h, "left"), Some(Overlay::Crosshair));
+    click(&mut h, "Blend check (white)");
+    assert!(!h.state().editor.tool_stage_active());
+    assert_eq!(pattern_on(&h, "left"), Some(Overlay::BlendCheck));
+    assert_eq!(pattern_on(&h, "right"), None);
+
+    // One an older show holds is still named.
+    h.state_mut()
+        .editor
+        .set_overlay("left", Some(Overlay::Crosshair));
+    settle(&mut h);
+    assert_eq!(picker_shows(&h).as_deref(), Some("Crosshair"));
 
     // Off takes the pattern away.
     click(&mut h, "Test pattern");

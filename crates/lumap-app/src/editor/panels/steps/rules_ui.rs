@@ -157,6 +157,10 @@ fn suggestions_section(
     kept_note
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "renders suggestion card controls in one frame"
+)]
 fn suggestion_card_ui(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -195,6 +199,32 @@ fn suggestion_card_ui(
                         ui.label(RichText::new(END_QUESTION).small().weak());
                         end_combo(ui, &card.id, &card.end_choices, &mut selected_end);
                     });
+                }
+
+                if card.id == lumap_core::bedside_dock::NIGHT_STANDUP_PRESET_ID {
+                    ui.label(
+                        RichText::new(lumap_core::bedside_dock::NIGHT_STANDUP_HONEST_NOTE)
+                            .small()
+                            .weak(),
+                    );
+                    if !editor.project.night_mode.movement_wakes_at_night {
+                        ui.label(
+                            RichText::new(
+                                "This only fires when Movement wakes the room at night is on.",
+                            )
+                            .small()
+                            .color(crate::theme::WARNING),
+                        );
+                        let mut wakes = editor.project.night_mode.movement_wakes_at_night;
+                        if ui
+                            .checkbox(&mut wakes, "Movement wakes the room at night")
+                            .changed()
+                        {
+                            editor.edit_night_mode("Movement wakes the room at night", |cfg| {
+                                cfg.movement_wakes_at_night = wakes;
+                            });
+                        }
+                    }
                 }
 
                 ui.add_space(2.0);

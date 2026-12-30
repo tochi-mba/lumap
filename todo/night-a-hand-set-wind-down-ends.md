@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-core/src/night.rs, crates/lumap-session/src/state/ambient_night.rs, crates/lumap-session/src/state/ambient_room.rs]
-depends: [night-the-clock-does-not-wake-a-sleeper]
+depends: []
 added: 2026-12-22
 ---
 Split out of night-defaults-dim-and-wind-down-ends on 2026-12-22; checked against the code at 8f95c5cd by reading, nothing was run.

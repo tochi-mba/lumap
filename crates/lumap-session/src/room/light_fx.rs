@@ -18,6 +18,8 @@ use lumap_sources::glyphs;
 use lumap_vision::letters::{LetterRain, Shape};
 use lumap_vision::room_fields::{Field, Layers, RoomFields};
 use lumap_vision::room_fx::apart::{room_seed, ApartLook, RoomApart};
+pub use lumap_vision::room_fx::comes_apart::RevealTrigger;
+use lumap_vision::room_fx::comes_apart::{enforce_frame_safety, LandingGuard};
 use lumap_vision::room_fx::fx_kit::sure_only;
 use lumap_vision::room_fx::{
     ChristmasRoom, Evening, Kintsugi, LightDrive as Drive, RoomArcs, ShadowPortals, Topography,
@@ -46,7 +48,12 @@ pub fn take_landings() -> u32 {
 
 /// The lamps an effect touched since the app last asked, a bit each (a bolt struck it, its
 /// trigger let something go, a splash, a gust, a ball of light or its portal reached it): what their rumble answers to.
+#[cfg(not(test))]
 static STRIKES: AtomicU32 = AtomicU32::new(0);
+#[cfg(test)]
+thread_local! {
+    static TEST_STRIKES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
 
 /// What Letters spells when nothing else is set.
 const POEM: &str = "THE WALL IS LISTENING TO YOU TONIGHT";
@@ -62,13 +69,23 @@ pub const ARC_TAP: RumblePulse = RumblePulse {
 /// The lamps an effect has touched since this was last asked: bit `n` is the lamp numbered
 /// `n + 1`. The app taps each (it honours blackout and the show's vibration).
 pub fn take_strikes() -> u32 {
-    STRIKES.swap(0, Ordering::Relaxed)
+    #[cfg(not(test))]
+    {
+        STRIKES.swap(0, Ordering::Relaxed)
+    }
+    #[cfg(test)]
+    {
+        TEST_STRIKES.with(|c| c.replace(0))
+    }
 }
 
 /// Notes that an effect touched the lamps in `bits` (see [`take_strikes`]).
 pub(super) fn strike(bits: u32) {
     if bits != 0 {
+        #[cfg(not(test))]
         STRIKES.fetch_or(bits, Ordering::Relaxed);
+        #[cfg(test)]
+        TEST_STRIKES.with(|c| c.set(c.get() | bits));
     }
 }
 
@@ -84,12 +101,16 @@ pub(super) fn draws(effect: RoomEffect) -> bool {
             | RoomEffect::ShadowPortals
             | RoomEffect::ChristmasRoom
             | RoomEffect::RoomApart
+            | RoomEffect::SecondAgo
+            | RoomEffect::FadeTheRoom
     )
 }
 
 /// What a room source keeps of the light and relief effects between frames.
 #[derive(Default)]
 pub(super) struct LightFx {
+    second_ago: Option<lumap_vision::room_fx::SecondAgo>,
+    pub(super) fade: Option<super::fade::FadeRoom>,
     fields: Option<Arc<RoomFields>>,
     /// The effect's own time in seconds, real time scaled by its speed.
     pub(super) clock: f64,
@@ -103,6 +124,7 @@ pub(super) struct LightFx {
     portals: Option<ShadowPortals>,
     christmas: Option<ChristmasRoom>,
     apart: Option<RoomApart>,
+    apart_guard: LandingGuard,
 }
 
 /// The fields of `inputs`' scan at `size` without the ledges it doubts, or ones with nothing
@@ -258,37 +280,82 @@ pub(super) fn render(
             portals.take_strikes()
         }
         RoomEffect::ChristmasRoom => {
-            let tuning = frame.tuning.sane();
-            let signals = &inputs.signals;
-            let evening = Evening {
-                look: tuning.christmas,
-                clock: signals.clock,
-                quiet: signals.quiet,
-            };
-            let (look, clutter) = (&evening.look, tuning.respect_clutter);
-            fx.christmas
-                .get_or_insert_with(|| ChristmasRoom::new(&fields, look, clutter, 24))
-                .render(out, &fields, &drive, &evening);
+            render_christmas(fx, out, inputs, &fields, &drive, frame.tuning)
+        }
+        RoomEffect::SecondAgo => {
+            let effect = fx
+                .second_ago
+                .get_or_insert_with(|| lumap_vision::room_fx::SecondAgo::new(&fields, 31));
+            effect.render(out, &fields, &drive, inputs.backdrop.as_deref());
             0
         }
-        RoomEffect::RoomApart => {
-            let t = frame.tuning.sane().apart;
-            let look = ApartLook {
-                wild: t.wildness,
-                amount: t.points,
-                own_colours: t.room_colors,
-                second: t.second_color,
-                apart: t.apart_seconds,
-            };
-            let scan = inputs.scan.as_deref();
-            let apart = fx.apart.get_or_insert_with(|| come_apart(scan, &fields));
-            apart.render(out, &fields, &drive, &look);
-            LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
+        RoomEffect::FadeTheRoom => {
+            fx.fade
+                .get_or_insert_with(super::fade::FadeRoom::default)
+                .render(out, inputs, &fields, &drive, frame.tuning, size);
             0
         }
+        RoomEffect::RoomApart => render_apart(fx, out, inputs, &fields, &drive, frame.tuning),
         _ => 0,
     };
     strike(struck);
+}
+
+fn render_christmas(
+    fx: &mut LightFx,
+    out: &mut Rgba,
+    inputs: &Inputs,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    raw_tuning: &RoomTuning,
+) -> u32 {
+    let tuning = raw_tuning.sane();
+    let signals = &inputs.signals;
+    let evening = Evening {
+        look: tuning.christmas,
+        clock: signals.clock,
+        quiet: signals.quiet,
+    };
+    let (look, clutter) = (&evening.look, tuning.respect_clutter);
+    fx.christmas
+        .get_or_insert_with(|| ChristmasRoom::new(fields, look, clutter, 24))
+        .render(out, fields, drive, &evening);
+    0
+}
+
+fn render_apart(
+    fx: &mut LightFx,
+    out: &mut Rgba,
+    inputs: &Inputs,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    raw_tuning: &RoomTuning,
+) -> u32 {
+    let t = raw_tuning.sane().apart;
+    let look = ApartLook {
+        wild: t.wildness,
+        amount: t.points,
+        own_colours: t.room_colors,
+        second: t.second_color,
+        apart: t.apart_seconds,
+    };
+    let scan = inputs.scan.as_deref();
+    let apart = fx.apart.get_or_insert_with(|| come_apart(scan, fields));
+    apart.render(out, fields, drive, &look);
+    let _ = enforce_frame_safety(&mut fx.apart_guard, drive.t, out);
+    LANDINGS.fetch_or(apart.take_landings(), Ordering::Relaxed);
+    0
+}
+
+/// Starts a post-scan reveal instance of *The room comes apart* for one projector without
+/// clicking its tile (`the-reveal-after-a-scan-is-amazing`).
+#[must_use]
+pub fn start_reveal_for_projector(scan: Option<&Arc<ScanData>>, size: (u32, u32)) -> RoomApart {
+    let fields = match scan {
+        Some(s) => sure_only(&fields_for(s, size), &s.features),
+        None => Arc::new(empty_fields(size)),
+    };
+    come_apart(scan.map(AsRef::as_ref), &fields)
 }
 
 /// The rain of `text` in the app's own font, over the ledges of the scan.

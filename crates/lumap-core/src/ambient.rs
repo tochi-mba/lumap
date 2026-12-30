@@ -19,6 +19,7 @@
 //! - It can be shown now ([`Flow::show`]), sent away ([`Flow::dismiss`], it comes back after
 //!   the wait) or held off until released ([`Flow::hold`]).
 
+pub mod design;
 pub mod zones;
 
 /// What the app knows this frame.
@@ -438,7 +439,6 @@ mod tests {
     /// Ticks every tenth of a second from `from` to `to` with `set` applied to each moment.
     fn run(flow: &mut Flow, from: f64, to: f64, set: impl Fn(&mut Moment)) -> f64 {
         let mut mix = flow.mix();
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let steps = ((to - from) * 10.0).round() as u32;
         for i in 0..=steps {
             let mut m = quiet(from + f64::from(i) / 10.0);

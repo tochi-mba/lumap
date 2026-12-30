@@ -224,3 +224,30 @@ fn the_lamps_menu_holds_a_preset_puts_it_out_and_hands_it_back() {
     item(&mut h, TEST);
     assert!(h.state().editor.rules.notice_lightbar.is_some());
 }
+
+#[test]
+fn night_standup_card_appears_with_camera_shows_note_and_adds_rule() {
+    let _settings = settings_guard();
+    let mut p = demo_project();
+    p.ambient.presence.enabled = true;
+    p.night_mode.movement_wakes_at_night = false;
+    let mut h = harness(Editor::new(p, None));
+    workspace(&mut h, "Ambient");
+
+    assert!(h.query_by_label("When someone gets up at night").is_some());
+    assert!(h.query_by_label(", light the way softly").is_some());
+    assert!(h
+        .query_by_label(lumap_core::bedside_dock::NIGHT_STANDUP_HONEST_NOTE)
+        .is_some());
+    assert!(h
+        .query_by_label("Movement wakes the room at night")
+        .is_some());
+    click(&mut h, "Keep it: night_standup_path_light");
+    assert!(h
+        .state()
+        .editor
+        .project
+        .rules
+        .iter()
+        .any(|r| r.id == lumap_core::bedside_dock::NIGHT_STANDUP_PRESET_ID));
+}

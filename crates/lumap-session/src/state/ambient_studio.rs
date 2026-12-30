@@ -55,6 +55,7 @@ impl RoomMode {
 
 /// Something dropped on the room canvas.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Dropped {
     /// A widget (a clock, what is playing, the devices), and how many times as wide as tall
     /// it is drawn.

@@ -17,7 +17,6 @@ use super::multicam::{lag_from, MultiCamCapture};
 use crate::camera::{self, CameraHub};
 use lumap_core::project::CameraSlot;
 use lumap_sources::Frame;
-use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -320,10 +319,15 @@ impl ExtraCams {
         if c.collected.len() < at.frames.max(1) {
             return;
         }
-        let photo = camera::median(&c.collected);
+        let photo_and_noise = camera::median_with_noise(&c.collected);
         c.collected.clear();
-        if let (Some(photo), Some(mc)) = (photo, mc) {
-            mc.add_frame(&c.slot.id, idx, &Gray::from_rgba(&photo));
+        if let (Some((photo, noise)), Some(mc)) = (photo_and_noise, mc) {
+            let gray = lumap_vision::Gray {
+                width: photo.width,
+                height: photo.height,
+                data: photo.data.chunks_exact(4).map(|px| px[1]).collect(),
+            };
+            mc.add_frame_with_noise(&c.slot.id, idx, &gray, Some(&noise));
         }
         c.done_for = Some(idx);
     }

@@ -166,6 +166,8 @@ pub struct ArcadeInput {
     pub quiet: bool,
     /// What somebody last pressed something on, so that the wall names the right button.
     pub held: Held,
+    /// Nobody plays as Player 1: those who joined have other places.
+    pub first_out: bool,
 }
 
 /// What was last played with.
@@ -189,8 +191,8 @@ impl Held {
             Self::Phone => ["PRESS LAUNCH", "PRESS RESTART", "STEER"],
         };
         words
+            .replace("PRESS SPACE", again)
             .replace("SPACE", launch)
-            .replace("PRESS R", again)
             .replace("LEFT RIGHT", choose)
             .replace("PRESS LAUNCH TO LAUNCH", "PRESS LAUNCH")
     }
@@ -255,6 +257,8 @@ pub struct ArcadeHud {
     pub seconds_left: Option<u32>,
     /// How the night stands, when the rounds add up.
     pub night: Option<super::NightHud>,
+    /// Who is in so far, while the wall still asks who plays.
+    pub joining: Option<super::JoinHud>,
 }
 
 impl ArcadeHud {
@@ -277,6 +281,7 @@ impl ArcadeHud {
             against_computer: false,
             seconds_left: None,
             night: None,
+            joining: None,
         }
     }
 }
@@ -383,9 +388,12 @@ mod tests {
         assert_eq!(Held::Keys.words(how), how);
         let pad = Held::Pad.words(how);
         assert_eq!(pad, "STICK TO CHOOSE - CROSS OR A TO START");
-        assert_eq!(Held::Pad.words("TIE - PRESS R"), "TIE - CROSS OR A");
+        assert_eq!(Held::Pad.words("TIE - PRESS SPACE"), "TIE - CROSS OR A");
         assert_eq!(Held::Phone.words("SPACE TO LAUNCH"), "PRESS LAUNCH");
-        assert_eq!(Held::Phone.words("TIE - PRESS R"), "TIE - PRESS RESTART");
+        assert_eq!(
+            Held::Phone.words("TIE - PRESS SPACE"),
+            "TIE - PRESS RESTART"
+        );
     }
 
     #[test]

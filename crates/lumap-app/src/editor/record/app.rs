@@ -22,8 +22,6 @@ const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
 /// Said of a film with music from a camera whose delay nobody has measured.
 const UNMEASURED: &str = "The music may be out of step: this camera's delay is not measured yet. \
                           A scan measures it, and so does the flash at the start of a recording.";
-/// In show mode the recording stops on the second press of its key within this long.
-const TWICE: Duration = Duration::from_secs(2);
 /// What is said when a recording is asked for while the one before it is being finished.
 pub(crate) const RECORD_NEXT: &str =
     "The last recording is still being finished. This one starts right after it.";
@@ -38,7 +36,12 @@ impl LumapApp {
     /// went. Runs before the camera hub's own tick, which lets go of a camera nobody asked for.
     pub(crate) fn tick_record(&mut self, now: Instant) {
         if let Some(ask) = self.editor.record_ask.take() {
-            self.record_ask(ask, By::Hand, now);
+            let asker = self
+                .editor
+                .record_asker
+                .take()
+                .unwrap_or(lumap_core::recording_consent::RecordingAsker::PersonUi);
+            self.record_ask_as(ask, asker, By::Hand, now);
         }
         // A recording that starts with the show ends with the show; under a playlist it is one
         // film of them all.
@@ -340,6 +343,35 @@ impl LumapApp {
     /// Starts or stops the recording, as asked. One asked for while the last is being finished
     /// starts when that is done.
     pub(crate) fn record_ask(&mut self, ask: Ask, by: By, now: Instant) {
+        self.record_ask_as(
+            ask,
+            lumap_core::recording_consent::RecordingAsker::PersonUi,
+            by,
+            now,
+        );
+    }
+
+    /// Starts or stops the recording through the single recording consent gate.
+    pub(crate) fn record_ask_as(
+        &mut self,
+        ask: Ask,
+        asker: lumap_core::recording_consent::RecordingAsker,
+        by: By,
+        now: Instant,
+    ) {
+        use lumap_core::recording_consent::{
+            check_recording_permission, external_action_notice, RecordingAction, RecordingDecision,
+        };
+        if let RecordingDecision::Refused { message } = check_recording_permission(asker) {
+            self.editor.status = message.to_string();
+            return;
+        }
+        let active = self.record.active();
+        let action = match ask {
+            Ask::Stop => RecordingAction::Stop,
+            Ask::Toggle if active => RecordingAction::Stop,
+            Ask::Start | Ask::Toggle => RecordingAction::Start,
+        };
         if self.record.phase() == Phase::Finishing {
             if ask == Ask::Start {
                 self.live.record_next = Some((self.editor.project.name.clone(), by));
@@ -352,7 +384,6 @@ impl LumapApp {
                 return;
             }
         }
-        let active = self.record.active();
         if !active && self.show_waits() {
             // A show waits for a camera. Only Stop gives that up: a stray key must not lose the
             // film of a live show.
@@ -385,6 +416,8 @@ impl LumapApp {
                     crate::editor::lab::warm::WAKE_PHONE.into()
                 } else if dark && self.settings.record_flash && !self.editor.show_mode {
                     format!("Recording through the camera. {NO_FLASH_UNDER_BLACKOUT}")
+                } else if let Some(notice) = external_action_notice(asker, action) {
+                    notice.to_string()
                 } else {
                     "Recording through the camera.".into()
                 };
@@ -398,7 +431,9 @@ impl LumapApp {
             let camera = self.camera_device();
             let lag = self.lag_of(camera.as_deref());
             self.record.stop(tail(lag), now);
-            self.editor.status = "Finishing the recording.".into();
+            self.editor.status = external_action_notice(asker, action)
+                .unwrap_or("Finishing the recording.")
+                .to_string();
         }
         self.live.record_armed = None;
     }
@@ -406,17 +441,32 @@ impl LumapApp {
     /// The recording key. In the editor it starts and stops. In show mode it starts at once,
     /// and stops only on a second press: a stray key must not end the film of a live show.
     pub(crate) fn record_key(&mut self, now: Instant) {
-        if !(self.editor.show_mode && self.record.active()) {
-            self.record_ask(Ask::Toggle, By::Hand, now);
-            return;
-        }
-        match self.live.record_armed {
-            Some(at) if now.saturating_duration_since(at) <= TWICE => {
-                self.record_ask(Ask::Stop, By::Hand, now);
+        use lumap_core::recording_consent::{
+            RecordingAction, RecordingAsker, RecordingDecision, LIVE_STOP_CONFIRM_SECS,
+        };
+        if let Some(at) = self.live.record_armed {
+            if now.saturating_duration_since(at) > Duration::from_secs_f64(LIVE_STOP_CONFIRM_SECS) {
+                self.editor.record_stop_guard.reset();
+                self.live.record_armed = None;
             }
-            _ => {
+        }
+        let decision = self.editor.record_stop_guard.check(
+            RecordingAsker::Shortcut,
+            RecordingAction::Toggle,
+            self.record.active(),
+            self.editor.show_mode,
+            self.editor.sources.time(),
+        );
+        match decision {
+            RecordingDecision::Allowed => {
+                self.record_ask_as(Ask::Toggle, RecordingAsker::Shortcut, By::Hand, now);
+            }
+            RecordingDecision::NeedsSecondPress { .. } => {
                 self.live.record_armed = Some(now);
                 self.editor.status = "press R again to stop recording".into();
+            }
+            RecordingDecision::Refused { message } => {
+                self.editor.status = message.to_string();
             }
         }
     }

@@ -243,3 +243,33 @@ fn it_flowers_for_each_lamp_and_a_pull_bursts_only_those() {
         assert_eq!(f.burst > 0.0, f.lamp == 1, "only the pulled one's");
     }
 }
+
+#[test]
+fn vines_never_bleed_inside_solid_unreached_tv_rectangle() {
+    let tv = Gray::from_fn(240, 180, |x, y| {
+        if (80..160).contains(&x) && (60..120).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let f = fields((240, 180), None, None, Some(&tv), &[]);
+    let people = Gray::new(240, 180);
+    let drive = Drive::quiet(&f, &people, 1.0);
+    let mut vines = ShadowVines::new(&f, 7);
+    let mut out = Rgba::default();
+    for _ in 0..180 {
+        vines.step(&drive, DT);
+        vines.render(&mut out, [0.2, 1.0, 0.6, 1.0], &drive);
+    }
+    assert!(lit(&out) > 100, "vines render around the TV rim");
+    for y in 60..120 {
+        for x in 80..160 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

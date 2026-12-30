@@ -74,13 +74,17 @@ fn private_tier_never_starts_and_ptt_sound_stamps_and_wake_rename_and_deaf_work(
     PrivacyTier::Open.apply(&mut r.ed.project.companion);
     // A transcript received while private must not leak into the next session.
     r.poll(2.0, 0);
-    r.say(2.1, "Nova, dim the doorway", 2.0, 2.1, 1);
+    r.fake.push_open(Some(0.0), Some("Mic"));
+    r.poll(2.0, 0);
+    r.say(2.1, "Nova, dim the doorway", 0.0, 0.1, 1);
     assert_eq!(r.fake.with_state(|s| s.start_count), 1);
     PrivacyTier::Private.apply(&mut r.ed.project.companion);
     r.poll(3.0, 0);
     assert_eq!(r.fake.with_state(|s| (s.stop_count, s.running)), (1, false));
 
     PrivacyTier::AskFirst.apply(&mut r.ed.project.companion);
+    r.fake.push_open(Some(9.0), Some("Mic"));
+    r.poll(9.0, 0);
     r.ptt(10.0, true);
     r.ptt(12.0, false);
     r.say(13.0, "dim the doorway", 9.8, 12.4, 1);
@@ -102,9 +106,50 @@ fn private_tier_never_starts_and_ptt_sound_stamps_and_wake_rename_and_deaf_work(
     r.poll(22.0, 0);
     r.ed.companion.speech = None;
     r.say(23.0, "Lumen, dimmer", 22.4, 23.2, 0);
-    r.ed.companion.turn.ask_you("Which shelf?", 40.0);
+    // A question lumap asked because of a person's own words opens the 6 s follow-up window.
+    r.ed.companion.tell.context.open_question =
+        Some(lumap_core::companion::understand::OpenQuestion {
+            message: "Which shelf?".into(),
+            candidates: vec!["left".into(), "right".into()],
+            target: lumap_core::companion::understand::ClarifyTarget::Place,
+            pending: lumap_core::companion::understand::PendingAction::GoToSurface,
+        });
     r.poll(24.0, 0);
     r.say(26.0, "the left shelf", 25.4, 25.9, 1);
+}
+
+#[test]
+fn a_programs_alert_never_opens_the_microphone_in_wake_or_ptt_mode() {
+    for tier in [PrivacyTier::Open, PrivacyTier::AskFirst] {
+        let mut r = Rig::new();
+        tier.apply(&mut r.ed.project.companion);
+        r.poll(1.0, 0);
+        r.fake.push_open(Some(0.0), Some("Mic"));
+        r.poll(1.1, 0);
+        // Outside AI posts an alert mood question.
+        let _ = r.ed.run_remote_command(
+            lumap_control::web::RemoteCommand::Companion(
+                lumap_core::companion::CompanionCommand::Say {
+                    text: "Who is there?".into(),
+                    mood: Some(CompanionMood::Alert),
+                    duration: Some(30.0),
+                    speak: Some(false),
+                },
+            ),
+            2.0,
+        );
+        r.poll(2.1, 0);
+        // Overheard talk arrives right after the alert without wake name or talk button.
+        r.say(3.0, "just talking at the desk", 1.5, 1.8, 0);
+        let j = r.ed.cached_companion_events_json();
+        let speech_count = j["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "user_speech")
+            .count();
+        assert_eq!(speech_count, 0, "{tier:?}");
+    }
 }
 
 #[test]
@@ -135,4 +180,54 @@ fn background_model_downloader_rejects_bad_sha256_and_clears_error() {
         ed.ears_snapshot().models,
         VoiceModelStage::Missing { .. }
     ));
+}
+
+#[test]
+fn muted_mic_reports_closing_before_twenty_seconds_and_lingering_after() {
+    let mut r = Rig::new();
+    PrivacyTier::AskFirst.apply(&mut r.ed.project.companion);
+    r.ed.project.companion.mic.muted = true;
+
+    // Fast close within 500 ms grace stays quiet as muted (no flicker).
+    r.hub.set_closing_for_test(Some(250));
+    r.poll(1.0, 0);
+    let fast = r.ed.ears_mic_status();
+    assert_eq!(fast.kind, MicStatusKind::Muted);
+    assert_eq!(fast.message, MUTED_MESSAGE);
+    assert!(!fast.show_closing_indicator);
+
+    // Helper still alive after 500 ms (well before 20 s): shows Closing in place of muted.
+    r.hub.set_closing_for_test(Some(1_200));
+    r.poll(2.0, 0);
+    let closing = r.ed.ears_mic_status();
+    assert_eq!(closing.kind, MicStatusKind::Closing);
+    assert_eq!(closing.message, CLOSING_MIC_MESSAGE);
+    assert!(closing.show_closing_indicator);
+    assert!(r.ed.ears_mic_closing());
+
+    // Even switching to Private while the ended helper has not exited still reports Closing.
+    PrivacyTier::Private.apply(&mut r.ed.project.companion);
+    r.poll(2.5, 0);
+    assert_eq!(r.ed.ears_mic_status().kind, MicStatusKind::Closing);
+
+    // At 20 s, status escalates to lingering.
+    r.hub.set_closing_for_test(Some(LINGER_TIMEOUT_MS));
+    r.poll(21.0, 0);
+    let lingering = r.ed.ears_mic_status();
+    assert_eq!(lingering.kind, MicStatusKind::Lingering);
+    assert_eq!(lingering.message, LINGERING_HELPER_MESSAGE);
+    assert!(lingering.show_closing_indicator);
+
+    // Once confirmed exited, status returns to muted immediately.
+    r.hub.set_closing_for_test(None);
+    r.poll(22.0, 0);
+    let stopped = r.ed.ears_mic_status();
+    assert_eq!(stopped.kind, MicStatusKind::Muted);
+    assert!(!stopped.show_closing_indicator);
+    assert!(!r.ed.ears_mic_closing());
+
+    // Wrapper command detection distinguishes scripts/shells from direct recogniser binaries.
+    assert!(looks_like_wrapper_command("listen.cmd"));
+    assert!(looks_like_wrapper_command("bash -c whisper"));
+    assert!(!looks_like_wrapper_command("lumap-ears.exe"));
 }

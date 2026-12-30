@@ -137,6 +137,7 @@ struct Intent {
 }
 
 /// Draws the interactive Stage rig map.
+#[allow(clippy::too_many_lines, reason = "draws the interactive stage rig map")]
 pub fn show(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -230,6 +231,8 @@ pub fn show(
     draw_placed_outputs(ui, &painter, editor, state, avail, format);
     draw_overlaps(ui, &painter, &placed, (origin, scale));
     draw_output_chrome(&painter, editor, monitors, &state.stage_rects);
+    let mark_clicked =
+        draw_stage_trouble_marks(ui, &painter, editor, &state.stage_rects, avail, actions);
     state.ghost.paint_stage(&painter, &state.stage_rects);
     paint_stage_preview_and_flash(
         ui,
@@ -249,7 +252,9 @@ pub fn show(
         paint_pointer_words(ui.ctx(), avail, intent.at, &intent.words);
     }
 
-    handle_stage_interaction(&response, editor, state, monitors, scale);
+    if !mark_clicked {
+        handle_stage_interaction(&response, editor, state, monitors, scale);
+    }
     menu::show(&response, editor, state, monitors, actions);
 }
 
@@ -720,77 +725,156 @@ fn handle_stage_interaction(
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::float_cmp)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fit_scales_the_union_into_the_area() {
-        let avail = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 500.0));
-        let a = desktop_rect(0, 0, 1920, 1080);
-        let b = desktop_rect(1920, 0, 1920, 1080);
-        let (origin, scale) = fit(avail, &[a, b]);
-        let sa = to_screen(origin, scale, a);
-        let sb = to_screen(origin, scale, b);
-        assert!(
-            (sa.width() + sb.width() - 952.0).abs() < 0.5,
-            "fills the width minus margins"
-        );
-        assert!(sa.max.x <= sb.min.x + 0.01);
-        assert!(avail.contains_rect(sa) && avail.contains_rect(sb));
-        assert_eq!(fit(avail, &[]), (avail.min, 1.0));
-        assert_eq!(fit(avail, &[Rect::NOTHING]), (avail.min, 1.0));
-    }
-
-    #[test]
-    fn an_overlap_is_labelled_with_its_size_in_pixels() {
-        let left = desktop_rect(0, 0, 1920, 1080);
-        let right = desktop_rect(1536, 0, 1920, 1080);
-        assert_eq!(overlap_label(left.intersect(right)), "Overlap 384x1080 px");
-        let below = desktop_rect(0, 900, 1920, 1080);
-        assert_eq!(overlap_label(left.intersect(below)), "Overlap 1920x180 px");
-    }
-
-    #[test]
-    fn hints_name_the_projector_that_will_land_on_the_display() {
-        assert_eq!(
-            assign_hint(Some(("left", false))),
-            "Click to put projector \"left\" here"
-        );
-        // One that is on a display already moves.
-        assert_eq!(
-            assign_hint(Some(("left", true))),
-            "Click to move projector \"left\" here"
-        );
-        assert_eq!(assign_hint(None), "Add a projector to use this display");
-        assert_eq!(
-            drop_hint("output-2", true),
-            "Drop to put projector \"output-2\" here"
-        );
-        assert_eq!(
-            drop_hint("output-2", false),
-            "Drop projector \"output-2\" on a display"
-        );
-    }
-
-    #[test]
-    fn a_display_says_what_it_shows_or_what_a_click_would_put_there() {
-        assert_eq!(
-            display_words(&[], Some(("left", false))),
-            "Click to put projector \"left\" here"
-        );
-        assert_eq!(
-            display_words(&[], None),
-            "Add a projector to use this display"
-        );
-        assert_eq!(
-            display_words(&["left"], Some(("right", false))),
-            "Shows projector \"left\""
-        );
-        assert_eq!(
-            display_words(&["left", "right"], None),
-            "Shows projector \"left\", \"right\""
-        );
-    }
+/// Where and how to place a surface's missing-content mark in an editor view.
+pub(super) struct TroublePlace<'a> {
+    pub(super) scope: &'a str,
+    pub(super) surface: &'a str,
+    pub(super) bounds: Rect,
+    pub(super) clip: Rect,
+    pub(super) draw: bool,
 }
+
+/// Accessible name for a surface whose content cannot be shown, e.g. `"Door: its film is missing"`.
+#[must_use]
+pub(super) fn trouble_mark_label(surface_id: &str, why: &str) -> String {
+    format!("{surface_id}: {}", why.trim_end_matches('.'))
+}
+
+/// Places a readable, clickable trouble mark with warning icon and reason over a surface in
+/// an editor view, clamped inside `place.clip`. Never drawn on a projector.
+pub(super) fn paint_trouble_mark(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    editor: &mut Editor,
+    actions: &mut super::panels::Actions,
+    trouble: &lumap_session::state::content_trouble::ContentTrouble,
+    place: &TroublePlace<'_>,
+) -> bool {
+    let accent = crate::theme::LIVE;
+    let (icon_side, pad_x, pad_y, gap) = (14.0_f32, 6.0_f32, 4.0_f32, 5.0_f32);
+    let show_why = place.bounds.height() >= 48.0 && place.clip.width() >= 180.0;
+    let text = if show_why {
+        format!("No picture: {}\n{}", trouble.id, trouble.why)
+    } else {
+        format!("No picture: {}", trouble.id)
+    };
+    let max_w = (place.clip.width() - icon_side - gap - pad_x * 2.0 - 8.0).clamp(80.0, 320.0);
+    let galley = painter.layout(text, egui::FontId::proportional(11.5), accent, max_w);
+    let size = Vec2::new(
+        icon_side + gap + galley.size().x + pad_x * 2.0,
+        icon_side.max(galley.size().y) + pad_y * 2.0,
+    );
+    let (min_x, min_y) = (place.clip.left() + 4.0, place.clip.top() + 4.0);
+    let max_x = (place.clip.right() - size.x - 4.0).max(min_x);
+    let max_y = (place.clip.bottom() - size.y - 4.0).max(min_y);
+    let c = place.bounds.center();
+    let tl = Pos2::new(
+        (c.x - size.x * 0.5).clamp(min_x, max_x),
+        (c.y - size.y * 0.5).clamp(min_y, max_y),
+    );
+    let pill = Rect::from_min_size(tl, size);
+    if place.draw {
+        painter.rect_filled(pill, 4.0, crate::theme::INK);
+        painter.rect_stroke(
+            pill,
+            4.0,
+            Stroke::new(1.2, accent),
+            egui::StrokeKind::Inside,
+        );
+        let ir = Rect::from_min_size(
+            Pos2::new(pill.left() + pad_x, pill.center().y - icon_side * 0.5),
+            Vec2::splat(icon_side),
+        );
+        crate::theme::icons::paint_icon(painter, ir, crate::theme::icons::Icon::Warning, accent);
+        painter.galley(
+            Pos2::new(ir.right() + gap, pill.center().y - galley.size().y * 0.5),
+            galley,
+            accent,
+        );
+    }
+    let a11y = trouble_mark_label(place.surface, &trouble.why);
+    let is_file = editor
+        .project
+        .source(&trouble.id)
+        .is_some_and(|s| s.kind.path().is_some());
+    let hover = if is_file {
+        format!("{}\nClick to find the missing file.", trouble.said())
+    } else {
+        trouble.said()
+    };
+    let id = ui.make_persistent_id(("trouble-mark", place.scope, place.surface));
+    let resp = ui.interact(pill, id, Sense::click()).on_hover_text(hover);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &a11y));
+    if !resp.clicked() {
+        return false;
+    }
+    editor.extra_selected.clear();
+    if is_file {
+        editor.selection = Selection::Surface {
+            id: place.surface.to_owned(),
+            mask: None,
+        };
+        actions.relink_source = Some(trouble.id.clone());
+    } else {
+        editor.selection = Selection::Source(trouble.id.clone());
+    }
+    true
+}
+
+fn draw_stage_trouble_marks(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    editor: &mut Editor,
+    stage_rects: &[(String, Rect)],
+    clip: Rect,
+    actions: &mut super::panels::Actions,
+) -> bool {
+    let mut clicked = false;
+    for (out_id, sr) in stage_rects {
+        let map = super::handles::Mapping { rect: *sr };
+        let clipped = painter.with_clip_rect(*sr);
+        let troubled: Vec<_> = editor
+            .project
+            .surfaces_for_output(out_id)
+            .into_iter()
+            .filter(|s| s.visible)
+            .filter_map(|s| {
+                Some((
+                    s.id.clone(),
+                    s.warp.clone(),
+                    editor.trouble_with(&s.source)?,
+                ))
+            })
+            .collect();
+        for (surface, warp, trouble) in troubled {
+            super::handles_draw::draw_wireframe(
+                &clipped,
+                &map,
+                &warp,
+                &[],
+                None,
+                crate::theme::LIVE,
+            );
+            let mut bounds = Rect::NOTHING;
+            for p in warp.points() {
+                bounds.extend_with(map.to_screen(p));
+            }
+            if bounds.is_finite() {
+                let place = TroublePlace {
+                    scope: "stage",
+                    surface: &surface,
+                    bounds,
+                    clip,
+                    draw: true,
+                };
+                clicked |= paint_trouble_mark(ui, painter, editor, actions, &trouble, &place);
+            }
+        }
+    }
+    clicked
+}
+
+#[cfg(test)]
+#[path = "stage_unit_tests.rs"]
+#[allow(clippy::float_cmp)]
+mod tests;

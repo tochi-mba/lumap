@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="each-game.html">The room games, one by one</a></li>
             <li><a href="game-night.html">A game night</a></li>
             <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="own-app.html">Make your own app</a></li>
             <li><a href="companion.html">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -194,13 +212,13 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#where-they-are-played">Where they are played</a></li>
+          <li class="level-2"><a href="#who-plays">Who plays?</a></li>
           <li class="level-2"><a href="#how-they-are-played">How they are played</a></li>
           <li class="level-2"><a href="#the-games">The games</a></li>
         </ul>
       </nav>
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">The built-in room games</li></ol></nav>
-<p>In multiplayer games the keyboard and first controller share Player 1 until both are used together. Hold one and press the other, or press them within 180 milliseconds. The first stays Player 1 and the second joins as Player 2 until the game restarts.</p>
 <h1 id="the-built-in-room-games">The built-in room games</h1>
 <p>Which games there are, where they are played, and how to move and press in them.</p>
 <p>Every game here is played on the room's own mapped surfaces, drawn as light on black, with its
@@ -214,25 +232,52 @@ nothing mapped yet, a game lays panels of its own, on the clearest places of the
 <a class="term" data-term="companion" href="companion.html">companion</a> has looked for them.</p>
 <p>After a room scan the games know your real room too. <a class="term" data-term="mote" href="../design/creatures-and-illusions.html#mote-the-pet">Mote</a> runs along your real shelves, and the ball
 of <a class="term" data-term="room-breaker" href="each-game.html#room-breaker">Room Breaker</a> bounces on them on its way down. Whatever a game draws, it never lights clutter the
-scan found. Tick <em>Use only my surfaces</em> on the Game Mode card, then start the game again, to leave all
+scan found. Tick <em>Use only my surfaces</em> under <em>Camera and room</em> on the Game Mode card, then start the game again, to leave all
 of that out.</p>
+<h2 id="who-plays">Who plays? <a class="heading-link" href="#who-plays" aria-label="Link to: Who plays?"><span aria-hidden="true">#</span></a></h2>
+<p>A game you choose first asks on the wall who plays. Nobody has to be at the computer for it.</p>
+<ol>
+<li>Press any button on a controller. Your colour, your shape, your number and your controller's name
+appear on the wall, and the light on the controller takes your colour. The first one in is
+Player 1. Circle (B) leaves again.</li>
+<li>With a phone, scan the code in the corner and press <strong>Play</strong>. The code is there while the
+<a class="term" data-term="phone-remote" href="phone-remote.html">Phone remote</a> runs, on a wall with room to draw it large enough to scan. At the
+computer, <kbd>Space</kbd> joins.</li>
+<li>Hold Cross (A), all of you. A ring fills, and the game starts. A phone and the keyboard press once
+instead: that counts for four seconds.</li>
+</ol>
+<p>Somebody who is alone holds nothing: the game starts two seconds after they joined. It does not while
+another controller is switched on whose player has pressed nothing yet. <em>Start now</em> on the
+<a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card starts at once with those who are in.</p>
+<p>No two have the same colour. A phone that has a controller's place moves to a free one, and the
+number and the shape say who is who as well as the colour does. A controller that is a lamp or runs the show does
+not join, and the wall says so. One that goes out of reach is drawn hollow for five seconds, then its
+place is free; the game does not wait for it. Whoever comes later joins the running game with a press.</p>
+<p>When nobody comes for a minute the question dims. During a show the wall goes back to the show after two
+minutes with nobody in, and two minutes after the end of a game that nobody plays on. A game you change
+or start again while it plays does not ask again.</p>
 <h2 id="how-they-are-played">How they are played <a class="heading-link" href="#how-they-are-played" aria-label="Link to: How they are played"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: How they are played"><table class="api-table">
 <thead><tr><th scope="col">To</th><th scope="col">Controller</th><th scope="col">Keyboard</th><th scope="col">Also</th></tr></thead>
 <tbody>
 <tr><td>Move</td><td>Left stick, D-pad, touchpad</td><td>Arrows or WASD</td><td>Drag on the canvas, the <a class="term" data-term="phone-remote" href="phone-remote.html">phone remote</a>'s Game page</td></tr>
 <tr><td>Press</td><td>Cross / A</td><td>Space or Enter</td><td>A click on the canvas, <em>Launch</em> on the phone</td></tr>
-<tr><td>Start again</td><td>Options / Start, or Cross / A once it is over</td><td>R</td><td><em>Restart game</em></td></tr>
+<tr><td>Start again</td><td>Hold Options / Start, or Cross / A once it is over</td><td>Space once it is over</td><td>Hold <em>Restart game</em> (1.5 s)</td></tr>
 </tbody></table></div>
-<p>Up to eight play together, each with a controller. Press any button and you are in: one that is only
-switched on is nobody. Everybody has a colour and a shape in the middle of their ring, and their
+<p><kbd>R</kbd> always records and never restarts or plays again. On a game night with rounds already counted,
+<kbd>Escape</kbd> asks on the laptop before ending the night (never on the wall), while <code>Blackout</code> (<kbd>B</kbd>)
+keeps working.</p>
+<p>Up to eight play together, each with a controller, a phone or the keyboard. Press any button and you are
+in: one that is only switched on is nobody. When the question on the wall was skipped, the keyboard and
+the first controller are one player until both are used within 180 milliseconds; then the second is a
+player of their own. Everybody has a colour and a shape in the middle of their ring, and their
 score is at the top in that colour, after that shape where there is room. The wall names the buttons
 of whatever was pressed last: keys, a controller or the phone. Over things that stay dark nothing is lit, so
 somebody who stops there sees their ring wait at the nearest edge. Against others every way of steering is as fast, and two who
 are as near both get the point.</p>
 <p>When a player's controller goes away in the middle of a round, the game waits for it: see
 <a href="players.html#when-a-players-controller-goes-away">Players and their controllers</a>.</p>
-<p>Tick <em>Steer with the camera</em> on the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card to play with a hand or a small bright light the
+<p>Tick <em>Steer with the camera</em> under <em>Camera and room</em> on the <a class="term" data-term="game-mode" href="game-mode.html">Game Mode</a> card to play with a hand or a small bright light the
 camera sees. The camera only opens for a game when this is ticked. It moves your cursor once nothing
 else has for four seconds, and stops a second after it loses sight of you. A light plays from when it
 first moves, so a lamp in the room plays nothing. The card says so when hands cannot be followed on
@@ -268,7 +313,7 @@ starts the game again.</p>
             <a class="prev" rel="prev" href="players.html"><span>Previous</span>Players and their controllers</a>
             <a class="next" rel="next" href="each-game.html"><span>Next</span>The room games, one by one</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/room-games.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20built-in%20room%20games&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Froom-games.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/room-games.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20built-in%20room%20games&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Froom-games.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

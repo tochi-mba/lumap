@@ -40,7 +40,7 @@ impl ScanSession {
     /// Why this scan cannot be taken into `editor`'s show at all, in words: it was made for
     /// another show (one opened, or this one saved under a new name, while it ran), or a show
     /// is running.
-    fn not_for(&self, editor: &Editor) -> Option<String> {
+    pub(super) fn not_for(&self, editor: &Editor) -> Option<String> {
         if self.root != editor.scan_root() {
             Some(ANOTHER_SHOW.into())
         } else if editor.show_mode {
@@ -84,6 +84,42 @@ impl ScanSession {
         // What was not put in place goes: the scans the show had stay as they were.
         self.discard_staged();
         placed
+    }
+
+    /// Adopts already-finished projectors from a cancelled multi-projector full scan so
+    /// pressing Stop never deletes completed work.
+    pub(super) fn keep_finished_on_stop(&mut self, editor: &mut Editor) {
+        let scans = std::mem::take(&mut self.scans);
+        let placed = self.put_in_place(editor, scans);
+        if placed.is_empty() {
+            return;
+        }
+        let placed: Vec<Arc<ScanData>> = placed.into_iter().map(Arc::new).collect();
+        let folders = folders(&editor.base_dir(), &placed);
+        let kept: Vec<String> = placed.iter().map(|s| s.projector.clone()).collect();
+        let left: Vec<String> = self
+            .projectors
+            .iter()
+            .map(|(id, _, _)| id.clone())
+            .filter(|id| !kept.contains(id))
+            .collect();
+        let taken = editor.edit(|p| {
+            for (id, folder) in &folders {
+                if let Some(o) = p.output_mut(id) {
+                    o.scan = Some(folder.clone());
+                }
+            }
+        });
+        if !taken {
+            log::error!(target: "lumap::scan", "the show refused the finished scans on stop");
+            return;
+        }
+        for d in placed {
+            editor.scans.note_created(&d.folder);
+            editor.scans.put_shared(d);
+        }
+        self.kept_on_stop = kept;
+        self.left_on_stop = left;
     }
 
     /// Adopts finished scans into the show they were made for: puts each new scan in place of

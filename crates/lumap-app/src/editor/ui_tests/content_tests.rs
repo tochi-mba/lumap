@@ -47,21 +47,25 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
     click(&mut h, "Anniversary");
     assert_eq!(source_of(&h, "logo"), "look-anniversary");
     assert_eq!(source_of(&h, "wall-right"), right);
-    click(&mut h, "Lamplight");
+    click(&mut h, "White");
     assert!(
-        source_of(&h, "logo").starts_with("lamplight"),
+        source_of(&h, "logo").starts_with("solid")
+            || source_of(&h, "logo").starts_with("light-white"),
         "{}",
         source_of(&h, "logo")
     );
-    // Checker is a Set up Tool stage overlay: first click opens it without overwriting "logo",
+    // A Set up card goes over the show: first click opens it without overwriting "logo",
     // second click closes it cleanly.
     tool_tests::windows_apart(&h.ctx);
-    click(&mut h, "Checker");
+    click(&mut h, "Is it sharp?");
     assert!(h.state().editor.tool_stage_active());
-    assert!(source_of(&h, "logo").starts_with("lamplight"));
-    click(&mut h, "Checker");
+    assert!(
+        source_of(&h, "logo").starts_with("solid")
+            || source_of(&h, "logo").starts_with("light-white")
+    );
+    click(&mut h, "Is it sharp?");
     assert!(!h.state().editor.tool_stage_active());
-    // One undo puts the look back before the light.
+    // One undo puts the look back before White.
     click(&mut h, "Undo");
     assert_eq!(source_of(&h, "logo"), "look-anniversary");
 }
@@ -72,9 +76,9 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
     let show = |h: &Harness<'static, LumapApp>| h.state().editor.project.clone();
     // On every surface of the projector, as nothing is selected.
     let before = show(&h);
-    click(&mut h, "Lamplight");
+    click(&mut h, "White");
     assert_ne!(show(&h), before);
-    click(&mut h, "Lamplight");
+    click(&mut h, "White");
     assert_eq!(show(&h), before);
     // On one.
     h.state_mut().editor.selection = Selection::Surface {
@@ -93,83 +97,102 @@ fn the_second_press_of_a_tile_takes_it_off_on_one_surface_on_all_and_for_an_effe
     assert_eq!(show(&h), before);
     assert!(matches!(&h.state().editor.selection, Selection::Surface { id, .. } if id == "logo"));
     // After another change it is put on again, and takes nothing else away.
-    click(&mut h, "Lamplight");
+    click(&mut h, "White");
     h.state_mut().editor.edit(|p| p.master = 0.5);
     settle(&mut h);
-    click(&mut h, "Lamplight");
+    click(&mut h, "White");
     assert!((show(&h).master - 0.5).abs() < 1e-9);
 }
 
-/// The real way in: press the tile, find its settings beside it, drag one, undo it.
 #[test]
-fn a_lights_settings_open_with_it_and_a_drag_is_one_undo_step() {
+fn every_light_tile_turns_on_shows_on_and_keeps_settings_when_pressed_again() {
+    use crate::editor::panels::steps::content::ON_HINT;
+    use lumap_core::lamps::{light_of, LightShape};
+    use lumap_core::params::ParamValue;
+
     let mut h = on_content();
     h.state_mut().editor.selection = Selection::Surface {
         id: "logo".into(),
         mask: None,
     };
     settle(&mut h);
-    click(&mut h, "Candle glow");
-    let id = source_of(&h, "logo");
-    let level = |h: &Harness<'static, LumapApp>| {
-        h.state()
-            .editor
-            .get_param(&format!("/source/{id}/brightness"))
-            .and_then(|v| v.as_f64())
-            .unwrap()
-    };
-    assert!((level(&h) - 1.0).abs() < 1e-9);
-    let steps = h.state().editor.history.undo_len();
-    let find = |h: &mut Harness<'static, LumapApp>| {
-        h.get_by_role_and_label(Role::Slider, "Brightness")
-            .scroll_to_me();
-        h.run_steps(24);
-        h.get_by_role_and_label(Role::Slider, "Brightness").rect()
-    };
-    let _ = find(&mut h);
-    let r = find(&mut h);
-    drag(
-        &mut h,
-        egui::pos2(r.center().x, r.center().y),
-        egui::pos2(r.left() + r.width() * 0.2, r.center().y),
-    );
-    assert!(level(&h) < 0.6, "{}", level(&h));
-    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
-    click(&mut h, "Undo");
-    assert!((level(&h) - 1.0).abs() < 1e-9);
-    // The controllers are asked for in the same place, and it says what is missing.
-    click(&mut h, "Controllers match this light");
-    assert!(h
-        .query_by_label("Connect a controller and it takes this light.")
-        .is_some());
+    click(&mut h, "Light");
+
+    let prior = source_of(&h, "logo");
+    for shape in LightShape::OFFERED {
+        let label = shape.label();
+        click(&mut h, label);
+        let id = source_of(&h, "logo");
+        assert_eq!(
+            light_of(&h.state().editor.project, &id).map(|l| l.shape),
+            Some(shape),
+            "{label} should apply {shape:?}"
+        );
+        h.get_by_label(label).scroll_to_me();
+        settle(&mut h);
+        h.get_by_label(label).hover();
+        h.run_steps(6);
+        assert!(
+            h.query_all_by_label_contains(ON_HINT).count() >= 1,
+            "{label} tile should show {ON_HINT} when active"
+        );
+        let e = &mut h.state_mut().editor;
+        assert!(e.set_param(
+            &format!("/source/{id}/brightness"),
+            ParamValue::Number(0.42)
+        ));
+        assert!(e.set_param(&format!("/source/{id}/warmth"), ParamValue::Number(2150.0)));
+        assert!(e.set_param(&format!("/source/{id}/softness"), ParamValue::Number(0.75)));
+        e.commit();
+        settle(&mut h);
+
+        click(&mut h, label);
+        assert_eq!(
+            source_of(&h, "logo"),
+            prior,
+            "second click on {label} should take it off"
+        );
+
+        click(&mut h, label);
+        assert_eq!(
+            source_of(&h, "logo"),
+            id,
+            "third click on {label} should reuse the same light"
+        );
+        let kept = light_of(&h.state().editor.project, &id).unwrap();
+        assert!((kept.brightness - 0.42).abs() < 1e-4, "{label} brightness");
+        assert!((kept.warmth_k - 2150.0).abs() < 0.5, "{label} warmth");
+        assert!((kept.softness() - 0.75).abs() < 1e-4, "{label} softness");
+
+        click(&mut h, label);
+        assert_eq!(source_of(&h, "logo"), prior, "cleanup click on {label}");
+    }
 }
 
 #[test]
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
-    // Hearts, the candle and the fogged glass.
+    // Hearts, the candle and Written in the steam.
     assert!(h.query_by_label("Romance (3)").is_some());
     click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
-    assert!(h.query_by_label("Grey ramp").is_none());
+    assert!(h.query_by_label("Is it sharp?").is_none());
     assert!(
         h.query_by_label("Set up").is_some(),
         "the chip is still there"
     );
     click(&mut h, "Set up");
-    assert!(h.query_by_label("Grey ramp").is_some());
+    assert!(h.query_by_label("Is it sharp?").is_some());
     assert!(h.query_by_label("Anniversary").is_none());
     click(&mut h, "Light");
-    assert!(h.query_by_label("Lamplight").is_some());
-    assert!(h.query_by_label("Window light").is_some());
-    assert!(h.query_by_label("Warm amber").is_none());
-    assert!(h.query_by_label("Grey ramp").is_none());
+    assert!(h.query_by_label("White").is_some());
+    assert!(h.query_by_label("Is it sharp?").is_none());
     click(&mut h, "Project Media");
     assert!(h.query_by_label("In this show").is_some());
-    assert!(h.query_by_label("Grey ramp").is_none());
+    assert!(h.query_by_label("Is it sharp?").is_none());
     click(&mut h, "All");
-    assert!(h.query_by_label("Grey ramp").is_some());
+    assert!(h.query_by_label("Is it sharp?").is_some());
 }
 
 #[test]
@@ -191,6 +214,22 @@ fn dragging_a_tile_onto_a_surface_on_the_canvas_puts_it_there() {
         },
         "the surface that took it is selected"
     );
+}
+
+#[test]
+fn a_card_dragged_onto_a_surface_is_shown_there_and_the_surface_keeps_its_content() {
+    let _settings = settings_guard();
+    let mut h = on_content();
+    tool_tests::windows_apart(&h.ctx);
+    let show = h.state().editor.project.clone();
+    let target = h.state().canvas.last_rect.unwrap().center();
+    h.get_by_label("Is it sharp?").scroll_to_me();
+    settle(&mut h);
+    let tile = h.get_by_label("Is it sharp?").rect().center();
+    drag(&mut h, tile, target);
+    let up = h.state().editor.tool_up().cloned().unwrap();
+    assert_eq!(up.surface.as_deref(), Some("wall-left"));
+    assert_eq!(h.state().editor.project, show);
 }
 
 #[test]
@@ -334,7 +373,7 @@ fn multi_surface_tile_apply_undoes_in_one_step() {
     };
     h.state_mut().editor.extra_selected = vec!["logo".into()];
     settle(&mut h);
-    click(&mut h, "Lamplight");
+    click(&mut h, "White");
     assert_ne!(source_of(&h, "wall-left"), orig_wall);
     assert_ne!(source_of(&h, "logo"), orig_logo);
     click(&mut h, "Undo");
@@ -392,6 +431,86 @@ fn every_widget_mote_pet_and_3d_illusions_are_creatable_from_gui() {
         h.state().editor.project.source(&ill_src).map(|s| &s.kind),
         Some(SourceKind::Illusion(_))
     ));
+}
+
+#[test]
+fn widget_groups_are_unique_keyboard_foldable_and_search_matches_aliases() {
+    use crate::editor::panels::steps::content::{WidgetGroup, WidgetPreset};
+    use egui_kittest::kittest::NodeT as _;
+
+    let mut h = on_content();
+    click(&mut h, "Widgets");
+
+    // Every group header is present with its accessible name and starts expanded,
+    // and every preset appears in exactly one group and once in the UI.
+    let mut total_grouped = 0usize;
+    for group in WidgetGroup::ALL {
+        let count = WidgetPreset::ALL
+            .into_iter()
+            .filter(|p| p.group() == group)
+            .count();
+        assert!(count > 0, "empty group {}", group.label());
+        total_grouped += count;
+        let header_label = format!("{} ({count})", group.label());
+        let header = h.get_by_label(&header_label);
+        assert_eq!(
+            header.accesskit_node().data().is_expanded(),
+            Some(true),
+            "{header_label} should start expanded"
+        );
+    }
+    assert_eq!(total_grouped, WidgetPreset::ALL.len());
+    for preset in WidgetPreset::ALL {
+        assert_eq!(
+            h.query_all_by_label(preset.label()).count(),
+            1,
+            "`{}` must appear in exactly one group",
+            preset.label()
+        );
+    }
+
+    // Group headers can be reached and folded by keyboard (Space).
+    h.get_by_label("Clocks (8)").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Clocks (8)").focus();
+    settle(&mut h);
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        h.get_by_label("Clocks (8)")
+            .accesskit_node()
+            .data()
+            .is_expanded(),
+        Some(false)
+    );
+    assert!(h.query_by_label("Pulse clock").is_none());
+    assert!(h.query_by_label("Timer & Pomodoro").is_some());
+
+    // Pressing Space again opens the group back up.
+    h.get_by_label("Clocks (8)").focus();
+    settle(&mut h);
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        h.get_by_label("Clocks (8)")
+            .accesskit_node()
+            .data()
+            .is_expanded(),
+        Some(true)
+    );
+    assert!(h.query_by_label("Pulse clock").is_some());
+
+    // Searching the old alias "Device status" finds the renamed "Battery & Wi-Fi" preset.
+    h.state_mut().panels.library.search = "Device status".into();
+    settle(&mut h);
+    assert!(h.query_by_label("This computer (1)").is_some());
+    assert!(h.query_by_label("Battery & Wi-Fi").is_some());
+    assert!(h.query_by_label("Clocks (8)").is_none());
+
+    // Searching "tiles" still finds "Split flap clock" after removing jargon from its blurb.
+    h.state_mut().panels.library.search = "tiles".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Split flap clock").is_some());
 }
 
 #[test]
@@ -568,6 +687,7 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     });
     h.state_mut().editor.selection = Selection::Source("plasma".into());
@@ -618,10 +738,9 @@ fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not
     settle(&mut h);
     h.get_by_label("Campfire").hover();
     h.run_steps(6);
+    let campfire_blurb = lumap_core::looks::find("Campfire").unwrap().blurb;
     assert!(
-        h.query_all_by_label_contains("Flames rising up a wall")
-            .count()
-            >= 1,
+        h.query_all_by_label_contains(campfire_blurb).count() >= 1,
         "the Campfire tile's hover text is up"
     );
     assert_eq!(
@@ -712,4 +831,135 @@ fn what_add_makes_goes_on_the_selected_surface_or_the_status_says_where_to_put_i
         h.state().editor.project.source(&spout).map(|s| &s.kind),
         Some(SourceKind::Spout { .. })
     ));
+}
+
+#[test]
+fn wall_apps_filter_shows_four_apps_and_maps_every_tile_to_one_kind() {
+    use crate::editor::panels::steps::content::wall_apps_ui::{kind_of_tile, NO_APP_MATCH};
+    use crate::editor::panels::steps::content::{Tile, WidgetPreset};
+    use lumap_core::illusion::IllusionShape;
+    use lumap_core::lamps::LightShape;
+    use lumap_core::library::{self, Kind};
+    use lumap_core::project::{PaintInput, RoomEffect, TestPattern};
+
+    let mut h = on_content();
+    click(&mut h, Kind::WallApp.label());
+    settle(&mut h);
+
+    // Every Wall app from the shared shelf list appears under the Wall apps pill.
+    let expected: Vec<&str> = library::of(Kind::WallApp)
+        .map(library::Item::name)
+        .collect();
+    assert_eq!(expected.len(), 4);
+    for name in &expected {
+        assert!(
+            h.query_by_label_contains(name).is_some(),
+            "expected wall app tile `{name}`"
+        );
+    }
+    // No look or room effect leaks into the Wall apps filter.
+    assert!(h.query_by_label("Campfire").is_none());
+    assert!(h.query_by_label("Snow that settles").is_none());
+
+    // Search miss says there is no app by that name.
+    h.state_mut().panels.library.search = "zzz-no-such-app".into();
+    settle(&mut h);
+    assert!(h.query_by_label(NO_APP_MATCH).is_some());
+
+    // Every Tile variant resolves to exactly one Kind.
+    assert_eq!(kind_of_tile(&Tile::Look(0)), Kind::Look);
+    assert_eq!(
+        kind_of_tile(&Tile::Widget(WidgetPreset::NowPlaying)),
+        Kind::Widget
+    );
+    assert_eq!(
+        kind_of_tile(&Tile::Room(RoomEffect::Snow)),
+        Kind::RoomEffect
+    );
+    assert_eq!(kind_of_tile(&Tile::Paint(PaintInput::Hand)), Kind::WallApp);
+    assert_eq!(kind_of_tile(&Tile::BorrowColour), Kind::WallApp);
+    assert_eq!(kind_of_tile(&Tile::Pet), Kind::Creature);
+    assert_eq!(kind_of_tile(&Tile::SnowDome), Kind::Creature);
+    assert_eq!(
+        kind_of_tile(&Tile::Illusion(IllusionShape::Globe)),
+        Kind::Creature
+    );
+    assert_eq!(kind_of_tile(&Tile::Source("x".into())), Kind::Media);
+    assert_eq!(kind_of_tile(&Tile::Camera), Kind::Media);
+    assert_eq!(kind_of_tile(&Tile::Screen), Kind::Media);
+    assert_eq!(
+        kind_of_tile(&Tile::Light(LightShape::Lamplight)),
+        Kind::Light
+    );
+    assert_eq!(kind_of_tile(&Tile::LastLight), Kind::Light);
+    assert_eq!(kind_of_tile(&Tile::HiddenStrip), Kind::Light);
+    assert_eq!(kind_of_tile(&Tile::Pattern(TestPattern::Grid)), Kind::SetUp);
+    assert_eq!(kind_of_tile(&Tile::FineGridFromScan), Kind::SetUp);
+}
+
+#[test]
+fn wall_app_starts_from_tile_says_needs_and_ends_with_escape_keeping_drawing() {
+    use crate::editor::panels::steps::content::wall_apps_ui::{DRAWING_KEPT, NEEDS_CAMERA_FIX};
+    use egui_kittest::kittest::NodeT as _;
+    use lumap_core::library::Kind;
+    use lumap_core::project::{PaintInput, SourceKind};
+
+    let mut h = on_content();
+    click(&mut h, Kind::WallApp.label());
+    settle(&mut h);
+
+    // Without a camera, Paint with your hand announces its kind and need via AccessKit
+    // and shows the plain-English fix on hover before the user clicks.
+    let desc = h
+        .get_by_label("Paint with your hand")
+        .accesskit_node()
+        .description()
+        .unwrap_or_default();
+    assert!(desc.contains("wall app"), "{desc}");
+    assert!(desc.contains("needs a camera"), "{desc}");
+    h.get_by_label("Paint with your hand").hover();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains(NEEDS_CAMERA_FIX).count() >= 1,
+        "expected camera fix copy on hover"
+    );
+
+    // Starting a wall app puts its Paint source on the wall and marks the tile active.
+    click(&mut h, "Paint with your hand");
+    settle(&mut h);
+    let paint_src = h
+        .state()
+        .editor
+        .project
+        .sources
+        .iter()
+        .find(|s| {
+            matches!(
+                s.kind,
+                SourceKind::Paint {
+                    input: PaintInput::Hand,
+                    ..
+                }
+            )
+        })
+        .map(|s| s.id.clone());
+    assert!(paint_src.is_some(), "expected Paint hand source to exist");
+    let paint_id = paint_src.unwrap();
+
+    // Pressing Escape ends the wall app, keeps the drawing source in the show, and says so.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert_eq!(h.state().editor.status, DRAWING_KEPT);
+    assert!(
+        h.state().editor.project.source(&paint_id).is_some(),
+        "drawing source must stay saved in the show after Escape"
+    );
+    assert!(
+        h.state()
+            .editor
+            .selected_surfaces()
+            .iter()
+            .all(|sid| source_of(&h, sid) != paint_id),
+        "selected surface should no longer display the stopped wall app"
+    );
 }

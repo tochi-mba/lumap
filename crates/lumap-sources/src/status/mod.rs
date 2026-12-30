@@ -355,7 +355,14 @@ fn draw_into(
             c.text(f, &label, place.label, size, place.align, 0.14, ink);
         }
     }
-    c.write_frame_into(look.peak, rgba);
+    let alpha = look.color.map_or(1.0, |c| {
+        if c[3].is_finite() {
+            c[3].clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
+    });
+    c.write_frame_into(look.peak * alpha, rgba);
 }
 
 /// A device status panel as a frame source.

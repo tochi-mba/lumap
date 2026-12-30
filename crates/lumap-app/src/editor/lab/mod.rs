@@ -23,6 +23,7 @@ mod live_safety_tests;
 #[cfg(test)]
 mod perf_tests;
 pub(crate) mod photo;
+pub(crate) mod pill;
 pub(crate) mod placed;
 pub mod plugin;
 pub(crate) mod presenter;
@@ -265,6 +266,22 @@ impl LabCore {
         self.core.submit(request)
     }
 
+    #[cfg(test)]
+    pub(crate) fn push_closeup_decoding_for_test(
+        &mut self,
+        projector: &str,
+        rx: Receiver<Result<(crate::editor::scan::ScanData, serde_json::Value), String>>,
+    ) -> Receiver<Reply> {
+        let (pending, reply_rx) = Pending::new(LabRequest::State);
+        let run =
+            closeup::Run::with_decoding_for_test(projector, rx).unwrap_or_else(|e| panic!("{e}"));
+        self.waits.push(Wait::Closeup {
+            pending,
+            run: Box::new(run),
+        });
+        reply_rx
+    }
+
     /// A close-up, projector check or outline check has the wall: its pictures are on a
     /// projector, and another scan, check or pattern would spoil its photos.
     pub(crate) fn checking_the_wall(&self) -> bool {
@@ -339,6 +356,10 @@ impl LabCore {
         }
         if !self.checking_the_wall() && !app.live.align.busy() && !app.scan_running() {
             while let Some((pending, projector, png, seconds)) = self.preview_queue.pop_front() {
+                if app.panels.lab.paused {
+                    pending.reply(Reply::Error(423, "Paused at the editor".into()));
+                    continue;
+                }
                 match preview::Run::start(app, &projector, &png, seconds) {
                     Ok(run) => {
                         self.waits.push(Wait::Preview {
@@ -523,7 +544,7 @@ impl LabCore {
             LabRequest::UiInput(event) => {
                 self.ensure_plugin(ctx);
                 plugin::was_refused(ctx);
-                match self.queue_input(&event) {
+                match self.queue_input(&app.editor, &event) {
                     Ok(()) => self.waits.push(Wait::Input { pending }),
                     Err(e) => pending.reply(Reply::Error(404, e)),
                 }
@@ -739,12 +760,18 @@ impl LabCore {
         f(&mut self.plugin.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Turns a UI event into frames of raw input for the plugin.
-    fn queue_input(&self, event: &lumap_control::lab::UiEvent) -> Result<(), String> {
+    /// Turns a UI event into frames of raw input for the plugin, searching the same title-masked
+    /// widget tree that `/lab/ui/tree` serves.
+    fn queue_input(
+        &self,
+        editor: &crate::editor::Editor,
+        event: &lumap_control::lab::UiEvent,
+    ) -> Result<(), String> {
         use lumap_control::lab::UiEvent;
         let frames = self.plugin_state(|s| -> Result<Vec<Vec<egui::Event>>, String> {
+            let tree = drawn::without_titles(editor, s.tree.clone());
             let find_w = |label: &str, nth: Option<usize>| {
-                plugin::find(&s.tree, label, nth.unwrap_or(0))
+                plugin::find(&tree, label, nth.unwrap_or(0))
                     .ok_or_else(|| format!("No widget labelled {label:?} on screen."))
             };
             Ok(match event {
@@ -759,7 +786,7 @@ impl LabCore {
                 UiEvent::Type { label, text } => {
                     let mut frames = match label {
                         Some(l) => plugin::click(
-                            plugin::field(&s.tree, l)
+                            plugin::field(&tree, l)
                                 .ok_or_else(|| {
                                     format!("No editable text field labelled {l:?} on screen.")
                                 })?

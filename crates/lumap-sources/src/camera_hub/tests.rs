@@ -445,3 +445,54 @@ fn an_action_camera_that_gave_its_picture_away_needs_a_restart_and_is_not_merely
     );
     assert!(matches!(hub.status(), CameraStatus::NeedsRestart(_)));
 }
+
+#[test]
+#[allow(clippy::float_cmp)]
+fn failing_secondary_camera_backs_off_across_ticks_picks_working_one_and_resets() {
+    use crate::live_input::camera::AUTH_REQUIRED_MSG;
+    use lumap_core::camera_backoff::AUTH_REST_SECS;
+
+    let name = "Secondary cam that refuses (hub test)";
+    let mut h = CameraHub::new(Arc::new(FakeCamera::solid(name, 8, 4, [1, 2, 3, 255])));
+    let candidates = vec![name.to_owned()];
+    let mut attempts = 0_u32;
+
+    // Simulate polling every 0.5 s over 10 s where hub.tick() forgets the failed backup stream.
+    for step in 0..=20 {
+        let now = f64::from(step) * 0.5;
+        if let Some(cam) = h.pick_backup(&candidates, now).map(str::to_owned) {
+            attempts += 1;
+            let _ = h.record_backup_failure(&cam, now, "cannot open camera");
+        }
+        h.tick();
+    }
+    // Rest progression is 2 s (at t = 0), 4 s (at t = 2), 8 s (at t = 6) => 3 attempts total.
+    assert_eq!(attempts, 3);
+    assert!(h.is_resting(name, 10.0));
+    assert_eq!(h.remaining_rest_secs(name, 10.0), 4.0);
+
+    // Another working backup camera is chosen immediately while the failing one rests.
+    let two = vec![name.to_owned(), "working-backup".to_owned()];
+    assert_eq!(h.pick_backup(&two, 10.0), Some("working-backup"));
+
+    // Success clears backoff immediately.
+    h.record_backup_success(name);
+    assert!(!h.is_resting(name, 10.0));
+    assert_eq!(h.remaining_rest_secs(name, 10.0), 0.0);
+
+    // Wrong password rests long enough to avoid locking the network camera account.
+    let wait = h.record_backup_failure(name, 20.0, AUTH_REQUIRED_MSG);
+    assert_eq!(wait, AUTH_REST_SECS);
+    assert!(h.is_resting(name, 50.0));
+
+    // Manual reset (e.g. password edited or retry pressed) clears rest immediately.
+    h.reset_backoff(name);
+    assert!(!h.is_resting(name, 50.0));
+
+    // Handover line is announced once per outage even if the backup flaps.
+    let first = h.announce_handover_once(name);
+    assert!(first.is_some());
+    assert_eq!(h.announce_handover_once(name), None);
+    h.clear_outage();
+    assert!(h.announce_handover_once(name).is_some());
+}

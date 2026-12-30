@@ -514,15 +514,42 @@ pub fn parse_player_private_path(path: &str) -> Option<u8> {
 }
 
 /// Filters private inbox data for `/api/state` and SSE snapshots: `Guest` / `Game` / `Show`
-/// ALWAYS receive `Value::Null`.
+/// ALWAYS receive `Value::Null`. Under *Keep personal on phone*, unpaired links never receive
+/// personal message text or codes (D12).
 #[must_use]
 pub fn wire_private_inbox(
     notes: Option<&[PrivateInboxNote]>,
     keep_personal: bool,
     role: RemoteRole,
 ) -> Value {
+    wire_private_inbox_for_caller(notes, keep_personal, role, false)
+}
+
+/// Filters private inbox data using the D12 rule: when `keep_personal` is on, only a paired
+/// `Full` or `Room` phone receives whole notes (including codes).
+#[must_use]
+pub fn wire_private_inbox_for_caller(
+    notes: Option<&[PrivateInboxNote]>,
+    keep_personal: bool,
+    role: RemoteRole,
+    is_paired: bool,
+) -> Value {
     if !role.runs_the_room() {
         return Value::Null;
+    }
+    let proof = if is_paired {
+        lumap_core::friends_guard::PhoneProof::PairedPhone
+    } else {
+        lumap_core::friends_guard::PhoneProof::OneTapLink
+    };
+    let caller = lumap_core::friends_guard::CallerContext::phone(role.phone_link_role(), proof);
+    if !lumap_core::friends_guard::may_receive_personal_messages(&caller, keep_personal) {
+        return json!({
+            "keep_personal": keep_personal,
+            "redacted": true,
+            "notice": lumap_core::friends_guard::PERSONAL_REDACTED_MSG,
+            "notes": [],
+        });
     }
     json!({
         "keep_personal": keep_personal,
@@ -548,13 +575,35 @@ pub fn player_private_sse_event(
 }
 
 /// Builds a scoped `private_inbox` SSE event payload ONLY for `Full` / `Room` phones.
+/// Fails closed (returns `None`) for unpaired links when `keep_personal` is on (D12).
 #[must_use]
 pub fn owner_private_sse_event(
     notes: &[PrivateInboxNote],
     keep_personal: bool,
     role: RemoteRole,
 ) -> Option<(&'static str, String)> {
+    owner_private_sse_event_for_caller(notes, keep_personal, role, false)
+}
+
+/// Builds a scoped `private_inbox` SSE event payload under D12: when `keep_personal` is on,
+/// only paired `Full` / `Room` phones receive the payload.
+#[must_use]
+pub fn owner_private_sse_event_for_caller(
+    notes: &[PrivateInboxNote],
+    keep_personal: bool,
+    role: RemoteRole,
+    is_paired: bool,
+) -> Option<(&'static str, String)> {
     if authorize_private_inbox(role).is_err() {
+        return None;
+    }
+    let proof = if is_paired {
+        lumap_core::friends_guard::PhoneProof::PairedPhone
+    } else {
+        lumap_core::friends_guard::PhoneProof::OneTapLink
+    };
+    let caller = lumap_core::friends_guard::CallerContext::phone(role.phone_link_role(), proof);
+    if !lumap_core::friends_guard::may_receive_personal_messages(&caller, keep_personal) {
         return None;
     }
     Some((
@@ -806,13 +855,21 @@ mod tests {
             wire_private_inbox(Some(&notes), true, RemoteRole::Show),
             Value::Null
         );
+        let unpaired_full = wire_private_inbox(Some(&notes), true, RemoteRole::Full);
+        assert_eq!(unpaired_full["redacted"], true);
+        assert_eq!(unpaired_full["notes"], json!([]));
+        assert!(!unpaired_full.to_string().contains("9941"));
         assert!(
-            wire_private_inbox(Some(&notes), true, RemoteRole::Full)["notes"]
+            wire_private_inbox_for_caller(Some(&notes), true, RemoteRole::Full, true)["notes"]
                 .as_array()
-                .is_some()
+                .is_some_and(|a| a.len() == 1)
         );
         assert!(owner_private_sse_event(&notes, true, RemoteRole::Guest).is_none());
-        assert!(owner_private_sse_event(&notes, true, RemoteRole::Room).is_some());
+        assert!(owner_private_sse_event(&notes, true, RemoteRole::Room).is_none());
+        assert!(
+            owner_private_sse_event_for_caller(&notes, true, RemoteRole::Room, true)
+                .is_some_and(|(_, payload)| payload.contains("9941"))
+        );
 
         let hands = vec![
             PrivateHand {

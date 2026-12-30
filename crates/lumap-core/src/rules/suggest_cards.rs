@@ -15,6 +15,7 @@ pub(super) fn all_cards(caps: &RoomCapabilities, targets: &RuleTargets) -> Vec<S
     let mut cards = vec![
         sun_scene_card(caps),
         night_schedule_card(caps),
+        night_standup_card(caps, targets),
         notify_wall_card(caps, targets),
         hide_surface_card(caps, targets),
         welcome_back_card(caps),
@@ -194,6 +195,42 @@ fn night_schedule_card(caps: &RoomCapabilities) -> SuggestionCard {
             end_choice("Keep it until I change it", RuleEnd::Never),
         ],
         missing: Vec::new(),
+    }
+}
+
+fn night_standup_card(caps: &RoomCapabilities, targets: &RuleTargets) -> SuggestionCard {
+    let mut options = vec![trig_opt(
+        "",
+        RuleTrigger::Presence {
+            state: "greeting".into(),
+        },
+        15.0,
+    )];
+    for zone in &targets.zones {
+        options.push(trig_opt(
+            &format!(" in {zone}"),
+            RuleTrigger::CameraZone { zone: zone.clone() },
+            15.0,
+        ));
+    }
+    SuggestionCard {
+        id: crate::bedside_dock::NIGHT_STANDUP_PRESET_ID.into(),
+        segments: vec![
+            "When someone gets up at night".into(),
+            ", light the way softly".into(),
+        ],
+        blanks: vec![BlankSpec {
+            accessible_label: "Camera zone".into(),
+            options,
+        }],
+        base_trigger: None,
+        base_actions: Some(
+            crate::bedside_dock::night_standup_path_light_preset(None)
+                .rule
+                .actions,
+        ),
+        end_choices: Vec::new(),
+        missing: caps.missing_for(&[PresetNeed::Camera]),
     }
 }
 

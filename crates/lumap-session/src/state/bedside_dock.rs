@@ -78,6 +78,9 @@ pub struct DockSnapshot {
     pub sunrise_wake_time: String,
     /// Sunrise Wake decimal hour (`0.0..24.0`).
     pub sunrise_wake_hour: f64,
+    /// True when a visible Last Light piece is on a wall and can run morning Sunrise Wake.
+    #[serde(default)]
+    pub sunrise_wake_available: bool,
 }
 
 impl Editor {
@@ -239,6 +242,7 @@ impl Editor {
             sunrise_wake_enabled: wake_enabled,
             sunrise_wake_time: wake_time,
             sunrise_wake_hour: wake_hour,
+            sunrise_wake_available: self.last_light_on_the_wall(),
         }
     }
 }
@@ -271,6 +275,34 @@ mod tests {
 
         let (rule_id, note) = e.add_night_standup_path_light_preset(Some("bedside"));
         assert!(!rule_id.is_empty());
-        assert!(note.contains("IR-capable"));
+        assert_eq!(note, NIGHT_STANDUP_HONEST_NOTE);
+        assert!(note.contains("infrared camera"));
+    }
+
+    #[test]
+    fn dock_snapshot_reports_last_light_availability_without_adding_it() {
+        let mut e = Editor::new(demo_project(), None);
+        let sources_before = e.project.sources.len();
+        assert!(!e.dock_snapshot(10.0).sunrise_wake_available);
+
+        // Setting a wake time without Last Light never adds the piece by itself.
+        assert!(e.set_dock_sunrise_wake(true, 6, 45));
+        assert_eq!(e.project.sources.len(), sources_before);
+        let missing = e.dock_snapshot(10.0);
+        assert!(missing.sunrise_wake_enabled);
+        assert!(!missing.sunrise_wake_available);
+
+        // Marking a visible surface's source as Last Light makes Sunrise Wake available.
+        let src_id = e.project.sources[0].id.clone();
+        lumap_sources::last_light_src::mark_last_light_source(&mut e.project, &src_id);
+        assert!(e.dock_snapshot(10.0).sunrise_wake_available);
+
+        // Hiding its surface(s) makes it unavailable again.
+        e.edit(|p| {
+            for s in p.surfaces.iter_mut().filter(|s| s.source == src_id) {
+                s.visible = false;
+            }
+        });
+        assert!(!e.dock_snapshot(10.0).sunrise_wake_available);
     }
 }

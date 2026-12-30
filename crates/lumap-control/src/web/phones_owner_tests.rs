@@ -96,7 +96,7 @@ fn only_the_owner_may_manage_known_phones_over_the_real_socket() {
     assert!(!store.is_revoked(&guest_phone.id));
 
     // The owner's link does each of them.
-    let owner = bearer(server.token());
+    let owner = bearer(&server.token());
     let (status, _, list) = http(addr, "GET", "/api/phones", &owner, "");
     assert_eq!(status, 200, "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();
@@ -145,7 +145,7 @@ fn the_live_resolver_reads_every_place_a_token_can_ride() {
     let guest = auth.token_for(RemoteRole::Guest);
     let now = unix_secs();
     let resolve = |name: &str, value: &str, url: &str| {
-        batch7_routes::resolve_caller(
+        caller::resolve_caller(
             &auth,
             &store,
             &[(name.to_string(), value.to_string())],

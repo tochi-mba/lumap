@@ -119,6 +119,12 @@ fn blend_light(mode: BlendMode, dst: [f64; 3], src_premul: [f64; 3], alpha: f64)
 
 const MIPMAP_MIN_SIDE: u32 = 1920;
 
+struct TriTex {
+    t: [[f64; 3]; 3],
+    d_dx: [f64; 2],
+    d_dy: [f64; 2],
+}
+
 struct MipPyramid {
     levels: Vec<(u32, u32, Vec<[f64; 4]>)>,
 }
@@ -197,16 +203,48 @@ impl MipPyramid {
         let b = self.bilinear(lo as usize + 1, u, v);
         std::array::from_fn(|k| a[k] * (1.0 - t) + b[k] * t)
     }
+
+    fn sample_tri(
+        &self,
+        draw: &SurfaceDraw,
+        tex: &TriTex,
+        interp: [f64; 3],
+        src_uv: (f64, f64),
+        read_uv: (f64, f64),
+    ) -> [f64; 4] {
+        let (tex_w, tex_h) = (f64::from(self.levels[0].0), f64::from(self.levels[0].1));
+        let [uq, vq, q] = interp;
+        let [t0, t1, t2] = tex.t;
+        let step = |[dw0, dw1]: [f64; 2]| {
+            let dw2 = -dw0 - dw1;
+            let q1 = q + dw0 * t0[2] + dw1 * t1[2] + dw2 * t2[2];
+            if q1.abs() < 1e-12 {
+                return src_uv;
+            }
+            let u1 = (uq + dw0 * t0[0] + dw1 * t1[0] + dw2 * t2[0]) / q1;
+            let v1 = (vq + dw0 * t0[1] + dw1 * t1[1] + dw2 * t2[1]) / q1;
+            source_at(draw, u1, v1)
+        };
+        let (su_x, sv_x) = step(tex.d_dx);
+        let (su_y, sv_y) = step(tex.d_dy);
+        let dx = ((su_x - src_uv.0) * tex_w).hypot((sv_x - src_uv.1) * tex_h);
+        let dy = ((su_y - src_uv.0) * tex_w).hypot((sv_y - src_uv.1) * tex_h);
+        let rho = dx.max(dy);
+        let lod = if rho > 1.0 { rho.log2() } else { 0.0 };
+        self.sample(read_uv.0, read_uv.1, lod)
+    }
 }
 
 fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
+    // Shader-backed looks are drawn by the processor here so the oracle covers them at full size.
+    let drawn_look = draw.look.map(|look| look.by_processor());
+    let src_frame = drawn_look.as_ref().unwrap_or(&draw.frame);
     // A picture over the texture limit is drawn as the GPU holds it: halved until it fits.
-    let fitted = fit_source(&draw.frame, MAX_SOURCE_SIDE);
-    let frame = fitted.as_ref().unwrap_or(&draw.frame);
+    let fitted = fit_source(src_frame, MAX_SOURCE_SIDE);
+    let frame = fitted.as_ref().unwrap_or(src_frame);
     let pyramid =
         (frame.width.max(frame.height) > MIPMAP_MIN_SIDE).then(|| MipPyramid::from_frame(frame));
-    let (tex_w, tex_h) = (f64::from(frame.width), f64::from(frame.height));
     let to_px = |p: Vec2| Vec2::new(p.x * f64::from(w), p.y * f64::from(h));
     for tri in m.indices.chunks_exact(3) {
         let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
@@ -220,8 +258,11 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
         if area.abs() < 1e-12 {
             continue;
         }
-        let (dw0_dx, dw1_dx) = ((p1.y - p2.y) / area, (p2.y - p0.y) / area);
-        let (dw0_dy, dw1_dy) = ((p2.x - p1.x) / area, (p0.x - p2.x) / area);
+        let tri_tex = TriTex {
+            t: [t0, t1, t2],
+            d_dx: [(p1.y - p2.y) / area, (p2.y - p0.y) / area],
+            d_dy: [(p2.x - p1.x) / area, (p0.x - p2.x) / area],
+        };
         let min_x = p0.x.min(p1.x).min(p2.x).floor().max(0.0) as u32;
         let max_x = (p0.x.max(p1.x).max(p2.x).ceil() as i64).clamp(0, i64::from(w)) as u32;
         let min_y = p0.y.min(p1.y).min(p2.y).floor().max(0.0) as u32;
@@ -229,9 +270,11 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
         for py in min_y..max_y {
             for px in min_x..max_x {
                 let p = Vec2::new(f64::from(px) + 0.5, f64::from(py) + 0.5);
+                // Evaluate all three edges directly from their endpoints rather than
+                // `1.0 - w0 - w1`, so a shared edge agrees symmetrically on both triangles.
                 let w0 = (p1 - p).cross(p2 - p) / area;
                 let w1 = (p2 - p).cross(p0 - p) / area;
-                let w2 = 1.0 - w0 - w1;
+                let w2 = (p0 - p).cross(p1 - p) / area;
                 if !covers(w0, p1, p2, area)
                     || !covers(w1, p2, p0, area)
                     || !covers(w2, p0, p1, area)
@@ -256,25 +299,7 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear
                     None => (1.0, (su, sv)),
                 };
                 let src = match &pyramid {
-                    Some(pyr) => {
-                        let step = |dw0: f64, dw1: f64| {
-                            let dw2 = -dw0 - dw1;
-                            let q1 = q + dw0 * t0[2] + dw1 * t1[2] + dw2 * t2[2];
-                            if q1.abs() < 1e-12 {
-                                return (su, sv);
-                            }
-                            let u1 = (uq + dw0 * t0[0] + dw1 * t1[0] + dw2 * t2[0]) / q1;
-                            let v1 = (vq + dw0 * t0[1] + dw1 * t1[1] + dw2 * t2[1]) / q1;
-                            source_at(draw, u1, v1)
-                        };
-                        let (su_x, sv_x) = step(dw0_dx, dw1_dx);
-                        let (su_y, sv_y) = step(dw0_dy, dw1_dy);
-                        let dx = ((su_x - su) * tex_w).hypot((sv_x - sv) * tex_h);
-                        let dy = ((su_y - su) * tex_w).hypot((sv_y - sv) * tex_h);
-                        let rho = dx.max(dy);
-                        let lod = if rho > 1.0 { rho.log2() } else { 0.0 };
-                        pyr.sample(ru, rv, lod)
-                    }
+                    Some(pyr) => pyr.sample_tri(draw, &tri_tex, [uq, vq, q], (su, sv), (ru, rv)),
                     None => frame.sample_bilinear(ru, rv),
                 };
                 // The light is the picture's alone; a black bar covers as the picture's nearest
@@ -378,6 +403,7 @@ mod tests {
             id: "s".into(),
             mesh: Arc::new(quad.tessellate(1).unwrap()),
             frame: Arc::new(frame),
+            look: None,
             source_id: "f".into(),
             opacity,
             level: 1.0,
@@ -427,6 +453,30 @@ mod tests {
         assert_eq!(img.dimensions(), (16, 8));
         assert!(img.pixels().all(|p| p.0 == [0, 0, 0, 255]));
         assert_eq!(render_at(&scene_with(vec![]), 0, 0).dimensions(), (1, 1));
+    }
+
+    #[test]
+    fn true_black_photo_stays_exact_zero_at_default_color() {
+        let dark = Frame::from_fn(16, 8, |x, y| {
+            if (6..10).contains(&x) && (2..6).contains(&y) {
+                [12, 14, 18, 255]
+            } else {
+                [0, 0, 0, 255]
+            }
+        });
+        for linear in [false, true] {
+            let mut scene = scene_with(vec![draw(
+                dark.clone(),
+                Quad::full_frame(),
+                BlendMode::Normal,
+                1.0,
+            )]);
+            scene.post.color.linear_light = linear;
+            let img = render(&scene);
+            assert_eq!(img.get_pixel(0, 0).0, [0, 0, 0, 255], "linear={linear}");
+            assert_eq!(img.get_pixel(15, 7).0, [0, 0, 0, 255], "linear={linear}");
+            assert_eq!(img.get_pixel(8, 4).0, [12, 14, 18, 255], "linear={linear}");
+        }
     }
 
     #[test]
@@ -481,6 +531,45 @@ mod tests {
         // No raster dims nothing.
         scene.beam = None;
         assert!(render(&scene).pixels().all(|p| p.0 == [255, 255, 255, 255]));
+    }
+
+    #[test]
+    fn walk_area_caps_light_at_40_percent_and_joins_darker_with_beam_dimming() {
+        use crate::scene::BeamRaster;
+        let area = lumap_core::mask::WalkArea::new(
+            "path",
+            "Path to the sofa",
+            "out",
+            vec![
+                Vec2::new(0.25, 0.25),
+                Vec2::new(0.75, 0.25),
+                Vec2::new(0.75, 0.75),
+                Vec2::new(0.25, 0.75),
+            ],
+        );
+        let walk = BeamRaster::from_walk_areas(16, 8, &[&area]).unwrap();
+        assert!(walk.pass(0.5, 0.5) <= 0.40 + 1e-12);
+        assert!((walk.pass(0.05, 0.05) - 1.0).abs() < 1e-12);
+        let cam = BeamRaster::new(2, 1, vec![255, 0]).unwrap();
+        let joined = cam.join_darker(&walk);
+        assert!(joined.pass(0.25, 0.5).abs() < 1e-12, "camera dark wins");
+        assert!(joined.pass(0.65, 0.5) <= 0.40 + 1e-12, "walk cap wins");
+        assert!(
+            (joined.pass(0.95, 0.5) - 1.0).abs() < 1e-12,
+            "outside clear"
+        );
+
+        let white = draw(
+            Frame::solid(1, 1, [255, 255, 255, 255]),
+            Quad::full_frame(),
+            BlendMode::Normal,
+            1.0,
+        );
+        let mut scene = scene_with(vec![white]);
+        scene.beam = Some(Arc::new(walk));
+        let img = render(&scene);
+        assert!(img.get_pixel(8, 4).0[0] <= 102);
+        assert_eq!(img.get_pixel(1, 1).0[0], 255);
     }
 
     #[test]
@@ -766,6 +855,48 @@ mod tests {
                 crate::compare::Thresholds::GPU.accepts(&diff),
                 "GPU/software mipmap mismatch: {diff:?}"
             );
+        }
+    }
+
+    #[test]
+    fn shared_edge_additive_white_surfaces_have_no_gap_or_double_light() {
+        let half_white = Frame::solid(8, 8, [128, 128, 128, 255]);
+        // Test both an exact vertical seam (x = 0.5) and a tilted diagonal seam.
+        for (top_x, bot_x) in [(0.5_f64, 0.5_f64), (0.48_f64, 0.52_f64)] {
+            let shared_top = Vec2::new(top_x, 0.0);
+            let shared_bot = Vec2::new(bot_x, 1.0);
+            let left = Quad {
+                corners: [
+                    Vec2::new(0.0, 0.0),
+                    shared_top,
+                    shared_bot,
+                    Vec2::new(0.0, 1.0),
+                ],
+            };
+            let right = Quad {
+                corners: [
+                    shared_top,
+                    Vec2::new(1.0, 0.0),
+                    Vec2::new(1.0, 1.0),
+                    shared_bot,
+                ],
+            };
+            let mut scene = scene_with(vec![
+                draw(half_white.clone(), left, BlendMode::Add, 1.0),
+                draw(half_white.clone(), right, BlendMode::Add, 1.0),
+            ]);
+            scene.width = 64;
+            scene.height = 64;
+            let img = render(&scene);
+            for y in 1..63u32 {
+                for x in 1..63u32 {
+                    let px = img.get_pixel(x, y).0;
+                    assert_eq!(
+                        px[0], 128,
+                        "seam ({top_x}, {bot_x}) gap or double-light at ({x}, {y}): {px:?}"
+                    );
+                }
+            }
         }
     }
 }

@@ -135,7 +135,7 @@ fn the_record_key_starts_at_once_and_stops_a_live_show_only_when_pressed_twice()
     h.key_press(Key::R);
     settle(&mut h);
     assert_eq!(h.state().panels.record.phase, Phase::Recording);
-    assert_eq!(h.state().editor.status, "press R again to stop recording");
+    assert_eq!(h.state().editor.status, "Recording. Press R again to stop.");
     // Leaving the show does not end a recording someone started by hand.
     h.state_mut().editor.exit_show_mode();
     settle(&mut h);
@@ -522,6 +522,7 @@ fn two_cameras(
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     let mut app = app(editor);
     let rig = Arc::new(FakeRig::new(vec![
@@ -645,6 +646,7 @@ fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     // Its address came with the show, and this computer has said nothing of it.
     let computer = dir.path().join("computer");

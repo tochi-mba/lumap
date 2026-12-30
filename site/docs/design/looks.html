@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html" aria-current="page">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -199,6 +217,7 @@
           <li class="level-2"><a href="#looks-and-music">Looks and music</a></li>
           <li class="level-2"><a href="#no-look-flashes-too-fast">No look flashes too fast</a></li>
           <li class="level-2"><a href="#what-the-wall-gets">What the wall gets</a></li>
+          <li class="level-2"><a href="#looks-for-christmas">Looks for Christmas</a></li>
           <li class="level-2"><a href="#scenes-and-illusions">Scenes and illusions</a></li>
           <li class="level-2"><a href="#edges-walls-nature-and-the-rest">Edges, walls, nature and the rest</a></li>
         </ul>
@@ -218,7 +237,7 @@ lists every one.</p>
 <li>Open the <strong>Library</strong> and press <em>Looks</em> above the tiles. In the <em>All</em> view the library opens on
 the best twelve, a few of every sort, and <em>Show every look</em> unfolds the rest.</li>
 <li>Hold the pointer over a tile to read where the look works best.</li>
-<li>Click the tile.</li>
+<li>Click the tile. A tile that is already on the selected surface shows <em>On - click to take off</em> when you hover over it. You can also drag a tile onto empty space on the canvas (<em>Drop to make a surface here</em>) to create a surface and place the look in one undo step.</li>
 </ol>
 <p><strong>You should see:</strong> the look on the surface, on the canvas and on the wall. One undo takes it off again.</p>
 <p><strong>If it goes wrong:</strong></p>
@@ -239,7 +258,7 @@ where it works; <code>lumap new FILE --look NAME</code> writes the demo with tha
 <h2 id="make-it-yours">Make it yours <a class="heading-link" href="#make-it-yours" aria-label="Link to: Make it yours"><span aria-hidden="true">#</span></a></h2>
 <p>A look becomes a <a class="term" data-term="generator" href="media.html">generator</a> source in the show, so its tint and speed change in the <a class="term" data-term="inspector" href="../get-started/window.html#design">inspector</a> like
 any source. <em>+ Add</em> &gt; <em>Generator</em> adds a new one of its own by category, under the same names and
-with the look's own colour and speed: 70 patterns in 9 groups.</p>
+with the look's own colour and speed: 80 patterns in 9 groups.</p>
 <p>These settings are in the inspector's <em>Content</em> tab:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Make it yours"><table class="api-table">
 <thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
@@ -263,7 +282,7 @@ offers words that work; press one to search for it. The assistant understands th
 <h2 id="looks-and-music">Looks and music <a class="heading-link" href="#looks-and-music" aria-label="Link to: Looks and music"><span aria-hidden="true">#</span></a></h2>
 <p>These looks move with the music from the start, and keep the song's beat where they have one:
 <em><a class="term" data-term="edge-chase" href="#edges-walls-nature-and-the-rest">Edge chase</a></em>, <em><a class="term" data-term="neon-outline" href="#edges-walls-nature-and-the-rest">Neon outline</a></em>, <em>Scanner</em>, <em>Tetris</em>, <em><a class="term" data-term="wire-cube" href="#edges-walls-nature-and-the-rest">Wire cube</a></em>, <em>Bauhaus grid</em>, <em>CRT phosphor</em>,
-<em>Kaleido</em>, <em>Disco floor</em>, <em>Laser lissajous</em>, <em>Plasma</em> and <em>Somebody's in there</em>. With no music
+<em>Kaleido</em>, <em>Disco floor</em>, <em>Laser lissajous</em>, <em>Flame organ</em>, <em>Plasma</em> and <em>Somebody's in there</em>. With no music
 playing they run at their own speed. Untick <em>Move with the music</em> and the look takes no notice of it. A
 show saved before this keeps what it had.</p>
 <p>Every other look can move with the music too. Most dim a little between beats and come back to full on
@@ -285,7 +304,7 @@ flashes 2.5 times a second at speed 1.</p>
 <tr><td>Strobe</td><td>1.2</td></tr>
 <tr><td><a class="term" data-term="disco-floor" href="#edges-walls-nature-and-the-rest">Disco floor</a></td><td>1.5</td></tr>
 <tr><td><a class="term" data-term="barber-pole" href="#scenes-and-illusions">Barber pole</a></td><td>2.7</td></tr>
-<tr><td>Campfire</td><td>3</td></tr>
+<tr><td>Campfire, <a class="term" data-term="christmas-fireside" href="#looks-for-christmas">Christmas fireside</a></td><td>3</td></tr>
 <tr><td><a class="term" data-term="infinite-shaft" href="#scenes-and-illusions">Infinite shaft</a></td><td>3.7</td></tr>
 <tr><td><a class="term" data-term="waterfall-drift" href="#scenes-and-illusions">Waterfall drift</a></td><td>4.9</td></tr>
 <tr><td>Scanner</td><td>5</td></tr>
@@ -293,11 +312,36 @@ flashes 2.5 times a second at speed 1.</p>
 </tbody></table></div>
 <p>Every other pattern is held only at a speed of 7.5 or more, past the end of the slider.</p>
 <p>A look that moves with the music answers at most three beats a second. In a faster song it takes every other beat.
-The light of some looks also follows how loud the music is, and that is not held yet: music with many short, loud
-hits and little between them can move it faster.</p>
+Its light follows the eased bass rather than sudden loudness spikes, so short loud hits with little between them
+do not flash it faster.</p>
 <h2 id="what-the-wall-gets">What the wall gets <a class="heading-link" href="#what-the-wall-gets" aria-label="Link to: What the wall gets"><span aria-hidden="true">#</span></a></h2>
 <p>What a look does not light is true black, so the projector throws nothing there. A look is drawn at the
-shape of the surface that shows it. A scene painted from a tall photograph keeps the photograph's shape.</p>
+shape of the surface that shows it. A scene painted from a tall photograph keeps the photograph's shape
+so nothing is stretched: when the surface is within 1.35 of the scene's shape it <a class="term" data-term="crop" href="surfaces.html">crops</a> evenly, and on a
+wider or taller surface it shows the picture whole with soft, dimmed mirrored sides fading to black at
+the border. Atmospheric looks share a quarter-size bright-pass glow pass that adds light only near bright
+parts and leaves pure black areas dark. On the processor, looks stay at their 256-pixel base size until
+release timing shows a larger size fits inside an 8 ms frame; higher-resolution rendering belongs on the
+<a class="term" data-term="gpu" href="../reference/requirements.html#graphics">graphics card</a>.</p>
+<h2 id="looks-for-christmas">Looks for Christmas <a class="heading-link" href="#looks-for-christmas" aria-label="Link to: Looks for Christmas"><span aria-hidden="true">#</span></a></h2>
+<p>The Christmas collection has three scenes. Each takes the shape of the surface you
+put it on, ends in black at its edge so that the light shows no box, and moves with the music. In
+silence it stays alive and calm enough for a whole evening.</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Looks for Christmas"><table class="api-table">
+<thead><tr><th scope="col">Look</th><th scope="col">What it shows</th><th scope="col">Its own setting</th></tr></thead>
+<tbody>
+<tr><td>Winter window</td><td>The surface is a window with a snowy wood and a lit cottage behind it. Frost creeps in from the corners of its panes, snow settles on its bars and its sill, and candles inside warm the snow near them</td><td><em>How much snow, in %</em></td></tr>
+<tr><td>Christmas tree</td><td>A fir with a star, baubles and gifts, whose lights light its needles and chase each other in four patterns. A door gets one, a wide wall three, a shelf a row</td><td><em>How coloured the lights are, in %</em>: <code>0</code> is warm white</td></tr>
+<tr><td>Christmas fireside</td><td>Logs burning in a stone hearth under a garland, their light moving on the stones. A tall surface has candles and a wreath over the mantel</td><td><em>How big the fire is, in %</em></td></tr>
+</tbody></table></div>
+<p>Each does one thing worth waiting for: a sleigh crosses the moon, the lights run up the tree and
+its star bursts, the logs settle in a rush of sparks. It comes by itself every two to three
+minutes. To have it now, press <strong>Big moment now</strong> in the look's settings, or press <kbd>E</kbd>. The phone,
+a controller, a rule and a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> can ask too, as for <a href="room-effects.html#big-moment-now">a room effect</a>.
+A look takes about 8 seconds for it and starts no second one before it is over.</p>
+<p><strong>To place one.</strong> On a real door or window, drag the surface's corners to its edges, so that the
+drawn sill lies on the real one. The Winter window's sill and the fireside's hearth stone are at the
+bottom of the picture.</p>
 <h2 id="scenes-and-illusions">Scenes and illusions <a class="heading-link" href="#scenes-and-illusions" aria-label="Link to: Scenes and illusions"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Built-in scenes and optical illusions.</strong> Design's <strong><a class="term" data-term="library" href="library.html">Library</a></strong> includes <em>Scenes</em>
 (<em>Astrolabe vault</em>, <em>Kyoto rain window</em>, <em>Cathedral corridor</em>, <em>Kintsugi moon</em>, <em>Cove molding</em>,
@@ -307,7 +351,16 @@ shape of the surface that shows it. A scene painted from a tall photograph keeps
 <em>Paper-cut forest</em>, <em>Ukiyo-e torii storm</em>, <em>Cathedral stained glass</em>,
 <em>Lantern attic village</em>) and <em>Illusions</em> (<em>Cafe wall</em>, <em>Barber pole</em>,
 <em>Infinite shaft</em>, <em>Spinning column</em>, <em>Stepping feet</em>, <em>Lilac chaser</em>, <em>Waterfall drift</em>),
-bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>.</p>
+bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em><a class="term" data-term="widget" href="widgets.html">Widgets</a></em>.
+Each Odyssey scene <a class="term" data-term="crop" href="surfaces.html">crops</a> inside its artwork bounds (no double black border), adds gentle
+depth-weighted parallax (up to 1.5%), animates a living subject, and stages one calm recurring
+event every 20 to 40 seconds.</p>
+<p>Some scenes are tall pictures, made for a door or a panel. lumap does not stretch them by itself. On
+a surface close to its own shape, a tall scene fills the surface and loses a little at two edges. On
+a wide wall you see all of it in the middle, with its own soft reflection on each side, fading to
+black. If you press a choice under <a class="term" data-term="picture-shape" href="surfaces.html#picture-shape">Picture shape</a>, you get that instead:
+<em>Fill</em> cuts the scene to cover the surface, <em>Whole picture</em> always shows all of it, and <em>Stretch</em>
+pulls it to the surface's shape. Press <em>Automatic</em> to let the scene fit itself again.</p>
 <h2 id="edges-walls-nature-and-the-rest">Edges, walls, nature and the rest <a class="heading-link" href="#edges-walls-nature-and-the-rest" aria-label="Link to: Edges, walls, nature and the rest"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Edges, walls, nature and the rest"><table class="api-table">
 <thead><tr><th scope="col">Look</th><th scope="col">What it shows</th><th scope="col">Good on</th></tr></thead>
@@ -318,6 +371,7 @@ bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em
 <tr><td><a class="term" data-term="somebodys-in-there" href="somebodys-in-there.html">Somebody's in there</a></td><td>Light leaking out all round a closed door, feet going past under it, and a party with music; it adds a surface behind the door (<a href="somebodys-in-there.html">Light round a closed door</a>)</td><td>A door, a cupboard</td></tr>
 <tr><td>Breathing bricks</td><td>A brick wall that moves in waves</td><td>A brick wall, with the courses lined up</td></tr>
 <tr><td>Night windows</td><td>Windows that light up and go dark</td><td>A building at night</td></tr>
+<tr><td>The sleeping door</td><td>A warm wood door with two closed eyes that breathes slowly and wakes up to music; <em>How lightly it sleeps</em> sets how easily bass opens its eyes</td><td>A door, a shelf back, a panel</td></tr>
 <tr><td>Tetris</td><td>Blocks that fall and stack up; <em>Start again</em> runs it from its first blocks</td><td>A wall</td></tr>
 <tr><td>Wire cube</td><td>A turning cube of lines</td><td>A flat, square surface</td></tr>
 <tr><td>Topo contours</td><td>The height lines of a map, slowly moving</td><td>A wall, a floor</td></tr>
@@ -326,9 +380,10 @@ bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em
 <tr><td><a class="term" data-term="window-light" href="library.html#light-and-set-up">Window light</a></td><td>Sun through a window that is not there, leaf shadows stirring in it, slanted and coloured for the hour; street light and a passing car at night</td><td>A plain wall with no window</td></tr>
 <tr><td>CRT phosphor</td><td>An old green screen with lines</td><td>A box, a frame</td></tr>
 <tr><td>Kinetic moire</td><td>Two sets of fine rings that slide past each other</td><td>A flat surface in sharp focus</td></tr>
-<tr><td>Rain on glass</td><td>Faint blue rings that spread on the dark, like rain on still water</td><td>A wall, a floor</td></tr>
-<tr><td>Campfire</td><td>Flames that rise</td><td>A wall, a column</td></tr>
-<tr><td>Northern lights</td><td>Slow curtains of light</td><td>A ceiling, a dome</td></tr>
+<tr><td>Under the wallpaper</td><td>Dim sage-and-cream stripes with a shaded lump running beneath them</td><td>A door, a panel, a wardrobe side</td></tr>
+<tr><td>Rain on glass</td><td>Raindrops that slide down the glass with wet trails over faint spreading rings</td><td>A wall, a floor</td></tr>
+<tr><td>Campfire</td><td>Separate tongues of flame with rising sparks over glowing coals</td><td>A wall, a column</td></tr>
+<tr><td>Northern lights</td><td>Shimmering vertical rays in a curtain that never clips</td><td>A ceiling, a dome</td></tr>
 <tr><td>Starfield</td><td>Stars that twinkle and drift; <em>How many stars</em> fills or empties the sky</td><td>Any dark surface</td></tr>
 <tr><td>Hearth embers</td><td>Glowing coals and sparks</td><td>A fireplace, a low wall</td></tr>
 <tr><td>Solar nebula</td><td>A cloud of gas round a bright star</td><td>A ceiling, a round surface</td></tr>
@@ -337,10 +392,13 @@ bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em
 <tr><td>Kaleido</td><td>A turning kaleidoscope</td><td>A round surface, centred on it</td></tr>
 <tr><td>Laser lissajous</td><td>Laser ribbons over a fan of rays</td><td>A party wall, with the music</td></tr>
 <tr><td>Anniversary</td><td>Soft hearts that drift up</td><td>A first dance</td></tr>
-<tr><td>Candlelight</td><td>One candle flame in a soft glow</td><td>A dinner table, an alcove</td></tr>
-<tr><td>Cherry blossoms</td><td>Petals that fall</td><td>A garden party</td></tr>
+<tr><td>Candlelight</td><td>One flickering candle flame with a dark wick and glowing wax below</td><td>A dinner table, an alcove</td></tr>
+<tr><td>Cherry blossoms</td><td>Larger petals falling from a blossoming branch</td><td>A garden party</td></tr>
 <tr><td>Sky lanterns</td><td>Lanterns that rise</td><td>An autumn evening</td></tr>
 <tr><td>Frost crystal</td><td>A crystal that grows and melts</td><td>A window, a round surface</td></tr>
+<tr><td><a class="term" data-term="winter-window" href="#looks-for-christmas">Winter window</a></td><td>A window onto a moonlit, snowy wood (<a href="#looks-for-christmas">Looks for Christmas</a>)</td><td>A door, a window, a shelf</td></tr>
+<tr><td><a class="term" data-term="christmas-tree" href="#looks-for-christmas">Christmas tree</a></td><td>A dressed fir whose lights chase each other</td><td>A door, a wall, a shelf</td></tr>
+<tr><td><a class="term" data-term="christmas-fireside" href="#looks-for-christmas">Christmas fireside</a></td><td>A log fire in a stone hearth</td><td>A wall, a chimney breast, a cupboard door</td></tr>
 <tr><td>Plasma</td><td>Waves of colour that flow</td><td>Any surface</td></tr>
 <tr><td>Radar</td><td>A green sweep on black</td><td>A round surface</td></tr>
 </tbody></table></div>
@@ -355,7 +413,7 @@ bringing dozens of ready-to-use looks out of the box alongside click-or-drag <em
             <a class="prev" rel="prev" href="media.html"><span>Previous</span>Images, video and other content</a>
             <a class="next" rel="next" href="somebodys-in-there.html"><span>Next</span>Light round a closed door</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/looks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Looks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flooks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/looks.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Looks&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flooks.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

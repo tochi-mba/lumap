@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="same-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080a09">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,7 +16,7 @@
 <link rel="stylesheet" href="/remote.css">
 </head>
 <body data-tab="show">
-<div id="net-banner" class="net-banner" role="status" hidden><span id="net-text">Reconnecting...</span> <span id="net-for" aria-hidden="true"></span></div>
+<div id="net-banner" class="net-banner" role="status" hidden><span id="net-text">Reconnecting...</span> <span id="net-for" aria-hidden="true"></span><button id="net-retry" type="button" hidden>Try again</button></div>
 
 <header class="topbar">
   <div class="brand">
@@ -32,6 +33,12 @@
 
 <div id="app">
 <p id="wall-line" class="wall-line" role="status" hidden></p>
+<div id="tool-bar" class="wall-line tool-bar" role="status" data-roles="full show room" hidden>
+  <span id="tool-line"></span>
+  <button id="tool-take-off" type="button" class="tool-take-off" aria-label="Take it off">Take it off</button>
+</div>
+<p id="beam-line" class="wall-line" role="status" data-roles="full" hidden></p>
+<div id="aim-overlay-host" data-roles="full room" hidden></div>
 
 <nav class="tabs" id="tabs" role="tablist">
   <button class="tab active" data-tab="show" role="tab" aria-selected="true"><span>Show</span></button>
@@ -51,6 +58,10 @@
 
 <main>
   <section id="tab-show" class="tab-panel">
+    <div id="last-night-banner" class="notice" role="status" data-roles="full show" hidden>
+      <span id="last-night-text"></span>
+      <button id="last-night-noted" class="chip">Noted</button>
+    </div>
     <div class="card" data-terms="master|blackout">
       <h2>Master level</h2>
       <div class="row">
@@ -172,6 +183,10 @@
       <button id="ambient-friends" aria-pressed="false" hidden><span class="tap-word">Friends are here</span><small id="friends-says" class="tap-more"></small></button>
       <button id="photo-start"><span class="tap-word">Send a photo</span><small class="tap-more">You see it first</small></button>
       <a href="/dock" id="room-dock-link" class="home-link" data-roles="full room">Open the bedside screen</a>
+    </div>
+    <div class="card" id="hands-card" data-roles="full room" hidden>
+      <h2>Hands <span id="hands-state"></span></h2>
+      <div class="row"><button id="hands-toggle" class="wide" aria-pressed="true">Hands on</button></div>
     </div>
     <h2 class="more-title" id="room-more-title">More</h2>
     <details class="more-group" id="more-wall" data-roles="full room">
@@ -426,6 +441,7 @@
     <div class="card" data-terms="Game pad|Game Mode|game difficulty" data-term-from="game-title">
       <h2 id="game-title">Game pad</h2>
       <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
+      <div id="game-paused-note" class="notice" role="status" hidden></div>
       <div id="game-wifi-hint" class="notice" hidden></div>
       <div id="game-band" class="seat-band" hidden>
         <div>
@@ -463,7 +479,8 @@
         </div>
       </div>
       <div class="row">
-        <button id="game-restart" class="wide"><span>Restart game</span></button>
+        <button id="game-pause" class="wide" hidden>Pause game</button>
+        <button id="game-restart" class="wide hold"><span>Hold to restart game</span></button>
       </div>
     </div>
   </section>

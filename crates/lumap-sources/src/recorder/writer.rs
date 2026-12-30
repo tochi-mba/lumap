@@ -475,7 +475,23 @@ impl Writer {
     /// Starts a file for a recording whose first picture is `first`, in the first folder of
     /// the plan that takes one.
     fn open(&mut self, first: &Arc<Frame>, now: Instant) -> Result<Roll, String> {
-        let first = &framed(Arc::clone(first), self.plan.crop);
+        self.open_with(first, now, false)
+    }
+
+    /// Like [`Self::open`], skipping cropping when `already_cropped` is true (used when moving
+    /// an ongoing recording whose held frame was cropped for the first folder).
+    fn open_with(
+        &mut self,
+        first: &Arc<Frame>,
+        now: Instant,
+        already_cropped: bool,
+    ) -> Result<Roll, String> {
+        let first = if already_cropped {
+            Arc::clone(first)
+        } else {
+            framed(Arc::clone(first), self.plan.crop)
+        };
+        let first = &first;
         let size = fit((first.width, first.height));
         let name = files::clean_name(&self.plan.show);
         let luma = luma(first);
@@ -541,6 +557,7 @@ impl Writer {
             Ok(sink) => Ok((sink, part, done)),
             Err(e) => {
                 let _ = std::fs::remove_file(&part);
+                let _ = std::fs::remove_file(files::marker_for(&part));
                 Err(e)
             }
         }
@@ -589,7 +606,7 @@ impl Writer {
             return self.end(Some(why));
         };
         self.moved = true;
-        match self.open(&held, now) {
+        match self.open_with(&held, now, true) {
             Ok(roll) => {
                 let dir = roll
                     .part

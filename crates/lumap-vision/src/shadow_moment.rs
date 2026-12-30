@@ -40,14 +40,19 @@ pub struct ShadowMemory {
 
 impl ShadowMemory {
     /// Remembers `mask`, from the camera picture taken at `taken` seconds (when the camera
-    /// took it, not when it arrived), and forgets what is too old. A clock that went back
-    /// starts the memory again.
+    /// took it, not when it arrived), and forgets what is too old. When the clock steps back
+    /// (for example after a fresh delay estimate or a restarted stream), only pictures dated
+    /// at or after `taken` are dropped so earlier frames remain usable.
     pub fn push(&mut self, taken: f64, mask: Arc<Gray>) {
         if !taken.is_finite() {
             return;
         }
-        if self.masks.back().is_some_and(|(newest, _)| taken < *newest) {
-            self.clear();
+        while self
+            .masks
+            .back()
+            .is_some_and(|(newest, _)| *newest >= taken)
+        {
+            self.masks.pop_back();
         }
         self.masks.push_back((taken, mask));
         while self
@@ -276,5 +281,12 @@ mod tests {
         memory.push(9.0, Arc::new(shape(ARMS_OUT)));
         memory.push(0.2, Arc::new(shape(CROUCH)));
         assert_eq!(memory.at(9.0), Moment::NotYet);
+        // A small backward step (delay estimate growing) drops only newer frames.
+        let earlier = Arc::new(shape(ARMS_OUT));
+        memory.push(1.0, Arc::clone(&earlier));
+        memory.push(1.2, Arc::new(shape(CROUCH)));
+        memory.push(1.15, Arc::new(shape(ARMS_DOWN)));
+        assert_eq!(memory.at(1.0), Moment::Seen(earlier));
+        assert_eq!(memory.at(1.2), Moment::NotYet);
     }
 }

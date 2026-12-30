@@ -10,7 +10,6 @@ use super::{at, digit_strokes, glyphs, shown, units, Stroke, DAY};
 
 /// The second of the minute at `s` seconds since midnight, 0 to 59.
 fn second_of_minute(s: f64) -> u32 {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let whole = s.rem_euclid(DAY).floor() as u32;
     whole % 60
 }
@@ -259,7 +258,6 @@ mod tests {
     }
 
     fn lit(f: &Frame, (x, y): (f64, f64)) -> u8 {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let (px, py) = (
             (x * f64::from(f.width)) as u32,
             (y * f64::from(f.height)) as u32,
@@ -367,7 +365,6 @@ mod tests {
         let (mut x0, mut x1, mut y0, mut y1) = (u32::MAX, 0, u32::MAX, 0);
         for (i, p) in f.rgba.chunks(4).enumerate() {
             if p[3] > 0 {
-                #[allow(clippy::cast_possible_truncation)]
                 let (x, y) = (i as u32 % f.width, i as u32 / f.width);
                 (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
             }

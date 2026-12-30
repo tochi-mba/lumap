@@ -35,6 +35,27 @@ const PERSONAL: f32 = 0.05;
 /// How long a ripple in the air lasts, in seconds, and the most of them.
 const RIPPLE: f32 = 0.55;
 const MOST_RIPPLES: usize = 40;
+/// Minimum seconds between two trigger pulses on the same lamp (<= 2.22/s, under D7 3 Hz).
+const MIN_TRIGGER_GAP: f32 = 0.45;
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
 
 /// A thin ring running out from a strike.
 #[derive(Debug, Clone, Copy)]
@@ -66,6 +87,7 @@ pub struct Bounce {
     /// How lately each lamp was knocked, 1 dying away.
     knocked: [f32; MAX_LAMPS],
     pulled: [bool; MAX_LAMPS],
+    trigger_cooldown: [f32; MAX_LAMPS],
     strikes: u32,
     on_beat: bool,
     since_beat: f32,
@@ -109,6 +131,7 @@ impl Bounce {
             winding: None,
             knocked: [0.0; MAX_LAMPS],
             pulled: [false; MAX_LAMPS],
+            trigger_cooldown: [0.0; MAX_LAMPS],
             strikes: 0,
             on_beat: false,
             since_beat: f32::INFINITY,
@@ -151,6 +174,9 @@ impl Bounce {
         for k in &mut self.knocked {
             *k *= (-dt / 0.18).exp();
         }
+        for c in &mut self.trigger_cooldown {
+            *c = (*c - dt).max(0.0);
+        }
         self.happen(drive, dt);
         self.people(drive, dt);
         self.world.play_mut().lamps = drive.lamps;
@@ -165,7 +191,9 @@ impl Bounce {
         self.world.forget_hits();
         self.draw(out, drive);
         self.bloom.finish(out, 1.0);
+        cap_out_rgb(out);
         apply_clutter_mask(out, fields, drive.respect_clutter);
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 
     /// The beat, the triggers and the burst.
@@ -182,13 +210,14 @@ impl Bounce {
         }
         for (i, lamp) in drive.lamps.iter().enumerate() {
             let pulled = lamp.trigger > 0.6;
-            if pulled && !self.pulled[i] {
+            if pulled && !self.pulled[i] && self.trigger_cooldown[i] <= 0.0 {
                 let at = Vec2::new(f64::from(lamp.pos[0]), f64::from(lamp.pos[1]));
                 self.world
                     .shove(at, 2.2 * f64::from(h), 0.75 * f64::from(h));
                 self.ripple(lamp.pos, lamp_light(lamp.rgb), 0.75 * h, 1.0, 0.8);
                 self.wave(lamp.pos, lamp_light(lamp.rgb), 1.0, 1.4 * h);
                 self.knocked[known(lamp.number)] = 1.0;
+                self.trigger_cooldown[i] = MIN_TRIGGER_GAP;
             }
             self.pulled[i] = pulled;
         }
@@ -288,7 +317,14 @@ impl Bounce {
         let tone = colour_of(rgb, hit.tone, hit.lent);
         let hard = (hit.speed as f32 * 0.95).clamp(0.25, 1.0);
         let lit = [tone[0], tone[1], tone[2], strength * hard];
-        light_edges_near(&mut self.glow, fields, at, lit, 0.3 * h, 0.1 * h);
+        light_edges_near(
+            &mut self.glow,
+            &super::fx_kit::RoomEdges::new(fields),
+            at,
+            lit,
+            0.3 * h,
+            0.1 * h,
+        );
         self.wave(at, tone, 0.8 * hard, (0.25 + 0.4 * hard) * h);
         self.ripple(at, tone, (0.05 + 0.09 * hard) * h, 0.75 * hard, RIPPLE);
         let n = (3.0 + 7.0 * hard) as usize;
@@ -349,10 +385,14 @@ impl Bounce {
         let r = BUMPER as f32 * h * (1.0 + 0.18 * knock);
         let half = 2.5 + h * 0.008 * (0.6 + knock);
         ring(out, at, r, half, |off| {
-            light::tint(rgb, strength * hump(off), 0.25 + 0.75 * knock)
+            light::tint(rgb, strength * hump(off), 0.2 + 0.35 * knock)
         });
         ring(out, at, r * 0.55, half * 0.7, |off| {
-            light::tint(rgb, strength * (0.4 + 0.6 * knock) * hump(off), knock)
+            light::tint(
+                rgb,
+                strength * (0.4 + 0.6 * knock) * hump(off),
+                0.45 * knock,
+            )
         });
         for k in 0u8..8 {
             let a = f32::from(k) * std::f32::consts::FRAC_PI_4 + t * 1.4;
@@ -423,7 +463,7 @@ fn ball(out: &mut Rgba, b: &Ball, rgb: [f32; 3], (strength, beat): (f32, f32), t
         let body = mix(rgb, other, 0.6 * swim).map(|c| c * shell.min(1.0));
         let soft = ((1.0 - d) * r as f32).min(1.0);
         let a = strength * (0.4 + 0.6 * soft);
-        light::tint(body, a, (0.95 * heart + hot).min(1.0))
+        light::tint(body, a, (0.55 * heart + 0.25 * hot).min(0.6))
     });
 }
 

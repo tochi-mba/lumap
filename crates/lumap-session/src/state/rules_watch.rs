@@ -59,9 +59,19 @@ pub struct Watches {
 const WIFI_SAYS_BY: f64 = 60.0;
 
 impl Editor {
+    /// Plain-English notice from opening this show's room file, if any.
+    #[must_use]
+    pub fn room_note(&self) -> Option<&str> {
+        self.rules.watch.room_note.as_deref()
+    }
+
+    /// Sets or clears the room-file notice for this show.
+    pub fn set_room_note(&mut self, note: Option<String>) {
+        self.rules.watch.room_note = note;
+    }
+
     /// Current room snapshot evaluated against `IF` conditions and `run_during_show`.
     #[must_use]
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn rule_context(&self) -> RuleContext {
         let hour = self
             .rules
@@ -131,7 +141,6 @@ impl Editor {
 
     /// What follows the hour of the day: a new part of it and the sun, compared with the last
     /// time this was asked.
-    #[allow(clippy::cast_possible_truncation)]
     pub(super) fn tick_rule_day(&mut self, hour: f64, now_s: f64) {
         self.rules.watch.last_hour = Some(hour);
         let now_mod = (hour.rem_euclid(24.0) * 60.0).round() as i64 % 1440;
@@ -645,7 +654,6 @@ impl Editor {
     #[must_use]
     pub(super) fn rule_state_snapshot(&self) -> RuleStateSnapshot {
         let quiet_minutes = if self.project.ambient.presence.enabled {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let q = (self.ambient.presence_quiet_for(self.sources.time()) / 60.0)
                 .floor()
                 .clamp(0.0, f64::from(u32::MAX - 1)) as u32;

@@ -5,6 +5,8 @@
 
 use crate::image::Rgba;
 use crate::paint::light;
+use crate::room_fx::fx_kit::FadeEnvelope;
+use crate::room_fx::wonder_kit::cap_out_rgb;
 
 /// The steps of the table a dot's falloff is read from.
 const STEPS: usize = 256;
@@ -30,6 +32,7 @@ pub(super) struct Light {
     /// The most pixels a frame may write.
     pub most: usize,
     bloom: light::Bloom,
+    fade: FadeEnvelope,
 }
 
 /// How long light lingers behind what moves, in seconds.
@@ -63,13 +66,23 @@ impl Light {
             touched: 0,
             most: n * 14,
             bloom: light::Bloom::default(),
+            fade: FadeEnvelope::started(),
         }
+    }
+
+    pub(super) fn set_active(&mut self, active: bool) {
+        self.fade.set_active(active);
+    }
+
+    pub(super) fn cut_black(&mut self) {
+        self.fade.cut_black();
     }
 
     /// Starts a frame `dt` seconds after the last. What moved is still faintly there, so it
     /// draws silk behind it; what stands still is as bright as ever. `fresh` forgets it all.
     pub(super) fn begin(&mut self, dt: f32, fresh: bool) {
         self.touched = 0;
+        self.fade.step(dt, self.fade.is_active());
         let keep = if fresh { 0.0 } else { (-dt / LINGERS).exp() };
         self.gain = 1.0 - keep;
         for px in &mut self.sum {
@@ -174,7 +187,6 @@ impl Light {
 
     /// Bends the light into range, puts it in `out` and lays its glow round it.
     pub(super) fn finish(&mut self, out: &mut Rgba, strength: f32, glow: f32) {
-        let s0 = std::time::Instant::now(); // TIMING
         light::begin(out, self.w as u32, self.h as u32);
         for (px, sum) in out.data.chunks_exact_mut(4).zip(&self.sum) {
             let most = sum[0].max(sum[1]).max(sum[2]);
@@ -194,9 +206,8 @@ impl Light {
             }
             px[3] = top;
         }
-        super::tt(2, s0);
-        let s0 = std::time::Instant::now(); // TIMING
         self.bloom.finish(out, glow);
-        super::tt(3, s0); // TIMING
+        cap_out_rgb(out);
+        self.fade.apply(out);
     }
 }

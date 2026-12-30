@@ -1,6 +1,7 @@
 //! Source lifecycle, OSC polling, live parameter/warp/crop/mask edits, and color-gain measurement.
 
 use super::{Editor, Geometry, GeometryKind, Selection, SetGeometry, SetSourceKind};
+use lumap_core::lock_guard::{classify_surface_param, SurfaceEdit};
 use lumap_core::mask::Mask;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, SourceKind};
@@ -85,6 +86,25 @@ impl Editor {
         self.poll_sources_with(everything, true);
     }
 
+    fn add_ambient_pieces_at<'a>(
+        project: &'a lumap_core::project::Project,
+        shown: &mut std::collections::HashSet<&'a str>,
+        at_hour: Option<f64>,
+        sun: Option<lumap_core::sun::SunTimes>,
+    ) {
+        let pieces = project.ambient_pieces_at_with_sun(at_hour, sun);
+        for (piece, _) in pieces {
+            shown.insert(piece.source.as_str());
+            shown.extend(
+                piece
+                    .layers
+                    .iter()
+                    .filter(|l| l.visible && l.opacity > 0.0)
+                    .map(|l| l.source.as_str()),
+            );
+        }
+    }
+
     fn poll_sources_with(&mut self, everything: bool, wait: bool) {
         // Nothing fetches on a yes that was not ticked.
         if self.only_ticks_turn_on() {
@@ -109,10 +129,12 @@ impl Editor {
                 .map(|s| s.source.as_str())
                 .collect();
             if self.ambient.showing() {
-                let pieces = self
-                    .project
-                    .ambient_pieces_at_with_sun(self.ambient_drawn_hour(), sun);
-                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+                Self::add_ambient_pieces_at(
+                    &self.project,
+                    &mut shown,
+                    self.ambient_drawn_hour(),
+                    sun,
+                );
             }
             let arriving = self.ambient_arriving_sources();
             shown.extend(arriving.iter().map(String::as_str));
@@ -124,10 +146,7 @@ impl Editor {
                 shown.insert(src.as_str());
             }
             if self.preview_hour.is_some() {
-                let pieces = self
-                    .project
-                    .ambient_pieces_at_with_sun(self.preview_hour, sun);
-                shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+                Self::add_ambient_pieces_at(&self.project, &mut shown, self.preview_hour, sun);
             }
             if self.project.companion.enabled {
                 shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
@@ -184,6 +203,7 @@ impl Editor {
     /// show real frequency bands, and locked looks hold the beat once 8 beats agree.
     /// Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
+        self.tend_room_ear();
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
         self.sources.listen_outside(self.project.outside_music);
         let outside = self.sources.hear_outside_detail();
@@ -281,46 +301,86 @@ impl Editor {
         let _ = self.set_osc_port_with_bind(port, false);
     }
 
-    /// Applies pending OSC patches directly (no undo: live control is not an edit). A frame
-    /// runs at most `OSC_PER_FRAME` of them; the rest wait, in order, for the next frames
-    /// (see [`super::command_bus::CommandBus::osc_waiting`]), so a flood from a controller cannot hold a
-    /// frame up. Past `OSC_WAITING_MAX` waiting, the oldest are let go.
+    /// Applies pending OSC patches directly (no undo: live control is not an edit).
+    /// Safety and transport messages (`/show/blackout`, `/cue/go`, `/cue/<id>/go`, `/cue/back`,
+    /// `/cue/stop`, `/cue/pause`, `/cue/resume`) are drained first and never dropped. Other
+    /// messages coalesce per address (except event messages like `/notify`) and run at most
+    /// `OSC_PER_FRAME` per frame. Refused or unknown messages are counted and answered on
+    /// `/lumap/error`.
     pub fn poll_osc(&mut self) -> usize {
         let Some(osc) = &self.osc else { return 0 };
-        self.bus.osc_waiting.extend(osc.drain());
-        let extra = self.bus.osc_waiting.len().saturating_sub(OSC_WAITING_MAX);
-        if extra > 0 {
-            self.bus.osc_waiting.drain(..extra);
-            log::warn!("OSC came in faster than lumap could run it: let {extra} old messages go");
-        }
-        let take = self.bus.osc_waiting.len().min(OSC_PER_FRAME);
-        let patches: Vec<ParamPatch> = self.bus.osc_waiting.drain(..take).collect();
-        let now = self.sources.time();
-        patches
-            .into_iter()
-            .filter(|p| {
-                let addr_str = p.address.to_string();
-                self.note_osc(
-                    super::game_dev::OscDir::In,
-                    &addr_str,
-                    super::game_dev::value_text(&p.value),
-                );
-                if addr_str == "/screens/cover" {
-                    return self
-                        .handle_osc_screens_cover(&p.value, now)
-                        .unwrap_or(false);
+        let incoming = osc.drain_incoming();
+        let mut invalid = Vec::new();
+        let mut dropped = 0usize;
+        for item in incoming {
+            match item {
+                lumap_control::OscRecv::Patch(p) => {
+                    let queued = super::osc_queue::OscQueued {
+                        patch: p.patch,
+                        from: Some(p.from),
+                    };
+                    if self.bus.osc_waiting.push(queued, OSC_WAITING_MAX) {
+                        dropped += 1;
+                    }
                 }
+                lumap_control::OscRecv::Invalid { from, reason } => {
+                    invalid.push((from, reason));
+                }
+            }
+        }
+        if dropped > 0 {
+            log::warn!(
+                "OSC came in faster than lumap could run it: let {dropped} old normal messages go"
+            );
+        }
+        for (from, reason) in invalid {
+            if let Some(osc) = &self.osc {
+                osc.send_error(from, &reason);
+            }
+            self.note_osc_refused(reason);
+        }
+        let batch = self.bus.osc_waiting.drain_frame(OSC_PER_FRAME);
+        let now = self.sources.time();
+        let mut applied = 0usize;
+        for item in batch {
+            let p = item.patch;
+            let addr_str = p.address.to_string();
+            self.note_osc(
+                super::game_dev::OscDir::In,
+                &addr_str,
+                super::game_dev::value_text(&p.value),
+            );
+            let res = if addr_str == "/screens/cover" {
+                self.handle_osc_screens_cover(&p.value, now)
+            } else {
                 let cmd = lumap_core::command::Command::SetParam {
                     address: addr_str,
                     value: p.value.clone(),
                 };
-                self.dispatch(
+                let ctx = if item.from.is_some_and(|addr| addr.ip().is_loopback()) {
+                    lumap_core::recording_consent::ActorContext::local_osc()
+                } else {
+                    lumap_core::recording_consent::ActorContext::default()
+                };
+                self.dispatch_with_context(
                     lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Osc, cmd),
+                    ctx,
                     now,
                 )
-                .is_ok_and(|o| o.changed)
-            })
-            .count()
+                .map(|o| o.changed)
+            };
+            match res {
+                Ok(true) => applied += 1,
+                Ok(false) => {}
+                Err(reason) => {
+                    if let (Some(from), Some(osc)) = (item.from, &self.osc) {
+                        osc.send_error(from, &reason);
+                    }
+                    self.note_osc_refused(reason);
+                }
+            }
+        }
+        applied
     }
 
     /// Sets a parameter through the undo history, coalescing drags until [`Editor::commit`].
@@ -335,6 +395,13 @@ impl Editor {
         let Ok(addr) = ParamAddress::parse(address) else {
             return false;
         };
+        let segs = addr.segments();
+        if segs.len() >= 3 && segs[0] == "surface" && segs[2] != "locked" {
+            let edit = classify_surface_param(&segs[2..].join("/"));
+            if edit != SurfaceEdit::Reorder && self.refuse_edit_if_locked(&segs[1].clone(), edit) {
+                return false;
+            }
+        }
         // A widget's file, folder or place is set in its inspector, never as a value: the
         // project refuses the patch, so no undo step that changes nothing is left behind.
         if lumap_core::project::owner_only_address(address) {
@@ -376,6 +443,7 @@ impl Editor {
             .push_named(&mut self.project, format!("Change {address}"), command);
         self.dirty = true;
         self.invalidate_frame_scenes();
+        self.sync_live_sources();
         true
     }
 
@@ -388,7 +456,7 @@ impl Editor {
 
     /// Replaces a surface's warp through the history.
     pub fn set_warp(&mut self, surface: &str, warp: WarpKind) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_if_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.warp.clone()) else {
@@ -409,12 +477,13 @@ impl Editor {
         );
         self.dirty = true;
         self.invalidate_frame_scenes();
+        self.sync_live_sources();
         true
     }
 
     /// Replaces a surface's crop through the history (coalesces while dragging).
     pub fn set_crop(&mut self, surface: &str, crop: Crop) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_if_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.crop) else {
@@ -435,6 +504,7 @@ impl Editor {
         );
         self.dirty = true;
         self.invalidate_frame_scenes();
+        self.sync_live_sources();
         true
     }
 
@@ -500,7 +570,7 @@ impl Editor {
 
     /// Replaces a surface's masks through the history.
     pub fn set_masks(&mut self, surface: &str, masks: Vec<Mask>) -> bool {
-        if self.show_mode {
+        if self.show_mode || self.refuse_if_locked(surface) {
             return false;
         }
         let Some(before) = self.project.surface(surface).map(|s| s.masks.clone()) else {
@@ -521,6 +591,7 @@ impl Editor {
         );
         self.dirty = true;
         self.invalidate_frame_scenes();
+        self.sync_live_sources();
         true
     }
 
@@ -672,279 +743,5 @@ pub fn measure_white_balance_gain_from_scan(scan: &crate::scan::ScanData) -> Opt
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    /// Hears 241 frames at 60 a second of music played outside lumap, a beat on its meter
-    /// every half second, from `t0` on, and counts the beats the looks are told.
-    fn outside_beats(
-        e: &mut Editor,
-        reader: &lumap_sources::live_input::now_playing::FakeMedia,
-        t0: std::time::Instant,
-    ) -> usize {
-        use lumap_sources::live_input::now_playing::MediaReading;
-        let mut hits = 0;
-        let mut was = 0.0;
-        for k in 0..241u32 {
-            let peak = if k > 0 && k % 30 == 0 { 0.8 } else { 0.1 };
-            reader.set(MediaReading {
-                peak,
-                ..MediaReading::default()
-            });
-            e.hear_music(t0 + std::time::Duration::from_secs_f64(f64::from(k) / 60.0));
-            let hit = e.sources.audio_pulse().beat_hit;
-            if hit > was + 0.5 {
-                hits += 1;
-            }
-            was = hit;
-        }
-        hits
-    }
-
-    #[test]
-    fn music_from_other_apps_moves_the_looks_with_no_widget_only_while_the_switch_is_on() {
-        use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
-        use std::sync::Arc;
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        let reader = Arc::new(FakeMedia::new(MediaReading::default()));
-        let t0 = std::time::Instant::now();
-        let later = |s: u64| t0 + std::time::Duration::from_secs(s);
-        // Off (the default): a meter left open is closed, and the looks hear nothing.
-        e.sources
-            .listen_outside_with(Box::new(Direct::new(reader.clone())));
-        assert_eq!(outside_beats(&mut e, &reader, later(1)), 0);
-        assert!(!e.sources.listens_outside(), "the reader closes while off");
-        assert_eq!(e.sources.audio_pulse(), lumap_sources::AudioPulse::QUIET);
-
-        // On, with no Now Playing widget anywhere: the meter alone beats the looks.
-        // (The fake goes in first, so the switch keeps it rather than opening the system's.)
-        e.sources
-            .listen_outside_with(Box::new(Direct::new(reader.clone())));
-        assert!(e.set_outside_music(true));
-        assert!(!e.set_outside_music(true), "already on");
-        let hits = outside_beats(&mut e, &reader, later(10));
-        // A beat every half second for four seconds (and perhaps one as the music starts).
-        assert!((7..=9).contains(&hits), "a beat every half second: {hits}");
-        assert!(e.sources.listens_outside());
-
-        // Off again: the reader closes on the next frame.
-        assert!(e.set_outside_music(false));
-        e.hear_music(later(20));
-        assert!(!e.sources.listens_outside());
-        assert!(e.undo(), "the switch is one undo step");
-        assert!(e.project.outside_music);
-    }
-
-    #[test]
-    fn outside_system_sound_populates_real_bands_and_protected_notice() {
-        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
-        use std::f64::consts::TAU;
-
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        let sound = FakeSystemSound::new(48_000);
-        assert!(e.set_outside_music(true));
-        e.sources.listen_outside_sound(Box::new(sound.clone()));
-
-        let kick: Vec<f32> = (0..2048)
-            .map(|i| (0.7 * (TAU * 70.0 * f64::from(i) / 48_000.0).sin()) as f32)
-            .collect();
-        sound.push(&kick, SoundState::Playing);
-        let now = std::time::Instant::now();
-        e.hear_music(now);
-        assert!(e.last_outside.bands.is_some());
-        assert_eq!(e.outside_music_notice(), None);
-
-        sound.set_state(SoundState::Refused);
-        e.hear_music(now + std::time::Duration::from_millis(20));
-        assert_eq!(
-            e.outside_music_notice(),
-            Some(lumap_sources::now_playing::PROTECTED_STREAM_NOTICE)
-        );
-    }
-
-    #[test]
-    fn music_from_other_apps_never_beats_the_looks_faster_than_three_a_second() {
-        use lumap_sources::live_input::system_sound::{FakeSystemSound, SoundState};
-        use std::f64::consts::TAU;
-
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        let sound = FakeSystemSound::new(48_000);
-        assert!(e.set_outside_music(true));
-        e.sources.listen_outside_sound(Box::new(sound.clone()));
-
-        // A kick drum over a hum, 60 frames a second: ten seconds at 179 beats a minute, where
-        // a beat is a hair over a third of a second, then ten at 128.
-        let t0 = std::time::Instant::now();
-        let mut since_kick = 0.0_f64;
-        let mut was = 0.0;
-        let mut hits = Vec::new();
-        for k in 0..1200u32 {
-            let period = 60.0 / if k < 600 { 179.0 } else { 128.0 };
-            let chunk: Vec<f32> = (0..800)
-                .map(|_| {
-                    let kick = 0.8 * (TAU * 60.0 * since_kick).sin() * (-since_kick / 0.06).exp();
-                    let hum = 0.02 * (TAU * 220.0 * since_kick).sin();
-                    since_kick += 1.0 / 48_000.0;
-                    if since_kick >= period {
-                        since_kick -= period;
-                    }
-                    (kick + hum) as f32
-                })
-                .collect();
-            sound.push(&chunk, SoundState::Playing);
-            let secs = f64::from(k) / 60.0;
-            e.hear_music(t0 + std::time::Duration::from_secs_f64(secs));
-            let hit = e.sources.audio_pulse().beat_hit;
-            if hit > was + 1e-4 {
-                hits.push(secs);
-            }
-            was = hit;
-        }
-        assert!(hits.len() >= 15, "the ear found the beat: {hits:?}");
-        for pair in hits.windows(2) {
-            assert!(
-                pair[1] - pair[0] >= crate::pulse::BEAT_GAP_LEAST - 1e-5,
-                "{hits:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn white_balance_subtracts_ambient_black_and_masks_to_lit_footprint() {
-        let dir = tempfile::tempdir().unwrap();
-        let (w, h) = (24u32, 24u32);
-        let mut corr = lumap_vision::correspondence::Correspondence {
-            cam_w: w,
-            cam_h: h,
-            proj_w: w,
-            proj_h: h,
-            proj: vec![[f32::NAN; 2]; (w * h) as usize],
-            confidence: vec![255; (w * h) as usize],
-            band: Vec::new(),
-        };
-        for y in 0..h {
-            for x in 0..w {
-                corr.proj[(y * w + x) as usize] = [x as f32, y as f32];
-            }
-        }
-        // Left half: unlit wall (black == white == 80) painted bright red in photo -> must be masked out.
-        // Right half: uniform ambient black = 80, projector adds pure white + green cast -> photo = [140, 210, 140].
-        let black = lumap_vision::Gray::from_fn(w, h, |_, _| 80);
-        let white = lumap_vision::Gray::from_fn(w, h, |x, _| if x >= w / 2 { 210 } else { 80 });
-        let photo = lumap_vision::Rgba::from_fn(w, h, |x, _| {
-            if x >= w / 2 {
-                [140, 210, 140, 255]
-            } else {
-                [240, 40, 40, 255]
-            }
-        });
-        let scan = crate::scan::ScanData::build(
-            "left",
-            dir.path().to_path_buf(),
-            "",
-            corr,
-            white,
-            black,
-            &photo,
-            &lumap_vision::graycode::ScanStats {
-                valid_fraction: 1.0,
-                mean_contrast: 0.7,
-                bits_x: 5,
-                bits_y: 5,
-            },
-        );
-        let gain_from_scan = measure_white_balance_gain_from_scan(&scan).unwrap();
-        // Footprint masking ignores the bright red left half (R gain stays 1.0, B stays near 1.0).
-        assert!((gain_from_scan[0] - 1.0).abs() < 1e-9);
-        assert!((gain_from_scan[2] - 1.0).abs() < 1e-9);
-        // Subtracting ambient `black = 80` isolates the green projector cast more strongly than photo-only.
-        let right_only = lumap_vision::Rgba::from_fn(12, 12, |_, _| [140, 210, 140, 255]);
-        let gain_unsubtracted = measure_white_balance_gain(&right_only).unwrap();
-        assert!(
-            gain_from_scan[1] < gain_unsubtracted[1],
-            "expected ambient subtraction to lower green gain ({} < {})",
-            gain_from_scan[1],
-            gain_unsubtracted[1]
-        );
-    }
-
-    #[test]
-    fn slow_source_leaves_other_sources_on_time_and_poll_sources_under_1ms() {
-        use lumap_sources::{Frame, FrameSource};
-        use std::sync::atomic::{AtomicU32, Ordering};
-        use std::sync::Arc;
-        use std::time::{Duration, Instant};
-
-        struct Sleepy(Arc<AtomicU32>, std::sync::mpsc::Receiver<()>);
-        impl FrameSource for Sleepy {
-            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-                std::thread::sleep(Duration::from_millis(300));
-                // A preempted test thread may resume after the sleep. Keep this frame
-                // in flight until the test has checked the fast source.
-                let _ = self.1.recv_timeout(Duration::from_secs(5));
-                let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
-                Some(Arc::new(Frame::solid(2, 2, [(n & 0xff) as u8, 0, 0, 255])))
-            }
-            fn is_live(&self) -> bool {
-                true
-            }
-        }
-
-        struct Fast(Arc<AtomicU32>);
-        impl FrameSource for Fast {
-            fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-                let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
-                Some(Arc::new(Frame::solid(2, 2, [0, (n & 0xff) as u8, 0, 255])))
-            }
-            fn is_live(&self) -> bool {
-                true
-            }
-        }
-
-        let mut e = Editor::new(lumap_core::project::demo_project(), None);
-        let (release, wait) = std::sync::mpsc::channel();
-        let sleepy_calls = Arc::new(AtomicU32::new(0));
-        let fast_calls = Arc::new(AtomicU32::new(0));
-        let s0 = e.project.surfaces[0].id.clone();
-        let s1 = e.project.surfaces[1].id.clone();
-        e.project.surface_mut(&s0).unwrap().source = "sleepy".into();
-        e.project.surface_mut(&s1).unwrap().source = "fast".into();
-        e.sources
-            .insert("fast".into(), Box::new(Fast(Arc::clone(&fast_calls))));
-        e.enable_content_thread();
-
-        // Warm once so thread wakeup settles before starting the sleepy source.
-        e.sources.set_time(0.0);
-        e.poll_sources_now(false);
-        fast_calls.store(0, Ordering::Relaxed);
-        e.sources.insert(
-            "sleepy".into(),
-            Box::new(Sleepy(Arc::clone(&sleepy_calls), wait)),
-        );
-
-        let mut max_poll = Duration::ZERO;
-        for i in 1..=6u32 {
-            e.sources.set_time(f64::from(i) * 0.016);
-            let started = Instant::now();
-            e.poll_sources(false);
-            max_poll = max_poll.max(started.elapsed());
-            std::thread::sleep(Duration::from_millis(16));
-        }
-        assert!(
-            max_poll < Duration::from_millis(1),
-            "poll_sources(false) must stay under 1 ms, took {max_poll:?}"
-        );
-        e.poll_sources(false);
-        assert!(
-            fast_calls.load(Ordering::Relaxed) >= 4,
-            "fast source must stay on time while sleepy sleeps 300ms: {}",
-            fast_calls.load(Ordering::Relaxed)
-        );
-        assert!(e.sources.frame("fast").is_some());
-        assert!(
-            e.sources.frame("sleepy").is_none(),
-            "sleepy source must not publish a frame before release"
-        );
-        assert!(release.send(()).is_ok(), "sleepy source still connected");
-    }
-}
+#[path = "editor_ops_tests.rs"]
+mod tests;

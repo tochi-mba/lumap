@@ -6,9 +6,10 @@ use super::outline::{bounds, grown, middle, share};
 use super::{ground, patches, FindSettings, Scene, Suggestion, SuggestionKind};
 use crate::correspondence::Correspondence;
 use crate::exposure;
-use crate::features::{point_in_polygon, polygon_area, prepared::Prepared, shapes};
-use crate::homography::{self, RansacSettings};
-use crate::Gray;
+use crate::facets::Planes;
+use crate::features::{point_in_polygon, polygon_area, prepared::Prepared, shapes, simplify};
+use crate::homography::{self, PairTrust, RansacSettings};
+use crate::{reading_error, Gray, Rgba};
 use lumap_core::geom::{Homography, Vec2};
 
 /// The most shapes weighed from the crossings of lines, and from the ground inside edges.
@@ -96,8 +97,13 @@ fn lit_part(map: &Correspondence) -> Option<(f64, f64)> {
 }
 
 /// Every shape the photo gives that a place in the projector's picture could be found for, and
-/// how many the photo gave.
-pub(super) fn all(scene: &Scene<'_>, s: &FindSettings) -> (Vec<Weighed>, usize) {
+/// how many the photo gave, weighing readings by each pixel's own error in `errors` where it holds
+/// one.
+pub(super) fn all_with_errors(
+    scene: &Scene<'_>,
+    s: &FindSettings,
+    errors: Option<&Rgba>,
+) -> (Vec<Weighed>, usize) {
     let Some((across, least)) = lit_part(scene.map) else {
         return (Vec::new(), 0);
     };
@@ -114,7 +120,7 @@ pub(super) fn all(scene: &Scene<'_>, s: &FindSettings) -> (Vec<Weighed>, usize) 
     let count = seen.len();
     let out = seen
         .into_iter()
-        .filter_map(|one| weigh(one, scene, &grey, &lines, light.as_ref()))
+        .filter_map(|one| weigh(one, scene, &grey, &lines, light.as_ref(), errors))
         .filter(|w| sizes.contains(&polygon_area(&w.offer.points)))
         .collect();
     (out, count)
@@ -202,9 +208,10 @@ fn weigh(
     grey: &Gray,
     lines: &[Line],
     light: Option<&Light>,
+    errors: Option<&Rgba>,
 ) -> Option<Weighed> {
     let map = scene.map;
-    let carried = carry(&seen.camera, map)?;
+    let carried = carry_with_errors(&seen.camera, map, errors)?;
     let size = Vec2::new(f64::from(map.proj_w), f64::from(map.proj_h));
     let mut beyond = 0.0f64;
     let points: Vec<Vec2> = carried
@@ -356,24 +363,31 @@ impl Light {
 }
 
 /// A shape carried to the projector.
-struct Carried {
-    points: Vec<Vec2>,
-    read: f64,
-    on_plane: f64,
-    placed: f64,
+pub(super) struct Carried {
+    pub(super) points: Vec<Vec2>,
+    pub(super) read: f64,
+    pub(super) on_plane: f64,
+    pub(super) placed: f64,
 }
 
 /// Carries a shape by the plane of its own readings, or where it has too few, of those just
-/// around it, or else each corner by the reading nearest it.
-fn carry(outline: &[Vec2], map: &Correspondence) -> Option<Carried> {
+/// around it, or else each corner by the reading nearest it. Readings with a stored error in
+/// `errors` are weighed by [`reading_error::trust_at`]; readings without one fall back to their
+/// band weight and `near.max(band_width * 0.75)` exactly as before.
+pub(super) fn carry_with_errors(
+    outline: &[Vec2],
+    map: &Correspondence,
+    errors: Option<&Rgba>,
+) -> Option<Carried> {
     let (mut read, mut on_plane) = (0.0, 0.0);
     for (turn, by) in [0.94, 1.3, 1.7].into_iter().enumerate() {
         let ground = places(&grown(outline, by), (map.cam_w, map.cam_h));
-        let found: Vec<(Vec2, Vec2, u8)> = ground
+        let found: Vec<(Vec2, Vec2, u8, usize)> = ground
             .iter()
             .filter_map(|&(x, y)| {
                 let at = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
-                Some((at, map.get(x, y)?, map.band((y * map.cam_w + x) as usize)))
+                let i = (y * map.cam_w + x) as usize;
+                Some((at, map.get(x, y)?, map.band(i), i))
             })
             .collect();
         if turn == 0 {
@@ -382,7 +396,7 @@ fn carry(outline: &[Vec2], map: &Correspondence) -> Option<Carried> {
         if found.len() < (ground.len() / 25).clamp(12, 60) {
             continue;
         }
-        let Some((plane, fits)) = plane(&found, map) else {
+        let Some((plane, fits)) = plane_with_errors(&found, map, errors) else {
             continue;
         };
         if turn == 0 {
@@ -408,33 +422,58 @@ fn carry(outline: &[Vec2], map: &Correspondence) -> Option<Carried> {
     })
 }
 
-/// The plane most of the readings lie on, and the share of them that do. A reading that missed
-/// its finest stripes is the middle of a band: it weighs less and may be further off.
-fn plane(found: &[(Vec2, Vec2, u8)], map: &Correspondence) -> Option<(Homography, f64)> {
+/// Trust for camera pixel `i`: its own error in `errors` when present, otherwise the finder's
+/// band rule (`band_weight` and `near.max(band_width * 0.75)`), bit-for-bit identical for old
+/// scans.
+fn reading_trust(
+    map: &Correspondence,
+    i: usize,
+    band: u8,
+    near: f64,
+    errors: Option<&Rgba>,
+) -> PairTrust {
+    let by_band = || {
+        PairTrust::round(
+            Correspondence::band_weight(band),
+            near.max(Correspondence::band_width(band) * 0.75),
+        )
+    };
+    let Some(layer) = errors else {
+        return by_band();
+    };
+    if reading_error::error_at(layer, map, i).is_none_or(|e| e.kind() == reading_error::KIND_OLD) {
+        return by_band();
+    }
+    reading_error::trust_at(Some(layer), map, i, near).unwrap_or_else(by_band)
+}
+
+/// The plane most of the readings lie on, and the share of them that do. Readings with an error
+/// in `errors` use their own per-axis weight and limit; others fall back to their band.
+pub(super) fn plane_with_errors(
+    found: &[(Vec2, Vec2, u8, usize)],
+    map: &Correspondence,
+    errors: Option<&Rgba>,
+) -> Option<(Homography, f64)> {
     let every = found.len().div_ceil(READINGS).max(1);
-    let some: Vec<&(Vec2, Vec2, u8)> = found.iter().step_by(every).collect();
+    let some: Vec<&(Vec2, Vec2, u8, usize)> = found.iter().step_by(every).collect();
     let near = (f64::from(map.proj_w.max(map.proj_h)) * 0.002).max(3.0);
     let pairs: Vec<(Vec2, Vec2)> = some.iter().map(|r| (r.0, r.1)).collect();
-    let weights: Vec<f64> = some
+    let trust: Vec<PairTrust> = some
         .iter()
-        .map(|r| Correspondence::band_weight(r.2))
-        .collect();
-    let limits: Vec<f64> = some
-        .iter()
-        .map(|r| near.max(Correspondence::band_width(r.2) * 0.75))
+        .map(|r| reading_trust(map, r.3, r.2, near, errors))
         .collect();
     let settings = RansacSettings {
         threshold: near,
         iterations: 200,
         seed: 7,
     };
-    let (plane, fits) = homography::ransac_weighted(&pairs, &weights, &limits, &settings)?;
-    let all: f64 = weights.iter().sum();
-    let on: f64 = weights
+    let (plane, fits) = homography::ransac_trusted(&pairs, &trust, &settings)?;
+    let all: f64 = trust.iter().map(PairTrust::both).sum();
+    let on: f64 = trust
         .iter()
         .zip(&fits)
         .filter(|(_, fits)| **fits)
-        .map(|(w, _)| w)
+        .map(|(t, _)| t.both())
         .sum();
     Some((plane, on / all.max(1e-9)))
 }
@@ -448,3 +487,152 @@ fn near(map: &Correspondence, p: Vec2, centre: Vec2) -> Option<Vec2> {
         .filter(|d| *d == 0.0 || *d < far)
         .find_map(|d| map.sample(p + way * (d / far.max(1e-9))))
 }
+
+/// Minimum share of a plane face's pixels that must carry readings.
+const MIN_PLANE_READ: f64 = 0.45;
+/// Minimum plane confidence (`FlatPlane::sure`) before offering a face.
+const MIN_PLANE_SURE: f64 = 0.25;
+/// Minimum isoperimetric thinness (`4 * area / perimeter^2`) rejecting diagonal slivers.
+const MIN_PLANE_THINNESS: f64 = 0.08;
+
+/// Converts reading-based [`Planes`] faces into weighed shapes carried onto the projector frame,
+/// without requiring any photo colour edges (so a white box on a white wall is still found).
+pub(super) fn weigh_from_planes(
+    planes: &Planes,
+    scene: &Scene<'_>,
+    s: &FindSettings,
+) -> Vec<Weighed> {
+    let map = scene.map;
+    let size = Vec2::new(f64::from(map.proj_w), f64::from(map.proj_h));
+    let whole = (size.x * size.y).max(1.0);
+    let sizes = s.min_area_fraction * whole..=s.max_area_fraction * whole;
+    let mut out = Vec::new();
+    for face in &planes.faces {
+        let Some(flat) = planes.flat.get(face.plane) else {
+            continue;
+        };
+        if face.read < MIN_PLANE_READ || flat.sure < MIN_PLANE_SURE {
+            continue;
+        }
+        let mut cam = simplify(&face.outline, 2.5, true);
+        if !(3..=12).contains(&cam.len()) {
+            cam = simplify(&face.outline, 5.0, true);
+        }
+        if !(3..=12).contains(&cam.len()) {
+            continue;
+        }
+        let Some(raw) = cam
+            .iter()
+            .map(|&p| planes.to_projector(face.plane, p))
+            .collect::<Option<Vec<Vec2>>>()
+            .or_else(|| planes.carries(&cam).map(|c| c.lit))
+        else {
+            continue;
+        };
+        let raw = if raw.len() > 4 {
+            let simp = simplify(&raw, 4.0, true);
+            if (3..=12).contains(&simp.len()) {
+                simp
+            } else {
+                raw
+            }
+        } else {
+            raw
+        };
+        if raw.len() < 3 || raw.iter().any(|p| !p.is_finite()) {
+            continue;
+        }
+        let mut beyond = 0.0_f64;
+        let points: Vec<Vec2> = raw
+            .iter()
+            .map(|p| {
+                let inside = Vec2::new(p.x.clamp(0.0, size.x), p.y.clamp(0.0, size.y));
+                beyond = beyond.max(inside.distance(*p) / size.x.max(1.0));
+                inside
+            })
+            .collect();
+        let Some(border) = check_plane_poly(&points, scene, &sizes, beyond) else {
+            continue;
+        };
+        if out.iter().any(|w: &Weighed| {
+            share(&points, &w.offer.points) > super::worth::WORTH_TABLE.dup_overlap
+        }) {
+            continue;
+        }
+        let kind = if points.len() == 4 {
+            SuggestionKind::Quad
+        } else {
+            SuggestionKind::Polygon
+        };
+        out.push(Weighed {
+            shown: 1.0,
+            least: 1.0,
+            closed: 1.0,
+            backed: true,
+            source: Source::Ground,
+            step: (0.0, 0.0),
+            across: 0.0,
+            read: face.read.clamp(0.0, 1.0),
+            light: (1.0, 1.0),
+            on_plane: flat.share.clamp(0.0, 1.0),
+            placed: 0.94,
+            beyond,
+            lean: (lean(&cam), lean(&raw)),
+            border,
+            offer: Suggestion {
+                kind,
+                points,
+                score: flat.sure.clamp(0.0, 1.0),
+                label: String::new(),
+            },
+            camera: cam,
+        });
+    }
+    out
+}
+
+/// Validates area, bounding side, diagonal thinness, overshoot, and projector-border share for a
+/// projected plane polygon. Returns the border share when accepted.
+fn check_plane_poly(
+    points: &[Vec2],
+    scene: &Scene<'_>,
+    sizes: &std::ops::RangeInclusive<f64>,
+    beyond: f64,
+) -> Option<f64> {
+    let t = super::worth::WORTH_TABLE;
+    if beyond > t.max_beyond {
+        return None;
+    }
+    let area = polygon_area(points);
+    if !sizes.contains(&area) {
+        return None;
+    }
+    let (lo, hi) = bounds(points);
+    if (hi.x - lo.x).min(hi.y - lo.y) < t.min_side_px {
+        return None;
+    }
+    let around: f64 = sides(points).map(|(a, b)| a.distance(b)).sum();
+    let max_edge: f64 = sides(points)
+        .map(|(a, b)| a.distance(b))
+        .fold(0.0, f64::max);
+    if around < 1e-6 || max_edge < 1e-6 {
+        return None;
+    }
+    let thinness = 4.0 * area / (around * around);
+    let eff_width = 2.0 * area / max_edge;
+    if thinness < MIN_PLANE_THINNESS || eff_width < t.min_side_px {
+        return None;
+    }
+    let border_len: f64 = scene.reach.map_or(0.0, |reach| {
+        sides(points)
+            .filter(|(a, b)| reach.hugs_border(*a, *b))
+            .map(|(a, b)| a.distance(b))
+            .sum()
+    });
+    let border = border_len / around;
+    (border <= t.max_border_share).then_some(border)
+}
+
+#[cfg(test)]
+#[path = "weigh_tests.rs"]
+mod weigh_tests;

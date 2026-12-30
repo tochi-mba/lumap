@@ -10,11 +10,11 @@ use lumap_core::warp::{Quad, WarpKind};
 use lumap_vision::find::Suggestion;
 use lumap_vision::wand::Outline;
 use shape::Shape;
-pub(crate) use shape::{lit_box, make_true, Ruler};
+pub(crate) use shape::{apply_shape, lit_box, lit_outline, make_true, Ruler};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod drawn_room;
+pub(crate) mod drawn_room;
 mod shape;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -55,6 +55,22 @@ impl Guard<'_> {
 /// in by `by` pixels, and which sides those were. A side is on a step when most of it, seen by
 /// the camera, is.
 pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
+    guard_with_joins(scan, px, by, &[], false)
+}
+
+/// Like [`guard`], but honors optional join-derived step ownership metadata when provided.
+///
+/// When a side matches a [`lumap_vision::depth::JoinStep`] edge and `is_nearer` agrees with the
+/// face standing nearer the projector, that side is kept exact (never pulled in). Otherwise a
+/// far-side step edge or any unmatched step edge falls back to pulling in by `by` pixels.
+#[must_use]
+pub fn guard_with_joins(
+    scan: &ScanData,
+    px: &[Vec2],
+    by: f64,
+    joins: &[lumap_vision::depth::JoinStep],
+    is_nearer: bool,
+) -> (Vec<Vec2>, Vec<usize>) {
     let n = px.len();
     if n < 3 || by <= 0.0 {
         return (px.to_vec(), Vec::new());
@@ -66,7 +82,20 @@ pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
             let seen: Vec<Vec2> = (0..=parts)
                 .filter_map(|k| scan.map.sample(a + (b - a) * (k as f64 / parts as f64)))
                 .collect();
-            seen.len() * 2 > parts && scan.steps.along(&seen) >= 0.5
+            if seen.len() * 2 <= parts {
+                return false;
+            }
+            if let (Some(&first), Some(&last)) = (seen.first(), seen.last()) {
+                if let Some(nearer_is_a) = lumap_vision::depth::step_owner_for_segment(
+                    joins,
+                    first,
+                    last,
+                    f64::from(lumap_vision::depth::SPACING),
+                ) {
+                    return nearer_is_a != is_nearer;
+                }
+            }
+            scan.steps.along(&seen) >= 0.5
         })
         .collect();
     let mut sides = vec![0.0; n];
@@ -74,6 +103,32 @@ pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
         sides[*i] = by;
     }
     (lumap_core::inset::inset(px, &sides), on_step)
+}
+
+/// Normalises a quad's corner winding to clockwise in Y-down screen coordinates and rotates the
+/// corners so the top-most edge becomes `corners[0] -> corners[1]`.
+///
+/// This keeps upright text and labels from turning 90 degrees sideways on tall or narrow faces.
+#[must_use]
+pub(crate) fn normalize_top_edge(mut corners: [Vec2; 4]) -> [Vec2; 4] {
+    let area2: f64 = (0..4).map(|i| corners[i].cross(corners[(i + 1) % 4])).sum();
+    if area2 < 0.0 {
+        corners.swap(1, 3);
+    }
+    let best = (0..4)
+        .min_by(|&a, &b| {
+            let mid_y = |i: usize| f64::midpoint(corners[i].y, corners[(i + 1) % 4].y);
+            mid_y(a)
+                .total_cmp(&mid_y(b))
+                .then_with(|| corners[a].x.total_cmp(&corners[b].x))
+        })
+        .unwrap_or(0);
+    [
+        corners[best],
+        corners[(best + 1) % 4],
+        corners[(best + 2) % 4],
+        corners[(best + 3) % 4],
+    ]
 }
 
 /// A found area's name as a surface id: `"Tall panel, left 2"` gives `tall-panel-left-2`.
@@ -279,6 +334,45 @@ pub fn add_outline_surface(
         .ok_or_else(|| "An outline needs three corners at least.".into())
 }
 
+/// Projects a child polygon given in normalised output space (`0..1`) into a parent quad
+/// surface's local `0..1` space, returning a hard-edged [`Mask::hole`] ready to push onto
+/// `parent.masks`. Returns `None` if `parent` is not a quad, its homography is degenerate,
+/// or fewer than three vertices unmap cleanly.
+#[must_use]
+pub fn cutout_in_surface(parent: &Surface, child_outline_norm: &[Vec2]) -> Option<Mask> {
+    let WarpKind::Quad(q) = &parent.warp else {
+        return None;
+    };
+    let h = q.homography().ok()?;
+    let local: Vec<Vec2> = child_outline_norm
+        .iter()
+        .filter_map(|&p| h.unmap(p))
+        .filter(|p| p.is_finite())
+        .collect();
+    if local.len() < 3 || lumap_vision::features::polygon_area(&local) < 1e-6 {
+        return None;
+    }
+    Some(Mask::hole(local))
+}
+
+/// Builds a hard-edged [`Mask::window`] rounding the four corners of a convex quad (in the
+/// quad's pixel coordinate frame) while keeping the four extrapolated crossings as the warp's
+/// corners. Uses an inscribed polyline of circular arcs so no pixel outside the round is lit
+/// and existing project files need no schema change.
+#[must_use]
+pub fn rounded_window_mask(corners: &[Vec2; 4], radii_px: &[f64; 4]) -> Option<Mask> {
+    if radii_px.iter().all(|&r| !r.is_finite() || r <= 0.0) {
+        return None;
+    }
+    let h = Quad { corners: *corners }.homography().ok()?;
+    let outline = lumap_vision::side::crossings_quad::rounded_quad_outline(corners, radii_px, 12);
+    let local: Vec<Vec2> = outline
+        .into_iter()
+        .map(|p| h.unmap(p).filter(|q| q.is_finite()))
+        .collect::<Option<_>>()?;
+    (local.len() >= 3).then(|| Mask::window(local))
+}
+
 /// Cuts an outline out of a surface (a hole where the object is).
 pub fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)) {
     let Some(s) = editor.project.surface(surface).cloned() else {
@@ -303,6 +397,54 @@ pub fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)
             s.masks.push(Mask::hole(local));
         }
     });
+}
+
+/// Re-rectifies an existing surface onto its scan's level physical wall plane in one undo step,
+/// keeping its visible outline and any existing cutouts. Returns `Err` if live, locked, missing
+/// a scan, or not a four-corner surface.
+pub fn remake_surface_true(editor: &mut Editor, id: &str) -> Result<(), String> {
+    if editor.show_mode {
+        return Err("Cannot change shapes while the show is live.".into());
+    }
+    let Some(surface) = editor.project.surface(id).cloned() else {
+        return Err(format!("Surface {id} was not found."));
+    };
+    if surface.locked {
+        return Err("Locked. Press L to unlock.".into());
+    }
+    if !matches!(surface.warp, WarpKind::Quad(_)) {
+        return Err("Only four-corner surfaces can be remade true.".into());
+    }
+    let scan = editor
+        .scans
+        .get(&surface.output)
+        .ok_or_else(|| format!("{} has no scan yet. Scan the room first.", surface.output))?;
+    let ruler = Ruler::of(&scan);
+    let mut updated = surface;
+    let before_warp = updated.warp.clone();
+    let before_masks = updated.masks.clone();
+    let before_guess = updated.guessed.clone();
+    make_true(&mut updated, &ruler);
+    if updated.warp == before_warp
+        && updated.masks == before_masks
+        && updated.guessed == before_guess
+    {
+        return Ok(());
+    }
+    let target = id.to_string();
+    let label = format!("Remake {target} true");
+    let done = editor.edit_named(label, |p| {
+        if let Some(s) = p.surface_mut(&target) {
+            s.warp = updated.warp.clone();
+            s.masks.clone_from(&updated.masks);
+            s.guessed.clone_from(&updated.guessed);
+        }
+    });
+    if done {
+        Ok(())
+    } else {
+        Err("Cannot change shapes while the show is live.".into())
+    }
 }
 
 #[cfg(test)]
@@ -434,11 +576,203 @@ mod tests {
             add_guarded_outline_surface(&mut editor, &output, "box", &points, GUARD).unwrap();
         assert_eq!(sides, [1]);
         // What it lights ends short of the step; its corners are square to the wall.
-        let lit = shape::lit_outline(editor.project.surface(&id).unwrap()).unwrap();
+        let lit = lit_outline(editor.project.surface(&id).unwrap()).unwrap();
         assert!((lit[1].x - 220.0 / 320.0).abs() < 1e-6, "{lit:?}");
         assert!((lit[0].x - 100.0 / 320.0).abs() < 1e-6, "{lit:?}");
         let (_, none) =
             add_guarded_outline_surface(&mut editor, &output, "box", &points, 0.0).unwrap();
         assert!(none.is_empty());
+    }
+
+    #[test]
+    fn cutout_in_surface_maps_child_polygon_to_parent_uv_space() {
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        let parent_id = editor
+            .add_surface_shaped(
+                &output,
+                "wall",
+                WarpKind::Quad(Quad {
+                    corners: [
+                        Vec2::new(0.1, 0.2),
+                        Vec2::new(0.9, 0.2),
+                        Vec2::new(0.9, 0.8),
+                        Vec2::new(0.1, 0.8),
+                    ],
+                }),
+                Vec::new(),
+            )
+            .unwrap();
+        let parent = editor.project.surface(&parent_id).unwrap();
+        let child = [
+            Vec2::new(0.3, 0.35),
+            Vec2::new(0.5, 0.35),
+            Vec2::new(0.5, 0.65),
+            Vec2::new(0.3, 0.65),
+        ];
+        let hole = cutout_in_surface(parent, &child).unwrap();
+        assert!(hole.subtract);
+        assert!((hole.points[0].x - 0.25).abs() < 1e-9);
+        assert!((hole.points[0].y - 0.25).abs() < 1e-9);
+        assert!((hole.points[2].x - 0.5).abs() < 1e-9);
+        assert!((hole.points[2].y - 0.75).abs() < 1e-9);
+
+        let mut curved = parent.clone();
+        curved.warp = WarpKind::Bezier(lumap_core::warp::BezierMesh::flat(2, 2).unwrap());
+        assert!(cutout_in_surface(&curved, &child).is_none());
+    }
+
+    #[test]
+    fn guard_with_joins_keeps_nearer_side_and_pulls_in_far_side() {
+        let mut scan = crate::scan::leaning_scan("p");
+        let (cols, rows) = (160usize.div_ceil(6), 90usize.div_ceil(6));
+        scan.steps = lumap_vision::depth::Steps {
+            spacing: 6,
+            size: (cols, rows),
+            jump: (0..rows)
+                .flat_map(|_| (0..cols).map(|x| Some(if x * 6 > 100 { 20.0 } else { 0.0 })))
+                .collect(),
+        };
+        let rect = [
+            Vec2::new(100.0, 40.0),
+            Vec2::new(224.0, 40.0),
+            Vec2::new(224.0, 140.0),
+            Vec2::new(100.0, 140.0),
+        ];
+        let p0 = scan.map.sample(rect[1]).unwrap();
+        let p1 = scan.map.sample(rect[2]).unwrap();
+        let joins = [lumap_vision::depth::JoinStep {
+            p0,
+            p1,
+            nearer_is_a: true,
+            uncertainty_px: 0.5,
+        }];
+        let (near_pts, near_sides) = guard_with_joins(&scan, &rect, GUARD, &joins, true);
+        assert!(near_sides.is_empty(), "{near_sides:?}");
+        assert_eq!(near_pts, rect);
+
+        let (far_pts, far_sides) = guard_with_joins(&scan, &rect, GUARD, &joins, false);
+        assert_eq!(far_sides, [1], "{far_sides:?}");
+        assert!((far_pts[1].x - 220.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn normalize_top_edge_keeps_tall_narrow_quad_upright() {
+        let tl = Vec2::new(0.40, 0.10);
+        let tr = Vec2::new(0.55, 0.10);
+        let br = Vec2::new(0.55, 0.90);
+        let bl = Vec2::new(0.40, 0.90);
+
+        // Rotated 90 degrees (starts at TR) -> rotated back to [TL, TR, BR, BL].
+        assert_eq!(normalize_top_edge([tr, br, bl, tl]), [tl, tr, br, bl]);
+        // Counter-clockwise winding (starts at TL, goes down first) -> flipped clockwise.
+        assert_eq!(normalize_top_edge([tl, bl, br, tr]), [tl, tr, br, bl]);
+    }
+
+    #[test]
+    fn rounded_box_mask_roundtrips_toml_and_software_render_lights_nothing_outside_round() {
+        use lumap_core::project::{
+            BlendMode, ColorAdjust, Crop, Fit, Output, Project, Source, SourceKind,
+        };
+        use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
+        use lumap_render::software;
+        use lumap_sources::SourceSet;
+        use lumap_vision::side::crossings_quad::inside_rounded_quad;
+        use std::path::Path;
+
+        let (w, h) = (160u32, 120u32);
+        let corners_px = [
+            Vec2::new(20.0, 20.0),
+            Vec2::new(140.0, 20.0),
+            Vec2::new(140.0, 100.0),
+            Vec2::new(20.0, 100.0),
+        ];
+        let radii = [12.0; 4];
+        let mask = rounded_window_mask(&corners_px, &radii).unwrap();
+        assert!(!mask.subtract);
+        assert!(mask.feather.abs() < 1e-6);
+
+        let mut project = Project::default();
+        project.outputs.push(Output {
+            id: "wall".into(),
+            width: w,
+            height: h,
+            enabled: true,
+            blend: lumap_core::blend::EdgeBlend::none(),
+            color: ColorAdjust {
+                gamma: 1.0,
+                ..ColorAdjust::default()
+            },
+            placement: None,
+            overlay: None,
+            scan: None,
+            display: None,
+        });
+        project.sources.push(Source {
+            id: "white".into(),
+            kind: SourceKind::Solid {
+                color: [1.0, 1.0, 1.0, 1.0],
+            },
+        });
+        let norm = |p: Vec2| Vec2::new(p.x / f64::from(w), p.y / f64::from(h));
+        project.surfaces.push(Surface {
+            id: "tray".into(),
+            output: "wall".into(),
+            source: "white".into(),
+            z: 0,
+            visible: true,
+            opacity: 1.0,
+            level: 1.0,
+            source_quad: None,
+            blend_mode: BlendMode::Normal,
+            crop: Crop::default(),
+            fit: Fit::default(),
+            warp: WarpKind::Quad(Quad {
+                corners: corners_px.map(norm),
+            }),
+            masks: vec![mask.clone()],
+            locked: false,
+            pins: Vec::new(),
+            face_anchor: None,
+            nicknames: Vec::new(),
+            room_edge: None,
+            made_from: None,
+            guessed: None,
+        });
+
+        // A show saved with a rounded mask opens identically (no schema bump required).
+        let saved = toml::to_string(&project).unwrap();
+        let loaded: Project = toml::from_str(&saved).unwrap();
+        assert_eq!(loaded.surfaces[0].masks, vec![mask]);
+
+        // Rendering with the software oracle lights no pixel outside the rounded boundary.
+        let (mut sources, errs) = SourceSet::open(&loaded, Path::new("."));
+        assert!(errs.is_empty(), "{errs:?}");
+        sources.poll();
+        let scene = Scene::build(&loaded, "wall", &sources, DEFAULT_MESH_DENSITY).unwrap();
+        let img = software::render_at(&scene, w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let px = img.get_pixel(x, y).0;
+                // Exclude the 1-texel bilinear anti-aliasing skirt of MaskRaster around the arc.
+                let near_inside = [-1.5, 0.0, 1.5].into_iter().any(|dx| {
+                    [-1.5, 0.0, 1.5].into_iter().any(|dy| {
+                        inside_rounded_quad(Vec2::new(p.x + dx, p.y + dy), &corners_px, &radii)
+                    })
+                });
+                if !near_inside {
+                    assert_eq!(
+                        [px[0], px[1], px[2]],
+                        [0, 0, 0],
+                        "lit outside rounded corner at ({x}, {y}): {px:?}"
+                    );
+                }
+            }
+        }
+        assert!(img.get_pixel(80, 60).0[0] > 200);
+        for (x, y) in [(21, 21), (138, 21), (138, 98), (21, 98)] {
+            assert_eq!(&img.get_pixel(x, y).0[..3], &[0, 0, 0], "({x}, {y})");
+        }
     }
 }

@@ -48,33 +48,23 @@ pub fn show(
             crate::theme::modal_frame().show(ui, |ui| {
                 ui.set_width(drawer_w);
                 ui.set_max_height(max_h);
-                ui.horizontal_wrapped(|ui| {
-                    ui.heading("Lumap Co-Pilot");
-                    if live_read_only {
-                        crate::theme::pill(ui, "Read-only (show live)", false);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Close Co-Pilot").clicked() {
-                            assistant.open = false;
-                        }
-                        ui.label(
-                            RichText::new(format!(
-                                "about ${:.2} / ${:.2}",
-                                assistant.cost_usd, settings.assistant.max_budget_usd
-                            ))
-                            .small()
-                            .color(MUTED),
-                        );
-                    });
-                });
+                drawer_header(ui, assistant, settings, live_read_only);
                 ui.separator();
+                model_picker(ui, settings, actions);
+
+                if assistant.needs_api_key() {
+                    missing_key_state(ui, actions);
+                    return;
+                }
 
                 if !settings.assistant.allow_photos {
                     let mut allow = settings.assistant.allow_photos;
                     ui.label(
-                        RichText::new("Room photos are withheld until you grant consent below.")
-                            .small()
-                            .color(WARNING),
+                        RichText::new(
+                            "Lab proof-sheet camera images are withheld until you allow them below. Chat prompts do not attach room photos yet.",
+                        )
+                        .small()
+                        .color(WARNING),
                     );
                     if ui
                         .checkbox(&mut allow, "Allow sending room photos to Claude")
@@ -97,80 +87,7 @@ pub fn show(
                     .labelled_by(prompt_lbl.id);
                 let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
-                ui.horizontal_wrapped(|ui| {
-                    let can_ask = settings.assistant.enabled
-                        && !assistant.running
-                        && !assistant.prompt.trim().is_empty();
-                    let ask = ui
-                        .add_enabled(can_ask, egui::Button::new("Ask"))
-                        .on_disabled_hover_text(if !settings.assistant.enabled {
-                            "Co-Pilot is turned off in Menu > Settings."
-                        } else if assistant.running {
-                            "Claude is still working on the last question."
-                        } else {
-                            "Type a question first."
-                        });
-                    if (ask.clicked() || (can_ask && enter)) && settings.assistant.enabled {
-                        let prompt = assistant.prompt.clone();
-                        assistant.start_run(editor, &settings.assistant, prompt);
-                    }
-                    if ui
-                        .small_button("Pre-flight check")
-                        .on_hover_text(
-                            "Looks for what would go wrong if you went live now, and lists it \
-                             here. It changes nothing and does not ask Claude.",
-                        )
-                        .clicked()
-                    {
-                        let v = crate::editor::assistant_tools::preflight_check(editor, "");
-                        assistant.record_phone_event("preflight", "Pre-flight", &v.summary);
-                        assistant.steps.push(("Pre-flight check".into(), v.summary));
-                    }
-                    if ui
-                        .add_enabled(
-                            !live_read_only && !assistant.prompt.trim().is_empty(),
-                            egui::Button::new("Design from prompt").small(),
-                        )
-                        .on_disabled_hover_text(if live_read_only {
-                            SHOW_IS_LIVE
-                        } else {
-                            "Type what the room should look like first."
-                        })
-                        .clicked()
-                    {
-                        let p = assistant.prompt.clone();
-                        match crate::editor::assistant_tools::design_from_prompt(editor, &p) {
-                            Ok(d) => {
-                                let msg = format!(
-                                    "{} on {surfaces}, {cues}.",
-                                    d.theme,
-                                    surfaces = count(d.surfaces, "surface"),
-                                    cues = count(d.cues, "cue")
-                                );
-                                assistant.record_phone_event("design", "Design from prompt", &msg);
-                                assistant.steps.push(("Design from prompt".into(), msg));
-                            }
-                            Err(why) => assistant.last_error = Some(why),
-                        }
-                    }
-                    if assistant.running && ui.button(RichText::new("Stop").color(LIVE)).clicked() {
-                        assistant.stop();
-                    }
-                    if ui
-                        .add_enabled(
-                            assistant.can_undo(editor) && !live_read_only,
-                            egui::Button::new("Undo Co-Pilot changes"),
-                        )
-                        .on_disabled_hover_text(if live_read_only {
-                            SHOW_IS_LIVE
-                        } else {
-                            "Claude has changed nothing in this show yet."
-                        })
-                        .clicked()
-                    {
-                        assistant.undo_changes(editor);
-                    }
-                });
+                action_bar(ui, editor, assistant, settings, live_read_only, enter);
 
                 egui::CollapsingHeader::new("Show notes")
                     .default_open(false)
@@ -263,10 +180,8 @@ pub fn show(
                         .color(WARNING),
                     );
                 }
-                if let Some(err) = &assistant.last_error {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(err).small().color(LIVE));
-                }
+                error_row(ui, editor, assistant, settings);
+                design_cards(ui, editor, assistant, live_read_only);
                 if let Some(summary) = &assistant.last_summary {
                     ui.add_space(4.0);
                     ui.label(RichText::new(summary).small().color(SIGNAL));
@@ -280,7 +195,7 @@ pub fn show(
                         approval_preview(ui, editor, &pending);
                         if pending.uses_photo && !settings.assistant.allow_photos {
                             ui.label(
-                                RichText::new("Requires permission to send a room photograph.")
+                                RichText::new("Requires permission to include camera photos in lab proof sheets.")
                                     .small()
                                     .color(WARNING),
                             );
@@ -349,6 +264,246 @@ pub fn show(
                     });
             });
         });
+}
+
+/// Drawer header with run budget and Co-Pilot daily spending readout.
+fn drawer_header(
+    ui: &mut egui::Ui,
+    assistant: &mut AssistantState,
+    settings: &Settings,
+    live_read_only: bool,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.heading("Lumap Co-Pilot");
+        if live_read_only {
+            crate::theme::pill(ui, "Read-only (show live)", false);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("Close Co-Pilot").clicked() {
+                assistant.open = false;
+            }
+            let prefix =
+                if lumap_session::assistant_prices::is_known_model(&settings.assistant.model) {
+                    "about"
+                } else {
+                    "guess"
+                };
+            let run_label = format!(
+                "{prefix} ${:.2} / ${:.2}",
+                assistant.cost_usd, settings.assistant.max_budget_usd
+            );
+            ui.label(RichText::new(run_label).small().color(MUTED));
+        });
+    });
+    if settings.assistant.copilot_day_limit_usd > 0.0 {
+        ui.label(
+            RichText::new(format!(
+                "Today's Co-Pilot spend: ${:.2} / ${:.2}",
+                assistant.copilot_today_cost_usd, settings.assistant.copilot_day_limit_usd
+            ))
+            .small()
+            .color(MUTED),
+        );
+    }
+}
+
+/// First-use empty state when no Claude API key is saved yet.
+fn missing_key_state(ui: &mut egui::Ui, actions: &mut Actions) {
+    ui.add_space(6.0);
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.strong("Claude key needed to start");
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(
+                "Co-Pilot uses your own Anthropic API key. Most questions cost a few cents \
+                 on your Anthropic bill, and lumap shows an estimate and enforces your daily limit.",
+            )
+            .small()
+            .color(MUTED),
+        );
+        ui.add_space(4.0);
+        ui.label(RichText::new("1. Create a key in the Anthropic Console.").small());
+        ui.hyperlink_to(
+            "Open Anthropic API keys",
+            lumap_session::assistant_errors::CONSOLE_KEYS_URL,
+        );
+        ui.label(
+            RichText::new("2. Open Settings > Companion / AI and paste it under Claude key.")
+                .small(),
+        );
+        ui.label(RichText::new("3. Press Test, then come back here and ask.").small());
+        ui.add_space(6.0);
+        if ui.button("Open Settings").clicked() {
+            actions.open_settings = true;
+        }
+    });
+}
+
+/// Primary button row inside the Co-Pilot drawer.
+fn action_bar(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    assistant: &mut AssistantState,
+    settings: &Settings,
+    live_read_only: bool,
+    enter: bool,
+) {
+    ui.horizontal_wrapped(|ui| {
+        let can_ask =
+            settings.assistant.enabled && !assistant.running && !assistant.prompt.trim().is_empty();
+        let ask = ui
+            .add_enabled(can_ask, egui::Button::new("Ask"))
+            .on_disabled_hover_text(if !settings.assistant.enabled {
+                "Co-Pilot is turned off in Menu > Settings."
+            } else if assistant.running {
+                "Claude is still working on the last question."
+            } else {
+                "Type a question first."
+            });
+        if (ask.clicked() || (can_ask && enter)) && settings.assistant.enabled {
+            let prompt = assistant.prompt.clone();
+            assistant.start_run(editor, &settings.assistant, prompt);
+        }
+        let has_chat = !assistant.conversation.is_empty() || !assistant.steps.is_empty();
+        if ui
+            .add_enabled(
+                has_chat && !assistant.running,
+                egui::Button::new("New chat").small(),
+            )
+            .on_hover_text("Clear this conversation and start fresh with no prior context.")
+            .on_disabled_hover_text(if assistant.running {
+                "Claude is still working on the last question."
+            } else {
+                "No conversation to clear yet."
+            })
+            .clicked()
+        {
+            assistant.new_chat();
+        }
+        if ui
+            .small_button("Pre-flight check")
+            .on_hover_text(
+                "Looks for what would go wrong if you went live now, and lists it \
+                 here. It changes nothing and does not ask Claude.",
+            )
+            .clicked()
+        {
+            let v = crate::editor::assistant_tools::preflight_check(editor, "");
+            assistant.record_phone_event("preflight", "Pre-flight", &v.summary);
+            assistant.steps.push(("Pre-flight check".into(), v.summary));
+        }
+        if ui
+            .add_enabled(
+                !live_read_only && !assistant.prompt.trim().is_empty(),
+                egui::Button::new("Design from prompt").small(),
+            )
+            .on_disabled_hover_text(if live_read_only {
+                SHOW_IS_LIVE
+            } else {
+                "Type what the room should look like first."
+            })
+            .clicked()
+        {
+            let p = assistant.prompt.clone();
+            assistant.request_design(editor, &p);
+        }
+        if assistant.running && ui.button(RichText::new("Stop").color(LIVE)).clicked() {
+            assistant.stop();
+        }
+        if ui
+            .add_enabled(
+                assistant.can_undo(editor) && !live_read_only,
+                egui::Button::new("Undo Co-Pilot changes"),
+            )
+            .on_disabled_hover_text(if live_read_only {
+                SHOW_IS_LIVE
+            } else {
+                "Claude has changed nothing in this show yet."
+            })
+            .clicked()
+        {
+            assistant.undo_changes(editor);
+        }
+    });
+}
+
+/// Plain-English error notice with a **Try again** button when retrying makes sense.
+fn error_row(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    assistant: &mut AssistantState,
+    settings: &Settings,
+) {
+    let Some(err) = assistant.last_error.clone() else {
+        return;
+    };
+    ui.add_space(4.0);
+    ui.label(RichText::new(&err).small().color(LIVE));
+    let can_retry = lumap_session::assistant_errors::is_retryable_error(&err)
+        && assistant.last_prompt.is_some()
+        && !assistant.running
+        && settings.assistant.enabled;
+    if can_retry && ui.small_button("Try again").clicked() {
+        assistant.retry_last(editor, &settings.assistant);
+    }
+}
+
+/// Approval and Keep / Undo cards for **Design from prompt**.
+fn design_cards(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    assistant: &mut AssistantState,
+    live_read_only: bool,
+) {
+    if let Some(pending) = assistant.pending_design.clone() {
+        ui.add_space(6.0);
+        crate::theme::card_frame().show(ui, |ui| {
+            ui.strong("Review design before applying");
+            ui.label(
+                RichText::new(format!(
+                    "Theme \"{}\" on {}, adding {}.",
+                    pending.theme,
+                    count(pending.surfaces, "surface"),
+                    count(pending.cues, "cue")
+                ))
+                .small(),
+            );
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(!live_read_only, egui::Button::new("Apply design"))
+                    .on_disabled_hover_text(SHOW_IS_LIVE)
+                    .clicked()
+                {
+                    let _ = assistant.apply_pending_design(editor);
+                }
+                if ui.button("Cancel").clicked() {
+                    assistant.cancel_pending_design();
+                }
+            });
+        });
+    }
+    if let Some(summary) = assistant.design_card.clone() {
+        ui.add_space(6.0);
+        crate::theme::card_frame().show(ui, |ui| {
+            ui.strong("Design applied");
+            ui.label(RichText::new(summary).small().color(SIGNAL));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Keep").clicked() {
+                    assistant.keep_applied_design();
+                }
+                let undo_btn = ui
+                    .add_enabled(
+                        assistant.can_undo(editor) && !live_read_only,
+                        egui::Button::new("Undo"),
+                    )
+                    .on_disabled_hover_text(SHOW_IS_LIVE);
+                if crate::theme::named(undo_btn, "Undo design").clicked() {
+                    assistant.undo_changes(editor);
+                    assistant.keep_applied_design();
+                }
+            });
+        });
+    }
 }
 
 /// The answer as it streams in, until the step it belongs to lands.
@@ -429,5 +584,110 @@ fn approval_preview(
                 egui::Stroke::new(1.5, colour),
             ));
         }
+    }
+}
+
+/// Curated Claude model choices shown in the Co-Pilot drawer picker.
+const MODEL_CHOICES: [(&str, &str, &str); 4] = [
+    (
+        "claude-opus-5-6",
+        "Opus 5.6 (Recommended)",
+        "Best judgment for tricky rooms and layouts. About $4/$20 per 1M tokens.",
+    ),
+    (
+        "claude-sonnet-5-6",
+        "Sonnet 5.6",
+        "Strong everyday help at half the cost. About $2/$10 per 1M tokens.",
+    ),
+    (
+        "claude-haiku-5-5",
+        "Haiku 5.5",
+        "Fast and cheapest for quick questions. About $0.10/$0.50 per 1M (higher past 100k).",
+    ),
+    (
+        "claude-fable-5-2",
+        "Fable 5.2",
+        "Highest-end reasoning for complex scenes. About $8/$40 per 1M tokens.",
+    ),
+];
+
+/// Display label and short blurb for a model id.
+fn model_choice_copy(model: &str) -> (&str, Option<&'static str>) {
+    MODEL_CHOICES
+        .iter()
+        .find(|(id, _, _)| *id == model)
+        .map_or((model, None), |(_, label, blurb)| (*label, Some(*blurb)))
+}
+
+/// Plain-English model picker shared by the Co-Pilot drawer and Settings.
+/// Returns `true` when the user picked a different model.
+pub(super) fn model_picker_for(ui: &mut egui::Ui, model: &mut String, id_salt: &str) -> bool {
+    let (current_label, current_blurb) = model_choice_copy(model);
+    let current_label = current_label.to_owned();
+    let is_known = lumap_session::assistant_prices::is_known_model(model);
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        let lbl = ui.label(RichText::new("Model").small().color(MUTED));
+        let combo = egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(&current_label)
+            .show_ui(ui, |ui| {
+                for (id, label, blurb) in MODEL_CHOICES {
+                    let selected = model == id;
+                    let resp = ui.selectable_label(selected, label).on_hover_text(blurb);
+                    if resp.clicked() && !selected {
+                        id.clone_into(model);
+                        changed = true;
+                    }
+                }
+            });
+        let combo_resp = combo.response.labelled_by(lbl.id);
+        let selected_value = current_label.clone();
+        combo_resp.widget_info(move || {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Model");
+            info.current_text_value = Some(selected_value.clone());
+            info
+        });
+    });
+    if !is_known {
+        ui.label(
+            RichText::new(
+                "Unknown model: the cost estimate is a guess based on Sonnet 4.6 pricing.",
+            )
+            .small()
+            .color(WARNING),
+        );
+    } else if let Some(blurb) = current_blurb {
+        ui.label(RichText::new(blurb).small().color(MUTED));
+    }
+    ui.add_space(4.0);
+    changed
+}
+
+/// Plain-English model picker with cost readout and unknown-model guess notice.
+fn model_picker(ui: &mut egui::Ui, settings: &mut Settings, actions: &mut Actions) {
+    if model_picker_for(ui, &mut settings.assistant.model, "lumap-copilot-model") {
+        actions.assistant_settings = Some(settings.assistant.clone());
+    }
+}
+
+#[cfg(test)]
+mod model_picker_tests {
+    use super::{model_choice_copy, MODEL_CHOICES};
+
+    #[test]
+    fn model_picker_lists_current_models_and_flags_unknown_as_guess() {
+        assert_eq!(MODEL_CHOICES[0].0, "claude-opus-5-6");
+        assert!(MODEL_CHOICES[0].1.contains("Recommended"));
+        for (id, _, _) in MODEL_CHOICES {
+            assert!(lumap_session::assistant_prices::is_known_model(id));
+            assert!(model_choice_copy(id).1.is_some());
+        }
+        assert!(!lumap_session::assistant_prices::is_known_model(
+            "claude-mystery-9"
+        ));
+        assert_eq!(
+            model_choice_copy("claude-mystery-9"),
+            ("claude-mystery-9", None)
+        );
     }
 }

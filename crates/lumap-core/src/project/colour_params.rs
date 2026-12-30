@@ -89,7 +89,8 @@ impl SourceKind {
             | Self::Camera { .. }
             | Self::RoomView { .. }
             | Self::Screen(_)
-            | Self::Turns(_) => None,
+            | Self::Turns(_)
+            | Self::BringToLife(_) => None,
         }
     }
 
@@ -162,7 +163,6 @@ pub(super) fn apply_colour(
         return Some(false);
     };
     let mut c = colour.rgba().unwrap_or(AUTO_BASE);
-    #[allow(clippy::cast_possible_truncation)]
     {
         c[i] = v.clamp(0.0, 1.0) as f32;
     }
@@ -175,8 +175,8 @@ mod tests {
     use super::*;
     use crate::params::{ParamAddress, ParamPatch};
     use crate::project::{
-        demo_project, BannerLook, DeviceStatus, NowPlaying, PictureFrame, Project, Source,
-        WidgetConfig,
+        demo_project, BannerLook, DeviceStatus, LookTuning, NowPlaying, PictureFrame, Project,
+        Source, WidgetConfig,
     };
 
     fn every_coloured_kind() -> Vec<(&'static str, SourceKind)> {
@@ -192,6 +192,7 @@ mod tests {
                     beats_per_cycle: None,
                     dial: None,
                     restart_token: 0,
+                    own: LookTuning::default(),
                 },
             ),
             (

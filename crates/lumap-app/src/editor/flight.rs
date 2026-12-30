@@ -10,7 +10,9 @@
 use super::pace::{self, Part};
 use super::LumapApp;
 use crate::logging::machine::{Load, Machine};
-use crate::watchdog::{Hang, Heartbeat, Watchdog, HANG};
+use crate::watchdog::{
+    hang_began_line, hang_ended_line, Hang, Heartbeat, Watchdog, BETWEEN_FRAMES, HANG,
+};
 use lumap_core::flight;
 use lumap_render::gpu_time::CardTime;
 use lumap_session::flight::{slow_budget, Idle, SlowFrames, Stats, HEARTBEAT_EVERY};
@@ -54,10 +56,17 @@ pub(super) fn freeze_log(heartbeat: &Heartbeat) -> [Watchdog; 2] {
     let frozen = heartbeat.clone();
     let freeze = Watchdog::spawn(heartbeat.clone(), FREEZE, move |since| {
         if let Some(part) = frozen.stuck_in(FREEZE) {
-            log::error!(
-                "lumap has stopped answering: {since:?} in {part}; {}",
-                came_through(&frozen.trail())
-            );
+            if part == BETWEEN_FRAMES {
+                log::error!(
+                    "lumap stood still between frames: {since:?}; {}",
+                    came_through(&frozen.trail())
+                );
+            } else {
+                log::error!(
+                    "lumap has stopped answering: {since:?} in {part}; {}",
+                    came_through(&frozen.trail())
+                );
+            }
         }
     });
     [freeze, Watchdog::hang(heartbeat.clone(), HANG, said_hang)]
@@ -83,25 +92,26 @@ fn said_hang(hang: Hang) {
     match hang {
         Hang::Began { part, since } => {
             let threads = flight::threads_line(&flight::threads(Instant::now()));
+            let line = hang_began_line(part, since, &threads);
             log::error!(
                 target: "lumap::flight",
                 event = flight::RUN_HANG,
                 part = part,
                 for_ms = since.as_millis() as u64,
                 threads = threads.as_str();
-                "lumap has stood still for {:.1} s in {part}; the other threads: {}",
-                since.as_secs_f32(),
-                if threads.is_empty() { "none said" } else { &threads }
+                "{line}"
             );
         }
-        Hang::Ended { part, lasted } => log::warn!(
-            target: "lumap::flight",
-            event = flight::RUN_HANG_ENDED,
-            part = part,
-            lasted_ms = lasted.as_millis() as u64;
-            "lumap is back after standing still for about {:.1} s in {part}",
-            lasted.as_secs_f32()
-        ),
+        Hang::Ended { part, lasted } => {
+            let line = hang_ended_line(part, lasted);
+            log::warn!(
+                target: "lumap::flight",
+                event = flight::RUN_HANG_ENDED,
+                part = part,
+                lasted_ms = lasted.as_millis() as u64;
+                "{line}"
+            );
+        }
     }
 }
 
@@ -112,6 +122,8 @@ pub(super) struct Flight {
     slow: SlowFrames,
     /// The shortest refresh of the displays the open projectors are on.
     refresh: Option<Duration>,
+    /// Fastest refresh rate (Hz) reported by displays with open projectors.
+    max_hz: Option<f32>,
     was_live: bool,
     /// When the show that is on went live.
     live_from: Option<Instant>,
@@ -124,6 +136,8 @@ pub(super) struct Flight {
     cpu: Option<String>,
     /// Raised when the driver takes the graphics device away.
     lost: DeviceLost,
+    /// Shared step-down ladder driven by `SourceSet::late_sources()` and the **Lighter** button.
+    step_down: pace::StepDownBook,
 }
 
 /// The device's lost callback: says so in the log and raises `lost`, which the heartbeat
@@ -197,6 +211,16 @@ impl Flight {
                 self.stats.card(time);
             }
         }
+    }
+
+    /// The fastest refresh rate (Hz) among displays with open projectors, if known.
+    pub(super) fn max_refresh_hz(&self) -> Option<f32> {
+        self.max_hz.or_else(|| {
+            let secs = self.refresh?.as_secs_f32();
+            (secs.is_finite() && secs > 0.0)
+                .then(|| 1.0 / secs)
+                .and_then(|hz| lumap_core::slow_looks::fastest_output_hz(&[hz]))
+        })
     }
 
     /// The warning to show on the status bar and in the check before going live while the app
@@ -356,6 +380,7 @@ impl LumapApp {
         self.flight
             .q_content
             .store(self.editor.sources.content_in_flight(), Ordering::Relaxed);
+        self.update_step_down();
         if let Some(passed_over) = self.flight.slow.judge(took, budget, now) {
             self.say_slow_frame(parts, took, work, budget, passed_over, on_air);
         }
@@ -417,6 +442,108 @@ impl LumapApp {
                 lumap_core::words::count(project.sources.len(), "source")
             );
         }
+    }
+
+    /// Updates automatic step-down levels from `late_sources()` and pushes eased look sizes.
+    fn update_step_down(&mut self) {
+        const STEP_AFTER: u32 = 90;
+        const RECOVER_AFTER: u32 = 300;
+        let active: Vec<String> = self
+            .editor
+            .project
+            .sources
+            .iter()
+            .map(|s| s.id.clone())
+            .collect();
+        let late = self.editor.sources.late_sources().to_vec();
+        let changed = self
+            .flight
+            .step_down
+            .observe_late(&active, &late, STEP_AFTER, RECOVER_AFTER);
+        if !changed.is_empty() {
+            for (id, level) in &changed {
+                log::info!(
+                    target: "lumap::flight",
+                    "step-down: {id} -> {}",
+                    level.label()
+                );
+            }
+            self.sync_step_down_look_sizes();
+        }
+    }
+
+    /// Recomputes per-source `look_sizes` and `rate_divisors` from the current
+    /// [`pace::StepDownBook`].
+    fn sync_step_down_look_sizes(&mut self) {
+        use lumap_core::slow_looks::{ease_dimensions, EaseStage};
+        let base = lumap_sources::generator::GENERATOR_SIZE;
+        let mut sizes = HashMap::new();
+        let mut divisors = HashMap::new();
+        for s in &self.editor.project.sources {
+            let level = self.flight.step_down.level(&s.id);
+            let stage = match level {
+                pace::StepDown::Full => continue,
+                pace::StepDown::HalfRate => EaseStage::HalfResHalfRate,
+                pace::StepDown::QuarterRate => EaseStage::QuarterRate,
+            };
+            sizes.insert(s.id.clone(), ease_dimensions(base, base, stage));
+            divisors.insert(s.id.clone(), level.divisor());
+        }
+        self.editor.sources.set_look_sizes(sizes);
+        self.editor.sources.set_rate_divisors(divisors);
+    }
+
+    /// Drains any pending **Lighter** click queued by the editor or live status bar.
+    pub(super) fn consume_lighter_source(&mut self, ctx: &egui::Context) {
+        let lighter_key = egui::Id::unique("lumap.lighter_source");
+        let id = ctx.data_mut(|d| {
+            let v = d.get_temp::<String>(lighter_key);
+            if v.is_some() {
+                d.remove::<String>(lighter_key);
+            }
+            v
+        });
+        if let Some(id) = id {
+            self.handle_lighter_source(&id);
+        }
+    }
+
+    /// Handles clicking **Lighter** beside a slow source in the status bar.
+    pub(super) fn handle_lighter_source(&mut self, id: &str) {
+        self.editor.sources.acknowledge_late(id);
+        let level = self.flight.step_down.step_lighter(id);
+        let mut label = id.to_string();
+        let mut lowered_fps = None;
+        if let Some(src) = self.editor.project.sources.iter_mut().find(|s| s.id == id) {
+            match &mut src.kind {
+                lumap_core::project::SourceKind::Generator { pattern, .. } => {
+                    label = pattern.label().to_string();
+                }
+                lumap_core::project::SourceKind::Screen(share) => {
+                    if !share.called.is_empty() {
+                        label.clone_from(&share.called);
+                    }
+                    if share.fps > 15 {
+                        share.fps = (share.fps / 2).max(15);
+                        lowered_fps = Some(share.fps);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.sync_step_down_look_sizes();
+        self.editor.status = if let Some(fps) = lowered_fps {
+            self.editor.dirty = true;
+            self.editor.sources.sync(&self.editor.project);
+            format!("{label}: lowered capture rate to {fps} fps.")
+        } else if self.editor.show_mode {
+            format!(
+                "{label} eased to {}; live show kept running safely.",
+                level.label()
+            )
+        } else {
+            format!("{label} eased to {} to lighten load.", level.label())
+        };
     }
 
     /// Writes one slow frame: how long, against what, each part, and the three sources that
@@ -497,6 +624,7 @@ impl LumapApp {
     pub(super) fn flight_pictures(&mut self, now: Instant) {
         let on_air = self.editor.show_mode;
         let mut shortest: Option<Duration> = None;
+        let mut rates_hz = Vec::new();
         for id in self.wall.keys() {
             let mhz = self
                 .editor
@@ -504,12 +632,16 @@ impl LumapApp {
                 .output(id)
                 .and_then(|o| super::displays::placed_on_index(o, &self.monitors))
                 .and_then(|(_, m)| refresh_mhz(&m.name));
+            if let Some(mhz) = mhz {
+                rates_hz.push(mhz as f32 / 1000.0);
+            }
             let refresh = refresh_of(mhz);
             shortest = Some(shortest.map_or(refresh, |s| s.min(refresh)));
             let n = self.pace.missed.drawn(id, now, refresh, on_air);
             self.flight.stats.missed(id, n);
         }
         self.flight.refresh = shortest;
+        self.flight.max_hz = lumap_core::slow_looks::fastest_output_hz(&rates_hz);
         let wall = &self.wall;
         self.pace.missed.keep_only(|id| wall.contains_key(id));
     }
@@ -772,5 +904,42 @@ mod tests {
             .map(std::ffi::OsString::from)
             .collect();
         assert_eq!(LostWatch::new(lost).handle(&capped, 1000), Lost::GiveUp);
+    }
+
+    #[test]
+    fn step_down_book_eases_and_recovers_slow_sources() {
+        let mut flight = Flight::default();
+        let active = vec!["winter".to_string()];
+        let late = vec!["winter".to_string()];
+        assert_eq!(flight.step_down.level("winter"), pace::StepDown::Full);
+        assert!(flight
+            .step_down
+            .observe_late(&active, &late, 2, 2)
+            .is_empty());
+        assert_eq!(
+            flight.step_down.observe_late(&active, &late, 2, 2),
+            vec![("winter".into(), pace::StepDown::HalfRate)]
+        );
+        assert_eq!(
+            flight.step_down.step_lighter("winter"),
+            pace::StepDown::QuarterRate
+        );
+        assert!(flight.step_down.observe_late(&active, &[], 2, 2).is_empty());
+        assert_eq!(
+            flight.step_down.observe_late(&active, &[], 2, 2),
+            vec![("winter".into(), pace::StepDown::HalfRate)]
+        );
+    }
+
+    #[test]
+    fn max_refresh_hz_uses_fastest_output_and_clamps() {
+        let mut flight = Flight::default();
+        assert_eq!(flight.max_refresh_hz(), None);
+        flight.refresh = Some(Duration::from_secs_f32(1.0 / 120.0));
+        assert!((flight.max_refresh_hz().unwrap_or(0.0) - 120.0).abs() < 0.1);
+        flight.max_hz = lumap_core::slow_looks::fastest_output_hz(&[60.0, 120.0]);
+        assert_eq!(flight.max_refresh_hz(), Some(120.0));
+        flight.max_hz = lumap_core::slow_looks::fastest_output_hz(&[480.0]);
+        assert_eq!(flight.max_refresh_hz(), Some(240.0));
     }
 }

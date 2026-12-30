@@ -49,12 +49,41 @@ pub fn studio(
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
+        if ui
+            .small_button(
+                crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,
+            )
+            .on_hover_text("Step-by-step setup, from picking a friend to developer tools.")
+            .clicked()
+        {
+            comp_ui.wizard_open = true;
+        }
         for tab in StudioTab::ALL {
             if crate::theme::choice(ui, comp_ui.studio_tab == tab, tab.label()).clicked() {
                 comp_ui.studio_tab = tab;
             }
         }
     });
+    if comp_ui.wizard_open {
+        let mut open = comp_ui.wizard_open;
+        egui::Window::new(
+            crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,
+        )
+        .id(egui::Id::unique("lumap-companion-wizard-window"))
+        .open(&mut open)
+        .resizable(true)
+        .default_width(520.0)
+        .show(ui.ctx(), |ui| {
+            crate::editor::panels::steps::companion_connect::companion_wizard::show(
+                ui,
+                editor,
+                state,
+                actions,
+                &mut comp_ui.wizard,
+            );
+        });
+        comp_ui.wizard_open = open;
+    }
     ui.separator();
     match comp_ui.studio_tab {
         StudioTab::Appearance => {
@@ -156,6 +185,14 @@ fn ears_section(
     ears_status_banner(ui, editor, &snap, &cfg);
     ears_controls(ui, editor, &cfg, in_private);
     hold_to_talk_button(ui, editor, comp_ui, actions, &snap, &cfg, in_private);
+    if let Some(partial) = &snap.partial {
+        ui.label(
+            RichText::new(format!("Heard: \"{partial}\""))
+                .weak()
+                .italics()
+                .small(),
+        );
+    }
     voice_models_section(ui, editor, &snap);
 }
 
@@ -175,7 +212,10 @@ fn ears_status_banner(
     }
 
     let wake = effective_wake_word(cfg);
-    let status = if snap.gate != EarsGate::Allowed {
+    let mic_report = editor.ears_mic_status();
+    let status = if mic_report.show_closing_indicator {
+        mic_report.message.clone()
+    } else if snap.gate != EarsGate::Allowed {
         snap.gate.status_note().to_string()
     } else if snap.listening_now && snap.mic_open {
         let dev = snap.device_name.as_deref().unwrap_or("microphone");
@@ -219,22 +259,24 @@ fn ears_status_banner(
                 .circle_stroke(c, 4.5, Stroke::new(1.2, crate::theme::MUTED));
         }
         ui.label(RichText::new(status).small());
-        if snap.mic_open {
-            ui.add(
-                egui::ProgressBar::new(snap.level.clamp(0.0, 1.0))
-                    .desired_width(68.0)
-                    .desired_height(8.0),
-            );
-        }
+        let level = if snap.mic_open {
+            snap.level.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        ui.add(
+            egui::ProgressBar::new(level)
+                .desired_width(68.0)
+                .desired_height(8.0),
+        );
     });
 
-    if let Some(partial) = &snap.partial {
-        ui.label(
-            RichText::new(format!("Heard: \"{partial}\""))
-                .weak()
-                .italics()
-                .small(),
-        );
+    if let Some(warn) = mic_report.wrapper_warning {
+        ui.label(RichText::new(warn).color(crate::theme::WARNING).small());
+    }
+    if mic_report.show_closing_indicator {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
     }
     if snap.listening_now || snap.follow_up_remaining_secs > 0.0 {
         ui.ctx().request_repaint();
@@ -373,7 +415,7 @@ fn hold_to_talk_button(
             || (!ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_down(egui::Key::F8)));
         held_now = can_hold && (resp.is_pointer_button_down_on() || key_hold);
 
-        if cfg.mic.muted {
+        if cfg.mic.muted && !editor.ears_mic_status().show_closing_indicator {
             if missing::fix(ui, editor.show_mode, UNMUTE, "talk to it now") {
                 editor.companion_settings(|c| c.mic.muted = false);
             }
@@ -383,14 +425,15 @@ fn hold_to_talk_button(
                     .weak()
                     .small(),
             );
-        } else if held_now {
-            ui.label(
-                RichText::new("Release when finished - words still count for 0.5 s after.")
-                    .color(crate::theme::SIGNAL)
-                    .small(),
-            );
         }
     });
+    if can_hold && held_now && (snap.helper_available || snap.testing_fake) {
+        ui.label(
+            RichText::new("Release when finished - words still count for 0.5 s after.")
+                .color(crate::theme::SIGNAL)
+                .small(),
+        );
+    }
 
     if held_now != was {
         comp_ui.push_to_talk = held_now;
@@ -561,5 +604,60 @@ mod tests {
         h.run_steps(3);
         assert!(!h.state().canvas.companion.push_to_talk);
         assert!(!h.state().live.companion_mic.push_to_talk_active);
+    }
+
+    #[test]
+    fn closing_mic_shows_closing_message_and_wizard_button_opens_window() {
+        let _guard = settings_guard();
+        let mut h = voice_tab_harness();
+        h.get_by_label(PrivacyTier::AskFirst.label()).click();
+        h.run_steps(2);
+        h.state_mut()
+            .editor
+            .companion_settings(|c| c.mic.muted = true);
+        // Drive the real closing state on `live.companion_mic` so per-frame polling keeps it.
+        h.state_mut()
+            .live
+            .companion_mic
+            .set_closing_for_test(Some(600));
+        h.run_steps(3);
+        assert!(h
+            .query_by_label(lumap_session::state::companion_mic::CLOSING_MIC_MESSAGE)
+            .is_some());
+        assert!(h
+            .query_by_label("Unmute the microphone, to talk to it now")
+            .is_none());
+
+        // Past the 20 s linger bound, the UI escalates to the lingering helper notice.
+        h.state_mut()
+            .live
+            .companion_mic
+            .set_closing_for_test(Some(lumap_session::state::companion_mic::LINGER_TIMEOUT_MS));
+        h.run_steps(3);
+        assert!(h
+            .query_by_label(lumap_session::state::companion_mic::LINGERING_HELPER_MESSAGE)
+            .is_some());
+
+        // Clearing the closing helper restores the muted state and unmute button.
+        h.state_mut().live.companion_mic.set_closing_for_test(None);
+        h.run_steps(3);
+        assert!(h
+            .query_by_label(lumap_session::state::companion_mic::CLOSING_MIC_MESSAGE)
+            .is_none());
+        assert!(h
+            .query_by_label("Unmute the microphone, to talk to it now")
+            .is_some());
+
+        h.get_by_label(
+            crate::editor::panels::steps::companion_connect::companion_wizard::WIZARD_TITLE,
+        )
+        .click();
+        h.run_steps(3);
+        assert!(h.state().canvas.companion.wizard_open);
+        assert!(h
+            .query_by_label(
+                crate::editor::panels::steps::companion_connect::companion_wizard::SAY_HELLO_BUTTON
+            )
+            .is_some());
     }
 }

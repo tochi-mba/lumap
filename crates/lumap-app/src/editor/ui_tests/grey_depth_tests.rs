@@ -93,9 +93,38 @@ fn finished(scan: ScanData) -> Harness<'static, LumapApp> {
         .editor
         .edit(|p| p.outputs[0].scan = Some(folder));
     h.state_mut().editor.scans.put(scan);
+    let scan_arc = h.state().editor.scans.get("left").unwrap();
     h.state_mut().scan.as_mut().unwrap().set_done_for_test();
     settle(&mut h);
+    wait_for_checks(&mut h, &scan_arc);
     h
+}
+
+/// Waits until background scan checks (`trust` and `planes`) have finished so the centered
+/// modal stops resizing while the test clicks controls inside it.
+fn wait_for_checks(h: &mut Harness<'static, LumapApp>, scan: &std::sync::Arc<ScanData>) {
+    let key = std::sync::Arc::as_ptr(scan) as usize;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let trust_ready = scan.poll_trust().is_some();
+        let planes_ready = h.ctx.data(|d| {
+            d.get_temp::<std::sync::Arc<std::sync::Mutex<lumap_session::scan::planes_job::Job>>>(
+                egui::Id::unique("scan-done-planes-job"),
+            )
+            .is_some_and(|job| job.lock().ok().is_some_and(|j| j.cached(key).is_some()))
+        });
+        if trust_ready && planes_ready {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "scan result checks did not finish in time \
+             (trust_ready={trust_ready}, planes_ready={planes_ready})"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    settle(h);
 }
 
 fn on(h: &Harness<'static, LumapApp>) -> bool {

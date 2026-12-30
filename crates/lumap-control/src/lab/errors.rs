@@ -723,4 +723,23 @@ mod tests {
         assert!(brief["surfaces"][0].get("points").is_none());
         assert!(brief.get("automations").is_none());
     }
+
+    #[test]
+    fn docs_lab_md_lists_every_catalog_code() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("docs")
+            .join("developers")
+            .join("lab.md");
+        let doc = std::fs::read_to_string(&path).unwrap();
+        for spec in catalog() {
+            let needle = format!("| `{}` |", spec.code);
+            assert!(
+                doc.contains(&needle),
+                "docs/developers/lab.md is missing refusal table row for {}",
+                spec.code
+            );
+        }
+    }
 }

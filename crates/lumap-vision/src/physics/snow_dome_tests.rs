@@ -280,6 +280,39 @@ fn a_touch_counts_only_inside_the_glass() {
 }
 
 #[test]
+fn flake_transition_and_shake_never_white_out_the_frame() {
+    let mut sim = dome(DomeParticleKind::Snow, 19);
+    let b = sim.bounds();
+    for (step, kind) in [
+        (0, DomeParticleKind::Petals),
+        (150, DomeParticleKind::Gold),
+        (300, DomeParticleKind::Snow),
+    ] {
+        sim.set_kind(kind, 12.0);
+        for k in 0..90 {
+            if k == 10 {
+                sim.shake();
+            }
+            sim.step(1.0 / 30.0);
+            if (step + k) % 5 == 0 {
+                let frame = picture(&mut sim);
+                let luma = light(&frame);
+                let share = (b.w * b.h) as f64 / f64::from(SIZE.0 * SIZE.1);
+                assert!(
+                    luma / share < 0.35,
+                    "step {} dome brightness too high: {:.3}",
+                    step + k,
+                    luma / share
+                );
+                // Pixels outside the dome bounds must remain strictly unlit (alpha == 0).
+                let corner_alpha = frame.data[3];
+                assert_eq!(corner_alpha, 0, "light spilled outside the dome");
+            }
+        }
+    }
+}
+
+#[test]
 fn moving_the_object_takes_the_snow_along() {
     let mut sim = dome(DomeParticleKind::Snow, 12);
     let moved: Vec<[f32; 2]> = mug().iter().map(|p| [p[0] - 0.2, p[1] - 0.05]).collect();
@@ -292,4 +325,85 @@ fn moving_the_object_takes_the_snow_along() {
         assert!(sim.geometry().contains(at.x, at.y));
     }
     assert!(light(&out) > 0.001);
+}
+
+#[test]
+fn peak_pixel_brightness_is_capped_and_outer_border_stays_black() {
+    let cap = (crate::room_fx::dome_guard::MAX_DOME_BRIGHTNESS * 255.0).round() as u8;
+    let edge_wall = [[0.01, 0.01], [0.99, 0.01], [0.99, 0.99], [0.01, 0.99]];
+    for outline in [&edge_wall[..], &mug()[..]] {
+        let mut sim = SnowDomeSim::new(geometry(outline, true), DomeParticleKind::Snow, 15);
+        sim.shake();
+        for _ in 0..32 {
+            run(&mut sim, 0.4);
+            let out = picture(&mut sim);
+            let (w, h) = (out.width as usize, out.height as usize);
+            for (i, px) in out.data.chunks_exact(4).enumerate() {
+                assert!(px[3] <= cap, "alpha {} exceeded cap {cap}", px[3]);
+                let (x, y) = (i % w, i / w);
+                if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+                    assert_eq!(px, [0, 0, 0, 0], "border lit at ({x}, {y})");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn finish_sanitizes_non_finite_and_extreme_values_without_whiteout() {
+    let sim = dome(DomeParticleKind::Snow, 13);
+    let b = sim.bounds();
+    let cap = (crate::room_fx::dome_guard::MAX_DOME_BRIGHTNESS * 255.0).round() as u8;
+    let mut canvas = vec![[0.0f32; 3]; b.w * b.h];
+    canvas[0] = [f32::NAN, f32::NAN, f32::NAN];
+    canvas[1] = [f32::INFINITY, 0.0, 0.0];
+    canvas[2] = [f32::NEG_INFINITY, -1.0, 0.0];
+    canvas[3] = [1e9, 1e9, 1e9];
+    canvas[4] = [10.0, 10.0, 10.0];
+    let mut out = Rgba::default();
+    sim.finish(&mut canvas, &mut out);
+    let px_at = |col: usize| {
+        let o = (b.y * out.width as usize + b.x + col) * 4;
+        [
+            out.data[o],
+            out.data[o + 1],
+            out.data[o + 2],
+            out.data[o + 3],
+        ]
+    };
+    assert_eq!(px_at(0), [0, 0, 0, 0], "NaN must clear to black");
+    assert_eq!(px_at(1), [0, 0, 0, 0], "+inf must clear to black");
+    assert_eq!(px_at(2), [0, 0, 0, 0], "-inf must clear to black");
+    assert_eq!(px_at(3)[3], cap, "1e9 must clamp to cap");
+    assert_eq!(px_at(4)[3], cap, "10.0 must clamp to cap");
+}
+
+#[test]
+fn floor_drift_tapers_smoothly_to_edges_not_a_flat_bar() {
+    let mut sim = dome(DomeParticleKind::Snow, 17);
+    sim.flakes.clear();
+    sim.object.deep = [0.0; COLUMNS];
+    sim.floor.deep = [0.0; COLUMNS];
+    sim.floor.mix = [1.0, 0.0, 0.0, 0.0];
+    let bare = picture(&mut sim);
+    sim.floor.deep = [0.85; COLUMNS];
+    let snowy = picture(&mut sim);
+    let g = sim.geometry();
+    let col_light = |u: f64| -> f64 {
+        let x = (g.cx + u * g.floor_half()).round() as usize;
+        let y0 = (g.floor_y - 26.0 * g.unit).max(0.0) as usize;
+        let y1 = ((g.floor_y + g.depth).ceil() as usize).min(snowy.height as usize);
+        (y0..y1)
+            .map(|y| {
+                let o = (y * snowy.width as usize + x) * 4;
+                (f64::from(snowy.data[o + 3]) - f64::from(bare.data[o + 3])).max(0.0)
+            })
+            .sum()
+    };
+    let center = col_light(0.0);
+    let near_edge = col_light(0.90);
+    assert!(
+        center > near_edge * 3.0 && center > 50.0,
+        "expected curved floor drift: center={center}, near_edge={near_edge}"
+    );
 }

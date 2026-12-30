@@ -6,6 +6,7 @@
 //! picture, the film's clock goes on, and it is tried again after 2, 4 and then every 8
 //! seconds, coming back where the clock is by then.
 
+use super::cut_short::{detect_cut_short, EndCheckInput, EndReason};
 use super::{colour, probe, Decoder, ProbeState, VideoInfo, VideoSource};
 use crate::SourceError;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, TryRecvError};
@@ -143,6 +144,7 @@ impl VideoSource {
         self.info = opened.info;
         self.size = opened.info.decoded_size();
         self.warning = colour::warning(&self.tools, &self.path, &opened.info);
+        self.cut_short = None;
         self.probe = ProbeState::Ready;
         if let Some(at) = asked {
             crate::FrameSource::seek(self, at);
@@ -247,15 +249,30 @@ impl VideoSource {
                 shown >= l - NEAR_THE_END
             }
         });
+        let file_missing = std::fs::metadata(path).is_err();
         let died = if d.delivering() {
-            // Ended by someone, or short of its end with its file gone. A film may be shorter
-            // than its file says, so ending early is not enough by itself.
+            // Ended by someone, or short of its end with its file gone.
             (!well && (looping || !near_the_end))
-                || (length.is_some() && !near_the_end && std::fs::metadata(path).is_err())
+                || (length.is_some() && !near_the_end && file_missing)
         } else {
             // Started in its last moments, there may be nothing left to show.
             looping || !near_the_end
         };
+        if !died && well && d.delivering() && !file_missing {
+            if let Some(l) = length {
+                if !looping || shown < l {
+                    if let Some(notice) = detect_cut_short(EndCheckInput {
+                        decoded_end_secs: shown,
+                        probed_duration_secs: l,
+                        fps,
+                        reason: EndReason::ReachedEof,
+                        looping,
+                    }) {
+                        self.cut_short = Some(notice);
+                    }
+                }
+            }
+        }
         d.end = Some(if died { End::Died } else { End::Played });
         d.end
     }

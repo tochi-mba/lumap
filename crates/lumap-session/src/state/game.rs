@@ -4,7 +4,7 @@
 use super::game_dev::at_brightness;
 use super::room_games::SharedGame;
 use super::Editor;
-use lumap_core::arcade::{ArcadeHud, ArcadeInput, GameKind, GameSound, MAX_PLAYERS};
+use lumap_core::arcade::{most_players, ArcadeHud, ArcadeInput, GameKind, GameSound, MAX_PLAYERS};
 use lumap_core::game::{
     build_live_audio_features, GameConfig, LightbarConfig, LiveAudioFeatures, RumblePulse,
     GAME_SOURCE_ID,
@@ -203,6 +203,8 @@ pub struct GameRuntime {
     /// The editor's keyboard focus is to be let go of at the next frame, so Space and the
     /// arrows reach the game rather than the button or field that had it.
     pub release_focus: bool,
+    /// Less movement was asked for in the settings: the wall moves nothing it need not.
+    pub calm: bool,
     /// The game-developer side: the game's light bar, the OSC monitor, the feed meter and
     /// `stage.json` auto-sync.
     pub dev: super::game_dev::GameDev,
@@ -265,11 +267,11 @@ impl Default for GameRuntime {
             shared_control: super::game_input::SharedControl::default(),
             sfx_muted: false,
             pulse: true,
-            #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
             sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
             sfx_route_note: None,
             release_focus: false,
+            calm: false,
             dev: super::game_dev::GameDev::default(),
             glow: super::lamp_glow::LampGlow::default(),
         }
@@ -352,7 +354,11 @@ impl Editor {
 
     /// Launches a waiting Room Breaker ball (e.g. from a canvas click or UI button) at the
     /// frame's next step: a button does not step the game a second time in its frame.
+    /// While the wall still asks who plays, it starts the game.
     pub fn launch_builtin_game(&mut self) {
+        if self.start_game_now() {
+            return;
+        }
         self.queue_game_input(ArcadeInput {
             launch: true,
             ..ArcadeInput::default()
@@ -386,7 +392,12 @@ impl Editor {
     }
 
     /// Restarts the built-in game cleanly (Room Breaker at Wave 1, the others' round).
+    /// Refused while Blackout holds the wall.
     pub fn restart_builtin_game(&mut self) {
+        if self.project.blackout {
+            self.status = "Blackout is on: press B before restarting the game.".into();
+            return;
+        }
         let title = self.builtin_game_title();
         let Some(arcade) = &self.game.arcade else {
             return;
@@ -396,7 +407,7 @@ impl Editor {
             .unwrap_or_else(PoisonError::into_inner)
             .restart();
         self.game.paused = false;
-        self.game.shared_control = super::game_input::SharedControl::default();
+        self.game.shared_control.again();
         self.game.release_focus = true;
         self.poll_game_source();
         self.invalidate_frame_scenes();
@@ -482,29 +493,12 @@ impl Editor {
             return;
         }
         self.game.ticks += 1;
-        let mut input = self
-            .game
-            .queued_input
-            .take()
-            .map_or(input, |q| super::game_input::merged(q, input));
-        self.phone_steers(now, &mut input);
-        self.merge_phone_seats_input(now, &mut input);
-        input.held = self.who_holds(&input);
-        input.launch |= std::mem::take(&mut self.game.phone_launch);
-        input.restart |= std::mem::take(&mut self.game.phone_restart);
-        if input.restart {
-            self.game.shared_control = super::game_input::SharedControl::default();
-        }
-        let aims = self.player_aims();
-        if input.player2.is_some() {
-            input.more.iter_mut().zip(aims).for_each(|(p, a)| *p = a);
+        let asks = self.room_game_asks();
+        let input = if asks {
+            self.join_input(now)
         } else {
-            input.player2 = aims[0];
-            input.more.copy_from_slice(&aims[1..]);
-        }
-        self.camera_steers(now, &mut input);
-        input.beat = input.beat.or_else(|| self.beat_for_game());
-        input.quiet = !self.game.pulse || self.jukebox.playing();
+            self.play_input(now, input)
+        };
         let (pulse, others, hud, light, mut sfx, lights) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
@@ -521,6 +515,9 @@ impl Editor {
                 std::array::from_fn(|p| guard.light(p + 1)),
             )
         };
+        if asks && hud.joining.is_none() {
+            self.the_game_begins(now);
+        }
         self.game.players.lights = lights;
         for (p, pulse) in others.into_iter().enumerate() {
             if let Some(pulse) = pulse {
@@ -541,6 +538,7 @@ impl Editor {
             .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
         self.tick_crowd(dt, now_ms);
         self.poll_game_source();
+        self.give_the_wall_back(now, &hud);
     }
 
     fn set_reactive_lamp(&mut self, rgb: [u8; 3], ms: u64, now: Instant, only_changed: bool) {
@@ -672,7 +670,6 @@ impl Editor {
             glow: self.lamp_glow(time_s),
             pace: self.wall_breath_pace(),
         };
-        #[allow(clippy::cast_possible_truncation)]
         let raw = resolve_lamp_moving(
             self.project.blackout,
             reactive,
@@ -700,7 +697,6 @@ impl Editor {
         {
             return;
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let pct = (f32::from(self.project.game.vibration_percent) * self.power.rumble_scale)
             .round()
             .clamp(0.0, 100.0) as u8;
@@ -760,7 +756,6 @@ impl Editor {
     /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`,
     /// or `Text("clip:<name>")` to play a haptic clip on Player 1: one
     /// saved with the show, else a preset ([`lumap_core::haptics::CLIP_PRESETS`]).
-    #[allow(clippy::cast_possible_truncation)]
     pub fn game_rumble_control(&mut self, value: &ParamValue) -> bool {
         let pulse = match value {
             ParamValue::Bool(false) => Some(RumblePulse::STOP),
@@ -803,6 +798,12 @@ impl Editor {
         }
         let south = pad.buttons.has(GamepadButtons::SOUTH);
         let start = pad.buttons.has(GamepadButtons::OPTIONS);
+        let for_several = self.builtin_game_kind().map_or(1, most_players) > 1;
+        if for_several && self.phone_seats().contains(&1) {
+            // That place is a phone's until the round is over: nobody steers for another.
+            (self.game.prev_south, self.game.prev_start) = (south, start);
+            return;
+        }
         input.left |= pad.buttons.has(GamepadButtons::DPAD_LEFT);
         input.right |= pad.buttons.has(GamepadButtons::DPAD_RIGHT);
         input.up |= pad.buttons.has(GamepadButtons::DPAD_UP);
@@ -818,7 +819,7 @@ impl Editor {
             input.axis_y = ly;
         }
         input.launch |= south && !self.game.prev_south;
-        input.restart |= start && !self.game.prev_start;
+        // Restart is a 1 s hold on Options/Start in game_pause, never a single tap.
         if let Some((tx, ty)) = pad.touch {
             (input.pointer_x, input.pointer_y) = (Some(tx), Some(ty));
         }

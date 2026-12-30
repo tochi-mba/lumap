@@ -101,6 +101,15 @@ fn show_mode_screen_and_shortcuts() {
     assert!(h.state().editor.is_locked("logo-copy"));
     h.key_press(Key::Delete);
     settle(&mut h);
+    assert!(
+        h.state().editor.project.surface("logo-copy").is_some(),
+        "locked surface must refuse Delete"
+    );
+    h.key_press(Key::L);
+    settle(&mut h);
+    assert!(!h.state().editor.is_locked("logo-copy"));
+    h.key_press(Key::Delete);
+    settle(&mut h);
     assert!(h.state().editor.project.surface("logo-copy").is_none());
     h.key_press(Key::B);
     settle(&mut h);
@@ -196,8 +205,11 @@ fn live_lock_keeps_the_cue_deck_the_countdown_and_the_monitors() {
     click(&mut h, "Cancel countdown");
     assert!(h.state().editor.countdown.is_none());
     assert_eq!(h.state().editor.cues.current, None);
-    // Again: GO NOW does not wait for it.
+    // Again: GO NOW does not wait for it. Clear last_go after re-arming to simulate time past
+    // the default GO guard before clicking GO NOW.
     click(&mut h, "GO");
+    h.state_mut().editor.last_go = None;
+    settle(&mut h);
     h.get_by_label_contains("GO NOW").click();
     settle(&mut h);
     assert!(h.state().editor.countdown.is_none());
@@ -449,6 +461,8 @@ fn file_flows_through_dialogs_and_unsaved_prompt() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::O);
     settle(&mut h);
     click(&mut h, "Save and open");
+    h.state_mut().editor.autosave =
+        crate::autosave::Autosave::new(std::time::Duration::from_hours(1));
     assert_eq!(h.state().editor.path.as_deref(), Some(other.as_path()));
     assert_eq!(
         lumap_core::project::Project::load(&path).unwrap().master,
@@ -467,6 +481,10 @@ fn file_flows_through_dialogs_and_unsaved_prompt() {
     h.state_mut().editor.recovery = Some(auto.clone());
     settle(&mut h);
     click(&mut h, "Discard");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while auto.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert!(!auto.exists());
     // Close with unsaved changes: cancelled, prompt, confirm.
     h.state_mut().editor.dirty = true;
@@ -508,6 +526,9 @@ fn welcome_screen_creates_outputs_and_remembers_recent() {
     // The new projector's window is a separate OS window in the app, but the test harness
     // embeds it over the middle of the page, so this click goes through accessibility.
     h.get_by_label("old.lumap.toml").click_accesskit();
+    settle(&mut h);
+    h.get_by_label(crate::editor::panels::output_pill::OFFER_NOT_NOW)
+        .click_accesskit();
     settle(&mut h);
     assert!(
         h.query_by_label("Unsaved changes").is_some(),
@@ -903,4 +924,65 @@ fn media_dialog_accepts_video_when_ffmpeg_exists() {
         h.query_by_label_contains("ffmpeg found").is_none(),
         "the show panel is not visible now"
     );
+}
+
+#[test]
+fn stop_all_works_in_a_list_run_by_hand() {
+    let mut p = demo_project();
+    p.outputs[0].scan = Some("demo.scan/left".into());
+    p.cues.clear();
+    let mut e = Editor::new(p, None);
+    e.store_cue("one", 0.0);
+    e.store_cue("two", 0.0);
+    e.store_cue("three", 0.0);
+    e.show_mode = true;
+    let mut h = harness(e);
+    settle(&mut h);
+
+    // Before the first GO, nothing holds the room.
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(!h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // After GO on a list with no follow-on and no music, the fade ends yet the list still
+    // holds the room: Stop all is enabled and Put it back waits for it.
+    click(&mut h, "GO");
+    let now = h.state().editor.sources.time();
+    assert!(h.state().editor.cues.fade.is_none());
+    assert!(h.state().editor.transport(now).is_none());
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    assert!(!h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // Pressing Stop all gives the room back so Put it back can run.
+    click(&mut h, "Stop all");
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(!h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // On the last cue the room is already given back, so Stop all stays disabled.
+    h.state_mut().editor.last_go = None;
+    click(&mut h, "GO two");
+    h.state_mut().editor.last_go = None;
+    click(&mut h, "GO three");
+    assert_eq!(h.state().editor.cues.current, Some(2));
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
+    assert!(!h
+        .get_by_label("Put it back: every projector")
+        .accesskit_node()
+        .is_disabled());
+
+    // An empty list also leaves Stop all disabled.
+    h.state_mut().editor.cue_stop();
+    h.state_mut().editor.project.cues.clear();
+    h.state_mut().editor.cues.current = None;
+    settle(&mut h);
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
 }

@@ -6,11 +6,13 @@
 //! into the projector's room scan and saves it.
 
 use super::photo::Taker;
+use crate::editor::scan::ScanData;
 use crate::editor::LumapApp;
 use lumap_core::camview::CameraView;
 use lumap_vision::closeup::{self, Closeup};
 use lumap_vision::Gray;
 use serde_json::{json, Value};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Instant;
 
 /// Camera pixels looked at around where the room scan saw the box.
@@ -34,6 +36,8 @@ pub struct Run {
     taker: Taker,
     /// Read slowly, for an area daylight washes out.
     slow: bool,
+    /// Background decode and merge of the captured photos into the room scan.
+    decoding: Option<Receiver<Result<(ScanData, Value), String>>>,
     /// Its answer, once the readings are in: given when the scan can be used again.
     done: Option<Value>,
 }
@@ -100,6 +104,29 @@ impl Run {
                 Taker::default()
             },
             slow,
+            decoding: None,
+            done: None,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_decoding_for_test(
+        projector: &str,
+        rx: Receiver<Result<(ScanData, Value), String>>,
+    ) -> Result<Self, String> {
+        let scan =
+            Closeup::new((1920, 1080), [10, 10, 100, 100]).ok_or("invalid test close-up box")?;
+        Ok(Self {
+            projector: projector.to_string(),
+            scan,
+            fixed: false,
+            at: 0,
+            photos: Vec::new(),
+            region: [0; 4],
+            view: CameraView::default(),
+            taker: Taker::default(),
+            slow: false,
+            decoding: Some(rx),
             done: None,
         })
     }
@@ -107,13 +134,21 @@ impl Run {
     /// Live progress snapshot for the floating progress card.
     #[must_use]
     pub fn progress(&self) -> super::progress::TaskProgress {
-        let total = self.scan.shots().len().max(1);
-        let current = (self.at + 1).min(total);
-        let left = total.saturating_sub(self.at) as u32;
+        let (step_label, eta_seconds) = if self.decoding.is_some() {
+            ("reading close-up...".into(), None)
+        } else {
+            let total = self.scan.shots().len().max(1);
+            let current = (self.at + 1).min(total);
+            let left = total.saturating_sub(self.at) as u32;
+            (
+                format!("photo {current} of {total}"),
+                Some(left * if self.slow { 3 } else { 1 }),
+            )
+        };
         super::progress::TaskProgress {
             title: format!("Lab: looking closer on {}", self.projector),
-            step_label: format!("photo {current} of {total}"),
-            eta_seconds: Some(left * if self.slow { 3 } else { 1 }),
+            step_label,
+            eta_seconds,
         }
     }
 
@@ -130,6 +165,25 @@ impl Run {
             // The scan is turned as the camera's picture is set upright: a moment.
             let turning = app.editor.scans.loading(&self.projector);
             return Ok(if turning { None } else { self.done.take() });
+        }
+        if let Some(rx) = self.decoding.as_ref() {
+            return match rx.try_recv() {
+                Ok(Ok((data, val))) => {
+                    self.decoding = None;
+                    app.editor.scans.put_again(data);
+                    self.done = Some(val);
+                    self.step(app, now)
+                }
+                Ok(Err(e)) => {
+                    self.decoding = None;
+                    Err(e)
+                }
+                Err(TryRecvError::Empty) => Ok(None),
+                Err(TryRecvError::Disconnected) => {
+                    self.decoding = None;
+                    Err("The close-up reading stopped unexpectedly.".into())
+                }
+            };
         }
         if app.editor.project.camera.view != self.view {
             return Err(crate::editor::scan::closer::TURNED.into());
@@ -152,8 +206,8 @@ impl Run {
             return Ok(None);
         }
         app.editor.scan_pattern = None;
-        self.done = Some(self.finish(app)?);
-        self.step(app, now)
+        self.decoding = Some(self.start_finish(app)?);
+        Ok(None)
     }
 
     /// From the photo of the plain grey: where the camera sees the box, and how bright the
@@ -173,38 +227,66 @@ impl Run {
         }
     }
 
-    /// Reads the photos and puts the readings into the room scan.
-    fn finish(&mut self, app: &mut LumapApp) -> Result<Value, String> {
-        let readings = self.scan.decode(&self.photos, self.region);
-        let summary = closeup::summary(&readings, self.region);
+    /// Reads the photos and merges the readings into the room scan on a worker thread.
+    fn start_finish(
+        &mut self,
+        app: &LumapApp,
+    ) -> Result<Receiver<Result<(ScanData, Value), String>>, String> {
         // Into the scan as it was taken: what is written is the whole of it.
         let (room, way) = app
             .editor
             .scans
             .to_add_to(&self.projector, self.view)
             .ok_or("The room scan went away while the close-up ran.")?;
-        let (data, merged) = room.with_readings(&way.readings(&readings))?;
-        app.editor.scans.put_again(data);
-        log::info!(
-            "close-up scan of {:?} on {}: {} of {} camera pixels read",
-            self.scan.area,
-            self.projector,
-            summary.read,
-            summary.of
-        );
-        Ok(json!({
-            "ok": true,
-            "box": self.scan.area,
-            "camera_region": self.region,
-            "level": self.scan.level,
-            "low": self.scan.low,
-            "surround": self.scan.surround,
-            "slow": self.slow,
-            "photos": self.photos.len(),
-            "read": summary.read,
-            "of": summary.of,
-            "bands": summary.bands.iter().map(|(band, n)| json!({ "px": band, "pixels": n })).collect::<Vec<_>>(),
-            "merged": merged,
-        }))
+        let scan = self.scan.clone();
+        let photos = std::mem::take(&mut self.photos);
+        let region = self.region;
+        let projector = self.projector.clone();
+        let slow = self.slow;
+        let (tx, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("lumap-closeup-decode".into())
+            .spawn(move || {
+                let result = decode_closeup(&scan, &room, way, &photos, region, &projector, slow);
+                let _ = tx.send(result);
+            })
+            .map_err(|e| format!("Could not start the close-up worker: {e}"))?;
+        Ok(rx)
     }
+}
+
+fn decode_closeup(
+    scan: &Closeup,
+    room: &ScanData,
+    way: lumap_session::scan::Way,
+    photos: &[Gray],
+    region: [u32; 4],
+    projector: &str,
+    slow: bool,
+) -> Result<(ScanData, Value), String> {
+    let readings = scan.decode(photos, region);
+    let summary = closeup::summary(&readings, region);
+    let (data, merged) = room.with_readings(&way.readings(&readings))?;
+    log::info!(
+        "close-up scan of {:?} on {}: {} of {} camera pixels read",
+        scan.area,
+        projector,
+        summary.read,
+        summary.of
+    );
+    let val = json!({
+        "ok": true,
+        "box": scan.area,
+        "camera_region": region,
+        "level": scan.level,
+        "low": scan.low,
+        "surround": scan.surround,
+        "slow": slow,
+        "photos": photos.len(),
+        "read": summary.read,
+        "of": summary.of,
+        "bands": summary.bands.iter().map(|(band, n)| json!({ "px": band, "pixels": n })).collect::<Vec<_>>(),
+        "merged": merged,
+    });
+    Ok((data, val))
 }

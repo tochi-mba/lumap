@@ -49,7 +49,9 @@ With *Snap* on (`S`), a surface you drag catches on:
 - other surfaces
 - the real edges a scan found (corners and sides only)
 
-The line that holds it shows while you drag. Drag on a little to leave it.
+The line that holds it shows while you drag. Drag on a little to leave it. A surface that is
+already resting on a line lets go at once when you drag it, so you can move it by a pixel or two
+without holding `Alt`; the line pulls again only after the surface has moved away from it.
 
 ## Look closer while you drag
 

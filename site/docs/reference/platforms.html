@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="glossary.html">Glossary</a></li>
             <li><a href="requirements.html">System requirements</a></li>
             <li><a href="troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details open><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -193,7 +211,7 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#developers">Developers</a></li><li aria-current="page">Platforms</li></ol></nav>
 <h1 id="platforms">Platforms</h1>
 <p>What lumap does on each platform, generated from <code>docs/platforms.json</code> by <code>cargo xtask platforms</code>; CI fails when this file is stale. A <em>supported</em> cell names the test or file that proves it; <em>planned</em> is on the way; <em>n/a</em> does not apply there.</p>
-<p>Totals: windows: 43 supported, macos: 27 supported, linux: 27 supported.</p>
+<p>Totals: windows: 44 supported, macos: 27 supported, linux: 28 supported.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Platforms"><table class="api-table">
 <thead><tr><th scope="col">Capability</th><th scope="col">Windows</th><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Proof</th></tr></thead>
 <tbody>
@@ -236,8 +254,9 @@
 <tr><td><a class="term" data-term="device-status" href="../design/status-and-now-playing.html">Device status</a> panel: the computer's battery and Wi-Fi and the linked phone's battery, read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_reads_device_status_and_elsewhere_it_is_unknown</code></td></tr>
 <tr><td>Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live</td><td>supported</td><td>planned</td><td>planned</td><td><code>windows_media_reader_matches_os_capabilities</code></td></tr>
 <tr><td><a class="term" data-term="react-to-any-music-this-computer-plays" href="../perform/music.html">React to any music this computer plays</a>: live system audio in bands with its beat (WASAPI loopback on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>tracks_beats_within_35ms_across_90_128_174_bpm_and_stop_start</code></td></tr>
+<tr><td><a class="term" data-term="sing-to-the-door" href="../design/sing-to-the-door.html">Sing to the door</a>: the note sung in the room, heard through the microphone (WASAPI on Windows)</td><td>supported</td><td>planned</td><td>planned</td><td><code>every_voice_is_heard_as_its_own_note_soon_and_without_flicker</code></td></tr>
 <tr><td><a class="term" data-term="notifications-banner" href="../ambient/notifications.html#the-banner">Notifications banner</a>: the computer's own notifications scroll across the wall as they arrive</td><td>supported</td><td>planned</td><td>planned</td><td><code>only_windows_has_a_reader_and_it_ends_with_lumap</code></td></tr>
-<tr><td>Paste a picture or files copied in another program onto a surface</td><td>supported</td><td>planned</td><td>planned</td><td><code>what_the_reader_prints_is_files_a_picture_or_nothing</code></td></tr>
+<tr><td>Paste a picture or files copied in another program onto a surface</td><td>supported</td><td>planned</td><td>supported</td><td><code>copied_files_win_over_a_picture_on_linux</code></td></tr>
 <tr><td><a class="term" data-term="system-hud" href="../design/room-widgets.html">System HUD</a> widget: processor, memory and disk load read live (graphics too on Windows and macOS; on macOS the disk is its throughput)</td><td>supported</td><td>supported</td><td>supported</td><td><code>crates/lumap-sources/src/live_input/telemetry.rs</code></td></tr>
 <tr><td>System HUD temperature: the warmest thermal zone, read without administrator rights</td><td>supported</td><td>n/a</td><td>supported</td><td><code>the_windows_line_reads_into_percentages_and_unknowns</code></td></tr>
 <tr><td>Built and tested on every push</td><td>supported</td><td>supported</td><td>supported</td><td><code>.github/workflows/ci.yml</code></td></tr>
@@ -250,7 +269,7 @@
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="../developers/shelf.html"><span>Previous</span>The Shelf</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/docs/platforms.json">Made from docs/platforms.json</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Platforms&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fplatforms.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-15">15 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/blob/main/docs/platforms.json">Made from docs/platforms.json</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Platforms&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fplatforms.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

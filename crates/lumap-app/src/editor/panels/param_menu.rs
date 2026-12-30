@@ -13,7 +13,7 @@ use lumap_core::blend::EdgeBlend;
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::fit::FOCUS;
-use lumap_core::project::{ColorAdjust, Fit, Project, RoomTuning, SourceKind};
+use lumap_core::project::{ColorAdjust, Fit, Project, SourceKind};
 use lumap_session::plain_words;
 use std::time::Instant;
 
@@ -176,7 +176,13 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
 /// give).
 fn fresh_kind(kind: &SourceKind) -> Option<SourceKind> {
     match kind {
-        SourceKind::Pet(_) => Some(SourceKind::Pet(lumap_core::pet::PetConfig::default())),
+        SourceKind::Pet(p) => Some(SourceKind::Pet(
+            p.look
+                .as_ref()
+                .map_or_else(lumap_core::pet::PetConfig::default, |look| {
+                    lumap_core::pet::PetConfig::of_kind(look.kind)
+                }),
+        )),
         SourceKind::Illusion(_) => Some(SourceKind::Illusion(
             lumap_core::illusion::IllusionConfig::default(),
         )),
@@ -227,7 +233,7 @@ fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
         (["dial"], SourceKind::Generator { pattern, .. }) => pattern
             .dial()
             .map(|d| ParamValue::Number(f64::from(d.default))),
-        ([name], SourceKind::Room { .. }) => RoomTuning::default().param(name),
+        ([name], SourceKind::Room { effect, .. }) => effect.start_tuning().param(name),
         _ => None,
     }
 }
@@ -424,10 +430,18 @@ fn midi_items(
     if learn_btn.clicked() {
         if armed {
             editor.cancel_midi_learn();
-        } else if let Some((min, max)) = range {
-            editor.arm_midi_learn_ranged(address, mode, min, max);
         } else {
-            editor.arm_midi_learn(address, mode);
+            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address)
+            {
+                MidiMode::Switch
+            } else {
+                mode
+            };
+            if let Some((min, max)) = range {
+                editor.arm_midi_learn_ranged(address, safe_mode, min, max);
+            } else {
+                editor.arm_midi_learn(address, safe_mode);
+            }
         }
         ui.close();
     }
@@ -478,7 +492,13 @@ fn camera_items(ui: &mut egui::Ui, editor: &mut Editor, address: &str, mode: Mid
         if armed {
             editor.cam_learn = None;
         } else {
-            super::steps::camera_learn::start(editor, address, mode);
+            let safe_mode = if mode == MidiMode::Fader && lumap_core::camlearn::is_blackout(address)
+            {
+                MidiMode::Switch
+            } else {
+                mode
+            };
+            super::steps::camera_learn::start(editor, address, safe_mode);
         }
         ui.close();
     }
@@ -623,7 +643,7 @@ pub(in crate::editor::panels) fn output_pill_menu(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use lumap_core::project::demo_project;
+    use lumap_core::project::{demo_project, RoomTuning};
 
     fn num(v: Option<ParamValue>) -> f64 {
         v.and_then(|v| v.as_f64()).unwrap()
@@ -686,6 +706,7 @@ mod tests {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
             },
         });
         assert!((num(param_default(&p, "/source/gen/speed")) - 1.0).abs() < 1e-9);

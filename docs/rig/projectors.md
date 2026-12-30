@@ -106,4 +106,4 @@ Almost everything here is also on the cards and in the right rail. Right-click i
 | The picture of a finished scan | **Review them in Design**, **Play the room on the wall**, **Try an effect on the wall**, **Sharpen the unsure spots**, **Fix the scan with Claude**, and a tick for each layer of the picture |
 | A found surface's name | **Rename this surface**, then the same as the picture |
 
-**Did it move?** and **Check it for glare** need a scan of that projector.
+**Did it move?** and **Check it for glare** need a scan of that projector. Pressing **Delete projector** in the confirmation prompt removes a projector and its surfaces, and Undo brings both back.

@@ -673,6 +673,7 @@ mod tests {
         assert!(file_internet(&file));
         // The draft says the same, so bringing it back loses nothing.
         e.autosave_now();
+        e.flush_disk_writer();
         let draft = Project::load(&crate::autosave::autosave_path(&show)).unwrap();
         assert!(draft.companion.allow_camera_view && file_internet(&draft));
         // Save As to another name: the new file says the same.

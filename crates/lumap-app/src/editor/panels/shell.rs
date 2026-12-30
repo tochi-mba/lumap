@@ -157,9 +157,17 @@ pub fn top_bar(
         )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = if vp_w < 960.0 { 3.0 } else { 6.0 };
+                ui.spacing_mut().item_spacing.x = if vp_w < 960.0 {
+                    3.0
+                } else if vp_w < 1340.0 {
+                    4.0
+                } else {
+                    6.0
+                };
                 if vp_w < 960.0 {
                     ui.spacing_mut().button_padding.x = 5.0;
+                } else if vp_w < 1340.0 {
+                    ui.spacing_mut().button_padding.x = 6.0;
                 }
                 ui.label(
                     RichText::new("lumap")
@@ -195,6 +203,11 @@ pub fn top_bar(
                     if r.clicked() {
                         state.workspace = ws;
                     }
+                }
+                let open_cam_id = egui::Id::unique("lumap-open-camera-card");
+                if ui.ctx().data(|d| d.get_temp::<bool>(open_cam_id)) == Some(true) {
+                    ui.ctx().data_mut(|d| d.remove::<bool>(open_cam_id));
+                    state.workspace = Workspace::Rig;
                 }
                 super::dialogs::help_topics::workspace_help_button(
                     ui,
@@ -319,6 +332,7 @@ fn top_controls_items(
             editor.push_to_wall();
         }
         let blackout = editor.project.blackout;
+        let bo_min_w = button_room(ui, END_BLACKOUT) - ui.spacing().item_spacing.x;
         let bo_btn = if blackout {
             egui::Button::new(
                 RichText::new(END_BLACKOUT)
@@ -327,10 +341,12 @@ fn top_controls_items(
             )
             .fill(crate::theme::DANGER)
             .stroke(egui::Stroke::NONE)
+            .min_size(egui::vec2(bo_min_w, 0.0))
         } else {
             egui::Button::new(RichText::new("Blackout").color(crate::theme::DANGER_FG))
                 .fill(crate::theme::RAISED)
                 .stroke(egui::Stroke::new(1.0, crate::theme::DANGER))
+                .min_size(egui::vec2(bo_min_w, 0.0))
         };
         let bo_r = ui.add(bo_btn).on_hover_text(if blackout {
             "The picture comes back on every projector (B)"
@@ -353,6 +369,10 @@ fn top_controls_items(
     // What stops a phone and covers a shared screen has its place before anything rarer: at the
     // end of the strip there was no room left for it, and a click on it missed.
     crate::editor::batch7_sync::top_bar_privacy_and_pointer(ui, editor);
+    // Active recording and lab pills stay ahead of optional overflow buttons so they are never
+    // clipped past the left edge of the strip and `fits` accounts for their width.
+    super::steps::record::pill(ui, &state.record);
+    super::lab_pill::pill_and_popover(ui, state, Instant::now());
     if vp_w < 960.0 {
         ui.spacing_mut().button_padding.x = 5.0;
     }
@@ -416,9 +436,6 @@ fn top_controls_items(
     {
         state.palette.open_fresh();
     }
-
-    super::steps::record::pill(ui, &state.record);
-    super::lab_pill::pill_and_popover(ui, state, Instant::now());
 
     if vp_w >= 1520.0 {
         // Perform has Master on its safety bus, right under this bar: one fader, not two.

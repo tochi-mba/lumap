@@ -80,7 +80,10 @@ impl Room {
             map: &self.map,
             white: &self.white,
             black: &self.black,
+            white_gain: 1.0,
+            black_gain: 1.0,
             glow: None,
+            errors: None,
             steps: Some(&self.steps),
             surfaces,
         }
@@ -374,6 +377,21 @@ fn glare_dims_the_stripes_darkness_brightens_them_and_edges_get_finer_ones() {
     for r in Reason::ALL {
         assert!(!r.code().is_empty() && !r.say().is_empty());
     }
+    let plane_unsure = choose(
+        Reason::PlaneNotSure,
+        &stats(
+            Shares {
+                plane_not_sure: 1.0,
+                ..Shares::default()
+            },
+            150,
+            10,
+        ),
+    );
+    assert_eq!(plane_unsure.finest, crate::closeup::FINEST - 1);
+    assert!(plane_unsure.frames >= 5 && plane_unsure.surround == DIM);
+    assert_eq!(Reason::PlaneNotSure.code(), "plane_not_sure");
+    assert_eq!(Reason::PlaneNotSure.say(), "plane not sure");
 }
 
 #[test]
@@ -473,4 +491,183 @@ fn bounced_light_glow_flags_tile_and_uses_black_surround() {
     assert_eq!(j.settings.low, 0);
     assert_eq!(j.settings.frames, 7);
     assert_eq!(Reason::Glow.code(), "glow");
+}
+
+#[test]
+fn glare_multiplies_normalised_white_back_by_sensor_gain() {
+    let mut room = room(|_, _| WALL);
+    // Normalised white 128 at gain 2.0 represents clipped sensor 255; normalised 100 is 200.
+    for y in 0..CH {
+        for x in 0..CW {
+            let i = (y * CW + x) as usize;
+            room.white.data[i] = if x < CW / 2 { 128 } else { 100 };
+            room.black.data[i] = 10;
+        }
+    }
+    let with_gain_2 = Input {
+        white_gain: 2.0,
+        black_gain: 1.0,
+        ..room.input(&[])
+    };
+    let tiles = with_gain_2.tiles();
+    let clipped_tile = tiles.at(0, 1).unwrap();
+    let bright_tile = tiles.at(tiles.cols - 1, 1).unwrap();
+    assert!(
+        clipped_tile.shares.glare > 0.9,
+        "gain 2.0 * 128 should clip: {clipped_tile:?}"
+    );
+    assert_eq!(clipped_tile.white, 255);
+    assert_eq!(clipped_tile.bright, 255);
+    assert_eq!(
+        bright_tile.shares.glare, 0.0,
+        "gain 2.0 * 100 = 200 should not be glare: {bright_tile:?}"
+    );
+    assert_eq!(bright_tile.white, 200);
+    assert_eq!(bright_tile.bright, 200);
+
+    // At gain 1.0, normalised 128 is only 128 (never glare).
+    let with_gain_1 = Input {
+        white_gain: 1.0,
+        black_gain: 1.0,
+        ..room.input(&[])
+    };
+    assert_eq!(with_gain_1.tiles().at(0, 1).unwrap().shares.glare, 0.0);
+
+    // Brightened normalised white (250) from a dark sensor (gain 0.5 -> 125) is not glare.
+    for v in &mut room.white.data {
+        *v = 250;
+    }
+    let with_gain_half = Input {
+        white_gain: 0.5,
+        black_gain: 1.0,
+        ..room.input(&[])
+    };
+    let dim_tiles = with_gain_half.tiles();
+    let dim_tile = dim_tiles.at(0, 1).unwrap();
+    assert_eq!(dim_tile.white, 125);
+    assert_eq!(dim_tile.shares.glare, 0.0);
+
+    // Invalid gains fall back safely to 1.0 instead of producing NaN or panicking.
+    for bad in [0.0, -2.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(sensor_level(128, bad), 128, "bad gain {bad}");
+    }
+    // Raised black gain recovers the true sensor black floor before checking GLARE_GAIN.
+    for v in &mut room.white.data {
+        *v = 120;
+    }
+    for v in &mut room.black.data {
+        *v = 50;
+    }
+    let raised_black = Input {
+        white_gain: 2.0,
+        black_gain: 2.0,
+        ..room.input(&[])
+    };
+    let rb_tiles = raised_black.tiles();
+    let rb_tile = rb_tiles.at(0, 1).unwrap();
+    assert_eq!((rb_tile.white, rb_tile.black), (240, 100));
+    assert_eq!(rb_tile.shares.glare, 0.0);
+}
+
+#[test]
+fn exposure_swing_ambient_floor_and_collapsed_decode_warn_plainly() {
+    // Severe inter-frame gain jump (0.33 -> 1.35, 4.1x) warns to lock exposure.
+    let swing = exposure_swing_warning(&[0.33, 1.35, 0.90, 0.0, f64::NAN]).unwrap();
+    assert_eq!(swing.kind, "exposure_swing");
+    assert!(swing.text.contains("Lock auto-exposure"), "{}", swing.text);
+    assert!(exposure_swing_warning(&[1.0, 1.1, 1.05]).is_none());
+
+    // Ambient room floor (black mean 31 > 20) warns to dim room lights.
+    let bright_black = Gray::from_fn(16, 16, |_, _| 31);
+    let floor = ambient_floor_warning(&bright_black).unwrap();
+    assert_eq!(floor.kind, "ambient_floor");
+    assert!(floor.text.contains("31/255"), "{}", floor.text);
+    let dark_black = Gray::from_fn(16, 16, |_, _| 8);
+    assert!(ambient_floor_warning(&dark_black).is_none());
+
+    // Collapsed decode (3.6% valid decode, missing lens fit) warns plainly.
+    let collapsed = collapsed_decode_warning(0.036, false).unwrap();
+    assert_eq!(collapsed.kind, "collapsed_decode");
+    assert!(collapsed.text.contains("3.6 %"), "{}", collapsed.text);
+    assert!(
+        collapsed.text.contains("lens calibration failed"),
+        "{}",
+        collapsed.text
+    );
+    assert!(collapsed_decode_warning(0.85, false).is_none());
+
+    // Combined helper surfaces all three on a broken virtual-camera scan.
+    let all = scan_quality_warnings(&[0.26, 0.81], &bright_black, 0.036, false);
+    assert_eq!(all.len(), 3);
+}
+
+#[test]
+fn clean_coarse_band_stripe_edge_is_not_doubtful_while_noisy_reading_is() {
+    use crate::reading_error::{ReadingError, KIND_FIT};
+    let r = room(|x, y| {
+        if inside(x, y, 16, 16, 64, 48) {
+            Px { band: 3, ..WALL }
+        } else {
+            WALL
+        }
+    });
+    // Without errors, band 3 counts as coarse (bit-identical fallback).
+    let by_band = r.input(&[]).tiles();
+    let clean_tile_band = by_band.at(2, 1).unwrap();
+    assert!(
+        clean_tile_band.shares.coarse > 0.9,
+        "band-only fallback must still mark band 3 coarse: {clean_tile_band:?}"
+    );
+
+    // With an error layer: left half of the band-3 patch is a clean stripe edge (low sigma),
+    // right half is a dark noisy reading (high sigma + wrong probability).
+    let mut err_data = Vec::with_capacity((CW * CH) as usize * 4);
+    for y in 0..CH {
+        for x in 0..CW {
+            let re = if inside(x, y, 16, 16, 32, 48) {
+                ReadingError {
+                    sigma: [0.3, 0.3],
+                    wrong: 0.0,
+                    reason: KIND_FIT,
+                }
+            } else if inside(x, y, 32, 16, 64, 48) {
+                ReadingError {
+                    sigma: [3.2, 2.8],
+                    wrong: 0.35,
+                    reason: KIND_FIT,
+                }
+            } else {
+                ReadingError {
+                    sigma: [0.1, 0.1],
+                    wrong: 0.0,
+                    reason: KIND_FIT,
+                }
+            };
+            err_data.extend(re.encode());
+        }
+    }
+    let errors = Rgba {
+        width: CW,
+        height: CH,
+        data: err_data,
+    };
+    let with_errors = Input {
+        errors: Some(&errors),
+        ..r.input(&[])
+    };
+    let tiles = with_errors.tiles();
+    // Tile (1, 1) covers projector x=64..128 (cam x=16..32): clean stripe edge.
+    let crisp = tiles.at(1, 1).unwrap();
+    assert_eq!(
+        crisp.shares.coarse, 0.0,
+        "clean stripe edge should not be coarse: {crisp:?}"
+    );
+    assert_eq!(tiles.doubtful(1, 1), None);
+    // Tile (2, 1) covers projector x=128..192 (cam x=32..48): noisy reading.
+    let noisy = tiles.at(2, 1).unwrap();
+    assert!(
+        noisy.shares.coarse > 0.9,
+        "noisy reading should be coarse: {noisy:?}"
+    );
+    assert_eq!(tiles.doubtful(2, 1), Some(Reason::Coarse));
 }

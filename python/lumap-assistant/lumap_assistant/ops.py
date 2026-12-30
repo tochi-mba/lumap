@@ -195,7 +195,8 @@ def dispatch(name: str, args: dict[str, Any] | None, transport: Any) -> Any:
             result["rms_error"] = reprojection_error(pts, params["target"])
         return result
 
-    assert spec.method is not None and spec.path is not None
+    if spec.method is None or spec.path is None:
+        raise ValueError(f"Operation {name!r} is missing HTTP method or path")
     if name == "act":
         payload: Any = params["actions"]
         out = transport.request(spec.method, spec.path, payload)

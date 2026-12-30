@@ -36,16 +36,124 @@ impl fmt::Debug for FoundToken {
     }
 }
 
-/// Why a show's `text` is not TOML. The parser quotes the line, and the sentence reaches the
-/// status line and the log, so a file that holds a token is told by line number only.
+/// Where in `text` the TOML reader stopped, as a 1-based `(line, column)`. A UTF-8 byte order
+/// mark that Windows programs put first is not counted as a character.
 #[must_use]
-pub fn parse_words(text: &str, why: &toml::de::Error) -> String {
-    if !text.contains("bearer_token") {
-        return why.to_string();
+pub fn toml_place(text: &str, why: &toml::de::Error) -> Option<(usize, usize)> {
+    let before = text.get(..why.span()?.start)?;
+    let before = before.trim_start_matches('\u{feff}');
+    let line = before.matches('\n').count() + 1;
+    let column = before.chars().rev().take_while(|c| *c != '\n').count() + 1;
+    Some((line, column))
+}
+
+/// Removes literal values from a TOML/serde error message so a secret (a token, webhook key, or
+/// bare number) is never printed. Keeps the kind of value, what was expected, and the field name.
+#[must_use]
+pub fn toml_without_value(words: &str) -> String {
+    let words = words.trim_end();
+    let (said, field) = words
+        .rsplit_once("\nin `")
+        .map_or((words, String::new()), |(said, field)| {
+            (said, format!(", in `{field}"))
+        });
+    if said.starts_with("missing field `") {
+        return format!("{said}{field}");
     }
-    let at = why.span().map_or(0, |span| span.start);
-    let line = text.bytes().take(at).filter(|b| *b == b'\n').count() + 1;
-    format!("line {line}: {}", why.message())
+    let quotes_first = said.starts_with("invalid ") || said.starts_with("unknown ");
+    let (found, wanted) = said
+        .rsplit_once(", expected ")
+        .filter(|_| quotes_first)
+        .map_or((said, String::new()), |(found, wanted)| {
+            (found, format!(", expected {wanted}"))
+        });
+    let quote = ['"', '`', '\''];
+    let stripped = match (found.find(quote), found.rfind(quote)) {
+        (Some(from), Some(to)) => format!("{}{}", found[..from].trim_end(), &found[to + 1..]),
+        _ => found.to_string(),
+    };
+    let stripped = scrub_bare_numbers(&stripped);
+    let stripped = stripped
+        .strip_suffix(", expected")
+        .unwrap_or(&stripped)
+        .trim_end();
+    format!("{stripped}{wanted}{field}")
+}
+
+/// Strips runs of digits (including signs, decimals, and exponents) from an error fragment so an
+/// unquoted value such as `integer 123456789` or an overflow number cannot leak a secret.
+fn scrub_bare_numbers(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let ch = chars[i];
+        let starts_num = ch.is_ascii_digit()
+            || ((ch == '-' || ch == '+') && chars.get(i + 1).is_some_and(char::is_ascii_digit));
+        if starts_num {
+            while i < chars.len()
+                && (chars[i].is_ascii_alphanumeric() || matches!(chars[i], '.' | '_' | '-' | '+'))
+            {
+                i += 1;
+            }
+            if !out.ends_with(' ') && !out.is_empty() {
+                out.push(' ');
+            }
+            // Trim trailing space when nothing follows or punctuation comes next.
+            if chars
+                .get(i)
+                .is_none_or(|c| matches!(c, ',' | ')' | ':' | '.'))
+            {
+                while out.ends_with(' ') {
+                    out.pop();
+                }
+            }
+        } else {
+            out.push(ch);
+            i += 1;
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// Why `text` is not valid TOML, told by line number and sanitized message only (never quoting
+/// the broken line or any value in it, because any show or config file may hold a secret).
+#[must_use]
+pub fn toml_error_words(text: &str, why: &toml::de::Error) -> String {
+    let reason = toml_without_value(why.message());
+    match toml_place(text, why) {
+        Some((line, _)) => format!("line {line}: {reason}"),
+        None => reason,
+    }
+}
+
+/// Formats a TOML deserialization error (e.g. from `toml::Table::try_into`) without quoting the
+/// source line or any literal value.
+#[must_use]
+pub fn toml_value_error_words(why: &toml::de::Error) -> String {
+    let mut clean = why.clone();
+    clean.set_input(None);
+    toml_without_value(&clean.to_string())
+}
+
+/// Why a file that is TOML is not a show: a value of the wrong kind, and where. The value itself
+/// is not said, as it may be a token typed without its quotes or a password in the wrong place.
+#[must_use]
+pub fn misfit_words(why: &toml::de::Error) -> String {
+    let message = why.message();
+    let without = ["invalid type: ", "invalid value: ", "unknown variant "]
+        .into_iter()
+        .find_map(|what| {
+            let (value, expected) = message.strip_prefix(what)?.rsplit_once(", expected ")?;
+            // "string \"secret\"" and "integer `1234`": only the kind stays.
+            let kind = value.split(['"', '`']).next().unwrap_or_default();
+            let said = format!("{what}{kind}");
+            Some(format!("{}, expected {expected}", said.trim_end()))
+        });
+    match without {
+        Some(without) => why.to_string().replace(message, &without),
+        None => why.to_string(),
+    }
 }
 
 /// What [`Project::take_private`] took out.
@@ -57,6 +165,10 @@ pub struct PrivateParts {
     pub homes: BTreeMap<String, String>,
     /// The apps the file marked as safety alerts.
     pub safety_sources: Vec<String>,
+    /// Room shortcut secret keys found in an older show's file, by shortcut id.
+    pub shortcut_keys: BTreeMap<String, String>,
+    /// Inbound webhook secrets found in an older show's file, by hook id.
+    pub hook_secrets: BTreeMap<String, String>,
 }
 
 impl fmt::Debug for PrivateParts {
@@ -65,6 +177,8 @@ impl fmt::Debug for PrivateParts {
             .field("tokens", &self.tokens)
             .field("homes", &self.homes.keys())
             .field("safety_sources", &self.safety_sources)
+            .field("shortcut_keys", &self.shortcut_keys.keys())
+            .field("hook_secrets", &self.hook_secrets.keys())
             .finish()
     }
 }
@@ -73,7 +187,11 @@ impl PrivateParts {
     /// True when nothing was found.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.tokens.is_empty() && self.homes.is_empty() && self.safety_sources.is_empty()
+        self.tokens.is_empty()
+            && self.homes.is_empty()
+            && self.safety_sources.is_empty()
+            && self.shortcut_keys.is_empty()
+            && self.hook_secrets.is_empty()
     }
 
     /// What `lumap migrate` says it leaves out of the file it writes, a sentence each. No token,
@@ -100,6 +218,20 @@ impl PrivateParts {
             said.push(
                 "Left out the safety alert sources: type them again on the Focus card of the \
                  computer that runs this show."
+                    .to_string(),
+            );
+        }
+        if !self.shortcut_keys.is_empty() {
+            said.push(
+                "Left out room shortcut keys: lumap keeps them on each computer now, never in a \
+                 show. Make a new link for each shortcut on the computer that runs this show."
+                    .to_string(),
+            );
+        }
+        if !self.hook_secrets.is_empty() {
+            said.push(
+                "Left out inbound webhook secrets: lumap keeps them on each computer now, never \
+                 in a show. Make a new secret for each webhook on the computer that runs this show."
                     .to_string(),
             );
         }
@@ -170,6 +302,16 @@ impl Project {
                 found.homes.entry(target.id.trim().into()).or_insert(url);
             }
         }
+        for hook in &mut self.smart_home.inbound_hooks {
+            let secret = std::mem::take(&mut hook.secret);
+            if !secret.trim().is_empty() {
+                found
+                    .hook_secrets
+                    .entry(hook.id.trim().to_string())
+                    .or_insert_with(|| secret.trim().to_string());
+            }
+        }
+        found.shortcut_keys = take_shortcut_keys(&mut self.extra);
         if let Some(list) = take_safety_list(&mut self.extra) {
             let names: Vec<String> = list
                 .as_array()
@@ -183,6 +325,32 @@ impl Project {
         }
         found
     }
+}
+
+/// Takes `secret_token` out of every entry of `room_shortcuts` in `top` (returns `id -> key`).
+/// Shared by [`Project::take_private`] and [`crate::project::parts_lost`] so shortcut keys never
+/// stay in a show file and never trigger the newer-file guard.
+pub(crate) fn take_shortcut_keys(top: &mut toml::Table) -> BTreeMap<String, String> {
+    let mut keys = BTreeMap::new();
+    let Some(toml::Value::Array(list)) = top.get_mut(crate::shortcuts::ROOM_SHORTCUTS_KEY) else {
+        return keys;
+    };
+    for item in list {
+        if let toml::Value::Table(table) = item {
+            if let Some(toml::Value::String(secret)) = table.remove("secret_token") {
+                let id = table
+                    .get("id")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !id.is_empty() && !secret.trim().is_empty() {
+                    keys.entry(id).or_insert_with(|| secret.trim().to_string());
+                }
+            }
+        }
+    }
+    keys
 }
 
 /// Takes the list of safety sources out of the Focus settings of a show's file, or of the
@@ -229,6 +397,47 @@ is_home_assistant = false
 enabled = true
 safety_sources = ["Smoke alarm", "Messages"]
 "#;
+
+    #[test]
+    fn a_line_that_may_be_private_is_not_quoted() {
+        let words = |text: &str| {
+            let why = toml::from_str::<toml::Table>(text).unwrap_err();
+            toml_error_words(text, &why)
+        };
+        for private in [
+            "name = \"a\"\nurl = \"http://me:secret@smith.example.org\n",
+            "name = \"a\"\nurl = \"secret.example.org\n",
+            "safety_sources = [\"secret alarm\"]\nname = \"a secret\n",
+        ] {
+            let said = words(private);
+            assert!(said.starts_with("line 2: "), "{said}");
+            assert!(!said.contains("secret"), "{said}");
+        }
+        let plain = words("name = \"a\"\nwall = [left\n");
+        assert!(plain.starts_with("line 2: "), "{plain}");
+        assert!(plain.contains("unclosed array"), "{plain}");
+        assert!(!plain.contains("wall = [left"), "{plain}");
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_kind_is_not_quoted() {
+        let target = "schema_version = 2\n[[smart_home.targets]]\nid = \"ha\"\n";
+        for (line, said) in [
+            (
+                "bearer_token = 48151623\n",
+                "invalid type: integer, expected",
+            ),
+            (
+                "is_home_assistant = \"48151623, expected \\\"x\"\n",
+                "invalid type: string, expected",
+            ),
+        ] {
+            let why = Project::from_toml(&format!("{target}{line}")).unwrap_err();
+            let why = why.to_string();
+            assert!(why.contains(said), "{why}");
+            assert!(!why.contains("48151623"), "{why}");
+        }
+    }
 
     #[test]
     fn an_old_show_is_read_and_written_without_what_is_private() {
@@ -295,5 +504,30 @@ safety_sources = ["Smoke alarm", "Messages"]
         ] {
             assert!(identifies_home(home), "{home}");
         }
+    }
+
+    #[test]
+    fn toml_error_words_never_quotes_broken_lines_wrong_kinds_or_bare_numbers() {
+        let broken = "schema_version = 2\nsecret = \"SUPER-SECRET\n";
+        let err = toml::from_str::<toml::Table>(broken).unwrap_err();
+        let said = toml_error_words(broken, &err);
+        assert!(
+            said.contains("line 2") && !said.contains("SUPER-SECRET"),
+            "{said}"
+        );
+
+        let bad_show = "schema_version = 2\nname = \"s\"\n\n[[smart_home.targets]]\nid = \"ha\"\nname = \"Home\"\nurl = \"http://homeassistant.local:8123\"\nbearer_token = 987654321\n";
+        let err = Project::from_toml_repaired(bad_show)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            !err.contains("987654321") && err.contains("integer"),
+            "{err}"
+        );
+
+        let overflow = "foo = 99999999999999999999999999999\n";
+        let err = toml::from_str::<toml::Table>(overflow).unwrap_err();
+        let said = toml_error_words(overflow, &err);
+        assert!(!said.contains("999999999999"), "{said}");
     }
 }

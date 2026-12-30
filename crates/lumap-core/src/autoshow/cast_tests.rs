@@ -234,7 +234,8 @@ fn a_made_show_keeps_the_star_dark_until_the_first_big_part() {
 #[test]
 fn a_door_that_is_the_biggest_thing_still_waits_and_another_carries_the_quiet_part() {
     let mut p = room(&[DOOR, FRAME_1, FRAME_2, BOX]);
-    build_party(&mut p, &score(false), &[]).unwrap();
+    let parts = cast_surfaces(&surface_cards(&p));
+    build_party(&mut p, &score(false), &[], &parts).unwrap();
     assert!(!lights(&p.cues[0], "door"));
     assert!(lights(&p.cues[0], "box") && lights(&p.cues[0], "frame-2"));
     assert!(p.cues.iter().any(|c| lights(c, "door")));

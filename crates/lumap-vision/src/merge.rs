@@ -4,15 +4,28 @@
 //! - Reached by any camera (`reached`, `view_count`).
 //! - Picks the cleanest, sharpest view per projector pixel and per mapped surface.
 //! - Resolves glare/clipping troubles whenever another camera sees the same projector pixel cleanly.
-//! - Flags `unsure` pixels where cameras disagree by more than [`DISAGREE_PX`] (e.g. bounced light
-//!   inside corners decoding differently from two angles).
+//! - Flags `unsure` pixels where cameras disagree with the fitted room geometry (a flat homography
+//!   for planar walls or the eight-point epipolar fit in `crate::stereo_fit` for 3D rooms) by
+//!   more than three times the usual noise (via [`crate::agreement_check`]), catching bounced or
+//!   mirror light without using a broken single-shift comparison.
 
+use crate::agreement_check::{
+    check_epipolar_agreement, check_flat_agreement, epipolar_line_distance, AgreementVerdict,
+    MeaningfulAgreement, SharedObservation, MIN_AGREE_SHARE, MIN_SHARED_POINTS, MOVED_MESSAGE,
+    SCAN_AGAIN_LABEL, TOO_FEW_MESSAGE,
+};
 use crate::correspondence::{pixel_near, Correspondence};
+use crate::stereo_fit::{mul_v, transpose, Pair};
 use crate::{trouble, Gray};
+use lumap_core::geom::Vec2;
 use std::collections::HashMap;
 
-/// Cross-camera disagreement threshold in projector pixels before marking `unsure`.
+/// Legacy constant retained for API compatibility; real agreement uses robust 3-sigma noise
+/// bounds inside [`crate::agreement_check`].
 pub const DISAGREE_PX: f64 = 2.0;
+
+/// Maximum median residual (pixels) accepted for a flat-wall or epipolar room fit.
+const MAX_MODEL_MEDIAN_PX: f64 = 2.5;
 
 /// One camera's decoded scan data aligned onto a projector's coordinate grid.
 #[derive(Debug, Clone, Copy)]
@@ -71,13 +84,13 @@ pub struct MergedProjectorMap {
     pub trouble_everywhere: Vec<bool>,
     /// Per-camera statistics and additions beyond the primary view.
     pub contributions: Vec<CameraContribution>,
+    /// Per-auxiliary-camera geometric agreement report against camera 0.
+    pub pair_agreements: Vec<(String, MeaningfulAgreement)>,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Sample {
     cam_idx: u16,
-    cam_xy: (u32, u32),
-    proj_xy: [f32; 2],
     conf: u8,
     sharpness: f32,
     has_trouble: bool,
@@ -174,40 +187,336 @@ impl MergedProjectorMap {
     }
 }
 
-fn build_local_translation(
-    cam0: &CameraViewInput<'_>,
-    camk: &CameraViewInput<'_>,
-) -> Option<[f64; 2]> {
-    // Match shared unambiguous projector pixels via integer lookup from cam0 -> (dx, dy) in cam space.
-    let mut cam0_pos: HashMap<(u32, u32), (u32, u32)> = HashMap::new();
-    for y in 0..cam0.corr.cam_h {
-        for x in 0..cam0.corr.cam_w {
-            if let Some(p) = cam0.corr.get(x, y) {
-                let at = pixel_near(p, cam0.corr.proj_w, cam0.corr.proj_h);
-                cam0_pos.entry(at).or_insert((x, y));
+struct SharedPair {
+    proj_xy: (u32, u32),
+    obs: SharedObservation,
+}
+
+/// Collects 1:1 shared correspondences keyed by rounded projector pixel `(px, py)`.
+///
+/// Picks the highest-confidence camera reading in each view when multiple camera pixels map to
+/// the same projector pixel.
+fn collect_shared_observations(
+    cam0: &Correspondence,
+    camk: &Correspondence,
+    pw: u32,
+    ph: u32,
+    cam0_mirror: Option<&[bool]>,
+    camk_mirror: Option<&[bool]>,
+) -> Vec<SharedPair> {
+    let mut cam0_best: HashMap<(u32, u32), (u8, Vec2, bool)> = HashMap::new();
+    for cy in 0..cam0.cam_h {
+        for cx in 0..cam0.cam_w {
+            let Some(p) = cam0.get(cx, cy) else {
+                continue;
+            };
+            if p.x < 0.0 || p.y < 0.0 || p.x >= f64::from(pw) || p.y >= f64::from(ph) {
+                continue;
+            }
+            let at = pixel_near(p, pw, ph);
+            let c_idx = (cy * cam0.cam_w + cx) as usize;
+            let conf = cam0.confidence.get(c_idx).copied().unwrap_or(128);
+            let mirror = cam0_mirror
+                .and_then(|m| m.get(c_idx).copied())
+                .unwrap_or(false);
+            let replace = cam0_best
+                .get(&at)
+                .is_none_or(|&(prev_conf, _, _)| conf > prev_conf);
+            if replace {
+                cam0_best.insert(at, (conf, Vec2::new(f64::from(cx), f64::from(cy)), mirror));
             }
         }
     }
-    let mut dxs = Vec::new();
-    let mut dys = Vec::new();
-    for y in 0..camk.corr.cam_h {
-        for x in 0..camk.corr.cam_w {
-            if let Some(p) = camk.corr.get(x, y) {
-                let at = pixel_near(p, camk.corr.proj_w, camk.corr.proj_h);
-                if let Some(&(x0, y0)) = cam0_pos.get(&at) {
-                    dxs.push(f64::from(x0) - f64::from(x));
-                    dys.push(f64::from(y0) - f64::from(y));
+
+    let mut camk_best: HashMap<(u32, u32), (u8, Vec2, bool)> = HashMap::new();
+    for cy in 0..camk.cam_h {
+        for cx in 0..camk.cam_w {
+            let Some(p) = camk.get(cx, cy) else {
+                continue;
+            };
+            if p.x < 0.0 || p.y < 0.0 || p.x >= f64::from(pw) || p.y >= f64::from(ph) {
+                continue;
+            }
+            let at = pixel_near(p, pw, ph);
+            if !cam0_best.contains_key(&at) {
+                continue;
+            }
+            let c_idx = (cy * camk.cam_w + cx) as usize;
+            let conf = camk.confidence.get(c_idx).copied().unwrap_or(128);
+            let mirror = camk_mirror
+                .and_then(|m| m.get(c_idx).copied())
+                .unwrap_or(false);
+            let replace = camk_best
+                .get(&at)
+                .is_none_or(|&(prev_conf, _, _)| conf > prev_conf);
+            if replace {
+                camk_best.insert(at, (conf, Vec2::new(f64::from(cx), f64::from(cy)), mirror));
+            }
+        }
+    }
+
+    let mut out: Vec<SharedPair> = camk_best
+        .into_iter()
+        .filter_map(|(proj_xy, (_, cam_b, mb))| {
+            let &(_, cam_a, ma) = cam0_best.get(&proj_xy)?;
+            Some(SharedPair {
+                proj_xy,
+                obs: SharedObservation {
+                    cam_a,
+                    cam_b,
+                    mirror_hint: ma || mb,
+                },
+            })
+        })
+        .collect();
+    // Deterministic order so RANSAC seeds give repeatable results.
+    out.sort_by_key(|p| (p.proj_xy.1, p.proj_xy.0));
+    out
+}
+
+/// Converts a fundamental matrix from normalised half-width camera coords into pixel coords.
+fn fundamental_to_pixels(
+    f: &[[f64; 3]; 3],
+    a: (f64, Vec2),
+    b: (f64, Vec2),
+) -> Option<[[f64; 3]; 3]> {
+    let sa = (a.0 * 0.5).max(1.0);
+    let sb = (b.0 * 0.5).max(1.0);
+    let t_a = [
+        [1.0 / sa, 0.0, -a.1.x / sa],
+        [0.0, 1.0 / sa, -a.1.y / sa],
+        [0.0, 0.0, 1.0],
+    ];
+    let t_b = [
+        [1.0 / sb, 0.0, -b.1.x / sb],
+        [0.0, 1.0 / sb, -b.1.y / sb],
+        [0.0, 0.0, 1.0],
+    ];
+    let tmp: [[f64; 3]; 3] = std::array::from_fn(|i| {
+        std::array::from_fn(|j| f[i][0] * t_a[0][j] + f[i][1] * t_a[1][j] + f[i][2] * t_a[2][j])
+    });
+    let mut out: [[f64; 3]; 3] = std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            t_b[0][i] * tmp[0][j] + t_b[1][i] * tmp[1][j] + t_b[2][i] * tmp[2][j]
+        })
+    });
+    let peak = out
+        .iter()
+        .flatten()
+        .fold(0.0_f64, |acc, &v| acc.max(v.abs()));
+    if !peak.is_finite() || peak < 1e-18 {
+        return None;
+    }
+    for row in &mut out {
+        for v in row {
+            *v /= peak;
+        }
+    }
+    Some(out)
+}
+
+fn epipolar_hit_error(l1: [f64; 3], l2: [f64; 3], pt: Vec2) -> f64 {
+    let denom = l1[0].hypot(l1[1]) * l2[0].hypot(l2[1]);
+    let cw = l1[0] * l2[1] - l1[1] * l2[0];
+    if denom < 1e-12
+        || !denom.is_finite()
+        || !cw.is_finite()
+        || cw.abs() <= 0.15 * denom
+        || cw.abs() < 1e-12
+    {
+        return 0.0;
+    }
+    let cx = l1[1] * l2[2] - l1[2] * l2[1];
+    let cy = l1[2] * l2[0] - l1[0] * l2[2];
+    Vec2::new(cx / cw, cy / cw).distance(pt)
+}
+
+/// Checks three-view consistency across camera A, camera B, and the projector using pairwise
+/// epipolar distances and two-line intersections, returning `(strict_inlier_share, median_px)`.
+fn trifocal_agreement(
+    shared: &[SharedPair],
+    f_ab: &[[f64; 3]; 3],
+    f_pa: &[[f64; 3]; 3],
+    f_pb: &[[f64; 3]; 3],
+) -> (f64, f64) {
+    let (f_ab_t, f_pa_t, f_pb_t) = (transpose(f_ab), transpose(f_pa), transpose(f_pb));
+    let mut errs = Vec::with_capacity(shared.len());
+    let mut strict_ok = 0usize;
+    for s in shared {
+        let p = Vec2::new(f64::from(s.proj_xy.0), f64::from(s.proj_xy.1));
+        let (a, b) = (s.obs.cam_a, s.obs.cam_b);
+        let e_ab = epipolar_line_distance(f_ab, a, b).unwrap_or(f64::INFINITY);
+        let e_pa = epipolar_line_distance(f_pa, p, a).unwrap_or(f64::INFINITY);
+        let e_pb = epipolar_line_distance(f_pb, p, b).unwrap_or(f64::INFINITY);
+        let (vp, va, vb) = ([p.x, p.y, 1.0], [a.x, a.y, 1.0], [b.x, b.y, 1.0]);
+        let eb = epipolar_hit_error(mul_v(f_ab, va), mul_v(f_pb, vp), b);
+        let ea = epipolar_hit_error(mul_v(&f_ab_t, vb), mul_v(f_pa, vp), a);
+        let ep = epipolar_hit_error(mul_v(&f_pa_t, va), mul_v(&f_pb_t, vb), p);
+        let err = e_ab.max(e_pa).max(e_pb).max(eb).max(ea).max(ep);
+        strict_ok += usize::from(err <= DISAGREE_PX);
+        errs.push(err);
+    }
+    if errs.is_empty() {
+        return (0.0, f64::INFINITY);
+    }
+    errs.sort_by(f64::total_cmp);
+    (strict_ok as f64 / errs.len() as f64, errs[errs.len() / 2])
+}
+
+/// Checks whether two views and the projector fit one room using a planar homography for flat
+/// walls or three-view epipolar consistency (camera A, camera B, and projector) for 3D rooms.
+fn check_room_agreement(
+    cam0: &Correspondence,
+    camk: &Correspondence,
+    shared: &[SharedPair],
+) -> MeaningfulAgreement {
+    let obs: Vec<SharedObservation> = shared.iter().map(|s| s.obs).collect();
+    if obs.len() < MIN_SHARED_POINTS {
+        return check_flat_agreement(&obs, 42);
+    }
+    let flat = check_flat_agreement(&obs, 42);
+    if flat.verdict == AgreementVerdict::Agreed
+        && flat.median_err_px.is_some_and(|m| m <= MAX_MODEL_MEDIAN_PX)
+    {
+        return flat;
+    }
+
+    let spec = |w: u32, h: u32| {
+        (
+            f64::from(w.max(1)),
+            Vec2::new(f64::from(w) * 0.5, f64::from(h) * 0.5),
+        )
+    };
+    let a_spec = spec(cam0.cam_w, cam0.cam_h);
+    let b_spec = spec(camk.cam_w, camk.cam_h);
+    let p_spec = spec(cam0.proj_w.max(camk.proj_w), cam0.proj_h.max(camk.proj_h));
+    let proj_pt = |s: &SharedPair| Vec2::new(f64::from(s.proj_xy.0), f64::from(s.proj_xy.1));
+    let ab_pts: Vec<(Vec2, Vec2)> = obs.iter().map(|o| (o.cam_a, o.cam_b)).collect();
+    let pa_pts: Vec<(Vec2, Vec2)> = shared.iter().map(|s| (proj_pt(s), s.obs.cam_a)).collect();
+    let pb_pts: Vec<(Vec2, Vec2)> = shared.iter().map(|s| (proj_pt(s), s.obs.cam_b)).collect();
+    let pair_ab = Pair {
+        a: a_spec,
+        b: b_spec,
+    };
+    let pair_pa = Pair {
+        a: p_spec,
+        b: a_spec,
+    };
+    let pair_pb = Pair {
+        a: p_spec,
+        b: b_spec,
+    };
+    // If view A already sees a flat wall, a failed flat fit against view B proves motion.
+    if pair_pa.flat_share(&pa_pts) <= 0.90 {
+        if let (Some(tie_ab), Some(tie_pa), Some(tie_pb)) = (
+            pair_ab.tie(&ab_pts),
+            pair_pa.tie(&pa_pts),
+            pair_pb.tie(&pb_pts),
+        ) {
+            let strict_share =
+                tie_ab.agree.iter().filter(|&&ok| ok).count() as f64 / obs.len() as f64;
+            if let (Some(f_ab), Some(f_pa), Some(f_pb)) = (
+                fundamental_to_pixels(&tie_ab.f, a_spec, b_spec),
+                fundamental_to_pixels(&tie_pa.f, p_spec, a_spec),
+                fundamental_to_pixels(&tie_pb.f, p_spec, b_spec),
+            ) {
+                let (tri_share, tri_med) = trifocal_agreement(shared, &f_ab, &f_pa, &f_pb);
+                let mut epi = check_epipolar_agreement(&obs, &f_ab);
+                let epi_ok = epi.verdict == AgreementVerdict::Agreed
+                    && epi.median_err_px.is_some_and(|m| m <= MAX_MODEL_MEDIAN_PX)
+                    && strict_share >= MIN_AGREE_SHARE
+                    && tri_share >= MIN_AGREE_SHARE
+                    && tri_med <= MAX_MODEL_MEDIAN_PX;
+                if epi_ok {
+                    return epi;
+                }
+                if epi.verdict != AgreementVerdict::Moved {
+                    epi.verdict = AgreementVerdict::Moved;
+                    MOVED_MESSAGE.clone_into(&mut epi.headline);
+                    epi.action_label = Some(SCAN_AGAIN_LABEL);
+                }
+                return epi;
+            }
+        }
+    }
+    if flat.verdict == AgreementVerdict::Moved {
+        return flat;
+    }
+    MeaningfulAgreement {
+        verdict: AgreementVerdict::Moved,
+        shared_count: obs.len(),
+        inlier_count: flat.inlier_count,
+        unsure_count: obs.len().saturating_sub(flat.inlier_count),
+        agree_share: flat.agree_share,
+        unsure_share: 1.0 - flat.agree_share,
+        median_err_px: flat.median_err_px,
+        sigma_px: flat.sigma_px,
+        unsure_indices: flat.unsure_indices,
+        mirror_indices: flat.mirror_indices,
+        headline: MOVED_MESSAGE.to_owned(),
+        action_label: Some(SCAN_AGAIN_LABEL),
+    }
+}
+
+fn mirror_flags(view: &CameraViewInput<'_>) -> Vec<bool> {
+    let w = view.corr.cam_w;
+    let h = view.corr.cam_h;
+    let mut flags = vec![false; (w * h) as usize];
+    for cy in 0..h {
+        for cx in 0..w {
+            let idx = (cy * w + cx) as usize;
+            let white = view.white.get(cx, cy);
+            let black = view.black.at(i64::from(cx), i64::from(cy));
+            let unread = view.unread.map_or(0, |u| u.get(cx, cy));
+            flags[idx] = white >= trouble::CLIPPED
+                || (unread >= 4 && unread != trouble::UNLIT)
+                || black > 180;
+        }
+    }
+    flags
+}
+
+/// Evaluates all auxiliary views against camera 0 and flags `unsure` projector pixels.
+fn evaluate_pairwise_agreements(
+    views: &[CameraViewInput<'_>],
+    pw: u32,
+    ph: u32,
+    unsure: &mut [bool],
+    contributions: &mut [CameraContribution],
+) -> Vec<(String, MeaningfulAgreement)> {
+    let mut pair_agreements = Vec::new();
+    if views.len() <= 1 {
+        return pair_agreements;
+    }
+    let cam0 = &views[0];
+    let cam0_mirror = mirror_flags(cam0);
+    for (k, camk) in views.iter().enumerate().skip(1) {
+        let camk_mirror = mirror_flags(camk);
+        let shared = collect_shared_observations(
+            cam0.corr,
+            camk.corr,
+            pw,
+            ph,
+            Some(&cam0_mirror),
+            Some(&camk_mirror),
+        );
+        let rep = check_room_agreement(cam0.corr, camk.corr, &shared);
+        if rep.verdict != AgreementVerdict::TooFewPoints {
+            for &idx in &rep.unsure_indices {
+                if let Some(pair) = shared.get(idx) {
+                    let pidx = (pair.proj_xy.1 * pw + pair.proj_xy.0) as usize;
+                    if pidx < unsure.len() && !unsure[pidx] {
+                        unsure[pidx] = true;
+                        if let Some(c) = contributions.get_mut(k) {
+                            c.unsure_pixels += 1;
+                        }
+                    }
                 }
             }
         }
+        pair_agreements.push((camk.camera_id.to_string(), rep));
     }
-    if dxs.len() < 4 {
-        return None;
-    }
-    dxs.sort_by(f64::total_cmp);
-    dys.sort_by(f64::total_cmp);
-    let mid = dxs.len() / 2;
-    Some([dxs[mid], dys[mid]])
+    pair_agreements
 }
 
 /// Merges every camera view onto a common `(proj_w, proj_h)` grid.
@@ -245,8 +554,6 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
                 let idx = (py * pw + px) as usize;
                 buckets[idx].push(Sample {
                     cam_idx: cam_idx as u16,
-                    cam_xy: (cx, cy),
-                    proj_xy: [p.x as f32, p.y as f32],
                     conf,
                     sharpness,
                     has_trouble,
@@ -275,42 +582,10 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
         })
         .collect();
 
-    // Detect cross-camera disagreement (e.g. bounced light) both via bucket spread AND via
-    // aligned corresponding pixels against camera 0.
-    if views.len() > 1 {
-        let cam0 = &views[0];
-        for (k, camk) in views.iter().enumerate().skip(1) {
-            if let Some([dx, dy]) = build_local_translation(cam0, camk) {
-                for cy in 0..camk.corr.cam_h {
-                    for cx in 0..camk.corr.cam_w {
-                        let Some(pk) = camk.corr.get(cx, cy) else {
-                            continue;
-                        };
-                        let x0 = (f64::from(cx) + dx).round() as i64;
-                        let y0 = (f64::from(cy) + dy).round() as i64;
-                        if x0 < 0
-                            || y0 < 0
-                            || x0 >= i64::from(cam0.corr.cam_w)
-                            || y0 >= i64::from(cam0.corr.cam_h)
-                        {
-                            continue;
-                        }
-                        if let Some(p0) = cam0.corr.get(x0 as u32, y0 as u32) {
-                            let dist = (pk.x - p0.x).hypot(pk.y - p0.y);
-                            if dist > DISAGREE_PX {
-                                let (px, py) = pixel_near(p0, pw, ph);
-                                let pidx = (py * pw + px) as usize;
-                                if !unsure[pidx] {
-                                    unsure[pidx] = true;
-                                    contributions[k].unsure_pixels += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // Detect cross-camera disagreement (e.g. bounced light or moved projector) against the
+    // room geometry: homography for flat walls, eight-point epipolar fit for 3D rooms.
+    let pair_agreements =
+        evaluate_pairwise_agreements(views, pw, ph, &mut unsure, &mut contributions);
 
     for (idx, samples) in buckets.iter().enumerate() {
         if samples.is_empty() {
@@ -343,23 +618,6 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
         }
         view_count[idx] = seen_mask.count_ones().min(255) as u8;
         trouble_everywhere[idx] = !any_clean;
-
-        // Also check within-bucket multi-camera projector spread > DISAGREE_PX.
-        if samples.len() >= 2 && !unsure[idx] {
-            let ref_p = samples[0].proj_xy;
-            let _ = samples[0].cam_xy;
-            for other in samples.iter().skip(1) {
-                let d = (f64::from(other.proj_xy[0]) - f64::from(ref_p[0]))
-                    .hypot(f64::from(other.proj_xy[1]) - f64::from(ref_p[1]));
-                if d > DISAGREE_PX {
-                    unsure[idx] = true;
-                    if let Some(c) = contributions.get_mut(usize::from(other.cam_idx)) {
-                        c.unsure_pixels += 1;
-                    }
-                    break;
-                }
-            }
-        }
 
         // Best camera: prefer clean views over troubled views, then highest (sharpness * conf).
         let winner = samples
@@ -401,6 +659,7 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
         unsure,
         trouble_everywhere,
         contributions,
+        pair_agreements,
     }
 }
 
@@ -408,10 +667,14 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacementReport {
     /// Share of projector pixels reached by the new camera that Main missed (`0..=1`).
+    /// Zero when the join is refused because the projector or something large moved.
     pub added_coverage_fraction: f64,
-    /// Median projector-pixel disagreement in shared overlap (`0.0` when exact).
-    pub median_agreement_px: f64,
-    /// Plain summary such as `"Sees 18% the wall camera cannot; agrees within 0.4 px"`.
+    /// Median agreement residual in pixels, or `None` when fewer than
+    /// [`MIN_SHARED_POINTS`] projector pixels overlap.
+    pub median_agreement_px: Option<f64>,
+    /// Detailed room-agreement result backing [`Self::summary`], when computed.
+    pub agreement: Option<MeaningfulAgreement>,
+    /// Plain summary shown in Place by light and on the scan's last page.
     pub summary: String,
 }
 
@@ -445,8 +708,11 @@ pub fn unreached_signal_pattern(main_corr: &Correspondence) -> crate::Rgba {
     }
 }
 
-/// Evaluates how much unseen projector area `aux_corr` adds beyond `main_corr` and how tightly
-/// their shared overlap agrees in projector pixels.
+/// Evaluates how much unseen projector area `aux_corr` adds beyond `main_corr` and whether
+/// both looks fit one room.
+///
+/// Refuses the join (`added_coverage_fraction = 0.0`) when under [`MIN_AGREE_SHARE`] agree, and
+/// reports nothing about agreement when fewer than [`MIN_SHARED_POINTS`] projector pixels overlap.
 #[must_use]
 pub fn evaluate_second_camera_addition(
     main_corr: &Correspondence,
@@ -456,54 +722,64 @@ pub fn evaluate_second_camera_addition(
     let ph = main_corr.proj_h.max(aux_corr.proj_h).max(1);
     let total = (pw * ph) as usize;
     let mut main_reached = vec![false; total];
-    let mut main_px_pos: HashMap<(u32, u32), [f64; 2]> = HashMap::new();
 
     for cy in 0..main_corr.cam_h {
         for cx in 0..main_corr.cam_w {
             if let Some(p) = main_corr.get(cx, cy) {
-                let (px, py) = pixel_near(p, pw, ph);
-                main_reached[(py * pw + px) as usize] = true;
-                main_px_pos.entry((px, py)).or_insert([p.x, p.y]);
+                if p.x >= 0.0 && p.y >= 0.0 && p.x < f64::from(pw) && p.y < f64::from(ph) {
+                    let (px, py) = pixel_near(p, pw, ph);
+                    main_reached[(py * pw + px) as usize] = true;
+                }
             }
         }
     }
 
     let mut aux_seen = vec![false; total];
     let mut added = 0usize;
-    let mut errors = Vec::new();
     for cy in 0..aux_corr.cam_h {
         for cx in 0..aux_corr.cam_w {
             if let Some(p) = aux_corr.get(cx, cy) {
-                let (px, py) = pixel_near(p, pw, ph);
-                let idx = (py * pw + px) as usize;
-                if !aux_seen[idx] {
-                    aux_seen[idx] = true;
-                    if !main_reached[idx] {
-                        added += 1;
-                    }
-                    if let Some(&mp) = main_px_pos.get(&(px, py)) {
-                        errors.push((p.x - mp[0]).hypot(p.y - mp[1]));
+                if p.x >= 0.0 && p.y >= 0.0 && p.x < f64::from(pw) && p.y < f64::from(ph) {
+                    let (px, py) = pixel_near(p, pw, ph);
+                    let idx = (py * pw + px) as usize;
+                    if !aux_seen[idx] {
+                        aux_seen[idx] = true;
+                        if !main_reached[idx] {
+                            added += 1;
+                        }
                     }
                 }
             }
         }
     }
 
-    let added_coverage_fraction = added as f64 / total.max(1) as f64;
-    let median_agreement_px = if errors.is_empty() {
-        0.0
-    } else {
-        errors.sort_by(f64::total_cmp);
-        errors[errors.len() / 2]
+    let shared = collect_shared_observations(main_corr, aux_corr, pw, ph, None, None);
+    let agreement = check_room_agreement(main_corr, aux_corr, &shared);
+    let raw_coverage = added as f64 / total.max(1) as f64;
+    let (added_coverage_fraction, median_agreement_px, summary) = match agreement.verdict {
+        AgreementVerdict::TooFewPoints => (
+            raw_coverage,
+            None,
+            format!(
+                "Sees {:.0}% the wall camera cannot. {TOO_FEW_MESSAGE}",
+                raw_coverage * 100.0
+            ),
+        ),
+        AgreementVerdict::Moved => (0.0, agreement.median_err_px, agreement.headline.clone()),
+        AgreementVerdict::Agreed => (
+            raw_coverage,
+            agreement.median_err_px,
+            format!(
+                "Sees {:.0}% the wall camera cannot. {}",
+                raw_coverage * 100.0,
+                agreement.headline
+            ),
+        ),
     };
-    let summary = format!(
-        "Sees {:.0}% the wall camera cannot; agrees within {:.1} px",
-        added_coverage_fraction * 100.0,
-        median_agreement_px
-    );
     PlacementReport {
         added_coverage_fraction,
         median_agreement_px,
+        agreement: Some(agreement),
         summary,
     }
 }
@@ -627,7 +903,9 @@ mod tests {
         ]);
 
         assert!(merged.contributions[1].unsure_pixels >= 16);
-        assert!(merged.unsure[9 * 24 + 9]);
+        // Side's bounced-light ray from (9, 9) landed on projector pixel (13, 9), where it
+        // disagrees with Main's reading of projector pixel (13, 9).
+        assert!(merged.unsure[9 * 24 + 13]);
     }
 
     #[test]
@@ -685,8 +963,27 @@ mod tests {
             (report.added_coverage_fraction - 0.40).abs() < 0.02,
             "{report:?}"
         );
-        assert!((report.median_agreement_px - 0.3).abs() < 0.1, "{report:?}");
-        assert!(report.summary.contains("40%"));
-        assert!(report.summary.contains("0.3 px"));
+        let Some(med) = report.median_agreement_px else {
+            panic!("80 shared px >= 60");
+        };
+        assert!(med < 0.2, "{report:?}");
+        assert!(report.summary.contains("40%"), "{report:?}");
+        assert!(
+            report.summary.contains("These two looks fit together ("),
+            "{report:?}"
+        );
+        assert!(!report.summary.contains("agrees within"), "{report:?}");
+
+        // Fewer than 60 shared projector pixels: never print "0.0 px" comfort.
+        let small_main = identity_corr(20, 20, 0, 10);
+        let small_side = identity_corr(20, 20, 8, 20); // only 2 * 20 = 40 shared px
+        let too_few = evaluate_second_camera_addition(&small_main, &small_side);
+        assert_eq!(too_few.median_agreement_px, None);
+        assert!(too_few.summary.contains(TOO_FEW_MESSAGE), "{too_few:?}");
+        assert!(!too_few.summary.contains("0.0 px"), "{too_few:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "merge_tests.rs"]
+mod merge_tests;

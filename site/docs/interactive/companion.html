@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="each-game.html">The room games, one by one</a></li>
             <li><a href="game-night.html">A game night</a></li>
             <li><a href="own-game.html">Make your own game</a></li>
+            <li><a href="own-app.html">Make your own app</a></li>
             <li><a href="companion.html" aria-current="page">AI Companion</a></li>
             <li><a href="co-pilot.html">Co-Pilot</a></li>
             <li><a href="zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -193,6 +211,7 @@
         <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
+          <li class="level-2"><a href="#meet-your-companion-guided-setup">Meet your companion (guided setup)</a></li>
           <li class="level-2"><a href="#set-it-up">Set it up</a></li>
           <li class="level-2"><a href="#keep-it-out-of-the-way">Keep it out of the way</a></li>
           <li class="level-3"><a href="#room-attention-mood--quiet-restraint">Room attention, mood &amp; quiet restraint</a></li>
@@ -215,6 +234,26 @@ dead-zone avoidance, show-pause &amp; inactivity sleep options, adaptive bubble 
 walls, incremental event polling (<code>/api/companion/events</code>), granular simulated-wall vs. clean vs.
 masked AI vision feeds (<em>Leave out blurry/shadowed/unmapped zones</em>, per-surface allow/block
 policies, camera privacy guard, and live <em>Preview what your AI sees</em>) (see <a href="../developers/companion.html">the Companion guide</a>).</p>
+<h2 id="meet-your-companion-guided-setup">Meet your companion (guided setup) <a class="heading-link" href="#meet-your-companion-guided-setup" aria-label="Link to: Meet your companion (guided setup)"><span aria-hidden="true">#</span></a></h2>
+<p>Open <strong>Meet your companion</strong> (under <strong>More</strong> &gt; <strong>Connect AI (MCP &amp; SDK)</strong> &gt; <strong>Developers</strong>) for an
+optional six-step setup you can re-enter anytime to redo any step:</p>
+<ol>
+<li><strong>Pick a friend:</strong> Choose a character tile (face, name, and sample line) and press <strong>Say hello</strong>
+to put it on the wall with no key at all. It works offline right away and says honestly: <em>&quot;I can
+chat properly once I have a brain.&quot;</em></li>
+<li><strong>What may it do:</strong> Plain switches (<em>Talk to me</em>, <em>Look through the camera</em>, <em>Change the room's
+light</em>, <em>Make things</em>, <em>Speak to guests</em>), every one starting off until you turn it on, with a
+note beside each saying what leaves this computer.</li>
+<li><strong>How it behaves:</strong> Chattiness, quiet hours, evening bedtime schedule, and the name it answers to.</li>
+<li><strong>Its brain:</strong> Optional built-in <a class="term" data-term="api-key" href="co-pilot.html">Claude key</a>, a model on this computer, or your own assistant.</li>
+<li><strong>Its looks:</strong> <a class="term" data-term="keep" href="../perform/party.html">Keep</a> the drawn face, upload your own picture, or pick a sprite sheet or separate
+layers.</li>
+<li><strong>For developers:</strong> The local <a class="term" data-term="api" href="co-pilot.html">API</a> and MCP server switch, access profiles, endpoint copy buttons,
+and the generated SDK kit. Technical terms (<code>API</code>, <code>MCP</code>, <code>endpoint</code>, <code>profile</code>) appear only on
+this last step.</li>
+</ol>
+<p>Press <strong>Turn companion off</strong> from the wizard anytime to turn it off in one press. Turning it off
+saves <code>enabled = false</code> with the show.</p>
 <h2 id="set-it-up">Set it up <a class="heading-link" href="#set-it-up" aria-label="Link to: Set it up"><span aria-hidden="true">#</span></a></h2>
 <ol>
 <li>In the Interactive <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, open <em>AI Companion</em> and tick <em>Enable AI Companion</em>.</li>
@@ -231,7 +270,7 @@ rows and columns, or separate pictures: the <em>Head layer</em> and the eyes and
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Keep it out of the way"><table class="api-table">
 <thead><tr><th scope="col">Tick</th><th scope="col">What it does</th></tr></thead>
 <tbody>
-<tr><td><em>Auto-avoid blurry zones</em></td><td>Keeps off places where the projector is out of focus</td></tr>
+<tr><td><em>Auto-avoid blurry zones</em></td><td><a class="term" data-term="keep" href="../perform/party.html">Keeps</a> off places where the projector is out of focus</td></tr>
 <tr><td><em>Auto-avoid shadows</em></td><td>Keeps off places the projector cannot reach</td></tr>
 <tr><td><em>Auto-avoid cluttered areas</em></td><td>Keeps off shelves, pictures and busy places the scan found</td></tr>
 <tr><td><em>Pause during running shows</em></td><td>Steps aside while a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> list runs</td></tr>
@@ -291,7 +330,9 @@ told &quot;That needs a yes at the computer: answer it in lumap, where the quest
 waiting.&quot; and the question stays up for you to answer at the computer.</li>
 </ul>
 <p>Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
-you paired (with an invite link or a <a class="term" data-term="pin-1" href="phone-remote.html">PIN</a>). A guest's phone and an outside AI cannot. A program or
+you paired (with an invite link or a <a class="term" data-term="pin-1" href="phone-remote.html">PIN</a>). A spoken yes answers only a question you raised by voice
+or in lumap; anything raised by a guest's phone, another phone, or an outside AI needs a tap in
+lumap or on your phone. A guest's phone and an outside AI cannot. A program or
 script that uses the full or room link without a paired phone counts as an outside AI. A guest's
 phone may ask for the first group only, at most one change every 20 seconds for each paired phone
 (guests on a link with no paired phone share one 20 seconds); your own phone is never held back.
@@ -341,7 +382,10 @@ keeps them in <code>ambient-room.toml</code> across shows.</li>
 requests in the Companion card or Phone Remote (<code>put a clock on the wall</code>, <code>quiet for an hour</code>,
 <code>show only clock and companion</code>, <code>undo all that</code>) using <code>POST /api/companion/tell</code>. Hold an open
 palm in front of a camera (or tap <em>Quiet for an hour</em>) to hush spoken replies; tap <em>Hide the
-ambient room pieces</em> or <em>Wake up</em> anytime. It speaks only when you talk to it; choosing that
+ambient room pieces</em> or <em>Wake up</em> anytime. A hush lasts across a restart until its time passes
+(one that ended while lumap was closed does not come back), <em>Go away</em> stays until you call it
+back, and the talk choice is kept with them on this computer only (<code>companion-manners.toml</code>),
+never inside a shared show. It speaks only when you talk to it; choosing that
 yourself is planned, and so is always-on wake word capture, which waits on built-in speech
 recognition. Speaker output pans
 horizontally to match the companion's position on the wall across stereo or surround outputs.</li>
@@ -368,10 +412,10 @@ to connect an assistant.</p>
             <li><a href="../developers/companion.html">The companion API</a><span>Put your own AI character on the wall over HTTP, OSC or MCP.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="own-game.html"><span>Previous</span>Make your own game</a>
+            <a class="prev" rel="prev" href="own-app.html"><span>Previous</span>Make your own app</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

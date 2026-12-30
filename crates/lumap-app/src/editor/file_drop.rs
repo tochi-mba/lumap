@@ -13,13 +13,21 @@ use super::handles::{contains, Mapping};
 use super::{panels, Editor, LumapApp, Selection};
 use eframe::egui::{self, Pos2, Rect};
 use lumap_core::geom::Vec2;
+use lumap_core::project::SourceKind;
 use lumap_core::words::count;
 use lumap_session::state::dropped::{Handed, Place, Several, LIVE};
+use lumap_session::state::source_kind_for;
 use lumap_sources::live_input::clipboard::{
     read_aside, Clipboard, Copied, SystemClipboard, UNREAD,
 };
-use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use lumap_sources::video::drop_check::{self, ConvertProgress, DropAction, DropProbe, DropVerdict};
+use lumap_sources::video::probe::probe_drop;
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -63,6 +71,36 @@ pub struct Ask {
     /// Where they were let go.
     pub place: Place,
 }
+
+/// A dropped film waiting for confirmation or action before being placed on the wall.
+#[derive(Debug, Clone)]
+pub struct PendingFilmDrop {
+    /// Dropped film path.
+    pub path: PathBuf,
+    /// Probed duration in seconds (passed to conversion progress parsing).
+    pub duration_secs: Option<f64>,
+    /// Drop-time verdict describing what was lost or why it cannot play as-is.
+    pub verdict: DropVerdict,
+    /// Where the film should be placed if the user proceeds or converts.
+    pub place: Place,
+}
+
+enum ConvertEvent {
+    Progress(f32),
+    Done(Result<PathBuf, String>),
+}
+
+struct ConvertingFilm {
+    label: String,
+    output_path: PathBuf,
+    place: Place,
+    progress: f32,
+    cancel: Arc<AtomicBool>,
+    rx: Receiver<ConvertEvent>,
+}
+
+/// Type alias for the drop-time `ffprobe` hook (swappable in tests).
+pub(super) type DropProber = Arc<dyn Fn(&Path) -> Option<DropProbe> + Send + Sync>;
 
 /// What a projector's window knows of files: filled while it is drawn, read after it.
 #[derive(Debug, Default)]
@@ -166,6 +204,14 @@ pub struct FileDrop {
     waiting: Option<Waiting>,
     /// The question about several files, while it is open.
     pub ask: Option<Ask>,
+    /// Dropped films held before reaching the wall with plain-English loss or convert notices.
+    pub drop_notices: Vec<PendingFilmDrop>,
+    /// Cached drop-time `ffprobe` results so hovering then dropping asks `ffprobe` once.
+    drop_cache: HashMap<PathBuf, (Option<f64>, DropVerdict)>,
+    /// Drop-time `ffprobe` callback (uses bundled/configured `ffprobe` by default).
+    pub(super) drop_prober: DropProber,
+    /// Active background `ffmpeg` conversion job.
+    converting: Option<ConvertingFilm>,
     pasting: Option<Pasting>,
     /// What was copied in other programs (tests bring their own).
     pub clipboard: Arc<dyn Clipboard>,
@@ -185,6 +231,13 @@ impl Default for FileDrop {
             hover: None,
             waiting: None,
             ask: None,
+            drop_notices: Vec::new(),
+            drop_cache: HashMap::new(),
+            drop_prober: Arc::new(|path| {
+                let tools = lumap_sources::video::Tools::from_env();
+                probe_drop(&tools, path)
+            }),
+            converting: None,
             pasting: None,
             clipboard: Arc::new(SystemClipboard),
             canvas: None,
@@ -202,6 +255,22 @@ impl FileDrop {
         self.hover.is_some()
     }
 
+    /// Probes a video file once (cached across hover and drop) and returns its verdict.
+    pub(super) fn film_verdict(&mut self, path: &Path) -> Option<(Option<f64>, DropVerdict)> {
+        if !matches!(source_kind_for(path), Some(SourceKind::Video { .. })) {
+            return None;
+        }
+        if let Some(cached) = self.drop_cache.get(path) {
+            return Some(cached.clone());
+        }
+        let probe = (self.drop_prober)(path)?;
+        let dur = probe.duration_secs;
+        let verdict = drop_check::evaluate_drop(path, &probe);
+        self.drop_cache
+            .insert(path.to_path_buf(), (dur, verdict.clone()));
+        Some((dur, verdict))
+    }
+
     /// Notes what is over a window now, or that nothing is.
     fn note(&mut self, over: Option<(Window, Vec<PathBuf>)>, now: Instant) {
         let Some((window, paths)) = over else {
@@ -210,9 +279,13 @@ impl FileDrop {
         };
         let same = (self.hover.as_ref()).is_some_and(|h| h.window == window && h.paths == paths);
         if !same {
+            let handed = Handed::sort(&paths);
+            for path in &handed.media {
+                let _ = self.film_verdict(path);
+            }
             self.hover = Some(Hover {
                 window,
-                handed: Handed::sort(&paths),
+                handed,
                 paths,
                 since: now,
                 place: None,
@@ -303,7 +376,13 @@ impl LumapApp {
         }
         self.settle_files(ctx, now);
         self.settle_paste(ctx);
-        if self.files.hovering() || self.files.waiting.is_some() || self.files.pasting.is_some() {
+        self.poll_film_convert(ctx);
+        self.show_film_drop_notice(ctx);
+        if self.files.hovering()
+            || self.files.waiting.is_some()
+            || self.files.pasting.is_some()
+            || self.files.converting.is_some()
+        {
             ctx.request_repaint_after(LOOK);
         }
     }
@@ -374,10 +453,17 @@ impl LumapApp {
             Some(_) if self.editor.show_mode => LIVE.to_string(),
             Some(h) if !h.handed.media.is_empty() => {
                 let what = what(&h.handed.media);
-                match &place {
+                let note = h.handed.media.iter().find_map(|p| {
+                    self.files
+                        .drop_cache
+                        .get(p)
+                        .and_then(|(_, v)| v.warning_line())
+                });
+                match (&place, note) {
+                    (_, Some(line)) => format!("{what}: {line}"),
                     _ if self.panels.home => format!("Drop {what} to add it to the show"),
-                    Some(place) => format!("{what} {}", self.editor.would_go(place)),
-                    None => format!("Drop {what} on a surface"),
+                    (Some(place), None) => format!("{what} {}", self.editor.would_go(place)),
+                    (None, None) => format!("Drop {what} on a surface"),
                 }
             }
             Some(h) if !h.handed.songs.is_empty() => {
@@ -444,7 +530,21 @@ impl LumapApp {
                 self.panels.show_tab = panels::steps::controllers::ShowTab::Show;
             }
         }
-        (!handed.media.is_empty()).then_some(handed.media)
+        let mut ready = Vec::new();
+        for path in handed.media {
+            match self.files.film_verdict(&path) {
+                Some((dur, verdict)) if verdict != DropVerdict::Clean => {
+                    self.files.drop_notices.push(PendingFilmDrop {
+                        path,
+                        duration_secs: dur,
+                        verdict,
+                        place: Place::Selected,
+                    });
+                }
+                _ => ready.push(path),
+            }
+        }
+        (!ready.is_empty()).then_some(ready)
     }
 
     /// Puts what was let go where the pointer is, once that is known.
@@ -596,4 +696,249 @@ impl LumapApp {
             }
         }
     }
+}
+
+/// Starts a background `ffmpeg` conversion respecting cancel and reporting `-progress pipe:1`.
+fn spawn_film_convert(
+    input_path: &Path,
+    output_path: PathBuf,
+    duration_secs: Option<f64>,
+    place: Place,
+) -> Result<ConvertingFilm, String> {
+    let tools = lumap_sources::video::Tools::from_env();
+    let cmd = drop_check::build_convert_command(&tools.ffmpeg, input_path, &output_path)
+        .map_err(|e| format!("Cannot convert this film: {e:?}"))?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let cancel_thread = Arc::clone(&cancel);
+    let (tx, rx) = mpsc::channel();
+    let out_for_thread = output_path.clone();
+    let label = input_path.file_name().map_or_else(
+        || input_path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    std::thread::Builder::new()
+        .name("lumap-film-convert".into())
+        .spawn(move || {
+            let mut proc_cmd = lumap_sources::live_input::background(&cmd.program);
+            proc_cmd
+                .args(&cmd.args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            let mut child = match proc_cmd.spawn() {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = tx.send(ConvertEvent::Done(Err(format!("ffmpeg failed: {e}"))));
+                    return;
+                }
+            };
+            if let Some(stdout) = child.stdout.take() {
+                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                    if cancel_thread.load(Ordering::Relaxed) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = std::fs::remove_file(&out_for_thread);
+                        let _ = tx.send(ConvertEvent::Done(Err("Conversion cancelled.".into())));
+                        return;
+                    }
+                    match drop_check::parse_ffmpeg_progress_line(&line, duration_secs) {
+                        Some(ConvertProgress::Fraction(f)) => {
+                            let _ = tx.send(ConvertEvent::Progress(f));
+                        }
+                        Some(ConvertProgress::Done) => {
+                            let _ = tx.send(ConvertEvent::Progress(1.0));
+                        }
+                        None => {}
+                    }
+                }
+            }
+            let ok = child.wait().is_ok_and(|s| s.success());
+            if cancel_thread.load(Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&out_for_thread);
+                let _ = tx.send(ConvertEvent::Done(Err("Conversion cancelled.".into())));
+            } else if ok {
+                let _ = tx.send(ConvertEvent::Done(Ok(out_for_thread)));
+            } else {
+                let _ = tx.send(ConvertEvent::Done(Err(
+                    "ffmpeg could not convert this film.".into(),
+                )));
+            }
+        })
+        .map_err(|e| format!("Cannot start converter: {e}"))?;
+    Ok(ConvertingFilm {
+        label,
+        output_path,
+        place,
+        progress: 0.0,
+        cancel,
+        rx,
+    })
+}
+
+impl LumapApp {
+    fn poll_film_convert(&mut self, ctx: &egui::Context) {
+        let Some(job) = self.files.converting.as_mut() else {
+            return;
+        };
+        let mut finished = None;
+        while let Ok(ev) = job.rx.try_recv() {
+            match ev {
+                ConvertEvent::Progress(p) => job.progress = p.clamp(0.0, 1.0),
+                ConvertEvent::Done(res) => {
+                    finished = Some((res, job.place.clone()));
+                    break;
+                }
+            }
+        }
+        if let Some((result, place)) = finished {
+            self.files.converting = None;
+            match result {
+                Ok(out_path) => {
+                    self.editor
+                        .put_files(&[out_path], &place, Several::OneAfterAnother);
+                }
+                Err(msg) => {
+                    self.editor.problem(msg);
+                }
+            }
+            ctx.request_repaint();
+        }
+    }
+
+    fn show_film_drop_notice(&mut self, ctx: &egui::Context) {
+        if self.files.converting.is_some() {
+            self.show_film_convert_modal(ctx);
+            return;
+        }
+        let Some(pending) = self.files.drop_notices.first().cloned() else {
+            return;
+        };
+        let choice = draw_verdict_modal(ctx, &pending);
+        if let Some(song_path) = choice.add_song {
+            if self.editor.add_songs(&[song_path]) > 0 {
+                self.editor.status = "Added the film's sound as a song.".into();
+            }
+        }
+        if choice.put_now {
+            self.files.drop_notices.remove(0);
+            self.editor
+                .put_files(&[pending.path], &pending.place, Several::OneAfterAnother);
+        } else if let Some((input_path, output_path)) = choice.start_convert {
+            self.files.drop_notices.remove(0);
+            match spawn_film_convert(
+                &input_path,
+                output_path,
+                pending.duration_secs,
+                pending.place,
+            ) {
+                Ok(job) => self.files.converting = Some(job),
+                Err(msg) => self.editor.problem(msg),
+            }
+        } else if choice.dismiss {
+            self.files.drop_notices.remove(0);
+        }
+    }
+
+    fn show_film_convert_modal(&mut self, ctx: &egui::Context) {
+        let Some(job) = self.files.converting.as_ref() else {
+            return;
+        };
+        let mut cancel = false;
+        egui::Modal::new(egui::Id::unique("lumap-film-convert-modal"))
+            .frame(crate::theme::modal_frame())
+            .show(ctx, |ui| {
+                ui.heading("Converting film");
+                ui.label(&job.label);
+                ui.add(egui::ProgressBar::new(job.progress).show_percentage());
+                ui.label(
+                    egui::RichText::new(job.output_path.display().to_string())
+                        .weak()
+                        .small(),
+                );
+                if ui.button(drop_check::CANCEL_LABEL).clicked() {
+                    cancel = true;
+                }
+            });
+        if cancel {
+            if let Some(job) = self.files.converting.take() {
+                job.cancel.store(true, Ordering::Relaxed);
+            }
+            self.editor.status = "Conversion cancelled.".into();
+        }
+    }
+}
+
+#[derive(Default)]
+struct VerdictChoice {
+    dismiss: bool,
+    put_now: bool,
+    add_song: Option<PathBuf>,
+    start_convert: Option<(PathBuf, PathBuf)>,
+}
+
+fn draw_verdict_modal(ctx: &egui::Context, pending: &PendingFilmDrop) -> VerdictChoice {
+    let file_name = pending.path.file_name().map_or_else(
+        || pending.path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let mut choice = VerdictChoice::default();
+    egui::Modal::new(egui::Id::unique("lumap-film-drop-verdict"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.heading(&file_name);
+            if let Some(line) = pending.verdict.warning_line() {
+                ui.label(line);
+            }
+            if let DropVerdict::Blocked {
+                codec_detail: Some(detail),
+                ..
+            } = &pending.verdict
+            {
+                ui.label(egui::RichText::new(detail).weak().small());
+            }
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| match &pending.verdict {
+                DropVerdict::Notice { actions, .. } => {
+                    for action in actions {
+                        if let DropAction::AddAsSong { label, source_path } = action {
+                            if ui.button(*label).clicked() {
+                                choice.add_song = Some(source_path.clone());
+                            }
+                        }
+                    }
+                    if crate::theme::primary_button(ui, "Put on the wall").clicked() {
+                        choice.put_now = true;
+                    }
+                    if ui.button(drop_check::CANCEL_LABEL).clicked() {
+                        choice.dismiss = true;
+                    }
+                }
+                DropVerdict::Blocked { actions, .. } => {
+                    for action in actions {
+                        match action {
+                            DropAction::Convert {
+                                label,
+                                input_path,
+                                output_path,
+                            } => {
+                                if crate::theme::primary_button(ui, label).clicked() {
+                                    choice.start_convert =
+                                        Some((input_path.clone(), output_path.clone()));
+                                }
+                            }
+                            DropAction::Cancel { label } => {
+                                if ui.button(*label).clicked() {
+                                    choice.dismiss = true;
+                                }
+                            }
+                            DropAction::AddAsSong { .. } => {}
+                        }
+                    }
+                }
+                DropVerdict::Clean => {
+                    choice.dismiss = true;
+                }
+            });
+        });
+    choice
 }

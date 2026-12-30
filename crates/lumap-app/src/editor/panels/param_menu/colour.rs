@@ -127,6 +127,7 @@ mod tests {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         };
         assert_eq!(fresh_colour(&generator), Some(SourceColour::Rgba([1.0; 4])));
         // Each room effect starts in its own colour; paint and room edges start white.

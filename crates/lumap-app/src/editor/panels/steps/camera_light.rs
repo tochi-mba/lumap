@@ -4,6 +4,10 @@
 
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
+use lumap_sources::camera_hub::health::{
+    NIGHT_VISION_BADGE, NIGHT_VISION_BORROW_COLOUR_NOTICE, NIGHT_VISION_DARK_JOB_HINT,
+    NIGHT_VISION_HOVER, NIGHT_VISION_SCAN_HINT,
+};
 use lumap_sources::camera_hub::{CameraHub, CameraStatus, Health, Reason};
 use lumap_sources::live_input::camera::actioncam::{self, Life, ACTIONCAM_COST};
 use lumap_sources::live_input::camera::CameraStream;
@@ -36,6 +40,125 @@ pub fn more(health: &Health) -> String {
 pub fn pill(ui: &mut egui::Ui, health: &Health) {
     crate::theme::pill_tone(ui, health.reason.pill(), tone(health.reason))
         .on_hover_text(more(health));
+}
+
+/// Crisp text badge shown when a camera sees in monochrome infrared Night Vision.
+pub fn night_vision_pill(ui: &mut egui::Ui, active: bool) {
+    if !active {
+        return;
+    }
+    crate::theme::pill_tone(ui, NIGHT_VISION_BADGE, PillTone::Info)
+        .on_hover_text(NIGHT_VISION_HOVER);
+}
+
+/// Gentle warning shown for colour-sampling jobs when only a Night vision camera is active.
+pub fn night_vision_borrow_colour_notice(ui: &mut egui::Ui, ir_active: bool) {
+    if !ir_active {
+        return;
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(NIGHT_VISION_BORROW_COLOUR_NOTICE)
+                .color(crate::theme::WARNING)
+                .small(),
+        )
+        .wrap(),
+    );
+}
+
+/// One-line hint shown during visible scans when a camera's IR night light may wash out stripes.
+pub fn night_vision_scan_hint(ui: &mut egui::Ui, ir_active: bool) {
+    if !ir_active {
+        return;
+    }
+    ui.add(
+        egui::Label::new(
+            RichText::new(NIGHT_VISION_SCAN_HINT)
+                .color(crate::theme::WARNING)
+                .small(),
+        )
+        .wrap(),
+    );
+}
+
+/// Plain-English note shown for dark-room presence and beam-dimming camera jobs.
+pub fn night_vision_dark_job_hint(ui: &mut egui::Ui, ir_active: bool) {
+    if !ir_active {
+        return;
+    }
+    ui.label(RichText::new(NIGHT_VISION_DARK_JOB_HINT).weak().small());
+}
+
+/// True when `slot` is effectively in IR Night Vision mode (`On`, `Off`, or `Auto` from health).
+#[must_use]
+pub fn slot_ir_active(slot: &lumap_core::project::CameraSlot) -> bool {
+    use lumap_core::project::NightVisionMode;
+    match slot.night_vision {
+        NightVisionMode::On => true,
+        NightVisionMode::Off => false,
+        NightVisionMode::Auto => {
+            lumap_sources::camera_hub::health::ir_night_vision(&slot.hub_key())
+        }
+    }
+}
+
+/// True when the camera opened by `key` is effectively in IR Night Vision mode, respecting any
+/// configured slot override before falling back to live auto-detection.
+#[must_use]
+pub fn key_ir_active(camera: &lumap_core::project::CameraSetup, key: &str) -> bool {
+    if key.is_empty() {
+        return false;
+    }
+    camera
+        .views
+        .iter()
+        .find(|s| s.hub_key() == key)
+        .map_or_else(
+            || lumap_sources::camera_hub::health::ir_night_vision(key),
+            slot_ir_active,
+        )
+}
+
+/// Selector for a camera slot's Night vision detection mode (`Find out by itself`, `On`, `Off`).
+pub fn night_vision_selector(
+    ui: &mut egui::Ui,
+    editor: &mut crate::editor::Editor,
+    slot: &lumap_core::project::CameraSlot,
+) {
+    use lumap_core::project::NightVisionMode;
+    let mut mode = slot.night_vision;
+    let key = slot.hub_key();
+    let sid = slot.id.clone();
+    ui.horizontal_wrapped(|ui| {
+        let combo = egui::ComboBox::from_id_salt(("lumap-camera-night-vision", &slot.id))
+            .selected_text(mode.label())
+            .show_ui(ui, |ui| {
+                for choice in NightVisionMode::ALL {
+                    ui.selectable_value(&mut mode, choice, choice.label());
+                }
+            });
+        let name = format!("Night vision for {}", slot.id);
+        combo
+            .response
+            .widget_info(move || egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+        ui.label("Night vision").on_hover_text(NIGHT_VISION_HOVER);
+    });
+    if mode != slot.night_vision {
+        match mode {
+            NightVisionMode::On => {
+                lumap_sources::camera_hub::health::set_ir_night_vision(&key, true);
+            }
+            NightVisionMode::Off => {
+                lumap_sources::camera_hub::health::set_ir_night_vision(&key, false);
+            }
+            NightVisionMode::Auto => lumap_sources::camera_hub::health::clear_ir_night_vision(&key),
+        }
+        editor.edit(move |p| {
+            if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
+                v.night_vision = mode;
+            }
+        });
+    }
 }
 
 /// Under a camera in trouble: what it means, and the button that opens it again where that
@@ -247,5 +370,39 @@ mod tests {
         assert_eq!(ago(59.9), "59 s ago");
         assert_eq!(ago(125.0), "2 min ago");
         assert_eq!(ago(7300.0), "2 h ago");
+    }
+
+    #[test]
+    fn slot_and_key_ir_active_respect_explicit_overrides() {
+        use lumap_core::project::{
+            CameraKind, CameraRole, CameraSetup, CameraSlot, NightVisionMode,
+        };
+        use lumap_sources::camera_hub::health::{clear_ir_night_vision, set_ir_night_vision};
+
+        let key = "test-slot-ir-override-cam";
+        clear_ir_night_vision(key);
+        let slot = |night_vision| CameraSlot {
+            id: "s".into(),
+            name: "S".into(),
+            kind: CameraKind::Device { device: key.into() },
+            role: CameraRole::SecondView,
+            view: lumap_core::camview::CameraView::default(),
+            beam_dimming: false,
+            looks_at: None,
+            night_vision,
+        };
+        assert!(!slot_ir_active(&slot(NightVisionMode::Auto)));
+        assert!(slot_ir_active(&slot(NightVisionMode::On)));
+        assert!(!slot_ir_active(&slot(NightVisionMode::Off)));
+
+        set_ir_night_vision(key, true);
+        assert!(slot_ir_active(&slot(NightVisionMode::Auto)));
+        assert!(!slot_ir_active(&slot(NightVisionMode::Off)));
+        let mut setup = CameraSetup::default();
+        assert!(!key_ir_active(&setup, ""));
+        assert!(key_ir_active(&setup, key));
+        setup.views.push(slot(NightVisionMode::Off));
+        assert!(!key_ir_active(&setup, key));
+        clear_ir_night_vision(key);
     }
 }

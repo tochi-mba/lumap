@@ -9,6 +9,7 @@ use lumap_core::midimap::MidiMode;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 
 mod apart;
+mod fade;
 pub mod moment;
 mod tuning;
 pub use tuning::plays_round_lamps;
@@ -63,7 +64,7 @@ pub fn effect_kind(projector: &str, effect: RoomEffect) -> SourceKind {
         color: effect.default_color(),
         speed: 1.0,
         text: String::new(),
-        tuning: lumap_core::project::RoomTuning::default(),
+        tuning: effect.start_tuning(),
     }
 }
 
@@ -76,9 +77,15 @@ pub fn apply_room_effect(
     effect: RoomEffect,
 ) -> Result<String, String> {
     let kind = effect_kind(projector, effect);
-    let status = if editor.scans.get(projector).is_some() {
+    let status = if let Some(scan) = editor.scans.get(projector) {
         if effect == RoomEffect::Snow {
             format!("Snow that settles is live on {projector} - settling on scanned ledges")
+        } else if effect == RoomEffect::FadeTheRoom {
+            if lumap_session::room::fade::describe_scan(&scan).using_wall_return {
+                format!("Fade the Room is live on {projector} using measured wall colours")
+            } else {
+                format!("Fade the Room is live on {projector} using the scan photo fallback")
+            }
         } else {
             format!(
                 "{} is live on {projector} - reacting to your scanned room",
@@ -90,6 +97,8 @@ pub fn apply_room_effect(
             "{} is live on {projector} with a drawn room: scan the room in Rig to use your own",
             effect.label()
         )
+    } else if effect == RoomEffect::FadeTheRoom {
+        format!("Fade the Room needs a scan on {projector}: scan the room first")
     } else {
         format!(
             "{} is live on {projector}: scan the room in Rig so it reacts to real ledges",
@@ -118,11 +127,7 @@ pub fn apply_paint_effect(
         size: 12.0,
         fade_seconds: 0.0,
     };
-    let title = match input {
-        PaintInput::Light => "Paint with light",
-        PaintInput::Hand => "Paint with your hand",
-        PaintInput::Controller => "Paint with a controller",
-    };
+    let title = lumap_core::library::Item::Paint(input).name();
     let status = match input {
         PaintInput::Hand => match hands_missing() {
             Some(why) => format!("{title} is on {projector}, but hands cannot be followed. {why}"),
@@ -138,7 +143,7 @@ pub fn apply_paint_effect(
 
 /// Why hands cannot be followed on this computer, when they cannot (see
 /// `vision::hands_missing`): without this, paint with a hand shows nothing and says nothing.
-pub(super) fn hands_missing() -> Option<String> {
+pub(crate) fn hands_missing() -> Option<String> {
     use crate::editor::vision;
     vision::hands_missing(vision::models_dir().as_deref())
 }
@@ -280,8 +285,17 @@ pub fn controls(
                 });
             if chosen != *effect {
                 edit_kin(editor, id, true, |k| {
-                    if let SourceKind::Room { effect, color, .. } = k {
-                        // A colour nobody chose goes with its effect; a chosen one stays.
+                    if let SourceKind::Room {
+                        effect,
+                        color,
+                        tuning,
+                        ..
+                    } = k
+                    {
+                        // Settings nobody chose go with their effect; chosen ones stay.
+                        if *tuning == effect.start_tuning() {
+                            *tuning = chosen.start_tuning();
+                        }
                         #[allow(clippy::float_cmp)]
                         if *color == effect.default_color() {
                             *color = chosen.default_color();
@@ -321,7 +335,14 @@ pub fn controls(
                 });
             }
             moment::button(ui, editor, id);
-            let tinted = *effect != RoomEffect::RoomApart || apart::tinted(&tuning.apart);
+            if *effect == RoomEffect::RoomApart {
+                apart::moved_note(ui, state.moved_alert.is_some());
+            }
+            let tinted = match *effect {
+                RoomEffect::RoomApart => apart::tinted(&tuning.apart),
+                RoomEffect::FadeTheRoom => false,
+                _ => true,
+            };
             tint_and_speed(ui, editor, id, tinted.then_some(*color), *speed);
             tuning::controls(ui, editor, id, *effect, *tuning);
         }
@@ -367,23 +388,31 @@ pub fn controls(
                     }
                 });
             }
-            let mut c = *color;
-            ui.horizontal(|ui| {
-                let label = ui.label("Colour");
-                let cr = ui
-                    .color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id);
-                #[allow(clippy::float_cmp)]
-                if cr.changed() && c != *color {
-                    edit_kin(editor, id, false, |k| {
-                        if let SourceKind::Paint { color, .. } = k {
-                            *color = c;
-                        }
-                    });
-                }
-                super::super::finish_drag(editor, &cr);
-                crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
-            });
+            if i == PaintInput::Controller {
+                ui.label(
+                    RichText::new("Uses each controller's lightbar colour")
+                        .small()
+                        .color(crate::theme::MUTED),
+                );
+            } else {
+                let mut c = *color;
+                ui.horizontal(|ui| {
+                    let label = ui.label("Colour");
+                    let cr = ui
+                        .color_edit_button_rgba_unmultiplied(&mut c)
+                        .labelled_by(label.id);
+                    #[allow(clippy::float_cmp)]
+                    if cr.changed() && c != *color {
+                        edit_kin(editor, id, false, |k| {
+                            if let SourceKind::Paint { color, .. } = k {
+                                *color = c;
+                            }
+                        });
+                    }
+                    super::super::finish_drag(editor, &cr);
+                    crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
+                });
+            }
             let mut s = *size;
             ui.horizontal(|ui| {
                 let r = ui.add(egui::Slider::new(&mut s, 2.0..=80.0).text("Width (px)"));
@@ -610,7 +639,27 @@ fn drawing_camera(
         .small(),
     );
     let now = std::time::Instant::now();
+    let tex_matches = state.camera_tex_device.as_deref() == Some(device.as_str());
     let Some(stream) = camera.ensure(&device, now) else {
+        if !camera.is_lent(&device) && tex_matches {
+            if let Some((_, tex)) = &state.camera_tex {
+                let size = tex.size_vec2();
+                let w = ui.available_width().clamp(160.0, 320.0);
+                let h = w * size.y / size.x.max(1.0);
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+                super::camera_light::paint(
+                    ui,
+                    (rect, &response),
+                    tex.id(),
+                    Some("Reconnecting..."),
+                    "Drawing webcam picture",
+                );
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(250));
+                return;
+            }
+        }
         // The webcam opens on a thread of its own: the picture is a few frames away.
         if camera.starting(&device) {
             ui.label(RichText::new("Starting the drawing webcam…").weak());
@@ -638,11 +687,13 @@ fn drawing_camera(
     } else {
         None
     };
-    if (seeing || state.camera_tex.is_none())
-        && state
-            .camera_tex
-            .as_ref()
-            .is_none_or(|(at, _)| t - *at >= 0.08)
+    let mut updated = tex_matches;
+    if (seeing || !tex_matches || state.camera_tex.is_none())
+        && (!tex_matches
+            || state
+                .camera_tex
+                .as_ref()
+                .is_none_or(|(at, _)| t - *at >= 0.08))
     {
         if let Some(frame) = stream.latest() {
             let image =
@@ -658,11 +709,17 @@ fn drawing_camera(
                 );
                 state.camera_tex = Some((t, texture));
             }
+            state.camera_tex_device = Some(device.clone());
+            updated = true;
         }
     }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(80));
-    let Some((_, texture)) = &state.camera_tex else {
+    let Some((_, texture)) = (if updated {
+        state.camera_tex.as_ref()
+    } else {
+        None
+    }) else {
         ui.label(RichText::new("Starting the drawing webcam…").weak());
         return;
     };
@@ -688,6 +745,8 @@ fn scan_note(
     if let Some(scan) = editor.scans.get(projector) {
         let msg = if effect == Some(RoomEffect::Snow) {
             format!("Settling on {projector}'s scanned ledges & edges.")
+        } else if effect == Some(RoomEffect::FadeTheRoom) {
+            format!("Fading light on {projector}'s scanned wall.")
         } else {
             format!("Drawn on {projector}'s scanned wall.")
         };
@@ -704,6 +763,8 @@ fn scan_note(
         ui.horizontal_wrapped(|ui| {
             let without = if effect == Some(RoomEffect::RoomApart) {
                 "a drawn room comes apart until you scan yours."
+            } else if effect == Some(RoomEffect::FadeTheRoom) {
+                "scan the room first so lumap knows what each surface reflects."
             } else {
                 "falling without ledges."
             };
@@ -731,42 +792,43 @@ fn scan_note(
 /// The pill on the Room FX section: these effects ignore the Apply to target.
 pub const FULL_WALL: &str = "FULL WALL";
 
-/// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light, Paint,
-/// Camera and Design on the room) inside the Content library.
+/// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light) inside the
+/// Content library. Paint tiles live on the **Wall apps** shelf.
 pub fn library_section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     query: &str,
     menu: &mut super::library_menu::LibraryMenu,
 ) -> (bool, Option<super::content::Tile>) {
-    use super::content::{grid, matches_query, Tile};
+    use super::content::{grid, Tile};
     use super::content_previews::tile_response;
+    use lumap_core::library::{self, Item, Kind};
     let mut shown_any = false;
     let mut clicked = None;
-    let room_fx: Vec<RoomEffect> = RoomEffect::ALL
-        .into_iter()
-        .filter(|e| lumap_core::looks::occasions::effect_matches(query, e.label(), e.blurb()))
+    let room_fx: Vec<(Item, RoomEffect)> = library::of(Kind::RoomEffect)
+        .filter_map(|item| match item {
+            Item::RoomEffect(e)
+                if lumap_core::looks::occasions::effect_matches(
+                    query,
+                    item.name(),
+                    item.line(),
+                ) =>
+            {
+                Some((item, e))
+            }
+            _ => None,
+        })
         .collect();
-    let paint_fx: Vec<(PaintInput, &str)> = [
-        (PaintInput::Light, "Paint with light"),
-        (PaintInput::Hand, "Paint with your hand"),
-        (PaintInput::Controller, "Paint with a controller"),
-    ]
-    .into_iter()
-    .filter(|(input, name)| matches_query(query, name, &format!("paint {}", input.label())))
-    .collect();
-    if !room_fx.is_empty() || !paint_fx.is_empty() {
+    if !room_fx.is_empty() {
         shown_any = true;
         let scans = editor.scans.ready().len();
+        let heading = if scans == 0 {
+            format!("{} · scan needed", Kind::RoomEffect.label())
+        } else {
+            Kind::RoomEffect.label().to_string()
+        };
         ui.horizontal_wrapped(|ui| {
-            crate::theme::section_header(
-                ui,
-                if scans == 0 {
-                    "Room FX · scan needed"
-                } else {
-                    "Room FX"
-                },
-            );
+            crate::theme::section_header(ui, &heading);
             crate::theme::pill_tone(ui, FULL_WALL, crate::theme::PillTone::Signal).on_hover_text(
                 "These cover the projector's whole picture, not just the surface named in \
                      Apply to",
@@ -793,31 +855,12 @@ pub fn library_section(
             );
         }
         grid(ui, |ui| {
-            for e in room_fx {
-                let (r, _) = tile_response(ui, &Tile::Room(e), e.label(), e.blurb(), |_| None);
+            for (item, e) in room_fx {
+                let (r, _) = tile_response(ui, &Tile::Room(e), item.name(), item.line(), |_| None);
                 if r.clicked() {
                     clicked = Some(Tile::Room(e));
                 }
-                menu.attach(ui, &r, editor, &Tile::Room(e), e.label());
-            }
-            let gyro_ok = editor.has_gyro_pad();
-            for (input, name) in paint_fx {
-                let disabled = input == PaintInput::Controller && !gyro_ok;
-                let r = if disabled {
-                    ui.add_enabled_ui(false, |ui| {
-                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None).0
-                    })
-                    .inner
-                    .on_disabled_hover_text(NO_GYRO_REASON)
-                } else {
-                    let (r, _) =
-                        tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
-                    if r.clicked() {
-                        clicked = Some(Tile::Paint(input));
-                    }
-                    r
-                };
-                menu.attach(ui, &r, editor, &Tile::Paint(input), name);
+                menu.attach(ui, &r, editor, &Tile::Room(e), item.name());
             }
         });
         if query.is_empty() {

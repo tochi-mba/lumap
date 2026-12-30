@@ -28,6 +28,22 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     );
     picture(ui, editor, state, &zones);
     super::try_hand::for_signs(ui, editor, state);
+    let mut allow_hand_blackout = editor.project.camera.hand_signs_may_blackout;
+    if ui
+        .checkbox(
+            &mut allow_hand_blackout,
+            "A hand sign may black the wall out",
+        )
+        .on_hover_text(
+            "Off by default so a passing hand never darkens a show by mistake. Zones are not \
+             affected.",
+        )
+        .changed()
+    {
+        editor.edit_named("Allow hand sign blackout", move |p| {
+            p.camera.hand_signs_may_blackout = allow_hand_blackout;
+        });
+    }
     let readings = state
         .seen
         .as_ref()
@@ -96,23 +112,6 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     {
         add_zone(editor, Vec2::new(0.05, 0.55), Vec2::new(0.35, 0.95));
     }
-    if let Some(seen) = &state.seen {
-        if !seen.gestures.is_empty() {
-            crate::theme::section_header(ui, "Gestures");
-            let camera = &editor.project.camera;
-            let faces_person = camera.looks_at(&camera.main_camera()) != LooksAt::Wall;
-            for g in meant(&seen.gestures, faces_person) {
-                ui.horizontal(|ui| {
-                    ui.label(g.gesture.label());
-                    ui.add(
-                        egui::ProgressBar::new(g.value as f32)
-                            .desired_width(80.0)
-                            .desired_height(8.0),
-                    );
-                });
-            }
-        }
-    }
     crate::theme::section_header(ui, "Do something when somebody moves here");
     ui.horizontal_wrapped(|ui| {
         let tgt_lbl = ui.label("What it does");
@@ -149,6 +148,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     for m in mappings {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} → {}", m.key.label(), address(&m.address))).small());
+            if lumap_core::recording_consent::is_recording_address(&m.address) {
+                ui.label(
+                    RichText::new(lumap_core::recording_consent::MOVEMENT_RECORD_NOTICE)
+                        .color(crate::theme::WARNING)
+                        .small(),
+                );
+            }
             let what = super::camera_learn::name(&m.key);
             ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
                 let forget_btn = ui
@@ -170,6 +176,23 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 }
             });
         });
+    }
+    if let Some(seen) = &state.seen {
+        if !seen.gestures.is_empty() {
+            crate::theme::section_header(ui, "Gestures");
+            let camera = &editor.project.camera;
+            let faces_person = camera.looks_at(&camera.main_camera()) != LooksAt::Wall;
+            for g in meant(&seen.gestures, faces_person) {
+                ui.horizontal(|ui| {
+                    ui.label(g.gesture.label());
+                    ui.add(
+                        egui::ProgressBar::new(g.value as f32)
+                            .desired_width(80.0)
+                            .desired_height(8.0),
+                    );
+                });
+            }
+        }
     }
 }
 
@@ -200,9 +223,54 @@ fn draw_zones(ui: &egui::Ui, rect: egui::Rect, zones: &[Zone]) {
 /// Its place is kept whether or not there is a picture, and the camera is asked for only while
 /// that place is in view: a card scrolled away, or one nobody has scrolled down to, costs
 /// neither the camera nor the frames it takes to stream it.
+fn refresh_camera_tex(
+    ui: &egui::Ui,
+    state: &mut PanelState,
+    main_dev: &str,
+    tex_matches: bool,
+) -> bool {
+    let mut updated = tex_matches;
+    if let Some(frame) = state.camera_frame.clone() {
+        let t = ui.input(|i| i.time);
+        if !tex_matches
+            || state
+                .camera_tex
+                .as_ref()
+                .is_none_or(|(at, _)| t - *at >= 0.1)
+        {
+            let image =
+                crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
+            if let Some((at, tex)) = &mut state.camera_tex {
+                tex.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            } else {
+                let tex =
+                    ui.ctx()
+                        .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+                state.camera_tex = Some((t, tex));
+            }
+            if !main_dev.is_empty() {
+                state.camera_tex_device = Some(main_dev.to_string());
+            }
+            updated = true;
+        }
+    }
+    updated
+}
+
 fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones: &[Zone]) {
+    let main_dev = editor.project.camera.main_camera();
+    let tex_matches = state
+        .camera_tex_device
+        .as_deref()
+        .is_none_or(|d| main_dev.is_empty() || d == main_dev);
     // The shape of the last picture shown, so its place does not jump when one arrives.
-    let shape = state.camera_tex.as_ref().map_or(9.0 / 16.0, |(_, tex)| {
+    let shape = if tex_matches {
+        state.camera_tex.as_ref()
+    } else {
+        None
+    }
+    .map_or(9.0 / 16.0, |(_, tex)| {
         let size = tex.size_vec2();
         size.y / size.x.max(1.0)
     });
@@ -219,7 +287,12 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
     // A picture someone is looking at keeps up with the camera, as Setup's preview does.
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(100));
-    let Some(frame) = state.camera_frame.clone() else {
+    let updated = refresh_camera_tex(ui, state, &main_dev, tex_matches);
+    let Some((_, tex)) = (if updated {
+        state.camera_tex.as_ref()
+    } else {
+        None
+    }) else {
         ui.painter().rect_filled(rect, 6.0, crate::theme::INK);
         ui.painter().text(
             rect.center(),
@@ -228,27 +301,6 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
             egui::FontId::proportional(12.0),
             crate::theme::MUTED,
         );
-        return;
-    };
-    let t = ui.input(|i| i.time);
-    if state
-        .camera_tex
-        .as_ref()
-        .is_none_or(|(at, _)| t - *at >= 0.1)
-    {
-        let image =
-            crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
-        if let Some((at, tex)) = &mut state.camera_tex {
-            tex.set(image, egui::TextureOptions::LINEAR);
-            *at = t;
-        } else {
-            let tex = ui
-                .ctx()
-                .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-            state.camera_tex = Some((t, tex));
-        }
-    }
-    let Some((_, tex)) = &state.camera_tex else {
         return;
     };
     ui.painter().image(

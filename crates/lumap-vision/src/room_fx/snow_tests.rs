@@ -185,3 +185,191 @@ fn nothing_grows_once_it_is_running_and_odd_time_is_no_time() {
     small.step(&Drive::quiet(&tiny, &one, 1.0), DT);
     small.render(&mut out, TINT, &Drive::quiet(&tiny, &one, 1.0));
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn snow_full_drive_is_photosafe_no_pure_white_and_fades_smoothly() {
+    use lumap_core::project::PHOTOSAFE_FLASHES_PER_SECOND;
+    const RATE: usize = 30;
+    const PLACES: usize = 8;
+    const POINTS: usize = 4;
+    let pixel_lum = |p: [u8; 4]| {
+        let a = f64::from(p[3]) / 255.0;
+        if a <= 0.0 {
+            return 0.0;
+        }
+        let ch = |c: u8| {
+            let v = f64::from(c) / 255.0;
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        a * (0.2126 * ch(p[0]) + 0.7152 * ch(p[1]) + 0.0722 * ch(p[2]))
+    };
+    let mean_lum = |f: &Rgba| {
+        if f.data.is_empty() {
+            return 0.0;
+        }
+        f.data
+            .chunks_exact(4)
+            .map(|px| pixel_lum([px[0], px[1], px[2], px[3]]))
+            .sum::<f64>()
+            / (f.data.len() / 4) as f64
+    };
+    let f = ledge_wall();
+    let people = Gray::new(240, 180);
+    let mut snow = Snowfall::new(&f, 7);
+    snow.cut_black();
+    let total = RATE * 6;
+    let mut lums = Vec::with_capacity(total);
+    let mut per_place = (0..PLACES * PLACES)
+        .map(|_| Vec::with_capacity(total))
+        .collect::<Vec<_>>();
+    let mut peak = 0.0f64;
+    for i in 0..total {
+        let pulse = if (i / 3).is_multiple_of(2) { 1.0 } else { 0.0 };
+        let drive = Drive {
+            fields: &f,
+            people: &people,
+            lamps: Lamps::one([100.0, 84.0], [1.0, 1.0, 1.0]),
+            trigger: pulse,
+            audio: pulse,
+            beat: pulse,
+            raw_beat: pulse,
+            intensity: 1.0,
+            respect_clutter: false,
+            real_dt: None,
+        };
+        snow.set_active(i < RATE * 4);
+        snow.step(&drive, DT);
+        let mut out = Rgba::default();
+        snow.render(&mut out, [1.0, 1.0, 1.0, 1.0], &drive);
+        assert!(
+            !out.data
+                .chunks_exact(4)
+                .any(|px| px[3] > 0 && px[0] == 255 && px[1] == 255 && px[2] == 255),
+            "frame {i} contains pure white"
+        );
+        let m = mean_lum(&out);
+        peak = peak.max(m);
+        lums.push(m);
+        let across = PLACES * POINTS;
+        for y in 0..across {
+            for x in 0..across {
+                let p = out.get(
+                    (x * out.width as usize / across) as u32,
+                    (y * out.height as usize / across) as u32,
+                );
+                let cell = y / POINTS * PLACES + x / POINTS;
+                if per_place[cell].len() <= i {
+                    per_place[cell].push(0.0);
+                }
+                per_place[cell][i] += pixel_lum(p) / (POINTS * POINTS) as f64;
+            }
+        }
+    }
+    let mut worst: Vec<usize> = per_place
+        .iter()
+        .map(|lit| {
+            let (mut lo, mut hi) = (lit[0], lit[0]);
+            let (mut rising, mut turns) = (None, Vec::new());
+            for (idx, &v) in lit.iter().enumerate() {
+                (lo, hi) = (lo.min(v), hi.max(v));
+                if rising != Some(true) && v - lo >= 0.1 && lo < 0.8 {
+                    (rising, hi) = (Some(true), v);
+                    turns.push(idx);
+                } else if rising != Some(false) && hi - v >= 0.1 && v < 0.8 {
+                    (rising, lo) = (Some(false), v);
+                    turns.push(idx);
+                }
+                match rising {
+                    Some(true) => lo = v,
+                    Some(false) => hi = v,
+                    None => {}
+                }
+            }
+            turns
+                .iter()
+                .map(|t| turns.iter().filter(|u| (*t..t + RATE).contains(u)).count())
+                .max()
+                .unwrap_or(0)
+                / 2
+        })
+        .collect();
+    worst.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    assert!(worst[worst.len() / 4] <= PHOTOSAFE_FLASHES_PER_SECOND as usize);
+    assert!(peak > 0.001, "expected visible light");
+    assert_eq!(lums[0], 0.0, "starts dark");
+    assert_eq!(lums[total - 1], 0.0, "ends dark");
+    let jump = lums
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0, f64::max);
+    assert!(jump <= 0.08, "jump {jump}");
+    let mut out = Rgba::default();
+    snow.cut_black();
+    snow.render(
+        &mut out,
+        [1.0, 1.0, 1.0, 1.0],
+        &Drive::quiet(&f, &people, 1.0),
+    );
+    assert!(out.data.iter().all(|&b| b == 0), "cut_black");
+}
+
+#[test]
+fn snow_clips_inside_solid_unreached_tv_and_ignores_stairstep_unreached_steps() {
+    let tv = Gray::from_fn(240, 180, |x, y| {
+        if (90..150).contains(&x) && (80..135).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let blank = Gray::new(240, 180);
+    let flat = crate::room_fields::Field::new(240, 180);
+    // Blocky depth-step rows inside the TV must not spawn snow ledges.
+    let steps = Gray::from_fn(240, 180, |x, y| {
+        if (95..145).contains(&x) && (y == 90 || y == 106 || y == 122) {
+            255
+        } else {
+            0
+        }
+    });
+    let f = RoomFields::compute(&crate::room_fields::Layers {
+        size: (240, 180),
+        edges: &blank,
+        off_wall: &flat,
+        steps: &steps,
+        unreached: &tv,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    let people = Gray::new(240, 180);
+    let drive = Drive::quiet(&f, &people, 1.0);
+    let mut snow = Snowfall::new(&f, 11);
+    assert_eq!(
+        snow.ledges.len(),
+        1,
+        "only ground fallback, no TV stair-steps"
+    );
+    let mut out = Rgba::default();
+    for _ in 0..45 {
+        snow.step(&drive, DT);
+        snow.render(&mut out, TINT, &drive);
+    }
+    assert!(lit(&out) > 200, "snow renders outside the TV");
+    for y in 80..135 {
+        for x in 90..150 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

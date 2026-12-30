@@ -87,13 +87,7 @@ impl Look {
         } else {
             4.0
         };
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            clippy::cast_precision_loss
-        )]
-        let w = (HEIGHT as f32 * wide).round() as u32;
-        w
+        (HEIGHT as f32 * wide).round() as u32
     }
 
     /// The look a source kind asks for, if it is a banner.
@@ -130,6 +124,7 @@ impl Look {
 }
 
 struct Showing {
+    notice: Notice,
     strip: Strip,
     started: f64,
     /// When it first came, for a GIF's clock and the head's pulse (which carry on over passes).
@@ -231,6 +226,7 @@ impl FrameSource for BannerSource {
             if let Some(n) = self.waiting.pop_front() {
                 self.showing = Some(Showing {
                     strip: lay_out(fonts, &self.look, &n),
+                    notice: n,
                     started: t,
                     born: t,
                     passes_left: self.look.passes.max(1),
@@ -263,7 +259,6 @@ impl FrameSource for BannerSource {
         if last {
             fade = fade.min((left / FADE).min(1.0));
         }
-        #[allow(clippy::cast_possible_truncation)]
         let fade = fade.clamp(0.0, 1.0) as f32;
         let moment = Moment {
             x,
@@ -288,10 +283,31 @@ impl FrameSource for BannerSource {
     }
     fn configure(&mut self, kind: &SourceKind) {
         if let Some(look) = Look::of(kind) {
-            if look.width() != self.look.width() {
+            let prev = self.look;
+            if look.width() != prev.width() {
                 self.empty = empty(look.width());
             }
+            let layout_changed = look
+                .color
+                .iter()
+                .zip(prev.color)
+                .any(|(a, b)| (a - b).abs() > 1e-6)
+                || look.images != prev.images
+                || look.picture != prev.picture
+                || look.banner != prev.banner;
+            let passes_changed = look.passes != prev.passes;
             self.look = look;
+            if let Some(s) = &mut self.showing {
+                if layout_changed {
+                    if let Some(fonts) = &self.fonts {
+                        s.strip = lay_out(fonts, &self.look, &s.notice);
+                    }
+                }
+                if passes_changed {
+                    let target = self.look.passes.max(1);
+                    s.passes_left = target.saturating_sub(s.pass).max(1);
+                }
+            }
         }
     }
 }
@@ -301,11 +317,5 @@ impl FrameSource for BannerSource {
 mod tests;
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::float_cmp
-)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod rich_tests;

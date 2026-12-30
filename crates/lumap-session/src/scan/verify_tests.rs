@@ -512,3 +512,192 @@ fn every_retake_outcome_names_its_reason_and_accept_names_none() {
         Some(RepeatReason::Daylight)
     );
 }
+
+#[test]
+fn one_spoiled_pair_is_retaken_and_decoded_map_stays_clean() {
+    use lumap_vision::graycode::{DecodeSettings, Decoder};
+
+    let (pw, ph, cw, ch) = (64_u32, 36_u32, 320_u32, 180_u32);
+    let (code, white, black, fp, pairs) = shoot_studio_sequence(pw, ph, cw, ch, 26.0, 17, 0.9);
+    let decode = |chosen: &[(Axis, u32, Gray, Gray)]| {
+        let mut dec = Decoder::new(&code, cw, ch);
+        dec.add(0, &white);
+        dec.add(1, &black);
+        for (idx, (_, _, p, q)) in chosen.iter().enumerate() {
+            dec.add(2 + idx * 2, p);
+            dec.add(3 + idx * 2, q);
+        }
+        dec.finish(&DecodeSettings::default()).correspondence
+    };
+    let clean_corr = decode(&pairs);
+
+    let mut state = VerifyState::default();
+    state.set_initial_wb(&white, &black, &fp);
+    let mut coarser = [None; 2];
+    let mut accepted = Vec::with_capacity(pairs.len());
+    let mut repeated = 0usize;
+    for (idx, (axis, bit, p, q)) in pairs.iter().enumerate() {
+        let ax = usize::from(*axis == Axis::Y);
+        let (p_first, q_first) = if idx == 2 {
+            occlude_pair(p, q, 110, 50, 175, 115, 50)
+        } else {
+            (p.clone(), q.clone())
+        };
+        let c = sync::pair_contrast(&p_first, &q_first, &white, &black, &fp).unwrap();
+        let out = check_one(
+            &mut state,
+            *axis,
+            *bit,
+            2 + idx * 2,
+            c,
+            coarser[ax],
+            &p_first,
+            &q_first,
+            &white,
+            &black,
+            &fp,
+        );
+        if idx == 2 {
+            assert_eq!(
+                out,
+                Outcome::Repeat {
+                    reason: RepeatReason::MovedObject,
+                    wait_longer: false
+                }
+            );
+            repeated += 1;
+            let c_ok = sync::pair_contrast(p, q, &white, &black, &fp).unwrap();
+            assert_eq!(
+                check_one(
+                    &mut state,
+                    *axis,
+                    *bit,
+                    2 + idx * 2,
+                    c_ok,
+                    coarser[ax],
+                    p,
+                    q,
+                    &white,
+                    &black,
+                    &fp,
+                ),
+                Outcome::Accept
+            );
+            coarser[ax] = Some(c_ok);
+        } else {
+            assert_eq!(out, Outcome::Accept, "pair {idx}");
+            coarser[ax] = Some(c);
+        }
+        accepted.push((*axis, *bit, p.clone(), q.clone()));
+    }
+    assert_eq!(repeated, 1);
+    assert_eq!(state.total_repeats, 1);
+    assert!(state.suspect_pairs.is_empty());
+
+    let retaken_corr = decode(&accepted);
+    let (mut same, mut total) = (0usize, 0usize);
+    for y in 0..ch {
+        for x in 0..cw {
+            if let (Some(a), Some(b)) = (clean_corr.get(x, y), retaken_corr.get(x, y)) {
+                total += 1;
+                if a.distance(b) < 0.01 {
+                    same += 1;
+                }
+            }
+        }
+    }
+    assert!(total > 0 && same == total, "same={same}/{total}");
+}
+
+#[test]
+fn ninth_spoiled_pair_is_not_retaken_due_to_scan_cap_of_eight() {
+    let (_, white, black, fp, pairs) = shoot_studio_sequence(64, 36, 320, 180, 26.0, 29, 0.9);
+    let mut state = VerifyState::default();
+    state.set_initial_wb(&white, &black, &fp);
+    // Count 24 clean pairs first so the 1/3 auto-disable guard does not trip before the 8-repeat cap.
+    state.pairs_checked = 24;
+    let (axis, bit, p, q) = &pairs[0];
+    let (bad_p, bad_q) = occlude_pair(p, q, 110, 50, 175, 115, 60);
+    let c = sync::pair_contrast(&bad_p, &bad_q, &white, &black, &fp).unwrap();
+    for i in 0..MAX_REPEATS_PER_SCAN {
+        let fake_axis = if i % 2 == 0 { Axis::X } else { Axis::Y };
+        let fake_bit = 10 + i;
+        let out = state.check_pair(&PairCheck {
+            id: "p",
+            axis: fake_axis,
+            bit: fake_bit,
+            balanced: true,
+            resume_frame: 2 + i as usize * 2,
+            contrast: c,
+            coarser: None,
+            pattern: &bad_p,
+            inverse: &bad_q,
+            white: &white,
+            black: &black,
+            footprint: &fp,
+            can_restart: true,
+            max_pair_repeats: 1,
+        });
+        assert!(
+            matches!(out, Outcome::Repeat { .. }),
+            "repeat {i} should fire, got {out:?}"
+        );
+    }
+    assert_eq!(state.total_repeats, MAX_REPEATS_PER_SCAN);
+
+    // The 9th spoiled pair hits the 8-per-scan cap and is accepted as suspect without retaking.
+    let out_ninth = state.check_pair(&PairCheck {
+        id: "p",
+        axis: *axis,
+        bit: *bit + 50,
+        balanced: true,
+        resume_frame: 20,
+        contrast: c,
+        coarser: None,
+        pattern: &bad_p,
+        inverse: &bad_q,
+        white: &white,
+        black: &black,
+        footprint: &fp,
+        can_restart: true,
+        max_pair_repeats: 1,
+    });
+    assert_eq!(out_ninth, Outcome::Accept);
+    assert_eq!(state.total_repeats, MAX_REPEATS_PER_SCAN);
+    assert_eq!(state.suspect_pairs.len(), 1);
+    assert_eq!(state.suspect_pairs[0].repeats, 0);
+}
+
+#[test]
+fn sub_one_pixel_shift_carries_on_without_retake_or_correction() {
+    let (_, white, black, fp, pairs) = shoot_studio_sequence(64, 36, 320, 180, 26.0, 37, 0.9);
+    let mut state = VerifyState::default();
+    state.set_initial_wb(&white, &black, &fp);
+    let (axis, bit, p, q) = &pairs[0];
+    let p_small = shift_image(p, 0.4, 0.3);
+    let q_small = shift_image(q, 0.4, 0.3);
+    let c = sync::pair_contrast(&p_small, &q_small, &white, &black, &fp).unwrap();
+    let out = check_one(
+        &mut state, *axis, *bit, 2, c, None, &p_small, &q_small, &white, &black, &fp,
+    );
+    assert_eq!(out, Outcome::Accept);
+    assert_eq!(state.total_repeats, 0);
+    assert_eq!(state.camera_shift, (0.0, 0.0));
+    assert!(state.suspect_pairs.is_empty());
+}
+
+#[test]
+fn closing_white_and_black_spoil_flags_closing_check_and_clean_clears_it() {
+    let (_, white, black, fp, _) = shoot_studio_sequence(64, 36, 320, 180, 26.0, 43, 0.9);
+    let mut state = VerifyState::default();
+    state.set_initial_wb(&white, &black, &fp);
+    let (w_bad, b_bad) = occlude_pair(&white, &black, 110, 50, 175, 115, 60);
+    assert_eq!(
+        state.check_closing("p", &w_bad, &b_bad),
+        Some(RepeatReason::MovedObject)
+    );
+    assert_eq!(state.closing_check, Some(RepeatReason::MovedObject));
+    // Clean closing photos clear the flag.
+    assert_eq!(state.check_closing("p", &white, &black), None);
+    assert_eq!(state.closing_check, None);
+}

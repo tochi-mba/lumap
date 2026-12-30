@@ -110,20 +110,35 @@ pub fn advice(cfg: &WidgetConfig) -> Option<String> {
         WidgetKind::PhotoFrame if files::photo_paths(&cfg.path).is_empty() => {
             "There are no photos in this folder yet."
         }
-        WidgetKind::TodoList if no_text && no_path => {
+        WidgetKind::TodoList if no_path && super::words::todo_ordered(&cfg.text, 1).total == 0 => {
             "Type what there is to do, one thing on each line, or choose a text file."
+        }
+        WidgetKind::TodoList
+            if !no_path
+                && files::todo_text(&cfg.path)
+                    .is_some_and(|t| super::words::todo_ordered(&t, 1).total == 0) =>
+        {
+            "This file is empty."
         }
         WidgetKind::DayAgenda if no_text && no_path => {
             "Type the day, one line for each event, like 09:00-10:00 Breakfast, or choose a \
              calendar file."
         }
+        WidgetKind::DayAgenda
+            if !no_path && files::text_file(&cfg.path).is_some_and(|t| t.trim().is_empty()) =>
+        {
+            "This file is empty."
+        }
         WidgetKind::MessageBoard if no_text => "Type a note, or send one from the phone remote.",
         WidgetKind::QuoteOfDay if no_text => "Type a quote on each line. Each day shows one.",
-        WidgetKind::StatusTiles if no_text => {
-            "Type a line for each badge, like Front door: Locked."
-        }
+        WidgetKind::StatusTiles if no_text => "Type a line for each badge, like Desk lamp: On.",
         WidgetKind::KineticType if no_text && no_path => {
             "Choose a lyrics file, or type the lyrics with the time before each line."
+        }
+        WidgetKind::KineticType
+            if !no_path && files::text_file(&cfg.path).is_some_and(|t| t.trim().is_empty()) =>
+        {
+            "This file is empty."
         }
         WidgetKind::Countdown if kinds::countdown(&cfg.target_date, 0, 0).is_none() => {
             "This is not a date. Write it as year, month and day, like 2027-06-19, or write New \
@@ -139,7 +154,7 @@ pub fn advice(cfg: &WidgetConfig) -> Option<String> {
         }
         WidgetKind::WeatherLocal if cfg.allow_internet => return None,
         WidgetKind::WeatherLocal if no_text => {
-            "Type the weather, like 14 C Clear sky, or let lumap fetch it from the internet."
+            "No weather yet. Tick Allow internet fetch, or type today's weather below."
         }
         _ => return None,
     };
@@ -194,6 +209,38 @@ mod tests {
         let mut late = WidgetConfig::preset(WidgetKind::Countdown);
         late.target_date = "next week".into();
         assert!(advice(&late).is_some_and(|s| s.contains("not a date")));
+    }
+
+    #[test]
+    fn empty_words_widgets_give_exact_inspector_truth() {
+        let mut wx = WidgetConfig::preset(WidgetKind::WeatherLocal);
+        wx.text.clear();
+        wx.allow_internet = false;
+        assert_eq!(
+            advice(&wx).as_deref(),
+            Some("No weather yet. Tick Allow internet fetch, or type today's weather below.")
+        );
+
+        let mut quote = WidgetConfig::preset(WidgetKind::QuoteOfDay);
+        quote.text = "  \n\t ".into();
+        assert_eq!(
+            advice(&quote).as_deref(),
+            Some("Type a quote on each line. Each day shows one.")
+        );
+
+        let mut note = WidgetConfig::preset(WidgetKind::MessageBoard);
+        note.text = "  \n ".into();
+        assert_eq!(
+            advice(&note).as_deref(),
+            Some("Type a note, or send one from the phone remote.")
+        );
+
+        let mut todo = WidgetConfig::preset(WidgetKind::TodoList);
+        todo.text = "[ ]\n[x]\n  ".into();
+        assert_eq!(
+            advice(&todo).as_deref(),
+            Some("Type what there is to do, one thing on each line, or choose a text file.")
+        );
     }
 
     #[test]

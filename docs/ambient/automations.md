@@ -30,6 +30,14 @@ You should see a line that says what will happen, and when it runs next.
 camera". *+ Blank rule* there starts from nothing. Once you have a rule, the ready-made ones fold under
 *Add an automation*.
 
+The night path lighting card sits beside the night schedule. It needs a
+camera (and lets you pick a camera zone when the show has one). It stays dim and warm (at most 12 %
+brightness, fading in gently with no white glare or text), never fires by day, during a live show, or under
+Blackout, and only fires when **Movement wakes the room at night** is turned on (the card explains this and
+offers that switch when it is off). An ordinary camera sees little in total darkness, so the card notes that
+an IR camera, subtle ambient bounce, or depth tracking works best, and the bedside phone dock button always
+works in complete darkness.
+
 ## The card
 
 Each rule is one card with three lanes, **WHEN**, **AND IF** and **THEN DO**.
@@ -111,7 +119,9 @@ must be true. On the card they read *Between hours* and so on.
 | *+ Change setting* | Any setting, such as the scene's brightness: a number, on or off, or words |
 | *+ Call Home Assistant / Webhook* | Calls your smart home |
 
-A rule is held to the same limits as you. Flashes and messages stay dark in a blackout and are held down in
+A rule is held to the same limits as you. A hand-gesture rule never starts a recording (use `R` or
+the Recording card), never turns hands back on, and never blacks the wall out unless *A hand sign
+may black the wall out* is ticked on the Camera card. Flashes and messages stay dark in a blackout and are held down in
 the [quiet hours](room-switch.md#quiet-hours). A rule cannot change the ambient scene while
 [you have taken the room over](presence.md#the-manual-override), nor put up an atmosphere while a show has
 the room. The live trace says when that happened.

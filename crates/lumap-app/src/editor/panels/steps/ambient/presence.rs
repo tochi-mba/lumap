@@ -5,6 +5,7 @@ use crate::editor::state::ambient_presence::{PresenceSensitivity, TakeoverEnd};
 use crate::editor::Editor;
 use crate::theme::PillTone;
 use eframe::egui::{self, RichText};
+use lumap_core::camera_gap_night::{presence_card_copy, CameraFeedState};
 use lumap_core::presence::{PresenceConfig, PresenceState};
 use std::ops::RangeInclusive;
 
@@ -67,42 +68,70 @@ pub(super) fn override_line(ui: &mut egui::Ui, editor: &mut Editor) {
 
 /// The badge: what presence says about the room now.
 fn badge(ui: &mut egui::Ui, editor: &Editor) {
+    let feed = editor.presence_feed_state(editor.sources.time());
+    let copy = presence_card_copy(feed);
     let (text, tone, tip) = if editor.presence.cannot_see {
         (
             "Presence: Cannot see".to_string(),
             PillTone::Warning,
             Some(
-                "Camera view is too dark or unavailable to judge presence; holding the last state.",
+                "Camera view is too dark or unavailable to judge presence; holding the last state."
+                    .to_string(),
             ),
         )
-    } else if editor.presence.seeing {
+    } else if editor.presence.seeing && !matches!(feed, CameraFeedState::Settling { .. }) {
         let state = editor.presence_state();
         let tone = match state {
             PresenceState::Active | PresenceState::Greeting => PillTone::Signal,
             PresenceState::Resting | PresenceState::Dark => PillTone::Neutral,
         };
         (format!("Presence: {}", state.label()), tone, None)
-    } else if editor.presence_held_through_gap() {
+    } else if editor.presence_held_through_gap() || feed.is_held() {
         (
             format!("Presence: {} (held)", editor.presence_state().label()),
             PillTone::Warning,
-            Some("The camera's picture has stopped, so the room stays as it was."),
+            copy.hover_tooltip.clone().or_else(|| {
+                Some("The camera's picture has stopped, so the room stays as it was.".to_string())
+            }),
         )
     } else {
-        ("Presence: Manual only".to_string(), PillTone::Neutral, None)
+        (copy.primary.to_string(), PillTone::Neutral, None)
     };
     let resp = crate::theme::pill_tone(ui, &text, tone);
     if let Some(tip) = tip {
         resp.on_hover_text(tip);
     }
-    if editor.presence.seeing_someone {
-        crate::theme::pill_tone(ui, "I see someone", PillTone::Signal).on_hover_text(
-            "Movement, a hand, a controller, or the phone remote shows somebody is here.",
-        );
-    }
+}
+
+/// Live "Somebody at the controls" / "I see someone" pill on its own fixed-height row so
+/// pointer or camera activity never wraps the header row above.
+fn someone_pill(ui: &mut egui::Ui, editor: &Editor) {
+    let slot_h = ui.text_style_height(&egui::TextStyle::Small) + 6.0;
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), slot_h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            if editor.presence.at_controls {
+                let label = editor
+                    .at_controls_line()
+                    .unwrap_or(lumap_core::wake_dimmed::AT_CONTROLS_LINE);
+                crate::theme::pill_tone(ui, label, PillTone::Signal).on_hover_text(
+                    "A pointer or key event in lumap's window shows somebody is here.",
+                );
+            } else if editor.presence.seeing_someone {
+                crate::theme::pill_tone(ui, "I see someone", PillTone::Signal).on_hover_text(
+                    "Movement, a hand, a controller, or the phone remote shows somebody is here.",
+                );
+            }
+        },
+    );
 }
 
 /// The Presence card: compact single-row toggle when off; badge and sensitivity when on.
+#[allow(
+    clippy::too_many_lines,
+    reason = "presence card toggle, badge, and sensitivity layout"
+)]
 pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.ambient.presence.clone();
     crate::theme::card_frame().show(ui, |ui| {
@@ -127,10 +156,37 @@ pub(super) fn card(ui: &mut egui::Ui, editor: &mut Editor) {
         if !cfg.enabled {
             return;
         }
-        let held = editor.presence_held_line(editor.sources.time());
+        someone_pill(ui, editor);
+        let now = editor.sources.time();
+        let feed = editor.presence_feed_state(now);
+        let gap_copy = presence_card_copy(feed);
+        let held = editor.presence_held_line(now);
         let none = "No camera picture: presence decides nothing and the room is run by hand. \
                     Pick a camera in Rig.";
-        if let Some(line) = held.or_else(|| (!editor.presence.seeing).then(|| none.to_string())) {
+        if feed.is_held() {
+            ui.add(egui::Label::new(RichText::new(gap_copy.primary).weak().small()).wrap());
+            if let Some(follow_up) = gap_copy.follow_up {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Label::new(RichText::new(follow_up).weak().small()).wrap());
+                    if gap_copy.show_camera_button
+                        && ui
+                            .small_button("Camera")
+                            .on_hover_text("Open the Camera card in Rig")
+                            .clicked()
+                    {
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(egui::Id::unique("lumap-open-camera-card"), true);
+                        });
+                        editor.status = "Open Rig: Camera card to check the camera.".into();
+                    }
+                });
+            }
+            if let Some(line) = held {
+                ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
+            }
+        } else if let Some(line) =
+            held.or_else(|| (!editor.presence.seeing).then(|| none.to_string()))
+        {
             ui.add(egui::Label::new(RichText::new(line).weak().small()).wrap());
         }
         let current_preset = editor.presence_sensitivity();
@@ -398,5 +454,93 @@ mod tests {
             &mut e,
             "Last seen 4 min ago. The camera's picture has stopped. Holding the room as it was."
         ));
+    }
+
+    #[test]
+    fn presence_card_shows_somebody_at_the_controls_when_window_input_woke_it() {
+        use crate::editor::state::ambient_presence::PresenceReading;
+        use lumap_core::project::Piece;
+        let mut p = demo_project();
+        p.ambient.pieces = vec![Piece::new("art", &p.surfaces[0].id, &p.sources[0].id)];
+        p.ambient.enabled = true;
+        p.ambient.presence.enabled = true;
+        p.ambient.presence.rest_after_secs = 10.0;
+        let mut e = Editor::new(p, None);
+        let nobody = Some(PresenceReading::default());
+        e.feed_presence(0.0, nobody);
+        e.feed_presence(15.0, nobody);
+        assert_eq!(e.presence_state(), PresenceState::Resting);
+        assert!(!shows(&mut e, "Somebody at the controls"));
+
+        e.window_touched();
+        e.feed_presence(15.5, nobody);
+        assert!(shows(&mut e, "Somebody at the controls"));
+        assert!(!shows(&mut e, "I see someone"));
+
+        // Camera motion taking over switches back to "I see someone".
+        e.feed_presence(
+            16.0,
+            Some(PresenceReading {
+                motion: 0.5,
+                at: Some([0.5, 0.5]),
+            }),
+        );
+        assert!(!shows(&mut e, "Somebody at the controls"));
+        assert!(shows(&mut e, "I see someone"));
+    }
+
+    #[test]
+    fn presence_card_shows_waiting_words_during_gap_and_cable_hint_after_a_minute() {
+        use crate::editor::state::ambient_presence::PresenceReading;
+        use lumap_core::project::Piece;
+        let mut p = demo_project();
+        p.ambient.pieces = vec![Piece::new("art", &p.surfaces[0].id, &p.sources[0].id)];
+        p.ambient.enabled = true;
+        p.ambient.presence.enabled = true;
+        let mut e = Editor::new(p, None);
+        let now = e.sources.time();
+        // Establish a live camera, then drop pictures for 10 s.
+        e.feed_presence(
+            now - 15.0,
+            Some(PresenceReading {
+                motion: 0.4,
+                at: Some([0.5, 0.5]),
+            }),
+        );
+        e.feed_presence(now - 10.0, None);
+        assert!(shows(
+            &mut e,
+            "Waiting for the camera to come back. The room stays as it is."
+        ));
+        assert!(!shows(
+            &mut e,
+            "Still no picture. Check the camera's cable or Wi-Fi."
+        ));
+        assert!(!shows(&mut e, "Presence: Manual only"));
+
+        // Extend the same gap past 60 s: cable/Wi-Fi guidance and Camera button appear.
+        let mut p2 = demo_project();
+        p2.ambient.pieces = vec![Piece::new("art", &p2.surfaces[0].id, &p2.sources[0].id)];
+        p2.ambient.enabled = true;
+        p2.ambient.presence.enabled = true;
+        let mut e2 = Editor::new(p2, None);
+        let now2 = e2.sources.time();
+        e2.feed_presence(
+            now2 - 80.0,
+            Some(PresenceReading {
+                motion: 0.4,
+                at: Some([0.5, 0.5]),
+            }),
+        );
+        e2.feed_presence(now2 - 75.0, None);
+        assert!(shows(
+            &mut e2,
+            "Waiting for the camera to come back. The room stays as it is."
+        ));
+        assert!(shows(
+            &mut e2,
+            "Still no picture. Check the camera's cable or Wi-Fi."
+        ));
+        assert!(shows(&mut e2, "Camera"));
     }
 }

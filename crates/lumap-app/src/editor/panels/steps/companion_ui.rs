@@ -465,6 +465,7 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
         )
     };
     ui.label(RichText::new(legibility_text).color(status_color).small());
+    placement_action_buttons(ui, editor, &cfg);
 
     if editor.companion.face_dimmed {
         crate::theme::notice(
@@ -485,8 +486,6 @@ pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
             .small(),
         );
     }
-
-    placement_action_buttons(ui, editor, &cfg);
 }
 
 /// The companion's settings while it is off: greyed out, under the button that turns it on.

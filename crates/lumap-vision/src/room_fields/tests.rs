@@ -288,3 +288,418 @@ fn missing_layers_read_as_nothing_there() {
     assert!(f.anchors.is_empty());
     assert_eq!(f.light_allowed([1.0, 1.0], true), 1.0);
 }
+
+#[test]
+fn unreached_outward_points_outward_on_all_four_sides() {
+    let empty = Gray::new(80, 60);
+    let unreached = mask(80, 60, |x, y| {
+        (30..50).contains(&x) && (20..40).contains(&y)
+    });
+    let photo = Rgba::from_fn(80, 60, |_, _| [220, 220, 220, 255]);
+    let f = RoomFields::compute(&Layers {
+        size: (80, 60),
+        edges: &empty,
+        off_wall: &Field::new(80, 60),
+        steps: &empty,
+        unreached: &unreached,
+        features: &[],
+        photo: &photo,
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    let left = f.unreached_outward(30.5, 30.5).unwrap();
+    let right = f.unreached_outward(49.5, 30.5).unwrap();
+    let top = f.unreached_outward(40.5, 20.5).unwrap();
+    let bottom = f.unreached_outward(40.5, 39.5).unwrap();
+    assert!(left[0] < -0.9, "left side points left: {left:?}");
+    assert!(right[0] > 0.9, "right side points right: {right:?}");
+    assert!(top[1] < -0.9, "top side points up: {top:?}");
+    assert!(bottom[1] > 0.9, "bottom side points down: {bottom:?}");
+    // Open reached wall has no outward unreached rim normal.
+    assert!(f.unreached_outward(10.5, 10.5).is_none());
+}
+
+#[test]
+fn orient_outward_and_compute_flip_inverted_normal_away_from_dark_curtain_and_relief() {
+    let (w, h) = (100, 80);
+    let empty = Gray::new(w, h);
+    let edges = mask(w, h, |x, _| x == 65);
+    let photo = Rgba::from_fn(w, h, |x, _| {
+        if x >= 65 {
+            [20, 20, 20, 255]
+        } else {
+            [235, 235, 235, 255]
+        }
+    });
+    let off = Field::from_fn(w, h, |x, _| if x >= 65 { 0.8 } else { 0.0 });
+    // Deliberately inverted normal pointing right (+1, 0) into the dark curtain.
+    let mut rail = feature(FeatureKind::Upright, 0.64, 0.15, 0.66, 0.85);
+    rail.normal = [1.0, 0.0];
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &edges,
+        off_wall: &off,
+        steps: &empty,
+        unreached: &empty,
+        features: &[rail],
+        photo: &photo,
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    assert!(
+        f.anchors.ledges[0].normal[0] < -0.9,
+        "expected flipped outward normal pointing left, got {:?}",
+        f.anchors.ledges[0].normal
+    );
+    let (dir, flipped) = f.orient_outward([65.0, 40.0], [1.0, 0.0], 8.0);
+    assert!(flipped && dir[0] < -0.9);
+}
+
+#[test]
+fn has_occluder_behind_distinguishes_real_occluders_from_flat_walls() {
+    let (w, h) = (100, 80);
+    let edges = mask(w, h, |x, _| x == 60);
+    let steps = mask(w, h, |x, _| x == 60);
+    let photo = Rgba::from_fn(w, h, |x, _| {
+        if x >= 60 {
+            [25, 25, 25, 255]
+        } else {
+            [230, 230, 230, 255]
+        }
+    });
+    let off = Field::from_fn(w, h, |x, y| {
+        if (20..40).contains(&x) && (20..40).contains(&y) {
+            0.7
+        } else {
+            0.0
+        }
+    });
+    let unreached = mask(w, h, |x, y| (10..30).contains(&x) && (50..70).contains(&y));
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &edges,
+        off_wall: &off,
+        steps: &steps,
+        unreached: &unreached,
+        features: &[],
+        photo: &photo,
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    assert!(
+        f.has_occluder_behind([40.0, 30.0], [1.0, 0.0], 10.0),
+        "relief behind"
+    );
+    assert!(
+        f.has_occluder_behind([30.0, 60.0], [1.0, 0.0], 10.0),
+        "unreached behind"
+    );
+    assert!(
+        f.has_occluder_behind([60.0, 40.0], [-1.0, 0.0], 10.0),
+        "dark object across step"
+    );
+    // Open flat white area has no occluder behind either side.
+    assert!(!f.has_occluder_behind([15.0, 10.0], [0.0, -1.0], 6.0));
+}
+
+#[test]
+fn clean_mask_drops_speck_on_open_wall_and_leaves_zero_edges() {
+    let (w, h) = (320, 180);
+    let empty = Gray::new(w, h);
+    let unreached = mask(w, h, |x, y| {
+        (120..130).contains(&x) && (80..84).contains(&y)
+    });
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &unreached,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    assert!(
+        f.unreached_mask.data.iter().all(|&v| v == 0.0),
+        "10x4 speck on 320x180 wall should be removed"
+    );
+    assert!(
+        f.unreached_edges.data.iter().all(|&v| v == 0.0),
+        "removed speck must produce zero unreached_edges"
+    );
+}
+
+#[test]
+fn clean_mask_fills_internal_hole_inside_tv_rectangle_and_preserves_corners() {
+    let (w, h) = (320, 180);
+    let empty = Gray::new(w, h);
+    // 100x80 TV unreached rectangle with a 20x20 reflection hole inside it, plus a 1-px spike.
+    let unreached = mask(w, h, |x, y| {
+        let in_tv = (110..210).contains(&x) && (50..130).contains(&y);
+        let in_hole = (150..170).contains(&x) && (80..100).contains(&y);
+        let is_spike = x == 160 && y == 49;
+        (in_tv && !in_hole) || is_spike
+    });
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &unreached,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    // Internal hole is filled solid.
+    assert_eq!(f.unreached_mask.get(160, 90), 1.0);
+    assert_eq!(f.unreached_edges.get(150, 90), 0.0);
+    // 1-px spike is cleared.
+    assert_eq!(f.unreached_mask.get(160, 49), 0.0);
+    // Exact rectangle corners remain intact.
+    assert_eq!(f.unreached_mask.get(110, 50), 1.0);
+    assert_eq!(f.unreached_mask.get(209, 50), 1.0);
+    assert_eq!(f.unreached_mask.get(110, 129), 1.0);
+    assert_eq!(f.unreached_mask.get(209, 129), 1.0);
+}
+
+#[test]
+fn unreached_outward_is_accurate_within_6_deg_on_30_deg_slanted_edge() {
+    let (w, h) = (200, 200);
+    let angle = 30.0_f32.to_radians();
+    let expected = [angle.cos(), angle.sin()];
+    let (cx, cy) = (100.0_f32, 100.0_f32);
+    // Unreached half-plane lies behind `expected`.
+    let unreached = mask(w, h, |x, y| {
+        let dx = x as f32 + 0.5 - cx;
+        let dy = y as f32 + 0.5 - cy;
+        dx * expected[0] + dy * expected[1] <= 0.0
+    });
+    let empty = Gray::new(w, h);
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &unreached,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    let mut checked = 0_usize;
+    let mut max_err_deg = 0.0_f32;
+    for y in 60..140_u32 {
+        for x in 60..140_u32 {
+            if f.unreached_edges.get(x, y) <= 0.5 {
+                continue;
+            }
+            let n = f.unreached_outward(x as f32 + 0.5, y as f32 + 0.5).unwrap();
+            let dot = (n[0] * expected[0] + n[1] * expected[1]).clamp(-1.0, 1.0);
+            let err_deg = dot.acos().to_degrees();
+            max_err_deg = max_err_deg.max(err_deg);
+            checked += 1;
+        }
+    }
+    assert!(checked > 20, "expected plenty of rim pixels, got {checked}");
+    assert!(
+        max_err_deg < 6.0,
+        "expected < 6 deg error on 30 deg slanted edge, got {max_err_deg:.2} deg"
+    );
+}
+
+#[test]
+fn occluder_span_ok_accepts_wide_shelves_and_rejects_thin_edges() {
+    let (w, h) = (160, 100);
+    let empty = Gray::new(w, h);
+    // Wide horizontal shelf (60 px wide) + thin vertical post (4 px wide).
+    let off = Field::from_fn(w, h, |x, y| {
+        let wide_shelf = (20..80).contains(&x) && (55..80).contains(&y);
+        let thin_post = (120..124).contains(&x) && (55..80).contains(&y);
+        if wide_shelf || thin_post {
+            0.8
+        } else {
+            0.0
+        }
+    });
+    let unreached = mask(w, h, |x, y| (20..80).contains(&x) && (10..35).contains(&y));
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &off,
+        steps: &empty,
+        unreached: &unreached,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    // Wide shelf accepts with outward normal pointing up.
+    assert!(f.occluder_span_ok([50.0, 55.0], [0.0, -1.0], 14.0, 5.0));
+    // Wide unreached curtain accepts with outward normal pointing down.
+    assert!(f.occluder_span_ok([50.0, 35.0], [0.0, 1.0], 14.0, 5.0));
+    // Thin 4-px post fails 14-px half_span check.
+    assert!(!f.occluder_span_ok([122.0, 55.0], [0.0, -1.0], 14.0, 5.0));
+    // Open wall fails behind check.
+    assert!(!f.occluder_span_ok([50.0, 45.0], [0.0, -1.0], 10.0, 4.0));
+    // Invalid normal or out-of-bounds cleanly returns false.
+    assert!(!f.occluder_span_ok([50.0, 55.0], [0.0, 0.0], 10.0, 4.0));
+    assert!(!f.occluder_span_ok([-5.0, -5.0], [0.0, -1.0], 10.0, 4.0));
+}
+
+#[test]
+fn snap_to_edge_and_projectable_at_follow_mask_and_clutter() {
+    let (w, h) = (100, 80);
+    let empty = Gray::new(w, h);
+    let unreached = mask(w, h, |x, y| (40..70).contains(&x) && (20..60).contains(&y));
+    let clutter = [feature(FeatureKind::Clutter, 0.1, 0.1, 0.25, 0.5)];
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &unreached,
+        features: &clutter,
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    // Anchor slightly off the left rim (40.5) snaps onto it.
+    let snapped = f.snap_to_edge([37.5, 40.5], [-1.0, 0.0], 5.0);
+    assert!((snapped[0] - 40.5).abs() <= 0.6, "snapped={snapped:?}");
+    // On flat uniform wall, falls back to original point.
+    assert_eq!(f.snap_to_edge([85.0, 40.0], [1.0, 0.0], 5.0), [85.0, 40.0]);
+    // projectable_at combines clutter, reach, and unreached mask.
+    assert_eq!(f.projectable_at(85.0, 40.0, true), 1.0);
+    assert_eq!(f.projectable_at(55.0, 40.0, true), 0.0, "inside unreached");
+    assert_eq!(f.projectable_at(15.0, 20.0, true), 0.0, "inside clutter");
+    assert_eq!(f.projectable_at(15.0, 20.0, false), 1.0, "clutter ignored");
+    assert_eq!(f.projectable_at(-1.0, 20.0, true), 0.0, "out of bounds");
+}
+
+#[test]
+fn occluder_anchors_rejects_wall_specks_and_internal_tv_holes() {
+    let (w, h) = (320, 180);
+    let empty = Gray::new(w, h);
+    // Isolated 10x4 wall speck only: zero anchors should survive.
+    let speck_only = mask(w, h, |x, y| {
+        (120..130).contains(&x) && (80..84).contains(&y)
+    });
+    let f_speck = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &speck_only,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    assert!(f_speck.occluder_anchors(12.0, 16).is_empty());
+
+    // 100x80 TV unreached rectangle with a 20x20 reflection hole inside it (150..170, 80..100).
+    let tv_with_hole = mask(w, h, |x, y| {
+        let in_tv = (110..210).contains(&x) && (50..130).contains(&y);
+        let in_hole = (150..170).contains(&x) && (80..100).contains(&y);
+        in_tv && !in_hole
+    });
+    let f_tv = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &tv_with_hole,
+        features: &[],
+        photo: &Rgba::new(0, 0),
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    let anchors = f_tv.occluder_anchors(12.0, 24);
+    assert!(!anchors.is_empty(), "TV outer rim must yield anchors");
+    assert!(f_tv.occluder_anchors(12.0, 0).is_empty());
+    for a in &anchors {
+        let inside_hole = (145.0..=175.0).contains(&a.at[0]) && (75.0..=105.0).contains(&a.at[1]);
+        assert!(!inside_hole, "no anchor allowed inside TV hole: {a:?}");
+        let len = a.out[0].hypot(a.out[1]);
+        assert!(
+            (len - 1.0).abs() < 1e-3,
+            "normal must be unit length: {a:?}"
+        );
+        assert!(
+            f_tv.projectable_at(a.at[0] + a.out[0] * 4.0, a.at[1] + a.out[1] * 4.0, true) > 0.5,
+            "anchor must face open projectable wall: {a:?}"
+        );
+    }
+}
+
+#[test]
+fn occluder_anchors_snaps_and_orients_rail_and_curtain_rim_anchors() {
+    let (w, h) = (240, 140);
+    let empty = Gray::new(w, h);
+    // Dark unreached curtain on the right side (x >= 170), open bright wall on the left.
+    let unreached = mask(w, h, |x, _| x >= 170);
+    let photo = Rgba::from_fn(w, h, |x, _| {
+        if x >= 170 {
+            [20, 20, 20, 255]
+        } else {
+            [235, 235, 235, 255]
+        }
+    });
+    // Verified upright rail placed slightly left of the curtain edge with inverted normal (+1, 0).
+    let mut rail = feature(
+        FeatureKind::Upright,
+        167.0 / f64::from(w),
+        0.2,
+        169.0 / f64::from(w),
+        0.8,
+    );
+    rail.normal = [1.0, 0.0];
+    let f = RoomFields::compute(&Layers {
+        size: (w, h),
+        edges: &empty,
+        off_wall: &Field::new(w, h),
+        steps: &empty,
+        unreached: &unreached,
+        features: &[rail],
+        photo: &photo,
+        blur: None,
+        projector_per_px: 1.0,
+        reach: None,
+    });
+    let anchors = f.occluder_anchors(14.0, 10);
+    assert!(!anchors.is_empty());
+    let from_rail: Vec<&OccluderAnchor> = anchors.iter().filter(|a| a.from_rail).collect();
+    assert!(!from_rail.is_empty(), "expected verified rail anchors");
+    for a in &from_rail {
+        assert!(
+            a.out[0] < -0.9,
+            "rail anchor must flip outward to left: {a:?}"
+        );
+        assert!(
+            (a.at[0] - 170.5).abs() <= 2.0,
+            "rail anchor must snap near curtain rim x=170: {a:?}"
+        );
+    }
+    // Check spacing guarantee between all returned anchors.
+    for (i, a) in anchors.iter().enumerate() {
+        for b in &anchors[i + 1..] {
+            let d = (a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]);
+            assert!(
+                d >= 14.0 * 1.1 - 1e-3,
+                "anchors too close: {d} ({a:?} vs {b:?})"
+            );
+        }
+    }
+}

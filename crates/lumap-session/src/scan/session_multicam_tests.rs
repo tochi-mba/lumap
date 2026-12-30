@@ -78,6 +78,7 @@ fn two_camera_scan(main: &str, side: &str, freeze_at: Option<usize>) -> (ScanSes
         view: CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     let dir = tempfile::tempdir().unwrap();
     editor.path = Some(dir.path().join("show.lumap.toml"));

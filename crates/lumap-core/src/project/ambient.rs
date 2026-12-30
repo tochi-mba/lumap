@@ -111,7 +111,6 @@ impl Hours {
             } else {
                 0.0
             };
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let minutes = minutes as u32 % 1440;
             format!("{}:{:02}", minutes / 60, minutes % 60)
         };
@@ -218,6 +217,44 @@ impl PieceLayer {
     }
 }
 
+/// How an ambient piece responds when a person stands in front of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeoplePolicy {
+    /// Fades out and shows on the nearest free spot, then returns when home is clear.
+    StepAside,
+    /// Stays in place regardless of people or shadows.
+    Stay,
+    /// Welcomes shadows without stepping aside.
+    ShadowsWelcome,
+}
+
+impl PeoplePolicy {
+    /// All choices in inspector display order.
+    pub const ALL: [Self; 3] = [Self::StepAside, Self::Stay, Self::ShadowsWelcome];
+
+    /// Default policy for a source kind: readable pieces step aside; mapped looks and effects
+    /// stay put.
+    #[must_use]
+    pub const fn default_for(kind: &super::SourceKind) -> Self {
+        if kind.is_text_bearing() {
+            Self::StepAside
+        } else {
+            Self::Stay
+        }
+    }
+
+    /// Plain-English label shown in the piece inspector.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::StepAside => "Steps aside when somebody stands in front",
+            Self::Stay => "Stays put",
+            Self::ShadowsWelcome => "Shadows are welcome",
+        }
+    }
+}
+
 /// One source on one mapped surface, shown while the ambient scene is up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Piece {
@@ -271,6 +308,10 @@ pub struct Piece {
         skip_serializing_if = "crate::piece_audio::PieceAudioConfig::is_empty"
     )]
     pub audio: crate::piece_audio::PieceAudioConfig,
+    /// How this piece responds when someone stands in front (`None` uses
+    /// [`PeoplePolicy::default_for`] the source kind).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people_policy: Option<PeoplePolicy>,
 }
 
 fn one() -> f64 {
@@ -351,6 +392,16 @@ impl Piece {
             fit: super::Fit::default(),
             more_hours: Vec::new(),
             audio: crate::piece_audio::PieceAudioConfig::default(),
+            people_policy: None,
+        }
+    }
+
+    /// Effective people policy for this piece given its source kind.
+    #[must_use]
+    pub const fn effective_people_policy(&self, kind: &super::SourceKind) -> PeoplePolicy {
+        match self.people_policy {
+            Some(p) => p,
+            None => PeoplePolicy::default_for(kind),
         }
     }
 

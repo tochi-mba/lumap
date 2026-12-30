@@ -390,7 +390,7 @@ fn a_stripe_wider_than_the_picture_is_not_taken_for_fine_ones() {
     assert!(!exposure.fallback, "{exposure:?}");
     for (k, got) in exposure.gains.iter().enumerate() {
         let want = gain(k) / gain(1);
-        assert!((got / want - 1.0).abs() < 0.03, "photo {k}: {got}, {want}");
+        assert!((got / want - 1.0).abs() < 0.02, "photo {k}: {got}, {want}");
     }
     // The scan reads the wall, every pixel of it where it is.
     let mut decoder = crate::graycode::Decoder::new(&code, 96, 48);
@@ -408,6 +408,63 @@ fn a_stripe_wider_than_the_picture_is_not_taken_for_fine_ones() {
             (p[0] - x).abs() <= 1.0 && (p[1] - y).abs() <= 1.0
         });
     assert!(read.count() >= 96 * 48 * 99 / 100, "{:?}", scan.stats);
+}
+
+#[test]
+fn a_blurred_one_sided_stripe_pair_gets_its_true_gains_within_two_percent() {
+    // Camera sees rows 6.2..38.1 of a 128-row projector (only one side of the widest stripe down,
+    // photos 18 and 19) with blurred stripes. Averaging all pairs within 0.8 of the widest
+    // contrast mixed softened fine stripes into the dark side and pulled photo 18 down by over
+    // 5 %. Taking sides from the widest fitted pairs within the noise band recovers both gains.
+    let (cw, ch) = (128u32, 32u32);
+    let (x0, y0, sx, sy, blur) = (10.3_f64, 6.2_f64, 1.03_f64, 1.03_f64, 0.8_f64);
+    let (black, amp) = (15.0_f64, 60.0_f64);
+    let gain = |k: usize| 1.0 + 0.01 * (k as f64 * 1.7).sin();
+    let code = GrayCode::new(256, 128);
+    let photos: Vec<Option<Gray>> = code
+        .frames()
+        .iter()
+        .enumerate()
+        .map(|(k, frame)| {
+            let seed = std::cell::Cell::new(97 + k as u64);
+            Some(Gray::from_fn(cw, ch, |x, y| {
+                let (px, py) = (x0 + sx * f64::from(x), y0 + sy * f64::from(y));
+                let base = match *frame {
+                    PatternFrame::White => black + 2.0 * amp,
+                    PatternFrame::Black => black,
+                    PatternFrame::Bit {
+                        axis,
+                        bit,
+                        inverted,
+                    } => {
+                        let (p, across) = if axis == crate::graycode::Axis::X {
+                            (px, sx)
+                        } else {
+                            (py, sy)
+                        };
+                        let m = crate::graycode::softread::periodic_wave(p, bit, blur, across);
+                        black + amp * (1.0 + if inverted { -m } else { m })
+                    }
+                };
+                let mut state = seed.get();
+                let v = base * gain(k) + noise(&mut state) / 3.0;
+                seed.set(state);
+                v.round().clamp(0.0, 255.0) as u8
+            }))
+        })
+        .collect();
+    let axes = code.axes();
+    let exposure = solve(&photos, &vec![true; photos.len()], &axes);
+    assert!(!exposure.fallback, "{exposure:?}");
+    let widest_down = axes[1];
+    for k in [widest_down, widest_down + 1] {
+        let want = gain(k) / gain(1);
+        let got = exposure.gains[k];
+        assert!(
+            (got / want - 1.0).abs() < 0.02,
+            "photo {k}: got {got:.4}, want {want:.4}"
+        );
+    }
 }
 
 /// A painted wall that fills the picture, on which the projector's light falls off to two

@@ -20,9 +20,10 @@
 #![allow(clippy::needless_range_loop)]
 mod letters;
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    bar_colour, between, ease, finish, finish_glowing, hot_line, occluders, v2, Hot, Moments,
+    bar_colour, between, ease, finish, finish_glowing_faded, hot_line, occluders, v2, Hot, Moments,
     Wonder,
 };
 use crate::image::Rgba;
@@ -113,6 +114,78 @@ pub struct Blueprint {
     flash: f32,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
+}
+
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
+/// Keeps only 8-connected edge spans with at least `min_pixels`, dropping isolated decode specks.
+fn filter_edge_specks(raw: &[bool], w: usize, h: usize, min_pixels: usize) -> (Vec<u32>, Vec<u32>) {
+    let n = w * h;
+    let mut visited = vec![false; n];
+    let mut index = vec![NONE; n];
+    let mut on = Vec::new();
+    let mut stack = Vec::new();
+    let mut comp = Vec::new();
+    for start in 0..n {
+        if !raw[start] || visited[start] {
+            continue;
+        }
+        visited[start] = true;
+        stack.push(start);
+        comp.clear();
+        while let Some(i) = stack.pop() {
+            comp.push(i);
+            let (x, y) = (i % w, i / w);
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let (nx, ny) = (x as isize + dx, y as isize + dy);
+                    if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
+                        continue;
+                    }
+                    let ni = ny as usize * w + nx as usize;
+                    if raw[ni] && !visited[ni] {
+                        visited[ni] = true;
+                        stack.push(ni);
+                    }
+                }
+            }
+        }
+        if comp.len() >= min_pixels {
+            for &i in &comp {
+                index[i] = on.len() as u32;
+                on.push(i as u32);
+            }
+        }
+    }
+    (index, on)
 }
 
 /// When the pen reaches every pixel of `on` (the pixels on a line, by their places in the
@@ -190,49 +263,58 @@ impl Blueprint {
             flash: 0.0,
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         };
         if !fits(fields, w, h) || w == 0 || h == 0 {
             return out;
         }
         let n = w as usize * h as usize;
-        let mut index = vec![NONE; n];
-        let mut on = Vec::new();
-        for (i, slot) in index.iter_mut().enumerate() {
-            if fields.edge_dt.data[i] < 0.75 || fields.steps_proj.data[i] > 0.5 {
-                *slot = on.len() as u32;
-                on.push(i as u32);
-            }
-        }
+        let has_unreached = fields.unreached_mask.data.len() == n;
+        let has_creases = fields.crease_dt.data.len() == n;
+        let raw: Vec<bool> = (0..n)
+            .map(|i| {
+                let is_edge = fields.edge_dt.data[i] < 0.75
+                    || fields.steps_proj.data[i] > 0.5
+                    || (has_creases && fields.crease_dt.data[i] < 0.75);
+                is_edge && !(has_unreached && fields.unreached_mask.data[i] > 0.5)
+            })
+            .collect();
+        let min_span = (w.min(h) as usize / 16).clamp(4, 16);
+        let (index, on) = filter_edge_specks(&raw, w as usize, h as usize, min_span);
         // The drawing starts at the first corner, else at the top left.
         let origin = fields.anchors.corners.first().map_or([0.0, 0.0], |c| c.at);
         let arrival = pen_order(&on, &index, (w, h), origin);
         out.last = arrival.iter().copied().fold(0.0, f32::max);
         out.on_lines = on.len();
         let last = out.last;
-        // When the pen reaches the line nearest `p`.
-        let reach = |p: [f32; 2]| -> f32 {
-            fields
-                .nearest_edge(p)
-                .and_then(|(q, _)| {
-                    let (x, y) = (
-                        q[0].clamp(0.0, w as f32 - 1.0),
-                        q[1].clamp(0.0, h as f32 - 1.0),
-                    );
-                    let s = index[y as usize * w as usize + x as usize];
-                    (s != NONE).then(|| arrival[s as usize])
-                })
-                .unwrap_or(last)
+        // When the pen reaches the line nearest `p`, or `None` if it was a dropped speck.
+        let reach_kept = |p: [f32; 2]| -> Option<f32> {
+            fields.nearest_edge(p).and_then(|(q, _)| {
+                let (x, y) = (
+                    q[0].clamp(0.0, w as f32 - 1.0),
+                    q[1].clamp(0.0, h as f32 - 1.0),
+                );
+                let s = index[y as usize * w as usize + x as usize];
+                (s != NONE).then(|| arrival[s as usize])
+            })
         };
+        let reach = |p: [f32; 2]| reach_kept(p).unwrap_or(last);
         // A line is as thick as a marker's, whatever the picture's size.
         let half = (out.px() * 1.1).max(0.6);
         for i in 0..n {
+            if has_unreached && fields.unreached_mask.data[i] > 0.5 {
+                continue;
+            }
             let s = index[i];
             let off = fields.edge_dt.data[i];
             let (ink, at) = if s != NONE {
                 (1.0, arrival[s as usize])
             } else if off < half + 1.0 {
                 let p = [(i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5];
-                (unit(half + 1.0 - off), reach(p))
+                let Some(at) = reach_kept(p) else {
+                    continue;
+                };
+                (unit(half + 1.0 - off), at)
             } else {
                 continue;
             };
@@ -258,10 +340,14 @@ impl Blueprint {
         let spacing = (10.0 * self.px()).max(4.0);
         let wide = (1.1 * self.px()).max(0.8);
         let deep = 34.0 * self.px().max(0.3);
+        let has_unreached = fields.unreached_mask.data.len() == fields.relief.data.len();
         for i in 0..fields.relief.data.len() {
             let r = fields.relief.data[i];
             let from_edge = fields.edge_dt.data[i];
-            if r < 0.12 || from_edge > deep {
+            if r < 0.12
+                || from_edge > deep
+                || (has_unreached && fields.unreached_mask.data[i] > 0.5)
+            {
                 continue;
             }
             let (x, y) = (i as u32 % self.width, i as u32 / self.width);
@@ -315,9 +401,10 @@ impl Blueprint {
         let far = w + h;
         let short = w.min(h);
         let letter = self.letter();
+        let min_len = (short * 0.04).max(4.0);
         for rail in fields.anchors.rails() {
             let len = rail.length();
-            if len < 3.0 {
+            if len < min_len {
                 continue;
             }
             let along = [(rail.b[0] - rail.a[0]) / len, (rail.b[1] - rail.a[1]) / len];
@@ -340,12 +427,16 @@ impl Blueprint {
                     ..mark(end, to, done, 0.4)
                 });
             }
-            // A dimension line over the rail, off its surface, with a tick at each end.
-            let normal = if rail.normal == [0.0, 0.0] {
+            // A dimension line over the rail, off its surface on the open wall, with a tick at
+            // each end.
+            let candidate = if rail.normal == [0.0, 0.0] {
                 [along[1], -along[0]]
             } else {
                 rail.normal
             };
+            let normal = fields
+                .orient_outward(rail.at(0.5), candidate, short * 0.08)
+                .0;
             let off = short * 0.075;
             let lift =
                 |p: [f32; 2], k: f32| [p[0] + normal[0] * off * k, p[1] + normal[1] * off * k];
@@ -370,6 +461,75 @@ impl Blueprint {
             let ring = self.ring();
             let at = [c.at[0] + ring * 1.3, c.at[1] + ring * 0.9];
             self.note(format!("CORNER {}", n + 1), at, when + 4.0);
+        }
+        self.add_crease_and_occluder_marks(fields, reach, min_len, far, short);
+    }
+
+    fn add_crease_and_occluder_marks(
+        &mut self,
+        fields: &RoomFields,
+        reach: &impl Fn([f32; 2]) -> f32,
+        min_len: f32,
+        far: f32,
+        short: f32,
+    ) {
+        for c in &fields.anchors.creases {
+            let len = (c.b[0] - c.a[0]).hypot(c.b[1] - c.a[1]);
+            if len < min_len {
+                continue;
+            }
+            let along = [(c.b[0] - c.a[0]) / len, (c.b[1] - c.a[1]) / len];
+            let done = reach(c.a).max(reach(c.b));
+            let mark = |from, to, at, ink| Mark {
+                from,
+                to,
+                at,
+                ink,
+                dashed: false,
+                arrows: false,
+            };
+            for (end, sign) in [(c.a, -1.0), (c.b, 1.0)] {
+                let to = [
+                    end[0] + along[0] * sign * far,
+                    end[1] + along[1] * sign * far,
+                ];
+                self.marks.push(Mark {
+                    dashed: true,
+                    ..mark(end, to, done, 0.35)
+                });
+            }
+            let cand = if c.normal == [0.0, 0.0] {
+                [along[1], -along[0]]
+            } else {
+                c.normal
+            };
+            let mid = between(c.a, c.b, 0.5);
+            let normal = fields.orient_outward(mid, cand, short * 0.08).0;
+            let off = short * 0.06;
+            let lift = |p: [f32; 2]| [p[0] + normal[0] * off, p[1] + normal[1] * off];
+            self.marks.push(Mark {
+                arrows: true,
+                ..mark(lift(c.a), lift(c.b), done + 4.0, 0.72)
+            });
+            let kind = if c.is_step { "STEP" } else { "CREASE" };
+            let text = format!("{kind} {} PX", len.round() as u32);
+            let wide = letters::width(&text, self.letter());
+            let over = lift(mid);
+            self.note(
+                text,
+                [over[0] - wide * 0.5, over[1] - self.letter() * 1.4],
+                done + 6.0,
+            );
+        }
+        let apart = (short * 0.04).max(4.0);
+        for occ in fields.occluder_anchors(short * 0.06, 8) {
+            if self
+                .corners
+                .iter()
+                .all(|&(q, _)| (q[0] - occ.at[0]).hypot(q[1] - occ.at[1]) >= apart)
+            {
+                self.corners.push((occ.at, reach(occ.at)));
+            }
         }
     }
 
@@ -679,6 +839,7 @@ impl Wonder for Blueprint {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         // A beat hurries the pen on and makes the marks flash; a trigger starts a new drawing.
         if now.beat {
@@ -723,7 +884,15 @@ impl Wonder for Blueprint {
         }
         self.measure_lamps(out, fields, drive, marked);
         let lit_up = self.lit_up();
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.8 + 0.8 * lit_up);
+        finish_glowing_faded(
+            out,
+            fields,
+            drive,
+            &mut self.bloom,
+            0.8 + 0.8 * lit_up,
+            &self.fade,
+        );
+        mask_unreached(out, fields);
     }
 }
 

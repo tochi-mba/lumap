@@ -399,3 +399,88 @@ fn every_reading_s_error_is_honest_on_twelve_drawn_rooms() {
     );
     assert!(d > b, "dark median sigma {d:.3} px, bright {b:.3} px");
 }
+
+#[test]
+fn a_three_times_noisier_patch_keeps_honest_coverage_inside_and_outside() {
+    let (pw, ph, cw, ch) = (256u32, 128u32, 128u32, 32u32);
+    let (x0, y0, sx, sy) = (10.3_f64, 6.2_f64, 1.8_f64, 3.6_f64);
+    let (amp, black, base_noise, patch_noise) = (70.0_f64, 15.0_f64, 1.5_f64, 4.5_f64);
+    let in_patch = |x: u32| (cw * 2 / 5..cw * 3 / 5).contains(&x);
+    let code = GrayCode::new(pw, ph);
+    let mut dec = Decoder::new(&code, cw, ch);
+    let mut rng = 0x51a7_c0de_f00d_1234u64;
+    let mut next_u01 = || -> f64 {
+        rng = rng
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((rng >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+    let mut gauss = || -> f64 {
+        let u1 = next_u01().max(1e-12);
+        let u2 = next_u01();
+        (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+    };
+    let noise_map = Gray::from_fn(cw, ch, |x, _| {
+        let sigma = if in_patch(x) { patch_noise } else { base_noise };
+        crate::graycode::encode_frame_noise(sigma as f32)
+    });
+    for (f, frame) in code.frames().iter().enumerate() {
+        let mut photo = Gray::new(cw, ch);
+        for y in 0..ch {
+            for x in 0..cw {
+                let (px, py) = (x0 + sx * f64::from(x), y0 + sy * f64::from(y));
+                let base = match *frame {
+                    PatternFrame::White => black + 2.0 * amp,
+                    PatternFrame::Black => black,
+                    PatternFrame::Bit {
+                        axis,
+                        bit,
+                        inverted,
+                    } => {
+                        let (p, across) = if axis == Axis::X { (px, sx) } else { (py, sy) };
+                        let m = crate::graycode::softread::periodic_wave(p, bit, 1.0, across);
+                        black + amp * (1.0 + if inverted { -m } else { m })
+                    }
+                };
+                let n = if in_patch(x) { patch_noise } else { base_noise };
+                photo.set(x, y, (base + n * gauss()).round().clamp(0.0, 255.0) as u8);
+            }
+        }
+        dec.add_with_noise(f, &photo, &noise_map);
+    }
+    let scan = dec.finish(&DecodeSettings::default());
+    let corr = &scan.correspondence;
+    let (mut inside, mut outside) = (Fits::default(), Fits::default());
+    for y in 0..ch {
+        for x in 0..cw {
+            let i = (y * cw + x) as usize;
+            let Some(e) = error_at(&scan.error, corr, i) else {
+                continue;
+            };
+            if e.kind() != KIND_FIT {
+                continue;
+            }
+            let truth = [x0 + sx * f64::from(x), y0 + sy * f64::from(y)];
+            let p = corr.proj[i];
+            let target = if in_patch(x) {
+                &mut inside
+            } else {
+                &mut outside
+            };
+            target.push(f64::from(p[0]) - truth[0], e.sigma[0]);
+            target.push(f64::from(p[1]) - truth[1], e.sigma[1]);
+        }
+    }
+    let (in_med, out_med) = (
+        quantile(&mut inside.claimed, 0.5),
+        quantile(&mut outside.claimed, 0.5),
+    );
+    assert!(
+        in_med > out_med * 1.8,
+        "noisy patch sigma {in_med:.4} should clearly exceed quiet sigma {out_med:.4}"
+    );
+    let (in_line, in_ok) = inside.line(0);
+    let (out_line, out_ok) = outside.line(1);
+    assert!(in_ok, "inside patch coverage off:\n{in_line}");
+    assert!(out_ok, "outside patch coverage off:\n{out_line}");
+}

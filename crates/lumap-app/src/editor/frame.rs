@@ -5,6 +5,9 @@ use eframe::egui;
 use lumap_core::words::count;
 use std::time::{Duration, Instant};
 
+#[path = "frame_live.rs"]
+mod frame_live;
+
 /// A part of one frame that takes this long is written to the log once it is over.
 const SLOW_PART: Duration = Duration::from_secs(2);
 
@@ -12,6 +15,7 @@ impl LumapApp {
     /// Advances the clock, the sources and every controller. Returns the show clock.
     fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
         self.move_show_clock(now);
+        self.editor.tick_look_moments(now);
         self.editor.sync_live_sources();
         let optical = self.optical_scan_active();
         self.part("drawing the content");
@@ -54,6 +58,7 @@ impl LumapApp {
         let clock = self.editor.sources.time();
         self.part("OSC, games and MIDI");
         self.poll_file(ctx);
+        panels::steps::game_kit::film_kit::choose_requested(self, ctx);
         self.poll_handed(ctx);
         self.attach_input_wakes(ctx);
         self.poll_osc_and_game_dev(ctx, now);
@@ -211,6 +216,7 @@ impl LumapApp {
         self.size_the_text(ctx);
         crate::theme::appearance(ctx, self.settings.comfortable, self.settings.reduce_motion);
         self.editor.hold_lights_still(self.settings.reduce_motion);
+        self.editor.game.calm = self.settings.reduce_motion;
     }
 
     /// The start page, with the windows it can open.
@@ -424,6 +430,7 @@ impl LumapApp {
         panels::shell::toasts(ctx, &mut self.editor, &mut self.panels, &mut actions, now);
         self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
+        panels::confirm_delete::show_delete_projector(ctx, &mut self.editor);
         panels::file_sheet::ask(ctx, &mut self.editor, &mut self.files.ask);
     }
 
@@ -689,51 +696,8 @@ impl LumapApp {
             });
     }
 
-    /// A live show: the Perform console, locked, with the windows a live show can still open.
-    fn live_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
-        let mut actions = panels::Actions::default();
-        panels::live_lock_screen(
-            ui,
-            &mut self.editor,
-            &mut self.panels,
-            &panels::LiveCtx {
-                canvas: &self.canvas,
-                hub: &self.camera,
-                format: self.surface_format,
-                monitors: &self.monitors,
-                pace: &self.pace,
-                now,
-                clock,
-            },
-            &mut actions,
-        );
-        // System close confirmations and the shortcuts sheet still render during show mode.
-        if self.editor.pending.is_some() || self.panels.help || self.panels.live_close_open {
-            panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
-        }
-        self.show_wall_sim(ctx, now, &mut actions);
-        panels::shell::live_error(ctx, &mut self.editor, &mut self.panels);
-        self.run_actions(actions, ctx);
-    }
-
-    /// What the panels show of the camera, the light and the last setlist, as they are now.
-    fn tell_the_panels(&mut self) {
-        self.panels.camera_hold = self.live.camera_hold;
-        self.panels.camera_busy = self.live.camera_busy;
-        self.panels.room_light = self.editor.room_light;
-        self.panels.glare_reports = self.live.glare_reports.clone();
-        self.panels.proof_summary = self.live.last_proof.clone();
-        self.panels.moved_alert = self.live.moved_alert.clone();
-        self.panels.scan_waits = self.review_waits();
-        self.panels.light_notice.clone_from(&self.live.light_notice);
-        // The last setlist is looked for on the disk only when its path changes.
-        if self.panels.last_setlist.path != self.settings.last_setlist {
-            self.panels.last_setlist =
-                super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
-        }
-    }
-
     /// One frame of the whole application: input, panels, canvas, output windows.
+    #[allow(clippy::too_many_lines)]
     pub fn frame(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.ensure_themed(&ctx);
@@ -747,6 +711,7 @@ impl LumapApp {
         }
         self.flight_frame(now);
         let clock = self.tick(&ctx, now);
+        super::shortcuts::live_keys::sync_live_sound_mute(&ctx, self);
         super::web_page_ui::say_whose_hands(&ctx, &mut self.editor);
         self.pace.done(pace::Part::Show, Instant::now());
         self.part("the updater");
@@ -761,6 +726,13 @@ impl LumapApp {
         self.part("the playlist, the journal and autosave");
         self.tick_playlist(now);
         self.tick_the_party();
+        if self.editor.midi.is_some()
+            || self.editor.midi_wanted().is_some()
+            || !self.editor.project.midi.mappings.is_empty()
+        {
+            self.panels.poll_midi_ports(now);
+            panels::steps::midi::reconnect(&mut self.editor, &mut self.panels);
+        }
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
         self.journal_changes();
@@ -774,7 +746,9 @@ impl LumapApp {
         }
         self.remember_window_size(&ctx, Instant::now(), false);
         self.handle_dropped_files(&ctx);
+        let revealed = self.skip_reveal_by_key(&ctx);
         self.handle_shortcuts(&ctx);
+        panels::confirm_delete::maybe_reopen_undone_projector(&ctx, &mut self.editor);
         let title = self.editor.title();
         if title != self.last_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -784,6 +758,19 @@ impl LumapApp {
 
         self.tick_tool(&ctx, now);
         self.editor.stage.says = super::state::wall_says::wall_says(&self.editor, &self.monitors);
+        if self.close_confirmed {
+            if self.live.closing_writer.is_none() {
+                self.live.closing_writer = Some(now);
+                self.editor.prepare_close_flush();
+            }
+            if let Some(started) = self.live.closing_writer {
+                if self.editor.disk_writer_busy()
+                    && now.duration_since(started) >= lumap_session::disk_writer::CLOSE_SAVING_AFTER
+                {
+                    self.editor.status = lumap_session::disk_writer::SAVING_STATUS.into();
+                }
+            }
+        }
         self.part("the panels");
         self.editor.frame_scenes = Some(std::collections::HashMap::new());
         self.editor.begin_edge_glow();
@@ -800,7 +787,10 @@ impl LumapApp {
             self.editor_frame(ui, &ctx, now, clock);
         }
         self.party_sheets(&ctx);
+        self.consume_lighter_source(&ctx);
+        panels::show_mode::osc_refused_ui::window(&ctx, &mut self.editor);
         self.file_overlay(&ctx);
+        self.skip_reveal_by_click(&ctx, revealed, now);
         self.pace.done(pace::Part::Panels, Instant::now());
         self.part("the projector windows");
         // The edge pointed at in the library glows on the wall, unless the wall is needed.
@@ -811,6 +801,7 @@ impl LumapApp {
         if !self.editor.open_outputs.is_empty() {
             self.textures.hold(&ctx);
         }
+        self.recheck_beams_after_ui();
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -834,9 +825,16 @@ impl LumapApp {
         self.persist_settings();
         self.run_start_up();
         if self.close_confirmed {
-            self.finish_spend();
-            self.record_last_night(true);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.editor.poll_disk_writer(now);
+            if self.editor.disk_writer_busy() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.request_repaint_after(Duration::from_millis(25));
+            } else {
+                self.live.closing_writer = None;
+                self.finish_spend();
+                self.record_last_night(true);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
 
         self.ask_for_the_next_frame(&ctx, now);
@@ -852,8 +850,9 @@ impl LumapApp {
     /// is asked for through a projector's window, which brings the editor's frame with it.
     fn ask_for_a_frame(&mut self, ctx: &egui::Context, started: Instant, full_rate: bool) {
         self.show_clock.expect_a_frame();
+        self.heartbeat.expect_frame(true);
         let eco = self.editor.power.cap_30fps && !self.editor.show_mode && !full_rate;
-        let frame = if eco { pace::FRAME_ECO } else { pace::FRAME };
+        let frame = pace::frame_for_hz(self.flight.max_refresh_hz(), eco);
         let wait = pace::next_frame_in(started, Instant::now(), frame);
         ctx.request_repaint_after(wait);
         if ctx.input(|i| i.viewport().minimized == Some(true)) {
@@ -883,11 +882,21 @@ impl LumapApp {
             || self.record.active()
             || self.wall_sim.open
             || self.editor.scans.any_loading()
+            || self.live.assistant.running
+            || self.editor.companion.tell.is_waiting()
+            || self.editor.companion.voice.is_speaking()
+            || (self.panels.kinect.show_depth_preview && self.live.kinect.receiver.is_some())
             || (self.live.gamepad.is_some() && !self.editor.game.pads.pads.is_empty())
         {
             self.ask_for_a_frame(ctx, now, optical);
+        } else if self.live.kinect.needs_background_poll() {
+            self.heartbeat.expect_frame(true);
+            ctx.request_repaint_after(Duration::from_millis(100));
         } else if self.live.gamepad.is_some() {
+            self.heartbeat.expect_frame(true);
             ctx.request_repaint_after(Duration::from_millis(500));
+        } else {
+            self.heartbeat.expect_frame(false);
         }
         if !self.panels.home && !self.editor.content_trouble().is_empty() {
             ctx.request_repaint_after(super::trouble_marks::LOOK_AGAIN);

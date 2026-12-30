@@ -27,6 +27,7 @@ mod actioncam_rtp;
 mod actioncam_tally;
 mod actioncam_wire;
 mod allowed;
+mod cert_trust;
 mod controls;
 #[cfg(target_os = "windows")]
 mod controls_win;
@@ -41,6 +42,7 @@ mod names;
 pub mod netcam;
 pub mod netcam_discover;
 mod netcam_moves;
+pub mod netcam_nics;
 pub mod netcam_probe;
 pub mod netcam_wakeup;
 mod parse;
@@ -50,6 +52,7 @@ mod quiet_tests;
 mod reap;
 #[cfg(test)]
 mod reap_tests;
+pub mod redirect_guard;
 mod remembered;
 mod reopen;
 mod source;
@@ -66,6 +69,11 @@ pub use actioncam::{
 pub use allowed::{
     addresses_of, addresses_with_announced, allow_only, refusal, refused, WAITING_FOR_YOU,
 };
+pub use cert_trust::{
+    check_camera_cert, clear_camera_cert_warning, export_pins, fingerprint_der, forget_camera_cert,
+    import_pins, pending_cert_warning, trust_camera_cert_anyway, trust_pending_camera_cert_anyway,
+    CertDecision, CertTrustStore, CERT_CHANGED_MSG, CERT_STOP, CERT_USE_ANYWAY,
+};
 pub use controls::{CameraControls, Control, ControlKind, FakeControls, HelperControls};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
@@ -80,6 +88,8 @@ pub use netcam::{
 pub use netcam_discover::{
     discover_lan_cameras, discover_lan_cameras_with_window, DiscoveredLanCamera,
 };
+pub use netcam_moves::REDIRECT_REFUSED_MSG;
+pub use netcam_nics::discover_lan_cameras_on_interfaces;
 pub use netcam_probe::{
     probe_camera, probe_camera_with_config, PortCheck, PortState, ProbeCandidate, ProbeConfig,
     ProbePreview, ProbeReport,
@@ -92,6 +102,7 @@ pub use remembered::{
     ask_store_again, forget_password, keep_password, kept_places, name_of, password_news,
     password_state, place_of, places_of, probe_remembered, try_password_again, use_store,
     PasswordNews, PasswordState, PasswordStore, PASSWORD_REFUSED_MSG, STORE_SILENT_MSG,
+    STORE_TIMEOUT, STORE_TIMEOUT_MSG,
 };
 pub use reopen::{
     Pause, Reopener, FIRST_PICTURE, FIRST_RETRY, LOOK, QUIET, QUIET_STEADY, SLOWEST_RETRY, STEADY,
@@ -295,7 +306,19 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn list_checked(&self) -> Result<Vec<CameraInfo>, String> {
-        let cameras = self.devices.list_checked()?;
+        let mut cameras = self.devices.list_checked()?;
+        if self.scope() == 0 {
+            let kinect = super::kinect_camera::available_kinect_camera_infos();
+            for info in kinect {
+                if !cameras.iter().any(|c| c.name == info.name) {
+                    let insert_at = cameras
+                        .iter()
+                        .position(|c| parse::is_ir_login_camera(&c.name))
+                        .unwrap_or(cameras.len());
+                    cameras.insert(insert_at, info);
+                }
+            }
+        }
         for camera in &cameras {
             names::remember(&camera.name);
         }
@@ -307,6 +330,9 @@ impl CameraBackend for CompositeCameraBackend {
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        if super::kinect_camera::is_kinect_bridge_camera(device) {
+            return super::kinect_camera::open_kinect_camera_stream(device);
+        }
         if is_netcam_key(device) {
             return self.netcam.open_in(self.scope(), device, settings);
         }
@@ -322,21 +348,30 @@ impl CameraBackend for CompositeCameraBackend {
     }
 
     fn controls(&self, device: &str) -> Option<Arc<dyn CameraControls>> {
-        if is_netcam_key(device) || is_actioncam_key(device) {
+        if is_netcam_key(device)
+            || is_actioncam_key(device)
+            || super::kinect_camera::is_kinect_bridge_camera(device)
+        {
             return None;
         }
         self.devices.controls(device)
     }
 
     fn offers(&self, device: &str) -> Vec<Offer> {
-        if is_netcam_key(device) || is_actioncam_key(device) {
+        if is_netcam_key(device)
+            || is_actioncam_key(device)
+            || super::kinect_camera::is_kinect_bridge_camera(device)
+        {
             return Vec::new();
         }
         self.devices.offers(device)
     }
 
     fn settings_window(&self, device: &str) -> Option<std::process::Command> {
-        if is_netcam_key(device) || is_actioncam_key(device) {
+        if is_netcam_key(device)
+            || is_actioncam_key(device)
+            || super::kinect_camera::is_kinect_bridge_camera(device)
+        {
             return None;
         }
         self.devices.settings_window(device)

@@ -8,42 +8,186 @@ use super::hash;
 use crate::Frame;
 use lumap_core::project::GeneratorKind;
 use std::f64::consts::TAU;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// A painted pixel dimmer than this is thrown as nothing at all: the dark of a photograph is
 /// never quite black, and a projector shows that as a grey haze over the whole surface.
 pub(super) const DARK_FLOOR: f64 = 0.02;
+
+/// Maximum aspect-ratio mismatch before a fixed-aspect scene stops cropping and instead
+/// shows the picture whole with soft mirrored side fills.
+#[cfg(test)]
+pub(super) const ASPECT_CROP_LIMIT: f64 = 1.35;
+
+/// How a fixed-aspect scene is fitted onto a surface of a different shape.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AspectFit {
+    /// Shapes are within [`ASPECT_CROP_LIMIT`]: fill the surface by cropping evenly.
+    Crop,
+    /// Shapes differ by more than [`ASPECT_CROP_LIMIT`]: show the picture whole and fill
+    /// the remaining margins with a soft, dimmed mirror of its edges.
+    MirrorSides,
+}
+
+/// Chooses [`AspectFit::Crop`] when the two aspect ratios are within [`ASPECT_CROP_LIMIT`],
+/// and [`AspectFit::MirrorSides`] otherwise.
+#[cfg(test)]
+pub(super) fn aspect_fit(src_aspect: f64, dst_aspect: f64) -> AspectFit {
+    if !src_aspect.is_finite() || !dst_aspect.is_finite() || src_aspect <= 0.0 || dst_aspect <= 0.0
+    {
+        return AspectFit::Crop;
+    }
+    let ratio = (src_aspect / dst_aspect).max(dst_aspect / src_aspect);
+    if ratio <= ASPECT_CROP_LIMIT {
+        AspectFit::Crop
+    } else {
+        AspectFit::MirrorSides
+    }
+}
+
+/// Triangle-wave reflection mapping any real coordinate smoothly into `0..=1`.
+#[cfg(test)]
+#[inline]
+fn mirror_coord(t: f64) -> f64 {
+    let p = t.rem_euclid(2.0);
+    if p <= 1.0 {
+        p
+    } else {
+        2.0 - p
+    }
+}
+
+/// Samples a softly blurred mirrored version of `src` at `(su, sv)` using a 5x5 tent kernel.
+#[cfg(test)]
+fn sample_soft_mirror(src: &Frame, su: f64, sv: f64) -> [f64; 4] {
+    const WEIGHTS: [f64; 5] = [1.0, 2.0, 3.0, 2.0, 1.0];
+    let step_u = 2.0 / f64::from(src.width.max(1));
+    let step_v = 2.0 / f64::from(src.height.max(1));
+    let mut acc = [0.0; 4];
+    let mut total = 0.0;
+    for (oy, &wy) in WEIGHTS.iter().enumerate() {
+        let v = mirror_coord(sv + (oy as f64 - 2.0) * step_v);
+        for (ox, &wx) in WEIGHTS.iter().enumerate() {
+            let u = mirror_coord(su + (ox as f64 - 2.0) * step_u);
+            let w = wx * wy;
+            let s = src.sample_bilinear(u, v);
+            for ch in 0..4 {
+                acc[ch] += s[ch] * w;
+            }
+            total += w;
+        }
+    }
+    let inv = 1.0 / total;
+    [acc[0] * inv, acc[1] * inv, acc[2] * inv, acc[3] * inv]
+}
+
+/// Zeroes RGB on the outermost 1-pixel border while preserving alpha.
+#[cfg(test)]
+pub(super) fn zero_rgb_border(frame: &mut Frame) {
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    if w == 0 || h == 0 || !frame.is_consistent() {
+        return;
+    }
+    for x in 0..w {
+        for y in [0, h - 1] {
+            let i = (y * w + x) * 4;
+            frame.rgba[i] = 0;
+            frame.rgba[i + 1] = 0;
+            frame.rgba[i + 2] = 0;
+        }
+    }
+    for y in 0..h {
+        for x in [0, w - 1] {
+            let i = (y * w + x) * 4;
+            frame.rgba[i] = 0;
+            frame.rgba[i + 1] = 0;
+            frame.rgba[i + 2] = 0;
+        }
+    }
+}
+
+/// Fits a fixed-aspect frame `src` onto `dst_w` by `dst_h` without stretching:
+/// crops evenly when shapes are within [`ASPECT_CROP_LIMIT`], or shows `src` whole
+/// with soft mirrored, dimmed sides otherwise. Preserves alpha and keeps the outer
+/// 1-pixel border RGB black in [`AspectFit::MirrorSides`] mode.
+#[cfg(test)]
+pub(super) fn fit_frame(src: &Frame, dst_w: u32, dst_h: u32) -> Frame {
+    let (dst_w, dst_h) = (dst_w.max(2), dst_h.max(2));
+    if (src.width, src.height) == (dst_w, dst_h) {
+        return src.clone();
+    }
+    let src_aspect = f64::from(src.width.max(1)) / f64::from(src.height.max(1));
+    let dst_aspect = f64::from(dst_w) / f64::from(dst_h);
+    let to_byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+
+    match aspect_fit(src_aspect, dst_aspect) {
+        AspectFit::Crop => {
+            let (u_span, v_span) = if dst_aspect >= src_aspect {
+                (1.0, src_aspect / dst_aspect)
+            } else {
+                (dst_aspect / src_aspect, 1.0)
+            };
+            let (u0, v0) = (0.5 * (1.0 - u_span), 0.5 * (1.0 - v_span));
+            Frame::from_fn(dst_w, dst_h, |x, y| {
+                let u = (f64::from(x) + 0.5) / f64::from(dst_w);
+                let v = (f64::from(y) + 0.5) / f64::from(dst_h);
+                let s = src.sample_bilinear(u0 + u * u_span, v0 + v * v_span);
+                [to_byte(s[0]), to_byte(s[1]), to_byte(s[2]), to_byte(s[3])]
+            })
+        }
+        AspectFit::MirrorSides => {
+            let (inner_u, inner_v) = if dst_aspect >= src_aspect {
+                (src_aspect / dst_aspect, 1.0)
+            } else {
+                (1.0, dst_aspect / src_aspect)
+            };
+            let (u0, v0) = (0.5 * (1.0 - inner_u), 0.5 * (1.0 - inner_v));
+            let mut out = Frame::from_fn(dst_w, dst_h, |x, y| {
+                let u = (f64::from(x) + 0.5) / f64::from(dst_w);
+                let v = (f64::from(y) + 0.5) / f64::from(dst_h);
+                let su = (u - u0) / inner_u;
+                let sv = (v - v0) / inner_v;
+                if (0.0..=1.0).contains(&su) && (0.0..=1.0).contains(&sv) {
+                    let s = src.sample_bilinear(su, sv);
+                    [to_byte(s[0]), to_byte(s[1]), to_byte(s[2]), to_byte(s[3])]
+                } else {
+                    let du = if su < 0.0 {
+                        (0.0 - su) * inner_u / u0.max(1e-6)
+                    } else if su > 1.0 {
+                        (su - 1.0) * inner_u / u0.max(1e-6)
+                    } else {
+                        0.0
+                    };
+                    let dv = if sv < 0.0 {
+                        (0.0 - sv) * inner_v / v0.max(1e-6)
+                    } else if sv > 1.0 {
+                        (sv - 1.0) * inner_v / v0.max(1e-6)
+                    } else {
+                        0.0
+                    };
+                    let dist = du.max(dv).clamp(0.0, 1.0);
+                    let gain = 0.45 * (1.0 - 0.65 * smoothstep(0.0, 1.0, dist));
+                    let s = sample_soft_mirror(src, su, sv);
+                    [
+                        to_byte(s[0] * gain),
+                        to_byte(s[1] * gain),
+                        to_byte(s[2] * gain),
+                        to_byte(s[3]),
+                    ]
+                }
+            });
+            zero_rgb_border(&mut out);
+            out
+        }
+    }
+}
 
 pub(super) struct EmbeddedTex {
     width: usize,
     height: usize,
     /// Normalized linear-friendly `[r, g, b]` in `0..=1`, row-major.
     rgb: Vec<[f32; 3]>,
-}
-
-/// A photograph cut to the part a scene shows, ready to be read at every pixel of one canvas.
-#[derive(Clone, Copy)]
-pub(super) struct Still {
-    tex: &'static EmbeddedTex,
-    /// The cut sampled once for all at the canvas's size, when that is the scene's own size.
-    grid: Option<&'static [[f32; 3]]>,
-    /// `[u0, u_span, v0, v_span]` of the cut in the photograph.
-    bounds: [f64; 4],
-    wide: usize,
-}
-
-impl Still {
-    /// The photograph at pixel `px` of the canvas, whose middle is at `uv`.
-    pub(super) fn at(&self, px: (u32, u32), uv: (f64, f64)) -> [f64; 3] {
-        if let Some(grid) = self.grid {
-            let c = grid[px.1 as usize * self.wide + px.0 as usize];
-            [f64::from(c[0]), f64::from(c[1]), f64::from(c[2])]
-        } else {
-            let [u0, u_span, v0, v_span] = self.bounds;
-            self.tex
-                .sample(u0 + u_span * uv.0, v0 + v_span * uv.1, false)
-        }
-    }
 }
 
 impl EmbeddedTex {
@@ -60,41 +204,6 @@ impl EmbeddedTex {
             .map(|p| [lut[p[0] as usize], lut[p[1] as usize], lut[p[2] as usize]])
             .collect();
         Self { width, height, rgb }
-    }
-
-    /// The part of the photograph inside `bounds` (`[u0, u_span, v0, v_span]`), for the canvas
-    /// `c`. When the canvas is the size `kind` is shown at, the cut is sampled once for all
-    /// into `cache` and read back from it on every later frame; a canvas of any other size
-    /// samples the photograph itself.
-    pub(super) fn still(
-        &'static self,
-        cache: &'static OnceLock<Vec<[f32; 3]>>,
-        bounds: [f64; 4],
-        c: &Canvas,
-        kind: GeneratorKind,
-    ) -> Still {
-        let grid = ((c.w, c.h) == super::native_size(kind)).then(|| {
-            cache
-                .get_or_init(|| {
-                    let [u0, u_span, v0, v_span] = bounds;
-                    let mut out = Vec::with_capacity(c.w as usize * c.h as usize);
-                    for y in 0..c.h {
-                        for x in 0..c.w {
-                            let (u, v) = c.uv(x, y);
-                            let rgb = self.sample(u0 + u_span * u, v0 + v_span * v, false);
-                            out.push([rgb[0] as f32, rgb[1] as f32, rgb[2] as f32]);
-                        }
-                    }
-                    out
-                })
-                .as_slice()
-        });
-        Still {
-            tex: self,
-            grid,
-            bounds,
-            wide: c.w as usize,
-        }
     }
 
     pub(super) fn sample(&self, u: f64, v: f64, wrap_u: bool) -> [f64; 3] {

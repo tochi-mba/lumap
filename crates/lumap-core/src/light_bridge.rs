@@ -155,7 +155,6 @@ const FALLBACK_ANCHORS: [[f32; 2]; 4] = [[0.14, 0.22], [0.86, 0.24], [0.84, 0.78
 /// `anchors` are normalised surface centres on that projector away from the controller; scenic
 /// perimeter waypoints are used when `anchors` is empty.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn eval_light_bridge(time_s: f64, pad_pos: [f32; 2], anchors: &[[f32; 2]]) -> LightBridgeState {
     let safe_t = if time_s.is_finite() && time_s >= 0.0 {
         time_s
@@ -318,7 +317,6 @@ fn smooth_step(edge0: f32, edge1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
     [0, 1, 2].map(|i| {
@@ -328,7 +326,6 @@ fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     })
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn scale_rgb(rgb: [u8; 3], factor: f32) -> [u8; 3] {
     let k = factor.clamp(0.0, 1.0);
     rgb.map(|c| (f32::from(c) * k).round().clamp(0.0, 255.0) as u8)

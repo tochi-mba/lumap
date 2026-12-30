@@ -6,74 +6,454 @@
 //! there, so the wall keeps its own colour and a neighbouring surface is not washed out.
 
 use super::canvas::{cover, off_line, smoothstep, Canvas};
-use super::{hash, value_noise};
+use super::{hash, hsv_to_rgb, value_noise};
 use crate::Frame;
 use lumap_core::project::{GeneratorKind, DISCO_BEATS_PER_SECOND};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
+use std::sync::Arc;
 
-/// How many blocks wide the stack of blocks is, and how many high it can grow.
-const BLOCK_CELLS: usize = 10;
-/// How many blocks land before the stack fades away and starts again.
-const BLOCKS_LANDING: u32 = 34;
+/// Maximum board dimension for `Blocks` so stack memory stays bounded on extreme aspect ratios.
+const MAX_BOARD: usize = 24;
+/// How many pieces land before the stack fades away and starts again.
+const BLOCKS_LANDING: u32 = 17;
 
-/// The column block number `nth` of a stack falls into: the one its number picks, or the next
-/// one along that still has room, so a block never lands above the top of the picture.
-fn drop_column(nth: u32, heights: &[u32; BLOCK_CELLS]) -> usize {
-    let first = ((hash(i64::from(nth), 1, 3) * BLOCK_CELLS as f64) as usize).min(BLOCK_CELLS - 1);
-    (0..BLOCK_CELLS)
-        .map(|step| (first + step) % BLOCK_CELLS)
-        .find(|&col| (heights[col] as usize) < BLOCK_CELLS)
-        .unwrap_or(first)
+/// Seven classic four-block falling pieces `(dx, dy)` in local coordinates.
+const PIECES: [[(i32, i32); 4]; 7] = [
+    [(0, 0), (1, 0), (2, 0), (3, 0)], // I
+    [(0, 0), (1, 0), (0, 1), (1, 1)], // O
+    [(0, 0), (1, 0), (2, 0), (1, 1)], // T
+    [(1, 0), (2, 0), (0, 1), (1, 1)], // S
+    [(0, 0), (1, 0), (1, 1), (2, 1)], // Z
+    [(0, 0), (0, 1), (1, 1), (2, 1)], // J
+    [(2, 0), (0, 1), (1, 1), (2, 1)], // L
+];
+
+/// Cell counts that scale with canvas shape (like `architectural::bauhaus`) so bricks, windows,
+/// and blocks stay about the same physical size on a door and on a wide wall.
+fn grid_size(base_cols: f64, base_rows: f64, c: Canvas) -> (usize, usize) {
+    (
+        (base_cols * c.ax).round().max(2.0) as usize,
+        (base_rows * c.ay).round().max(2.0) as usize,
+    )
 }
 
-/// The stack of blocks at one moment.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Rotated piece cells normalized to `(0, 0)`, plus piece width and height.
+fn rotated_piece(kind: usize, rot: usize) -> ([(usize, usize); 4], usize, usize) {
+    let raw = PIECES[kind % PIECES.len()].map(|(x, y)| match rot % 4 {
+        1 => (-y, x),
+        2 => (-x, -y),
+        3 => (y, -x),
+        _ => (x, y),
+    });
+    let min_x = raw.iter().map(|p| p.0).min().unwrap_or(0);
+    let min_y = raw.iter().map(|p| p.1).min().unwrap_or(0);
+    let cells = raw.map(|(x, y)| ((x - min_x) as usize, (y - min_y) as usize));
+    let w = cells.iter().map(|p| p.0 + 1).max().unwrap_or(1);
+    let h = cells.iter().map(|p| p.1 + 1).max().unwrap_or(1);
+    (cells, w, h)
+}
+
+/// Smooth transition after one or more rows clear on the immediately preceding step.
+#[derive(Debug, Clone, PartialEq)]
+struct ClearAnim {
+    pre_cells: [[u8; MAX_BOARD]; MAX_BOARD],
+    cleared_mask: u32,
+    fall: f64,
+}
+
+/// The tetromino stack at one moment (`cells[row_from_bottom][col]`, `0` empty, `1..=7` piece).
+/// Active piece cells, resting column, current top row from the top of the board, shade, and
+/// landing highlight boost (`0.16` while falling, fading smoothly to `0` at touchdown).
+type FallingPiece = ([(usize, usize); 4], usize, f64, u8, f64);
+
+#[derive(Debug, Clone, PartialEq)]
 struct Stack {
-    /// How many blocks stand in each column.
-    heights: [u32; BLOCK_CELLS],
-    /// The block that landed last: its column, its row from the bottom, and how much of the
-    /// glint it landed with is left (1 as it lands, 0 half a second later).
-    landed: Option<(usize, usize, f64)>,
-    /// The block in the air: its column, and how many rows below the top of the picture its
-    /// top edge is (-1 as it comes in from above).
-    falling: Option<(usize, f64)>,
-    /// How bright the standing blocks are: 1 while the stack grows, fading to 0 before it
-    /// starts again.
+    cols: usize,
+    rows: usize,
+    cells: [[u8; MAX_BOARD]; MAX_BOARD],
+    falling: Option<FallingPiece>,
+    /// Active row-clear transition for the slot that just landed, if any rows cleared.
+    clear_anim: Option<ClearAnim>,
+    /// Total complete lines cleared so far in this cycle.
+    lines_cleared: usize,
+    /// Overall brightness (`1` while growing, fading to `0` before restarting).
     gain: f64,
 }
 
-/// The stack of blocks at time `t`. A block lands every half second; after thirty-four the
-/// stack fades away and it starts again, 20 s in all. Six blocks are down at `t = 0`, so the
-/// look is never an empty picture as it is switched on.
-fn stack_at(t: f64) -> Stack {
-    let cycle = (t * 2.0 + 6.0).rem_euclid(40.0);
+impl Stack {
+    fn empty(cols: usize, rows: usize) -> Self {
+        Self {
+            cols,
+            rows,
+            cells: [[0; MAX_BOARD]; MAX_BOARD],
+            falling: None,
+            clear_anim: None,
+            lines_cleared: 0,
+            gain: 1.0,
+        }
+    }
+
+    fn fits(&self, piece: &[(usize, usize); 4], col: usize, bottom: usize) -> bool {
+        piece.iter().all(|&(dx, dy)| {
+            let (cx, ry) = (col + dx, bottom + dy);
+            cx < self.cols && ry < self.rows && self.cells[ry][cx] == 0
+        })
+    }
+
+    fn land_row(&self, piece: &[(usize, usize); 4], col: usize, h: usize) -> Option<usize> {
+        let top_start = self.rows.checked_sub(h)?;
+        if !self.fits(piece, col, top_start) {
+            return None;
+        }
+        let mut bottom = top_start;
+        while bottom > 0 && self.fits(piece, col, bottom - 1) {
+            bottom -= 1;
+        }
+        Some(bottom)
+    }
+
+    fn best_drop(&self, kind: usize, nth: u32) -> Option<([(usize, usize); 4], usize, usize)> {
+        let base_rot = (hash(i64::from(nth), 3, 11) * 4.0) as usize;
+        let mut best: Option<(i32, [(usize, usize); 4], usize, usize)> = None;
+        for r_off in 0..4 {
+            let (piece, pw, ph) = rotated_piece(kind, base_rot + r_off);
+            let max_col = self.cols.saturating_sub(pw);
+            let start = (hash(i64::from(nth), r_off as i64, 5) * (max_col + 1) as f64) as usize;
+            for step in 0..=max_col {
+                let col = (start + step) % (max_col + 1);
+                let Some(bottom) = self.land_row(&piece, col, ph) else {
+                    continue;
+                };
+                // Lower score is better: reward completing full rows and staying low.
+                let mut completed = 0i32;
+                for &(_, dy) in &piece {
+                    let row = bottom + dy;
+                    let added = piece.iter().filter(|&&(_, pdy)| pdy == dy).count();
+                    let had = self.cells[row][..self.cols]
+                        .iter()
+                        .filter(|&&c| c != 0)
+                        .count();
+                    if had + added == self.cols {
+                        completed += 1;
+                    }
+                }
+                let score = (bottom as i32) * 4 - completed * 40 + (ph as i32) * 2;
+                if best.is_none_or(|b| score < b.0) {
+                    best = Some((score, piece, col, bottom));
+                }
+            }
+        }
+        best.map(|(_, piece, col, bottom)| (piece, col, bottom))
+    }
+
+    #[cfg(test)]
+    fn clear_full_lines(&mut self) -> Option<usize> {
+        let mut last = None;
+        let mut row = 0;
+        while row < self.rows {
+            if self.cells[row][..self.cols].iter().all(|&c| c != 0) {
+                last = Some(row);
+                for up in row..self.rows - 1 {
+                    self.cells[up] = self.cells[up + 1];
+                }
+                self.cells[self.rows - 1] = [0; MAX_BOARD];
+                self.lines_cleared += 1;
+            } else {
+                row += 1;
+            }
+        }
+        last
+    }
+
+    /// Clears complete lines and, if the wall fill exceeds `max_filled`, the fullest row,
+    /// returning a bitmask of the cleared original row indices.
+    fn clear_rows_tracking(&mut self, max_filled: usize) -> u32 {
+        let mut orig: [usize; MAX_BOARD] = std::array::from_fn(|i| i);
+        let mut mask = 0u32;
+        let mut row = 0;
+        while row < self.rows {
+            if self.cells[row][..self.cols].iter().all(|&c| c != 0) {
+                mask |= 1u32 << orig[row];
+                for up in row..self.rows - 1 {
+                    self.cells[up] = self.cells[up + 1];
+                    orig[up] = orig[up + 1];
+                }
+                self.cells[self.rows - 1] = [0; MAX_BOARD];
+                self.lines_cleared += 1;
+            } else {
+                row += 1;
+            }
+        }
+        if self.filled() > max_filled {
+            if let Some((full_row, _)) = self.cells[..self.rows]
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, r)| r[..self.cols].iter().filter(|&&c| c != 0).count())
+            {
+                mask |= 1u32 << orig[full_row];
+                for up in full_row..self.rows - 1 {
+                    self.cells[up] = self.cells[up + 1];
+                    orig[up] = orig[up + 1];
+                }
+                self.cells[self.rows - 1] = [0; MAX_BOARD];
+                self.lines_cleared += 1;
+            }
+        }
+        mask
+    }
+
+    fn filled(&self) -> usize {
+        self.cells[..self.rows]
+            .iter()
+            .map(|r| r[..self.cols].iter().filter(|&&c| c != 0).count())
+            .sum()
+    }
+}
+
+/// The tetromino stack at time `t` on a `cols` by `rows` board. A piece lands every second;
+/// complete rows clear with a smooth fade and drop; after 17 steps the stack fades to black before
+/// restarting at `t = 17.0` (exact 20 s loop). Three pieces are placed at `t = 0`.
+fn stack_at_size(t: f64, cols: usize, rows: usize) -> Stack {
+    let (cols, rows) = (cols.clamp(4, MAX_BOARD), rows.clamp(4, MAX_BOARD));
+    let cycle = (t + 3.0).rem_euclid(20.0);
     let slot = cycle.floor() as u32;
     let fall = cycle - cycle.floor();
-    let mut heights = [0u32; BLOCK_CELLS];
-    let mut landed = None;
-    for nth in 0..slot.min(BLOCKS_LANDING) {
-        let col = drop_column(nth, &heights);
-        landed = Some((col, heights[col] as usize));
-        heights[col] += 1;
+    let mut stack = Stack::empty(cols, rows);
+    let max_filled = (cols * rows * 32) / 100;
+    let limit = slot.min(BLOCKS_LANDING);
+    for nth in 0..limit {
+        let kind = (hash(i64::from(nth), 1, 3) * PIECES.len() as f64) as usize;
+        if let Some((piece, col, bottom)) = stack.best_drop(kind, nth) {
+            for &(dx, dy) in &piece {
+                stack.cells[bottom + dy][col + dx] = (kind % 7) as u8 + 1;
+            }
+            let pre_cells = (nth + 1 == limit && slot <= BLOCKS_LANDING).then_some(stack.cells);
+            let mask = stack.clear_rows_tracking(max_filled);
+            if let Some(pre) = pre_cells.filter(|_| mask != 0) {
+                stack.clear_anim = Some(ClearAnim {
+                    pre_cells: pre,
+                    cleared_mask: mask,
+                    fall,
+                });
+            }
+        }
     }
-    let glint = if slot <= BLOCKS_LANDING {
-        (1.0 - fall).powi(2)
-    } else {
-        0.0
-    };
-    let falling = (slot < BLOCKS_LANDING).then(|| {
-        let col = drop_column(slot, &heights);
-        // The row, counted from the top, where it comes to rest. It slides in from above the
-        // picture and is exactly there as the half second ends.
-        let rest = f64::from((BLOCK_CELLS as u32 - 1).saturating_sub(heights[col]));
-        (col, (rest + 1.0) * fall - 1.0)
+    if slot < BLOCKS_LANDING {
+        let kind = (hash(i64::from(slot), 1, 3) * PIECES.len() as f64) as usize;
+        if let Some((piece, col, bottom)) = stack.best_drop(kind, slot) {
+            let ph = piece.iter().map(|p| p.1 + 1).max().unwrap_or(1);
+            let rest_top = (rows.saturating_sub(bottom + ph)) as f64;
+            let start_top = -(ph as f64);
+            let cur_top = start_top + (rest_top - start_top) * fall;
+            let boost = 0.16 * (1.0 - smoothstep(0.85, 1.0, fall));
+            stack.falling = Some((piece, col, cur_top, (kind % 7) as u8 + 1, boost));
+        }
+    }
+    stack.gain = 1.0 - smoothstep(17.5, 19.75, cycle);
+    stack
+}
+
+fn render_bricks(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
+    let (cols, rows) = grid_size(4.0, 8.0, c);
+    let (fc, fr) = (cols as f64, rows as f64);
+    let wide = c.w as usize;
+    let mut height = c.layer();
+    for y in 0..c.h {
+        let (_, v) = c.uv(0, y);
+        let gv = v * fr;
+        let row = gv.floor();
+        let fv = gv - row;
+        let ri = row as i64;
+        let offset = if ri % 2 == 0 { 0.0 } else { 0.5 / fc };
+        let tall = cover((fv - 0.1).min(1.0 - fv) / fr, c.dv);
+        let vy = smoothstep(0.10, 0.24, fv) * smoothstep(1.0, 0.86, fv);
+        let row_idx = y as usize * wide;
+        for x in 0..c.w {
+            let (u, _) = c.uv(x, y);
+            let gu = (u + offset) * fc;
+            let col = gu.floor();
+            let fu = gu - col;
+            let edge = cover((fu - 0.05).min(1.0 - fu) / fc, c.du) * tall;
+            if edge <= 0.0 {
+                height[row_idx + x as usize] = 0.0;
+                continue;
+            }
+            let vx = smoothstep(0.05, 0.16, fu) * smoothstep(1.0, 0.89, fu);
+            let grain = (gu * 19.0).sin() * (gv * 27.0).cos() * 0.002;
+            let tilt = (hash(col as i64, ri, 17) - 0.5) * 0.006;
+            height[row_idx + x as usize] = (0.032 + tilt + grain) * vx * vy;
+        }
+    }
+    let shaded = Arc::new(super::helpers::relief(&c, &height));
+    super::scratch::give_layer(Arc::new(height));
+    let lit = Arc::clone(&shaded);
+    let frame = c.shade(color, move |x, y| {
+        let (u, v) = c.uv(x, y);
+        let gv = v * fr;
+        let row = gv.floor();
+        let fv = gv - row;
+        let ri = row as i64;
+        let offset = if ri % 2 == 0 { 0.0 } else { 0.5 / fc };
+        let gu = (u + offset) * fc;
+        let col = gu.floor();
+        let fu = gu - col;
+        let brick = cover((fu - 0.05).min(1.0 - fu) / fc, c.du)
+            * cover((fv - 0.1).min(1.0 - fv) / fr, c.dv);
+        if brick <= 0.0 {
+            return 0.0;
+        }
+        let breathe = (t * 1.3 - (col + row * 0.5) * 0.6).sin().mul_add(0.35, 0.6);
+        (breathe * lit[y as usize * wide + x as usize] * brick).clamp(0.0, 1.0)
     });
-    Stack {
-        heights,
-        landed: landed.map(|(col, row)| (col, row, glint)),
-        falling,
-        gain: 1.0 - smoothstep(35.0, 39.5, cycle),
-    }
+    super::scratch::give_layer(shaded);
+    frame
+}
+
+fn render_windows(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
+    let (cols, rows) = grid_size(6.0, 5.0, c);
+    let (fc, fr) = (cols as f64, rows as f64);
+    let lit: Vec<f64> = (0..cols * rows)
+        .map(|idx| {
+            let col = (idx % cols) as i64;
+            let row = (idx / cols) as i64;
+            let clock = t * 0.25 + hash(col, row, 7) * 10.0;
+            let lvl = value_noise(col as f64 * 3.1, row as f64 * 2.7, clock);
+            ((lvl - 0.45) / 0.2).clamp(0.0, 1.0)
+        })
+        .collect();
+    c.shade(color, move |x, y| {
+        let (u, v) = c.uv(x, y);
+        let (gu, gv) = (u * fc, v * fr);
+        let (col, row) = ((gu as usize).min(cols - 1), (gv as usize).min(rows - 1));
+        let (fu, fv) = (gu - col as f64, gv - row as f64);
+        let pane = cover((fu - 0.15).min(0.85 - fu) / fc, c.du)
+            * cover((fv - 0.15).min(0.85 - fv) / fr, c.dv);
+        if pane <= 0.0 {
+            return 0.0;
+        }
+        let room_lit = lit[row * cols + col];
+        if room_lit <= 0.0 {
+            return 0.0;
+        }
+        let (ci, ri) = (col as i64, row as i64);
+        let pu = ((fu - 0.15) / 0.70).clamp(0.0, 1.0);
+        let pv = ((fv - 0.15) / 0.70).clamp(0.0, 1.0);
+        let glass = 0.85 + 0.15 * (fv * PI).sin();
+        let mut curtain = 1.0;
+        if hash(ci, ri, 13) < 0.70 {
+            let drape_w = 0.18 + 0.09 * hash(ci, ri, 23) + 0.06 * (pv * PI).sin();
+            let left = smoothstep(drape_w + 0.04, drape_w - 0.03, pu);
+            let right = if hash(ci, ri, 29) < 0.75 {
+                smoothstep(1.0 - drape_w - 0.04, 1.0 - drape_w + 0.03, pu)
+            } else {
+                0.0
+            };
+            curtain = 1.0 - left.max(right) * (0.56 + 0.14 * (pu * 24.0).sin());
+        }
+        let mut person = 1.0;
+        if hash(ci, ri, 19) < 0.45 {
+            let phase = hash(ci, ri, 31) * TAU;
+            let px0 = 0.38 + 0.24 * hash(ci, ri, 37) + 0.025 * (t * 0.45 + phase).sin();
+            let head = ((pu - px0) / 0.105).hypot((pv - 0.54) / 0.125);
+            let torso = ((pu - px0) / 0.24).hypot((pv - 0.88) / 0.22);
+            let body =
+                (1.0 - smoothstep(0.88, 1.08, head)).max(1.0 - smoothstep(0.88, 1.08, torso));
+            person = 1.0 - 0.84 * body;
+        }
+        room_lit * glass * curtain * person * pane
+    })
+}
+
+fn render_blocks(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
+    let (raw_c, raw_r) = grid_size(10.0, 10.0, c);
+    let cols = raw_c.min(MAX_BOARD);
+    let rows = raw_r.min(MAX_BOARD);
+    let stack = stack_at_size(t, cols, rows);
+    let (fc, fr) = (cols as f64, rows as f64);
+    let clear_state = stack
+        .clear_anim
+        .as_ref()
+        .filter(|a| a.fall < 0.60)
+        .map(|a| {
+            let drop_t = smoothstep(0.20, 0.58, a.fall);
+            let fade = 1.0 - smoothstep(0.05, 0.35, a.fall);
+            let glint = if a.fall < 0.35 {
+                (PI * (a.fall / 0.35)).sin() * 0.25
+            } else {
+                0.0
+            };
+            let mut shifts = [None; MAX_BOARD];
+            let mut cleared_below = 0.0;
+            for (r, slot) in shifts.iter_mut().enumerate().take(rows) {
+                if (a.cleared_mask >> r) & 1 != 0 {
+                    cleared_below += 1.0;
+                } else {
+                    *slot = Some(cleared_below * drop_t);
+                }
+            }
+            (a.pre_cells, shifts, fade, glint)
+        });
+    c.shade(color, move |x, y| {
+        if stack.gain <= 0.0 {
+            return 0.0;
+        }
+        let (u, v) = c.uv(x, y);
+        let (gu, gv) = (u * fc, v * fr);
+        let col = (gu as usize).min(cols - 1);
+        let down = (gv as usize).min(rows - 1);
+        let (fu, fv) = (gu - col as f64, gv - down as f64);
+        let wide = cover((fu - 0.08).min(1.0 - fu) / fc, c.du);
+        if wide <= 0.0 {
+            return 0.0;
+        }
+        let row = rows - 1 - down;
+        let mut lum = 0.0_f64;
+        if let Some((pre_cells, shifts, fade, glint)) = clear_state {
+            for (orig_r, (row_cells, shift)) in pre_cells.iter().zip(shifts).enumerate().take(rows)
+            {
+                let cell = row_cells[col];
+                if cell == 0 {
+                    continue;
+                }
+                let shade = 0.56 + 0.06 * f64::from(cell - 1);
+                if let Some(shift) = shift {
+                    let cell_top = (rows - 1) as f64 - (orig_r as f64 - shift);
+                    let into = gv - cell_top;
+                    if (-0.1..=1.1).contains(&into) {
+                        let tall = cover((into - 0.08).min(1.0 - into) / fr, c.dv);
+                        lum = lum.max(shade * stack.gain * tall);
+                    }
+                } else if fade > 0.0 {
+                    let into = gv - (rows - 1 - orig_r) as f64;
+                    if (-0.1..=1.1).contains(&into) {
+                        let tall = cover((into - 0.08).min(1.0 - into) / fr, c.dv);
+                        lum = lum.max((shade * fade + glint) * stack.gain * tall);
+                    }
+                }
+            }
+        } else {
+            let cell = stack.cells[row][col];
+            if cell != 0 {
+                let shade = 0.56 + 0.06 * f64::from(cell - 1);
+                let tall = cover((fv - 0.08).min(1.0 - fv) / fr, c.dv);
+                lum = shade * stack.gain * tall;
+            }
+        }
+        if let Some((piece, pcol, top, shade_id, boost)) = stack.falling {
+            let ph = piece.iter().map(|p| p.1 + 1).max().unwrap_or(1);
+            for &(dx, dy) in &piece {
+                if pcol + dx == col {
+                    let cell_top = top + (ph - 1 - dy) as f64;
+                    let into = gv - cell_top;
+                    if (-0.1..=1.1).contains(&into) {
+                        let b = 0.56 + 0.06 * f64::from(shade_id - 1) + boost;
+                        lum = lum.max(b * cover((into - 0.08).min(1.0 - into) / fr, c.dv));
+                    }
+                }
+            }
+        }
+        lum * wide
+    })
 }
 
 /// How bright a scanning bar at `pos` makes the point `coord` along its sweep: the bar, and the
@@ -125,6 +505,175 @@ fn cube_edges(t: f64) -> [((f64, f64), (f64, f64)); 12] {
         (0.62 * x1 / d, 0.62 * y2 / d)
     };
     EDGES.map(|(i, j)| (project(CORNERS[i]), project(CORNERS[j])))
+}
+
+/// Extracts `(Option<hue_shift>, brightness)` from a tint color so multi-hue looks stay colourful
+/// even when given a single-hue default tint (while still dimming faithfully for audio/blackout).
+fn color_anchor(color: [f32; 4]) -> (Option<f64>, [f32; 4]) {
+    let r = f64::from(color[0].clamp(0.0, 1.0));
+    let g = f64::from(color[1].clamp(0.0, 1.0));
+    let b = f64::from(color[2].clamp(0.0, 1.0));
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let hue = if delta < 1e-4 {
+        None
+    } else if (max - r).abs() < 1e-6 {
+        Some(((g - b) / delta).rem_euclid(6.0) / 6.0)
+    } else if (max - g).abs() < 1e-6 {
+        Some(((b - r) / delta + 2.0) / 6.0)
+    } else {
+        Some(((r - g) / delta + 4.0) / 6.0)
+    };
+    let gate = |ch: f64| (max * smoothstep(0.0, 0.05, ch)) as f32;
+    (hue, [gate(r), gate(g), gate(b), color[3]])
+}
+
+/// Exact signed distance to a true upright heart: bottom point at `(0, 0)`, sharp top cleft at
+/// `(0, 1)`, and two semicircular upper lobes centred at `(+-0.25, 0.75)`.
+fn sd_heart(px: f64, py: f64) -> f64 {
+    let x = px.abs();
+    if py + x > 1.0 {
+        let dx = x - 0.25;
+        let dy = py - 0.75;
+        dx.hypot(dy) - 0.5 * FRAC_1_SQRT_2
+    } else {
+        let d1 = x * x + (py - 1.0).powi(2);
+        let m = 0.5 * (x + py).max(0.0);
+        let d2 = (x - m).powi(2) + (py - m).powi(2);
+        d1.min(d2).sqrt() * (x - py).signum()
+    }
+}
+
+/// Brightness of a crisp glowing heart outline from signed distance `d` and pixel width `edge_px`.
+fn heart_outline(d: f64, edge_px: f64) -> f64 {
+    let rim = 1.0 - smoothstep(0.0, 0.075 + 2.0 * edge_px, d.abs());
+    let fill = if d < 0.0 {
+        0.20 + 0.26 * smoothstep(-0.36, 0.0, d)
+    } else {
+        0.0
+    };
+    let halo = if d > 0.0 {
+        (1.0 - d / 0.20).clamp(0.0, 1.0).powi(3) * 0.24
+    } else {
+        0.0
+    };
+    rim.max(fill).max(halo)
+}
+
+/// Five vivid disco floor hues; magenta and gold keep full red (`1.0`) for peak/beat checks.
+const DISCO_PALETTE: [[f64; 3]; 5] = [
+    [1.0, 0.14, 0.58],
+    [0.10, 0.78, 1.0],
+    [1.0, 0.74, 0.08],
+    [0.16, 0.92, 0.42],
+    [0.42, 0.24, 1.0],
+];
+
+/// Six jewel-toned stained-glass hues for the kaleidoscope facets.
+const GLASS_HUES: [f64; 6] = [0.02, 0.11, 0.36, 0.52, 0.64, 0.84];
+
+fn render_disco(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
+    let (hue_shift, tint) = color_anchor(color);
+    let beats = t * DISCO_BEATS_PER_SECOND;
+    let beat = beats.floor() as i64;
+    let fade = 1.0 - beats.rem_euclid(1.0) * 0.5;
+    c.paint(tint, move |x, y| {
+        let (u, v) = c.uv(x, y);
+        let (gu, gv) = (u * 8.0, v * 8.0);
+        let (col, row) = (gu.floor(), gv.floor());
+        let (ci, ri) = (col as i64, row as i64);
+        // Roughly half the tiles stay dark on each beat (black gaps between lit panels).
+        if hash(ci, ri, beat) <= 0.50 {
+            return [0.0, 0.0, 0.0];
+        }
+        let (fu, fv) = (gu - col, gv - row);
+        let tile = cover((fu - 0.06).min(1.0 - fu) / 8.0, c.du)
+            * cover((fv - 0.06).min(1.0 - fv) / 8.0, c.dv);
+        if tile <= 0.0 {
+            return [0.0, 0.0, 0.0];
+        }
+        let wave_idx = (ci + ri + beat * 2).rem_euclid(5) as usize;
+        let base = hue_shift.map_or(DISCO_PALETTE[wave_idx], |shift| {
+            let h = (shift + wave_idx as f64 / 5.0).rem_euclid(1.0);
+            hsv_to_rgb(h, 0.92, 1.0)
+        });
+        let edge_dist = (fu - 0.5).abs().max((fv - 0.5).abs()) * 2.0;
+        let panel = 0.86 + 0.14 * (1.0 - smoothstep(0.65, 1.0, edge_dist));
+        let k = fade * tile * panel;
+        [base[0] * k, base[1] * k, base[2] * k]
+    })
+}
+
+fn render_kaleidoscope(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
+    let (hue_shift, tint) = color_anchor(color);
+    let shift = hue_shift.unwrap_or(0.0);
+    let wedge = TAU / 8.0;
+    let half_wedge = wedge * 0.5;
+    let radius = 0.48;
+    let rings = 5.0;
+    let seam_soft = (c.px * 10.5).max(0.015);
+    c.paint(tint, move |x, y| {
+        let (u, v) = c.uv(x, y);
+        let (dx, dy) = c.sq(u, v);
+        let r = dx.hypot(dy);
+        let outer = cover(radius - r, c.px);
+        if outer <= 0.0 {
+            return [0.0, 0.0, 0.0];
+        }
+        let mut angle = (dy.atan2(dx) - t * 0.22).rem_euclid(wedge);
+        if angle > half_wedge {
+            angle = wedge - angle;
+        }
+        let rf = r / radius * rings;
+        let ring = rf.floor();
+        let ri = ring as i64;
+        let fr = rf - ring;
+        let twist = if ri % 2 == 0 { t * 0.25 } else { -t * 0.20 };
+        let af = angle / half_wedge * (ring + 1.0) + twist;
+        let ai = af.floor() as i64;
+        let fa = af - af.floor();
+        let upper = i64::from(fa + fr > 1.0);
+        let diag = (fa + fr - 1.0).abs() * FRAC_1_SQRT_2;
+        let lead_d = fr.min(1.0 - fr).min(fa).min(1.0 - fa).min(diag);
+        let glass = cover(lead_d - 0.075, seam_soft);
+        if glass <= 0.0 {
+            return [0.0, 0.0, 0.0];
+        }
+        let idx = (ri * 3 + ai * 2 + upper * 5).rem_euclid(6) as usize;
+        let hue = (GLASS_HUES[idx] + shift + t * 0.025).rem_euclid(1.0);
+        let bevel = 0.65 + 0.30 * (0.5 + 0.5 * ((fr - fa) * 2.8).sin());
+        hsv_to_rgb(hue, 0.90, bevel * glass * outer)
+    })
+}
+
+fn render_hearts(t: f64, c: Canvas, color: [f32; 4]) -> Frame {
+    // Seven large heart outlines rising gently, swaying slightly, beating together:
+    // readable from 3 m while leaving most of the wall true black.
+    let beat = (t * 1.1 * TAU).sin().max(0.0).powi(6) * 0.09;
+    let hearts: [(f64, f64, f64); 7] = std::array::from_fn(|i| {
+        let k = i as i64;
+        let size = 0.145 + hash(k, 41, 1) * 0.09;
+        let rise = 0.05 + hash(k, 43, 2) * 0.04;
+        let phase = hash(k, 47, 3);
+        let y = 1.22 - (t * rise + phase * 1.48).rem_euclid(1.48);
+        let x = 0.14 + 0.72 * ((i as f64 + 0.5) / 7.0) + 0.025 * (t * 0.65 + phase * TAU).sin();
+        (x, y, size * (1.0 + beat))
+    });
+    c.shade(color, move |x, y| {
+        let (u, v) = c.uv(x, y);
+        let mut best: f64 = 0.0;
+        for (cx, cy, size) in hearts {
+            let hx = (u - cx) * c.ax / size;
+            let hy = (cy - v) * c.ay / size + 0.52;
+            if hx.abs() > 0.90 || !(-0.28..=1.38).contains(&hy) {
+                continue;
+            }
+            let d = sd_heart(hx, hy);
+            best = best.max(heart_outline(d, c.px / size));
+        }
+        best
+    })
 }
 
 /// Renders one of the look generators, or `None` for a kind this module does not draw.
@@ -192,77 +741,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 sweep(u, across).max(sweep(v, down))
             })
         }
-        GeneratorKind::Bricks => c.shade(color, move |x, y| {
-            let (u, v) = c.uv(x, y);
-            let gv = v * 8.0;
-            let row = gv.floor();
-            let offset = if row as i64 % 2 == 0 { 0.0 } else { 0.125 };
-            let gu = (u + offset) * 4.0;
-            let col = gu.floor();
-            let (fu, fv) = (gu - col, gv - row);
-            // Mortar down the left of every brick and along its top: black, and a pixel soft.
-            let brick = cover((fu - 0.05).min(1.0 - fu) / 4.0, c.du)
-                * cover((fv - 0.1).min(1.0 - fv) / 8.0, c.dv);
-            let breathe = (t * 1.3 - (col + row * 0.5) * 0.6).sin().mul_add(0.35, 0.6);
-            breathe * brick
-        }),
-        GeneratorKind::Windows => {
-            let lit: [f64; 30] = std::array::from_fn(|idx| {
-                let col = (idx % 6) as i64;
-                let row = (idx / 6) as i64;
-                let clock = t * 0.25 + hash(col, row, 7) * 10.0;
-                let lvl = value_noise(col as f64 * 3.1, row as f64 * 2.7, clock);
-                ((lvl - 0.45) / 0.2).clamp(0.0, 1.0)
-            });
-            c.shade(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let (gu, gv) = (u * 6.0, v * 5.0);
-                let (col, row) = ((gu as usize).min(5), (gv as usize).min(4));
-                let (fu, fv) = (gu - col as f64, gv - row as f64);
-                // The pane is the middle of its cell. The frame around it is black, and so is
-                // a window nobody has lit.
-                let pane = cover((fu - 0.15).min(0.85 - fu) / 6.0, c.du)
-                    * cover((fv - 0.15).min(0.85 - fv) / 5.0, c.dv);
-                let glass = 0.85 + 0.15 * (fv * PI).sin();
-                lit[row * 6 + col] * glass * pane
-            })
-        }
-        GeneratorKind::Blocks => {
-            let stack = stack_at(t);
-            let cells = BLOCK_CELLS as f64;
-            c.shade(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let (gu, gv) = (u * cells, v * cells);
-                let col = (gu as usize).min(BLOCK_CELLS - 1);
-                let down = (gv as usize).min(BLOCK_CELLS - 1);
-                let (fu, fv) = (gu - col as f64, gv - down as f64);
-                // Every block keeps a gap on its left and above it, so each reads as a block.
-                let wide = cover((fu - 0.08).min(1.0 - fu) / cells, c.du);
-                if wide <= 0.0 {
-                    return 0.0;
-                }
-                let row = BLOCK_CELLS - 1 - down;
-                let mut lum = 0.0;
-                if row < stack.heights[col] as usize {
-                    let shade = 0.55 + 0.45 * hash(col as i64, row as i64, 5);
-                    let glint = match stack.landed {
-                        Some((at_col, at_row, left)) if (at_col, at_row) == (col, row) => {
-                            (1.0 - shade) * left
-                        }
-                        _ => 0.0,
-                    };
-                    let tall = cover((fv - 0.08).min(1.0 - fv) / cells, c.dv);
-                    lum = (shade + glint) * stack.gain * tall;
-                }
-                if let Some((at_col, top)) = stack.falling {
-                    if at_col == col {
-                        let into = gv - top;
-                        lum = lum.max(cover((into - 0.08).min(1.0 - into) / cells, c.dv));
-                    }
-                }
-                lum * wide
-            })
-        }
+        GeneratorKind::Bricks => render_bricks(t, c, color),
+        GeneratorKind::Windows => render_windows(t, c, color),
+        GeneratorKind::Blocks => render_blocks(t, c, color),
         GeneratorKind::Wireframe => {
             // A unit cube rotated and projected; drawn as distance to its twelve edges. It
             // keeps its shape whatever the picture's.
@@ -278,247 +759,17 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 (1.0 - best / reach).clamp(0.0, 1.0)
             })
         }
-        GeneratorKind::Disco => {
-            let beats = t * DISCO_BEATS_PER_SECOND;
-            let beat = beats.floor() as i64;
-            let fade = 1.0 - beats.rem_euclid(1.0) * 0.5;
-            c.shade(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let (gu, gv) = (u * 8.0, v * 8.0);
-                let (col, row) = (gu.floor(), gv.floor());
-                // A tile that is off is black, like the gaps between them.
-                if hash(col as i64, row as i64, beat) <= 0.55 {
-                    return 0.0;
-                }
-                let (fu, fv) = (gu - col, gv - row);
-                fade * cover((fu - 0.06).min(1.0 - fu) / 8.0, c.du)
-                    * cover((fv - 0.06).min(1.0 - fv) / 8.0, c.dv)
-            })
-        }
-        GeneratorKind::Kaleidoscope => c.shade(color, move |x, y| {
-            let (u, v) = c.uv(x, y);
-            let (dx, dy) = c.sq(u, v);
-            let r = dx.hypot(dy);
-            let wedge = TAU / 6.0;
-            let mut angle = dy.atan2(dx).rem_euclid(wedge);
-            if angle > wedge / 2.0 {
-                angle = wedge - angle;
-            }
-            let (px, py) = (r * angle.cos(), r * angle.sin());
-            let p = (px * 14.0 + t).sin()
-                + (py * 11.0 - t * 1.4).sin()
-                + ((px + py) * 9.0 + t * 0.6).sin();
-            p.mul_add(1.0 / 6.0, 0.5).clamp(0.0, 1.0) * (1.0 - r).clamp(0.0, 1.0)
-        }),
-        GeneratorKind::Hearts => {
-            // Fourteen hearts rising at their own pace, swaying a little, all beating together.
-            // Each comes in from under the picture and leaves above it; between them the wall
-            // is black.
-            let beat = (t * 1.1 * TAU).sin().max(0.0).powi(6) * 0.12;
-            let hearts: [(f64, f64, f64); 14] = std::array::from_fn(|i| {
-                let k = i as i64;
-                let size = 0.045 + hash(k, 41, 1) * 0.05;
-                let rise = 0.06 + hash(k, 43, 2) * 0.08;
-                let phase = hash(k, 47, 3);
-                let y = 1.15 - (t * rise + phase * 1.35).rem_euclid(1.35);
-                let x = 0.08 + 0.84 * hash(k, 53, 4) + 0.04 * (t * 0.7 + phase * TAU).sin();
-                (x, y, size * (1.0 + beat))
-            });
-            c.shade(color, move |x, y| {
-                let (u, v) = c.uv(x, y);
-                let mut best: f64 = 0.0;
-                for (cx, cy, size) in hearts {
-                    // The heart curve (x^2 + y^2 - 1)^3 - x^2 y^3 <= 0, y pointing up.
-                    let hx = (u - cx) * c.ax / size;
-                    let hy = -(v - cy) * c.ay / size + 0.25;
-                    if hx.abs() > 1.6 || hy.abs() > 1.8 {
-                        continue;
-                    }
-                    let f = (hx * hx + hy * hy - 1.0).powi(3) - hx * hx * hy.powi(3);
-                    // Brightest in its middle, and the glow around it falls away from the
-                    // heart's own edge with no step between the two.
-                    let glow = if f <= 0.0 {
-                        0.75 + (-f / 0.4).min(1.0) * 0.25
-                    } else {
-                        (1.0 - f / 0.5).clamp(0.0, 1.0).powi(2) * 0.75
-                    };
-                    best = best.max(glow);
-                }
-                best
-            })
-        }
+        GeneratorKind::Disco => render_disco(t, c, color),
+        GeneratorKind::Kaleidoscope => render_kaleidoscope(t, c, color),
+        GeneratorKind::Hearts => render_hearts(t, c, color),
         _ => return None,
     };
     Some(frame)
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_look_generators_render_and_the_first_batch_kinds_do_not() {
-        for kind in GeneratorKind::ALL {
-            let drawn = render(kind, 1.0, Canvas::new(24, 24), [1.0; 4]);
-            // The looks that follow the music are drawn by modules of their own.
-            let (c, quiet) = (Canvas::new(24, 24), crate::AudioPulse::QUIET);
-            let elsewhere = super::super::architectural::render(kind, 1.0, c, [1.0; 4], quiet)
-                .or_else(|| super::super::hearth::render(kind, 1.0, c, [1.0; 4], quiet))
-                .or_else(|| super::super::seasonal::render(kind, 1.0, c, [1.0; 4], quiet))
-                .or_else(|| super::super::library::render(kind, 1.0, c, [1.0; 4], quiet))
-                .is_some();
-            assert_eq!(
-                drawn.is_some(),
-                kind.category() != lumap_core::project::GeneratorCategory::Classic && !elsewhere,
-                "{kind:?}"
-            );
-            if let Some(f) = drawn {
-                assert_eq!((f.width, f.height), (24, 24));
-                assert!(
-                    f.rgba.chunks_exact(4).any(|p| p[0] > 40),
-                    "{kind:?} draws something"
-                );
-            }
-        }
-        // The edge chase lights the border and leaves the middle dark.
-        let f = render(GeneratorKind::EdgeChase, 0.3, Canvas::new(64, 64), [1.0; 4]).unwrap();
-        assert_eq!(f.pixel(32, 32), [0, 0, 0, 255]);
-        assert!((0..64).any(|x| f.pixel(x, 1)[0] > 200));
-    }
-
-    #[test]
-    fn the_chase_runs_right_round_the_frame() {
-        // A lap takes 4 / 1.2 s, a side each. Just as the head passes the middle of each side
-        // in turn, that middle is bright, the middle of the side before is in the fading tail
-        // and the middle of the side ahead is still the dim track.
-        let middles = [(32, 1), (62, 32), (32, 62), (1, 32)];
-        for (side, &(x, y)) in middles.iter().enumerate() {
-            let t = (side as f64 + 0.52) / 1.2;
-            let f = render(GeneratorKind::EdgeChase, t, Canvas::new(64, 64), [1.0; 4]).unwrap();
-            assert!(f.pixel(x, y)[0] > 230, "side {side}: {:?}", f.pixel(x, y));
-            let (bx, by) = middles[(side + 3) % 4];
-            let before = f.pixel(bx, by)[0];
-            assert!((22..120).contains(&before), "side {side}: {before} behind");
-            let (ax, ay) = middles[(side + 1) % 4];
-            let ahead = f.pixel(ax, ay)[0];
-            assert!((15..=21).contains(&ahead), "side {side}: {ahead} ahead");
-        }
-    }
-
-    #[test]
-    fn a_block_never_lands_above_the_picture() {
-        // However the blocks fall, none is sent to a column that is full.
-        let mut heights = [0u32; BLOCK_CELLS];
-        for nth in 0..(BLOCK_CELLS * BLOCK_CELLS) as u32 {
-            let col = drop_column(nth, &heights);
-            assert!((heights[col] as usize) < BLOCK_CELLS, "block {nth}");
-            heights[col] += 1;
-        }
-        assert_eq!(
-            heights, [BLOCK_CELLS as u32; BLOCK_CELLS],
-            "every cell filled"
-        );
-        // With nowhere left it still names a column.
-        assert!(drop_column(0, &heights) < BLOCK_CELLS);
-        // A full column passes its block to the next one with room, round the end.
-        let mut only_first = [BLOCK_CELLS as u32; BLOCK_CELLS];
-        only_first[0] = 3;
-        for nth in 0..50 {
-            assert_eq!(drop_column(nth, &only_first), 0);
-        }
-        // Through a whole run of the look the falling block is never above the row it comes
-        // in from, and never below the floor.
-        for i in 0..4000 {
-            let stack = stack_at(f64::from(i) * 0.005);
-            assert!(stack.heights.iter().all(|h| *h as usize <= BLOCK_CELLS));
-            assert!((0.0..=1.0).contains(&stack.gain));
-            if let Some((col, top)) = stack.falling {
-                assert!(col < BLOCK_CELLS);
-                assert!((-1.0..=9.0).contains(&top), "{top} at {i}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_stack_grows_a_block_at_a_time_then_fades_and_starts_again() {
-        // Six blocks are down as the look starts.
-        let start = stack_at(0.0);
-        assert_eq!(start.heights.iter().sum::<u32>(), 6);
-        assert_eq!(start.gain, 1.0);
-        assert_eq!(
-            start.landed.map(|l| l.2),
-            Some(1.0),
-            "the last one still glints"
-        );
-        assert_eq!(
-            start.falling.map(|f| f.1),
-            Some(-1.0),
-            "the next is above the picture"
-        );
-        // Half a second on there is one more, and it is where the falling one was heading.
-        let (falling_col, _) = stack_at(0.49).falling.unwrap();
-        let next = stack_at(0.5);
-        assert_eq!(next.heights.iter().sum::<u32>(), 7);
-        assert_eq!(next.landed.map(|l| l.0), Some(falling_col));
-        let top = stack_at(0.499_999).falling.unwrap().1;
-        let rest = f64::from(9 - (next.heights[falling_col] - 1));
-        assert!((top - rest).abs() < 1e-3, "{top} lands on row {rest}");
-        // Thirty-four land (14 s on from the six), the last glint dies, and the stack fades.
-        let full = stack_at(14.0);
-        assert_eq!(full.heights.iter().sum::<u32>(), BLOCKS_LANDING);
-        assert_eq!(full.falling, None);
-        assert_eq!(full.gain, 1.0);
-        assert_eq!(stack_at(14.6).landed.map(|l| l.2), Some(0.0));
-        let fading = stack_at(15.5);
-        assert!(fading.gain > 0.0 && fading.gain < 1.0, "{}", fading.gain);
-        assert_eq!(stack_at(16.9).gain, 0.0, "gone before it starts again");
-        // And at 17 s it starts again with nothing down and a block coming in from above.
-        let again = stack_at(17.0);
-        assert_eq!(again.heights, [0; BLOCK_CELLS]);
-        assert_eq!(again.landed, None);
-        assert_eq!(again.falling.map(|f| f.1), Some(-1.0));
-        assert_eq!(stack_at(37.0), again, "every 20 s");
-    }
-
-    #[test]
-    fn a_scan_leaves_and_comes_back_outside_the_picture() {
-        // The bar and its trail reach 0.06 ahead and 0.35 behind.
-        assert_eq!(sweep(0.5, 0.5), 1.0);
-        assert_eq!(sweep(0.57, 0.5), 0.0, "nothing ahead of the bar");
-        assert!(sweep(0.3, 0.5) > 0.0 && sweep(0.3, 0.5) < 0.25, "the trail");
-        assert_eq!(sweep(0.1, 0.5), 0.0, "which ends");
-        // Where each bar jumps back to the start it is outside the picture on both sides of
-        // the jump: nothing of it or its trail is between 0 and 1.
-        for coord in [0.0, 0.25, 0.5, 0.75, 1.0] {
-            assert_eq!(sweep(coord, 1.5), 0.0);
-            assert_eq!(sweep(coord, -0.5), 0.0);
-        }
-        // The picture just before each jump and the loop point, and just after it, are the
-        // same picture.
-        let c = Canvas::new(48, 48);
-        for wrap in [1.0, 3.0, 4.0] {
-            let before = render(GeneratorKind::Scan, wrap - 1e-7, c, [1.0; 4]).unwrap();
-            let after = render(GeneratorKind::Scan, wrap + 1e-7, c, [1.0; 4]).unwrap();
-            let apart = before
-                .rgba
-                .iter()
-                .zip(&after.rgba)
-                .map(|(a, b)| a.abs_diff(*b))
-                .max();
-            assert!(apart <= Some(1), "{apart:?} apart at {wrap} s");
-        }
-    }
-
-    #[test]
-    fn a_wire_cube_stays_inside_the_picture() {
-        for i in 0..600 {
-            for (a, b) in cube_edges(f64::from(i) * 0.31) {
-                assert!(a.0.hypot(a.1) < 0.4 && b.0.hypot(b.1) < 0.4, "{a:?} {b:?}");
-            }
-        }
-    }
-}
+#[path = "looks_tests.rs"]
+mod tests;
 
 /// Renders every look generator to `docs/images/looks/<kind>.png` at three moments side by
 /// side, for the README, the website and tuning by eye. Ignored by default because it writes

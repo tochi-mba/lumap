@@ -6,6 +6,8 @@
 //! A camera player has no button, so a pointer held on a surface for [`HOLD`] seconds presses
 //! it, once, until it has been moved off.
 
+use super::games::pointing;
+use super::geom;
 use super::players::{colour, seated};
 use super::render::Canvas;
 use super::table::{table_game, Table, GOLD, WHITE};
@@ -285,7 +287,7 @@ impl EchoTheRoom {
             canvas.ring(at, r, 1.5 * unit, WHITE, 0.9);
         }
         self.draw_pips(canvas);
-        let over = format!("{} REPEATED - PRESS R", self.repeated);
+        let over = format!("{} REPEATED - PRESS SPACE", self.repeated);
         let (top, middle) = match self.phase {
             Phase::Ready => ("ECHO THE ROOM".to_string(), Some("SPACE TO START")),
             Phase::Breath(_) | Phase::Showing { .. } => ("WATCH".to_string(), None),
@@ -331,7 +333,31 @@ impl EchoTheRoom {
     }
 }
 
-table_game!(EchoTheRoom, GameKind::EchoTheRoom);
+impl EchoTheRoom {
+    /// The surface that is next, pressed once the hand is on it.
+    fn next_move(&self) -> ArcadeInput {
+        let hand = self.table.hands[0];
+        let Phase::Turn { next } = self.phase else {
+            let mut input = pointing(hand);
+            input.launch = matches!(self.phase, Phase::Ready | Phase::Over { .. });
+            return input;
+        };
+        let wanted = self.order[next];
+        let centre = self.table.zones[wanted].centre();
+        let mut input = pointing(centre);
+        let there = geom::apart(hand, centre, self.table.aspect) < 0.03;
+        input.launch = there && self.table.under(hand) == Some(wanted);
+        input
+    }
+}
+
+table_game!(
+    EchoTheRoom,
+    GameKind::EchoTheRoom;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
+);
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

@@ -99,6 +99,7 @@ pub fn put_choices(soundscapes: &[(&str, &str)]) -> Vec<PutChoice> {
 
 /// What a resolved choice puts on the wall.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)] // Owns the source handed off to the editor.
 pub enum PutContent {
     /// Something made for the piece, and how many times as wide as tall it is drawn.
     Kind(SourceKind, f64),

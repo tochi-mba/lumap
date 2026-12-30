@@ -26,6 +26,10 @@ const AFTER_A_MISS: Duration = Duration::from_millis(1200);
 const LOOK_FOR: Duration = Duration::from_secs(2);
 /// How long a light bar may take to be reached (a link that has only just opened).
 const LINK_WAIT: Duration = Duration::from_millis(2500);
+/// Extra margin waited on top of a measured camera delay so the delayed picture has arrived.
+const LAG_PAD: Duration = Duration::from_millis(500);
+/// Upper cap on measured camera delay honoured during beacon locating (covers 3-4 s phone cameras).
+const MAX_LAG: Duration = Duration::from_secs(6);
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// UI-friendly snapshot of a running or failed controller beacon localisation.
@@ -57,6 +61,8 @@ enum Phase {
         dark: Rgba,
         /// The camera's frame counter at that picture.
         dark_seen: u64,
+        /// Last frame counter already inspected, so stale frames are never re-compared.
+        last_seen: u64,
     },
 }
 
@@ -86,6 +92,8 @@ pub struct BeaconScan {
     missed: Vec<(String, String)>,
     /// What the last one found was told.
     last_found: String,
+    /// Active camera device name used to prefer scans taken by the same camera.
+    device: Option<String>,
 }
 
 impl BeaconScan {
@@ -106,6 +114,7 @@ impl BeaconScan {
             found: 0,
             missed: Vec::new(),
             last_found: String::new(),
+            device: None,
         }
     }
 
@@ -152,6 +161,11 @@ impl BeaconScan {
             )));
         }
         let who = self.who(editor);
+        let lag_wait = if lag.is_zero() {
+            Duration::ZERO
+        } else {
+            lag + LAG_PAD
+        };
         match &mut self.phase {
             Phase::Dark {
                 started,
@@ -176,17 +190,18 @@ impl BeaconScan {
                     )));
                 }
                 let base = *seen_at_start.get_or_insert(seen);
-                if waited >= *settle + lag && seen > base {
+                if waited >= *settle + lag_wait && seen > base {
                     if let Some(dark) = latest() {
                         self.phase = Phase::Lit {
                             started: now,
                             dark,
                             dark_seen: seen,
+                            last_seen: seen,
                         };
                         return Step::Going;
                     }
                 }
-                if waited > TIMEOUT + lag {
+                if waited > TIMEOUT + lag_wait {
                     return Step::Over(
                         "No picture came from the camera. Check that it is connected.".into(),
                     );
@@ -196,18 +211,32 @@ impl BeaconScan {
                 started,
                 dark,
                 dark_seen,
+                last_seen,
             } => {
                 say(
                     editor,
                     format!("{who}: its light is on, the camera is looking..."),
                 );
                 let waited = now.saturating_duration_since(*started);
-                if waited >= LIT_SETTLE && seen > *dark_seen {
+                if waited >= LIT_SETTLE + lag_wait && seen > *last_seen {
+                    *last_seen = seen;
                     if let Some(hit) = latest().and_then(|lit| locate_beacon(dark, &lit)) {
-                        return Step::Next(Ok(place(editor, &self.id, hit)));
+                        return Step::Next(Ok(place(
+                            editor,
+                            &self.id,
+                            self.device.as_deref(),
+                            hit,
+                        )));
                     }
                 }
-                if waited > LOOK_FOR + lag {
+                if waited > LOOK_FOR + lag_wait {
+                    if *last_seen == *dark_seen {
+                        return Step::Next(Err(
+                            "The camera was too slow to send a new picture. Hold the controller \
+                             still and try again."
+                                .into(),
+                        ));
+                    }
                     return Step::Next(Err(format!(
                         "The camera did not see {}'s light. Turn its light bar toward the camera \
                          and locate it again, or press Place it. If it stays blue, set \
@@ -291,9 +320,9 @@ fn say(editor: &mut Editor, step: String) {
 }
 
 /// Keeps where `hit` says the controller `id` is, taps it, and says where that is.
-fn place(editor: &mut Editor, id: &str, hit: BeaconHit) -> String {
+fn place(editor: &mut Editor, id: &str, camera: Option<&str>, hit: BeaconHit) -> String {
     let scans = editor.scans.ready();
-    let at = map_hit_to_location(&editor.project, &scans, hit);
+    let at = map_hit_to_location_for_camera(&editor.project, &scans, camera, hit);
     let said = describe_place(&name_of(editor, id), &at);
     editor.place_lamp(id, at);
     // A gentle high-frequency tick, so one resting on a table does not shift.
@@ -322,7 +351,8 @@ pub fn tick(
     let Some(scan) = slot else {
         return false;
     };
-    let lag = lag.unwrap_or_default().min(Duration::from_secs(3));
+    let lag = lag.unwrap_or_default().min(MAX_LAG);
+    scan.device = device.map(str::to_string);
     let step = match device {
         None => Step::Over("Choose a camera first: it finds the lamps by their light.".into()),
         Some(_) if editor.show_mode => {
@@ -485,7 +515,23 @@ pub fn map_hit_to_location(
     scans: &[std::sync::Arc<ScanData>],
     hit: BeaconHit,
 ) -> ControllerLocation {
-    for scan in scans {
+    map_hit_to_location_for_camera(project, scans, None, hit)
+}
+
+/// Maps a camera-space [`BeaconHit`] preferring scans captured by `camera` (or legacy scans with
+/// no recorded camera name) so multi-camera rigs never mix up scans.
+#[must_use]
+pub fn map_hit_to_location_for_camera(
+    project: &Project,
+    scans: &[std::sync::Arc<ScanData>],
+    camera: Option<&str>,
+    hit: BeaconHit,
+) -> ControllerLocation {
+    let matches_cam = |scan: &ScanData| match camera.filter(|c| !c.is_empty()) {
+        Some(dev) => scan.stats.camera.is_empty() || scan.stats.camera == dev,
+        None => true,
+    };
+    for scan in scans.iter().filter(|s| matches_cam(s)) {
         if let Some(proj_px) = lookup_corr(&scan.corr, hit.camera_pos) {
             let pw = f64::from(scan.corr.proj_w.max(1));
             let ph = f64::from(scan.corr.proj_h.max(1));

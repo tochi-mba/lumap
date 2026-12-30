@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 /// The window's size the first time, in points.
 pub const FIRST: [f32; 2] = [1280.0, 760.0];
 /// The smallest it can be made, in points.
-pub const SMALLEST: [f32; 2] = [800.0, 500.0];
+pub const SMALLEST: [f32; 2] = [640.0, 400.0];
 /// What the taskbar takes of a display's height, in points.
 const TASKBAR: f64 = 48.0;
 /// What the window's title bar adds to its height, in points.
@@ -33,7 +33,6 @@ pub struct Opening {
 
 /// How to open the window on `display`, given the size it was last given there or elsewhere.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // sizes and places on a screen
 pub fn opening(last: Option<WindowSize>, display: &MonitorInfo) -> Opening {
     let scale = if display.scale > 0.0 {
         display.scale
@@ -116,7 +115,6 @@ impl SizeWatch {
 
 /// The main window's size in points of its display, unless it is minimised or full screen. A
 /// maximised window keeps the size it goes back to from `last`.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a window's size
 fn size_now(ctx: &egui::Context, last: Option<WindowSize>) -> Option<WindowSize> {
     let zoom = ctx.zoom_factor();
     ctx.input(|i| {
@@ -194,7 +192,6 @@ mod tests {
     }
 
     /// The window's bottom edge and right edge on `d`, title bar included, in points.
-    #[allow(clippy::cast_precision_loss)]
     fn far_corner(o: &Opening, d: &MonitorInfo) -> [f64; 2] {
         [
             (f64::from(o.at[0] - d.x) + f64::from(o.size[0])) / d.scale,
@@ -266,7 +263,43 @@ mod tests {
             height: 0,
             maximised: false,
         };
-        assert_eq!(opening(Some(tiny), &d).size, [1000, 625]);
+        assert_eq!(opening(Some(tiny), &d).size, [800, 500]);
+    }
+
+    #[test]
+    fn small_laptop_1366x768_fits_smallest_at_150_and_maximises_at_150_and_200() {
+        assert_eq!(SMALLEST, [640.0, 400.0]);
+        let smallest = WindowSize {
+            width: 640,
+            height: 400,
+            maximised: false,
+        };
+
+        let d150 = display(1366, 768, 1.5);
+        let first_150 = opening(None, &d150);
+        assert!(first_150.maximised, "{first_150:?}");
+        assert!(first_150.size[0] <= d150.width && first_150.size[1] <= d150.height);
+
+        let min_150 = opening(Some(smallest), &d150);
+        assert!(!min_150.maximised, "{min_150:?}");
+        assert_eq!(min_150.size, [960, 600]);
+        let [right, bottom] = far_corner(&min_150, &d150);
+        assert!(right <= f64::from(d150.width) / d150.scale);
+        assert!(
+            bottom <= f64::from(d150.height) / d150.scale - TASKBAR,
+            "{bottom}"
+        );
+
+        let d200 = display(1366, 768, 2.0);
+        let first_200 = opening(None, &d200);
+        assert!(first_200.maximised, "{first_200:?}");
+        assert!(first_200.size[0] <= d200.width);
+
+        // At 200 % on 1366x768 only 304 pt of height remain after taskbar and title bar,
+        // so even the smallest window opens maximised.
+        let min_200 = opening(Some(smallest), &d200);
+        assert!(min_200.maximised, "{min_200:?}");
+        assert_eq!(min_200.size, [1280, 800]);
     }
 
     #[test]

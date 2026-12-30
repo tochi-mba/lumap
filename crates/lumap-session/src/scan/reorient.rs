@@ -483,7 +483,12 @@ impl Step {
             lit,
             features,
             unreached,
+            creases: Vec::new(),
+            plane_corners: Vec::new(),
+            metric_depth: scan.metric_depth.clone(),
+            metric_analysis: scan.metric_analysis.clone(),
             views: scan.views.clone(),
+            gives_back: scan.gives_back.clone(),
             camera_preview: scan
                 .camera_preview
                 .as_ref()

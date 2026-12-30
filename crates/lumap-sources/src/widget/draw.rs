@@ -1,6 +1,7 @@
 //! Drawing the timer, the countdown, the moon and sun and the photo frame.
 
 use super::ctx::{Ctx, GAP, LEAST, MAIN, SECOND, SMALL};
+use super::endings::{self, TimerMoment};
 use super::files;
 use super::kinds::{self, Countdown, FADE};
 use super::layout::{Area, Arrangement};
@@ -9,46 +10,61 @@ use super::stage::Scene;
 use crate::status::canvas::{circle, Ink};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-/// Focus and break: a ring that empties as the block runs down, the time left, and which
-/// block it is. A block that runs out ends in a bloom.
+/// Focus and break: a ring that empties as the block runs down, a gentle `"Done"` moment naming
+/// what comes next, and a plain timer that stops cleanly at zero without restarting by itself.
 pub(crate) fn timer(c: &mut Ctx<'_, '_>) {
     let (work, rest) = c.cfg.pomodoro_seconds();
-    let p = kinds::pomodoro(work, rest, c.time.timer);
     let at = c.parts();
     let (gx, gy) = at.graphic.at(0.5, 0.5);
     let r = at.graphic.w * 0.44;
     let wide = c.stroke(9.0);
     let faint = c.soft_ink(0.22);
     c.canvas.ring(gx, gy, r, wide * 0.6, faint);
-    let ink = if p.focus {
+    let (clock, state, share, focus_tone, moment_bloom) =
+        match endings::timer_moment(c.cfg, c.time.timer) {
+            TimerMoment::Done {
+                next_label,
+                progress,
+            } => {
+                let bloom =
+                    (endings::celebrate_enabled(c.cfg) && progress < 1.0).then_some(progress);
+                if endings::celebrate_enabled(c.cfg) && progress < 1.0 {
+                    c.moving_until(c.time.elapsed + 0.1);
+                }
+                let sub = next_label.unwrap_or_else(|| "Finished".to_string());
+                ("Done".to_string(), sub, 0.0_f32, true, bloom)
+            }
+            TimerMoment::Running(p) => {
+                let left = p.remaining.ceil();
+                let block = if p.focus { work } else { rest };
+                let s = (left / block.max(1.0)).min(1.0) as f32;
+                let left = left as u64;
+                let clock = format!("{:02}:{:02}", left / 60, left % 60);
+                let state = if c.cfg.paused {
+                    "Paused".to_string()
+                } else if !p.focus {
+                    "Break".to_string()
+                } else if rest > 0.0 && p.round > 1 {
+                    format!("Focus, round {}", p.round)
+                } else {
+                    "Focus".to_string()
+                };
+                (clock, state, s, p.focus, None)
+            }
+        };
+    let ink = if focus_tone {
         c.accent_ink(0.95)
     } else {
         c.soft_ink(0.95)
     };
-    // By whole seconds, as the figures count, so the ring rests between them.
-    let left = p.remaining.ceil();
-    let block = if p.focus { work } else { rest };
-    let share = c.eased("share", (left / block.max(1.0)).min(1.0) as f32);
+    let share = c.eased("share", share);
     c.canvas
         .arc(gx, gy, r, wide, -FRAC_PI_2, TAU * share, ink.glow(0.3, 9.0));
-    // A timer started again is not one that ended.
-    let ended = c.changing("block", &(p.focus, p.round), 1.8);
-    if let Some(x) = ended.filter(|_| !p.focus || p.round > 1) {
-        c.bloom((gx, gy), r * 1.05, x);
+    if let Some(prog) = moment_bloom {
+        c.bloom((gx, gy), r * 1.05, prog);
     }
-    let left = left as u64;
-    let clock = format!("{:02}:{:02}", left / 60, left % 60);
     let ink = c.text_ink(0.96);
     c.value("clock", &clock, at.main, MAIN, at.align, ink);
-    let state = if c.cfg.paused {
-        "Paused".to_string()
-    } else if !p.focus {
-        "Break".to_string()
-    } else if rest > 0.0 && p.round > 1 {
-        format!("Focus, round {}", p.round)
-    } else {
-        "Focus".to_string()
-    };
     let text = c.cfg.text.trim().to_string();
     let share = if text.is_empty() { 1.0 } else { 0.42 };
     let (top, under) = at.second.split_down(share, 2.0);
@@ -72,20 +88,29 @@ pub(crate) fn countdown(c: &mut Ctx<'_, '_>) {
     let share = if text.is_empty() { 1.0 } else { 0.76 };
     let (top, under) = body.split_down(share, 4.0);
     if left.past {
-        let head = match (left.today, left.days) {
-            (true, _) => "Today".to_string(),
-            (_, 0) => "Earlier today".to_string(),
-            (_, 1) => "1 day ago".to_string(),
-            (_, n) => format!("{n} days ago"),
-        };
+        let head = endings::countdown_since_label(&left);
         let ink = c.text_ink(0.96);
-        c.words("head", &head, top, (MAIN, LEAST), 0.5, ink);
+        c.words("head", &head, top, (MAIN * 0.72, LEAST), 0.5, ink);
     } else {
         counted(c, &left, top);
     }
-    let here = c.ending("there", left.past && left.today, 3.0);
-    if let Some(x) = here {
-        c.bloom(body.at(0.5, 0.5), body.w.min(body.h) * 0.5, x);
+    if endings::celebrate_enabled(c.cfg) {
+        let here = c.ending(
+            "there",
+            left.past && left.today,
+            endings::COUNTDOWN_CELEBRATE_SECS,
+        );
+        if let Some(x) = here {
+            let reach = body.w.min(body.h) * 0.5;
+            let (cx, cy) = body.at(0.5, 0.5);
+            c.bloom((cx, cy), reach, x);
+            let arc_ink = c.accent_ink(endings::gentle_envelope(x) * 0.55);
+            let spread = reach * (0.35 + 0.55 * x);
+            for k in 0..4 {
+                let start = TAU * k as f32 / 4.0 + x * 0.6;
+                c.canvas.arc(cx, cy, spread, 2.2, start, 0.45, arc_ink);
+            }
+        }
     }
     if !text.is_empty() {
         let ink = c.soft_ink(1.0);
@@ -168,6 +193,14 @@ pub(crate) fn moon_sun(c: &mut Ctx<'_, '_>) {
     }
     let moon_ink = c.accent_ink(0.9).glow(0.35, 8.0);
     moon(c.canvas, (gx, gy, r), m.phase, moon_ink);
+    if c.look.fine && m.lit > 0.12 {
+        // Subtle evening turn arc on the lit limb so the moon feels alive over hours.
+        let tilt = endings::moon_turn_angle(c.time.elapsed);
+        let side = if m.phase < 0.5 { -0.45 } else { PI - 0.45 };
+        let soft = c.accent_ink(0.28);
+        c.canvas
+            .arc(gx, gy, r * 0.86, c.stroke(1.8), side + tilt, 0.9, soft);
+    }
     let (name, rest) = if c.arrangement() == Arrangement::Strip {
         (at.main, at.second)
     } else {
@@ -239,7 +272,9 @@ pub(crate) fn photos(c: &mut Ctx<'_, '_>) {
         }
         0.0
     };
-    for (k, gain) in [(i, 1.0 - fade), ((i + 1) % n, fade)] {
+    let (out_drift, in_drift) = endings::photo_crossfade_drift(fade, body.w, body.h);
+    let (cx, cy) = body.at(0.5, 0.5);
+    for (k, gain, (dx, dy)) in [(i, 1.0 - fade, out_drift), ((i + 1) % n, fade, in_drift)] {
         if gain <= 0.0 {
             continue;
         }
@@ -253,6 +288,6 @@ pub(crate) fn photos(c: &mut Ctx<'_, '_>) {
             (body.h * 0.5 * aspect, body.h * 0.5)
         };
         c.canvas
-            .photo(body.at(0.5, 0.5), half, 8.0, &photo, 0.82 * gain);
+            .photo((cx + dx, cy + dy), half, 8.0, &photo, 0.82 * gain);
     }
 }

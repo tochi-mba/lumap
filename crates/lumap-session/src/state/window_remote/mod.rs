@@ -260,7 +260,7 @@ impl WindowRemote {
     /// Ends every yes but the kept ones, what was being asked, what a phone had opening and
     /// every press that waits.
     fn end_every_yes(&mut self, why: &str) {
-        let mut told: Vec<Who> = self.grants.keys().cloned().collect();
+        let mut told: BTreeSet<Who> = self.grants.keys().cloned().collect();
         told.extend(self.question.take().map(|q| q.who));
         self.grants.clear();
         self.held.clear();
@@ -656,8 +656,22 @@ impl Editor {
     /// Takes every yes back at once, the kept ones too, and stops what was being asked, what
     /// was opening and every press that waits.
     pub fn stop_window_phones(&mut self) {
-        self.window_remote.always.clear();
+        let kept: Vec<Who> = std::mem::take(&mut self.window_remote.always)
+            .into_iter()
+            .filter(|id| {
+                !self.window_remote.grants.contains_key(&Some(id.clone()))
+                    && self
+                        .window_remote
+                        .question
+                        .as_ref()
+                        .is_none_or(|q| q.who.as_deref() != Some(id.as_str()))
+            })
+            .map(Some)
+            .collect();
         self.window_remote.end_every_yes(ERR_STOPPED);
+        for who in &kept {
+            self.window_remote.say(who, Err(ERR_STOPPED.into()));
+        }
         self.remote_dirty = true;
         self.status = "No phone can use a window or open a page now.".into();
     }

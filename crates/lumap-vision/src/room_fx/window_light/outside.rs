@@ -84,7 +84,7 @@ impl Shade<'_> {
         // In cells round the middle of the window, unsheared.
         let place = |p: At| [(p[0] + left) * high, (p[1] - 0.5) * high];
         let (p, q) = (place(a), place(b));
-        let (ra, rb, soft) = (ra * high, rb * high, (soft * high).max(0.8));
+        let (ra, rb, soft) = (ra * high, rb * high, (soft * high).max(1.25));
         let most = ra.max(rb) + soft;
         let (w, h) = (self.through.width as f32, self.through.height as f32);
         let y0 = (centre[1] + p[1].min(q[1]) - most).max(0.0) as u32;
@@ -135,7 +135,7 @@ impl Shade<'_> {
             for j in 0..4u8 {
                 let s = |j: u8| f32::from(j) / 4.0;
                 let thick = 0.009 * (1.0 - 0.7 * s(j));
-                self.stroke(point(s(j)), point(s(j + 1)), (thick, thick), 0.8, 0.02);
+                self.stroke(point(s(j)), point(s(j + 1)), (thick, thick), 0.78, 0.032);
             }
             for leaf in 0..15u32 {
                 let own = |m: u32| hash01(leaf + 20 * b, m, seed ^ 77);
@@ -156,8 +156,8 @@ impl Shade<'_> {
                 let middle = between(stem, tip, 0.45);
                 // Turning in the wind, a leaf is now broad, now narrow.
                 let broad = 0.02 * (0.55 + 0.45 * flutter.abs());
-                self.stroke(stem, middle, (0.004, broad), 0.72, 0.022);
-                self.stroke(middle, tip, (broad, 0.002), 0.72, 0.022);
+                self.stroke(stem, middle, (0.004, broad), 0.70, 0.036);
+                self.stroke(middle, tip, (broad, 0.002), 0.70, 0.036);
             }
         }
     }

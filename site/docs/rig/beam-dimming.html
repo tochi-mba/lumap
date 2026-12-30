@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="stage-view.html">Stage view</a></li>
             <li><a href="colour.html">Projector colour</a></li>
             <li><a href="edge-blending.html">Edge blending</a></li>
-            <li><a href="test-patterns.html">Test patterns</a></li>
+            <li><a href="test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="camera.html">The camera</a></li>
             <li><a href="camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -207,36 +225,94 @@
 lumap does about it depends on the cameras you have.</p>
 <h2 id="what-happens-with-your-cameras">What happens with your cameras <a class="heading-link" href="#what-happens-with-your-cameras" aria-label="Link to: What happens with your cameras"><span aria-hidden="true">#</span></a></h2>
 <ul>
-<li><strong>No camera.</strong> Nothing. The show plays on, and nothing can tell that anybody is there.</li>
-<li><strong>One camera</strong>, the one on the <strong>Camera</strong> card. The projector's light is not turned off. With
+<li><strong>No camera.</strong> If the show defines <em>People walk here</em> areas (<code>walk_areas</code>), those output polygons
+are capped at 40 % light with no camera at all (skipped only during scan/<a class="term" data-term="calibration" href="calibration-studio.html">calibration</a> <a class="term" data-term="test-pattern" href="test-patterns.html">test
+patterns</a>, and always beaten by <strong>Blackout</strong>). Otherwise the show plays on and nothing can tell
+that anybody is there.</li>
+<li><strong>One camera</strong>, the one on the <strong>Camera</strong> card. Once scanned, it can watch and dim the beam too.
+Its card reminds you that <em>to the side is better</em> (beside the projector a body hides its own
+shadow) and that while the main camera is busy with a scan or check, the wall dims safely. With
 <strong>Wake on camera motion</strong> ticked, moving about keeps the <a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">ambient scene</a> bright (or wakes it), which
 is more light, not less. A <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a> that plays with shadows may draw in or round somebody's
 shadow on the wall; that is decoration, and the light on the person stays.</li>
-<li><strong>A second camera</strong> whose role is <strong><a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a></strong>. It can watch the beam, as below.</li>
+<li><strong>Any scanned camera</strong> whose role is <strong>Main</strong>, <strong>Second view</strong>, or <strong><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></strong>. It can watch
+the beam, as below. When two cameras watch the same projector, the darker answer always wins.</li>
 </ul>
 <h2 id="turn-it-on">Turn it on <a class="heading-link" href="#turn-it-on" aria-label="Link to: Turn it on"><span aria-hidden="true">#</span></a></h2>
 <ol>
-<li>Add the second camera in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> and give it the role <strong>Second view</strong> (<a href="several-cameras.html">Several
-cameras</a>).</li>
+<li>Add a camera in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a> (the <strong>Main</strong> camera, a <strong>Second view</strong>, or an <strong>Audience view</strong>; see
+<a href="several-cameras.html">Several cameras</a>).</li>
 <li>Scan the room. The projector must have been scanned together with that camera.</li>
-<li>On that camera's card, tick <em>Eye-safe beam dimming with</em> that camera.</li>
+<li>On that camera's card, tick <em>Beam dimming with</em> that camera. The first time you tick it, lumap
+asks you to press <strong>I understand</strong> to confirm that this is a comfort and not a safety device. That
+sentence stays on the card.</li>
 </ol>
-<p>The card then says what happens to each projector: clear, dimmed, dark, or not protected, and how
-much of its picture the camera can watch.</p>
+<p>The card then says what happens to each projector: clear, dimmed, dark, or not protected, how much
+of its picture the camera can watch, how well that camera's delay lets it protect people, and (when
+measured) the measured delay in milliseconds (<code>Measured delay: X ms.</code>).
+While beam dimming is on for any scanned camera (Main, <a class="term" data-term="second-view" href="several-cameras.html#what-each-camera-is-for">Second view</a>, or <a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a>), the host's
+<em><a class="term" data-term="full-remote" href="../interactive/phone-remote.html">Full remote</a></em> phone page also shows one read-only status line: <em>Dimming on people: on</em>, or
+<em>Dimming on people: camera lost</em> when any watching camera stopped, was turned, or has not sent a
+picture yet. Scoped phone links (Show, Room, Guest, Game) never see this line.</p>
 <h2 id="what-it-does">What it does <a class="heading-link" href="#what-it-does" aria-label="Link to: What it does"><span aria-hidden="true">#</span></a></h2>
 <p>The projector turns black where the camera sees somebody in the beam, and stays lit round them.
-The light there comes back about three seconds after nobody is seen, and later each time they turn
-out to be there still.</p>
-<p>When lumap cannot tell who is in the beam, the whole projector goes dark: before the first
-judgement, while the scan is still loading, and when the camera stops, freezes, is turned, or is
-more than a second behind with its answer. While lumap shows its own <a class="term" data-term="test-pattern" href="test-patterns.html">test patterns</a> (a scan, a
-position check) nothing is dimmed, because the patterns must arrive whole.</p>
+Anything the window draws over the show (a reveal, a countdown, a notice, a flash) is dimmed by the
+same share as the show itself.
+The edge around a person widens with the camera's delay at walking pace (1.4 m/s), using
+<code>5 cm + speed * (lag + one picture + 50 ms) * D/(D-z)</code> (with <code>D/(D-z)</code> = 1.5 and picture width =
+2.5 m when unknown), and is never narrower than 3 raster pixels.</p>
+<p>How lumap dims depends on the camera's measured delay (never a manual choice):</p>
+<ul>
+<li><strong>Under 0.25 s:</strong> the shaped dark patch follows people. Card note: <em>Light stays off people. Quick
+turns may still catch some.</em></li>
+<li><strong>0.25 s to 1.0 s:</strong> the shaped dark patch holds for somebody standing still, and the whole
+picture drops to 30 % while anybody moves (the dark patch stays dark). Card note: <em>This camera is
+X.X s behind: people walking are lit for a moment.</em></li>
+<li><strong>Over 1.0 s (or unmeasured):</strong> the whole picture drops to 30 % while anybody is in the beam (the
+dark patch stays dark). Card note: <em>This camera is X.X s behind. It can dim the picture after you
+stepped in, not before. A webcam would be quicker.</em></li>
+</ul>
+<p>Darkness comes at once. Light rises back from dark to full in no less than 0.5 s on the frame clock
+(at most a fifth of full per frame), so a returning camera picture never flashes bright. While
+somebody was seen in the last 10 s, the show's own jump to white is slowed by the same 0.5 s limit.
+A detection that flickers on and off keeps the light held off, so no place switches sharply between
+light and dark more than three times a second.</p>
+<p>The light where somebody was seen stays off for about three seconds, then tries returning at no
+more than 20 % light (waiting for the camera's measured delay plus slack and a short settle time,
+never jumping past 20 % or lifting a darker 10 % / 0 % level). If their shadow shows again, or if
+the camera still cannot confirm the wall is empty once the wait ends, the patch drops straight back
+to dark and waits longer each time (3, 6, 12, 24, then 30 s). Somebody standing still is never
+flashed with full light. Once the camera clearly sees the empty wall at 20 %, light climbs smoothly
+back to full. If the camera is lost while a patch is being probed, that patch stays dark until the
+probe wait ends.</p>
+<p>If one connected shadow covers more than 45 % of the watched picture (somebody right at the lens,
+or a room light switched on), the whole picture drops to 10 % at once and the shadow stays dark.</p>
+<p>Where the camera cannot tell whether somebody is there (out of the camera's view, too dark for a
+shadow to show, or a show that changes fast), that place is held at 30 % instead of full light. On a
+weak projector (white less than 120 levels over black), 30 % is not bright enough for the camera to
+clear automatically, and the card says so. Above 30 %, light climbs smoothly slow enough to stay
+under the camera's change threshold within each camera window (about 7 s for a measured delay, 15 s
+when unmeasured), so an empty steady room reaches full light and stays there without dropping back
+to 30 %; if an unsure region is ever brighter than 30 %, it drops back to 30 % rather than staying
+held bright.</p>
+<p>Beam dimming stays on for <strong>Main</strong>, <strong>Second view</strong>, and <strong><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></strong> cameras when you start
+a party with <strong>Party now</strong>, using the same camera and scan map, and <strong>People walk here</strong> areas stay
+capped at 40 % during the party too.</p>
+<p>Before the first judgement ever and while a scan is still loading, the projector stays dark (0 %).
+Once a camera has judged a scan, if that camera is lost (stopped, frozen, held off, turned since its
+scan, or more than a second behind with its answer), the wall drops to 30 % while every place where
+somebody stood stays dark until its hold wait runs out, and the card says: <em>The camera stopped, so
+lumap cannot see people. The picture is dimmed to be gentle. Fix the camera or turn dimming off.</em>
+The card offers <strong>Retry camera</strong> and <strong>Turn dimming off</strong> right under that message.
+While lumap shows its own <a class="term" data-term="test-pattern" href="test-patterns.html">test patterns</a> (a scan, a position check) nothing is dimmed, because the
+patterns must arrive whole.</p>
 <h2 id="what-it-does-not-do">What it does not do <a class="heading-link" href="#what-it-does-not-do" aria-label="Link to: What it does not do"><span aria-hidden="true">#</span></a></h2>
 <p>This is a comfort and not a safety device: do not look into the lens.</p>
 <ul>
 <li>It is as late as the camera's picture: somebody who steps into the beam is lit until the camera
 has shown them, half a second or more with a phone's.</li>
-<li>It does not cover what the camera cannot see, or a projector that was never scanned with it.</li>
+<li>It does not cover what the camera cannot see (those places stay at 30 %), or a projector that was
+never scanned with it.</li>
 <li>It has been tested with made-up pictures only, not yet with people in a real room.</li>
 </ul>
 <p><strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> stops all of the projector's light at once, with any cameras or none.</p>
@@ -252,7 +328,7 @@ has shown them, half a second or more with a phone's.</li>
             <a class="prev" rel="prev" href="several-cameras.html"><span>Previous</span>Several cameras</a>
             <a class="next" rel="next" href="action-camera.html"><span>Next</span>Wi-Fi cameras</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/beam-dimming.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20somebody%20stands%20in%20the%20beam&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fbeam-dimming.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-25">25 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/beam-dimming.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20When%20somebody%20stands%20in%20the%20beam&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fbeam-dimming.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

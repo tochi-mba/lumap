@@ -122,3 +122,147 @@ fn every_state_that_can_be_mended_says_how() {
         "Hands cannot be followed here. The models are gone."
     );
 }
+
+#[test]
+fn covered_lens_is_distinguished_from_a_dark_room() {
+    use crate::vision::is_lens_covered;
+    use lumap_vision::Gray;
+
+    let now = Instant::now();
+    // Even pure black or very dim flat sensor floor -> LensCovered.
+    let cap = Gray {
+        width: 64,
+        height: 36,
+        data: vec![0; 64 * 36],
+    };
+    assert!(is_lens_covered(&cap));
+    let hand_over_lens = Gray {
+        width: 64,
+        height: 36,
+        data: (0..64 * 36).map(|i| 3 + (i % 3) as u8).collect(),
+    };
+    assert!(is_lens_covered(&hand_over_lens));
+
+    // Dark room with dim silhouettes / doorway light -> NOT LensCovered (Dark instead).
+    let dark_room = Gray {
+        width: 64,
+        height: 36,
+        data: (0..64 * 36)
+            .map(|i| if (i % 64) > 50 { 18 } else { 2 })
+            .collect(),
+    };
+    assert!(!is_lens_covered(&dark_room));
+    // Uniform dark room above dark-current floor -> NOT LensCovered.
+    let dim_even = Gray {
+        width: 64,
+        height: 36,
+        data: vec![15; 64 * 36],
+    };
+    assert!(!is_lens_covered(&dim_even));
+    // Empty frame -> false.
+    assert!(!is_lens_covered(&Gray::default()));
+
+    let mut covered = report(now, None);
+    covered.cannot_see = true;
+    covered.lens_covered = true;
+    let sight = HandSight::of(&covered, now, Duration::ZERO);
+    assert_eq!(sight, HandSight::LensCovered);
+    assert_eq!(sight.good(), 0);
+    assert_eq!(
+        sight.words(),
+        "The camera sees nothing: is the lens covered?"
+    );
+
+    let mut dark = report(now, None);
+    dark.cannot_see = true;
+    dark.lens_covered = false;
+    assert_eq!(HandSight::of(&dark, now, Duration::ZERO), HandSight::Dark);
+}
+
+#[test]
+fn slow_hands_and_wait_times_prevent_flicker() {
+    assert_eq!(HandSight::Seen.at_speed(0.0), HandSight::Seen);
+    assert_eq!(HandSight::Seen.at_speed(5.0), HandSight::Slow);
+    assert_eq!(HandSight::Seen.at_speed(12.0), HandSight::Seen);
+    assert_eq!(HandSight::OnlySlow.at_speed(4.0), HandSight::Slow);
+    assert_eq!(HandSight::NoHand.at_speed(4.0), HandSight::NoHand);
+    assert_eq!(HandSight::Slow.good(), 1);
+    assert_eq!(
+        HandSight::Slow.words(),
+        "Hands are slow: signs may come late"
+    );
+
+    let t0 = Instant::now();
+    let mut hold = SightHold::default();
+    // Low fps must persist for WAIT_SLOW before switching to Slow.
+    assert_eq!(hold.settle(HandSight::Seen, 4.0, t0), HandSight::Seen);
+    assert_eq!(
+        hold.settle(
+            HandSight::Seen,
+            4.0,
+            t0 + WAIT_SLOW.saturating_sub(Duration::from_millis(100))
+        ),
+        HandSight::Seen
+    );
+    assert_eq!(
+        hold.settle(HandSight::Seen, 4.0, t0 + WAIT_SLOW),
+        HandSight::Slow
+    );
+    // Inside hysteresis band (SLOW_FPS..SLOW_CLEAR_FPS), stays Slow without clearing.
+    let t1 = t0 + WAIT_SLOW + Duration::from_secs(5);
+    assert_eq!(hold.settle(HandSight::Seen, 9.0, t1), HandSight::Slow);
+    // Recovery >= SLOW_CLEAR_FPS must persist WAIT_SLOW before clearing.
+    assert_eq!(hold.settle(HandSight::Seen, 15.0, t1), HandSight::Slow);
+    assert_eq!(
+        hold.settle(
+            HandSight::Seen,
+            15.0,
+            t1 + WAIT_SLOW.saturating_sub(Duration::from_millis(100))
+        ),
+        HandSight::Slow
+    );
+    assert_eq!(
+        hold.settle(HandSight::Seen, 15.0, t1 + WAIT_SLOW),
+        HandSight::Seen
+    );
+
+    // Covered lens must persist WAIT_COVERED before switching from Dark to LensCovered.
+    let mut hold = SightHold::default();
+    assert_eq!(
+        hold.settle(HandSight::LensCovered, 15.0, t0),
+        HandSight::Dark
+    );
+    assert_eq!(
+        hold.settle(
+            HandSight::LensCovered,
+            15.0,
+            t0 + WAIT_COVERED.saturating_sub(Duration::from_millis(100))
+        ),
+        HandSight::Dark
+    );
+    assert_eq!(
+        hold.settle(HandSight::LensCovered, 15.0, t0 + WAIT_COVERED),
+        HandSight::LensCovered
+    );
+    // A single non-covered dark frame holds LensCovered until WAIT_COVERED elapses.
+    let t2 = t0 + WAIT_COVERED + Duration::from_secs(1);
+    assert_eq!(
+        hold.settle(HandSight::Dark, 15.0, t2),
+        HandSight::LensCovered
+    );
+    assert_eq!(
+        hold.settle(HandSight::Dark, 15.0, t2 + WAIT_COVERED),
+        HandSight::Dark
+    );
+    // Finding a hand clears LensCovered immediately.
+    let _ = hold.settle(HandSight::LensCovered, 15.0, t2 + Duration::from_secs(5));
+    let _ = hold.settle(
+        HandSight::LensCovered,
+        15.0,
+        t2 + Duration::from_secs(5) + WAIT_COVERED,
+    );
+    assert_eq!(
+        hold.settle(HandSight::Seen, 15.0, t2 + Duration::from_secs(8)),
+        HandSight::Seen
+    );
+}

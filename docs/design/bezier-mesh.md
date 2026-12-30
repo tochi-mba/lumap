@@ -23,7 +23,7 @@ points you can pull one by one.
 
 **If it goes wrong:**
 
-- There are too few points or too many: change the numbers under *Curve grid* and press *Apply patches*.
+- There are too few points or too many: change the numbers under *Curve grid* and press *Apply patches*. The curve keeps its shape.
 - The curve is a mess: *Flatten the curve* makes it flat again and keeps the points.
 - You want straight sides after all: press *Back to four corners*.
 

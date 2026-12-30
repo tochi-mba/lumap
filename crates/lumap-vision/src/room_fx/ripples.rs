@@ -65,6 +65,38 @@ const CLOSING_WIDE: [f32; 2] = [62.0, 38.0];
 const STRUCK: f32 = 0.4;
 /// The most splashes on their way to a lamp.
 const FELT: usize = 64;
+/// Seconds over which a closing wave builds up (at least 1/3 s for D7 photosafety).
+const CLOSING_RISE: f32 = 0.45;
+/// Minimum seconds between two trigger splashes or beat bumps (<= 2.22/s, under D7 3 Hz).
+const MIN_TRIGGER_GAP: f32 = 0.45;
+/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
+
+/// A closing wave ramping smoothly in over [`CLOSING_RISE`] seconds.
+#[derive(Debug, Clone, Copy)]
+struct Closing {
+    at: [f32; 2],
+    tones: [[f32; 3]; 2],
+    age: f32,
+    done: f32,
+}
 
 /// A drop that rings: the water under it is held to a swell for a few beats of its own.
 #[derive(Debug, Clone, Copy)]
@@ -120,6 +152,11 @@ pub struct AcousticRipples {
     felt: Vec<(f32, u32)>,
     touched: u32,
     pulls: Pulls,
+    trigger_cooldown: [f32; MAX_LAMPS],
+    lamp_glow: [f32; MAX_LAMPS],
+    beat_cooldown: f32,
+    audio_level: f32,
+    closing: Option<Closing>,
     moments: BigMoments,
     bloom: Bloom,
     /// The tint, as last drawn: what the drops are made of.
@@ -142,13 +179,28 @@ fn between(pixel: u32, scale: f32, n: usize) -> (usize, f32) {
     (i, (g - i as f32).clamp(0.0, 1.0))
 }
 
-/// The walls of a grid `gw` by `gh`: the cells an edge or a level rail runs through.
+/// Prefers `structural_edge_dt` when populated so flat posters do not reflect waves.
+fn barrier_dt(fields: &RoomFields) -> &crate::room_fields::Field {
+    let n = fields.width as usize * fields.height as usize;
+    if n > 0 && fields.structural_edge_dt.data.len() == n {
+        &fields.structural_edge_dt
+    } else {
+        &fields.edge_dt
+    }
+}
+
+/// The walls of a grid `gw` by `gh`: cells a structural edge, geometric crease, or level rail
+/// runs through.
 fn walls(fields: &RoomFields, gw: usize, gh: usize, scale: f32) -> Vec<bool> {
     let wall = scale * 0.5 + 0.5;
+    let dt = barrier_dt(fields);
     let mut solid: Vec<bool> = (0..gw * gh)
         .map(|i| {
             let p = centre(i, gw, scale);
-            !fields.edge_dt.data.is_empty() && fields.edge_dt.sample(p[0], p[1]) < wall
+            let on_struct = !dt.data.is_empty() && dt.sample(p[0], p[1]) < wall;
+            let on_crease =
+                !fields.crease_dt.data.is_empty() && fields.crease_dt.sample(p[0], p[1]) < wall;
+            on_struct || on_crease
         })
         .collect();
     for rail in fields.anchors.rails().filter(|r| r.is_level()) {
@@ -179,9 +231,15 @@ fn edges_of(fields: &RoomFields, solid: &[bool], gw: usize, gh: usize, scale: f3
     const NONE: u32 = u32::MAX;
     let (w, h) = (fields.width as usize, fields.height as usize);
     let mut cover = vec![0.0f32; w * h];
-    if fields.edge_dt.data.len() == w * h {
-        for (c, d) in cover.iter_mut().zip(&fields.edge_dt.data) {
+    let dt = barrier_dt(fields);
+    if dt.data.len() == w * h {
+        for (c, d) in cover.iter_mut().zip(&dt.data) {
             *c = share(1.7 - d);
+        }
+    }
+    if fields.crease_dt.data.len() == w * h {
+        for (c, d) in cover.iter_mut().zip(&fields.crease_dt.data) {
+            *c = (*c).max(share(1.7 - d));
         }
     }
     for rail in fields.anchors.rails().filter(|r| r.is_level()) {
@@ -276,6 +334,11 @@ impl AcousticRipples {
             felt: Vec::with_capacity(FELT),
             touched: 0,
             pulls: Pulls::default(),
+            trigger_cooldown: [0.0; MAX_LAMPS],
+            lamp_glow: [0.0; MAX_LAMPS],
+            beat_cooldown: 0.0,
+            audio_level: 0.0,
+            closing: None,
             moments: BigMoments::new(seed, CLOSING_EVERY.0, CLOSING_EVERY.1),
             bloom: Bloom::default(),
             tint: [1.0; 3],
@@ -336,12 +399,25 @@ impl AcousticRipples {
             return;
         }
         let dt = dt.min(0.1);
+        let smooth = (3.0 * dt).min(1.0);
+        self.audio_level += (share(drive.audio) - self.audio_level) * smooth;
+        self.beat_cooldown = (self.beat_cooldown - dt).max(0.0);
+        for (i, glow) in self.lamp_glow.iter_mut().enumerate() {
+            let target = drive
+                .lamps
+                .iter()
+                .filter(|l| usize::from(l.number) % MAX_LAMPS == i)
+                .map(|l| share(l.trigger))
+                .fold(0.0, f32::max);
+            *glow += (target - *glow) * smooth;
+        }
         self.drops(drive, dt);
         self.beat(drive);
         self.pulled(drive, dt);
         if self.moments.step(dt, drive.hit()) {
             self.close_in(drive);
         }
+        self.step_closing(dt);
         self.people(drive.people);
         let steps = ((dt * STEPS_PER_SECOND).round() as usize).clamp(1, MAX_STEPS);
         for _ in 0..steps {
@@ -420,7 +496,8 @@ impl AcousticRipples {
 
     /// A drop on the beat at the next of the room's places, and one across the room from it.
     fn beat(&mut self, drive: &Drive<'_>) {
-        if drive.hit() > 0.6 && self.beat_was <= 0.6 {
+        if drive.hit() > 0.6 && self.beat_was <= 0.6 && self.beat_cooldown <= 0.0 {
+            self.beat_cooldown = MIN_TRIGGER_GAP;
             let size = 0.9 + 1.7 * share(drive.beat);
             let p = if self.spots.is_empty() {
                 self.somewhere()
@@ -452,7 +529,15 @@ impl AcousticRipples {
             *when > now
         });
         let pulled = self.pulls.step(&drive.lamps);
+        for c in &mut self.trigger_cooldown {
+            *c = (*c - dt).max(0.0);
+        }
         for (i, lamp) in drive.lamps.iter().enumerate().filter(|(i, _)| pulled[*i]) {
+            let n = usize::from(lamp.number) % MAX_LAMPS;
+            if self.trigger_cooldown[n] > 0.0 {
+                continue;
+            }
+            self.trigger_cooldown[n] = MIN_TRIGGER_GAP;
             let at = [
                 lamp.pos[0] / self.scale - 0.5,
                 lamp.pos[1] / self.scale - 0.5,
@@ -486,27 +571,48 @@ impl AcousticRipples {
         let at = [p[0] / self.scale - 0.5, p[1] / self.scale - 0.5];
         let own = lamp.map_or(self.tint, lamp_tone);
         let tones = [own, turned(own, 0.13)];
-        let (mut u, mut prev) = (std::mem::take(&mut self.u), std::mem::take(&mut self.prev));
-        for (wide, rgb) in CLOSING_WIDE.into_iter().zip(tones) {
-            self.round(at, wide + 6.0, |i, d| {
-                let off = d[0].hypot(d[1]) - wide;
-                let high = 1.15 * (-off * off / 5.0).exp();
-                if high > 0.01 {
-                    for c in 0..3 {
-                        for field in [&mut u[c][i], &mut prev[c][i]] {
-                            *field = (*field + high * rgb[c]).clamp(-CLAMP, CLAMP);
-                        }
-                    }
-                }
-            });
-        }
-        (self.u, self.prev) = (u, prev);
+        self.closing = Some(Closing {
+            at,
+            tones,
+            age: 0.0,
+            done: 0.0,
+        });
         if let Some(lamp) = lamp {
             let takes = CLOSING_WIDE[0] / (COURANT * STEPS_PER_SECOND);
             if self.felt.len() < FELT {
                 self.felt.push((self.time + takes, bit(lamp)));
             }
         }
+    }
+
+    /// Feeds the active closing wave smoothly into the grid over [`CLOSING_RISE`] seconds.
+    fn step_closing(&mut self, dt: f32) {
+        let Some(mut c) = self.closing else {
+            return;
+        };
+        c.age += dt;
+        let t = share(c.age / CLOSING_RISE);
+        let eased = t * t * (3.0 - 2.0 * t);
+        let delta = (eased - c.done).max(0.0);
+        c.done = eased;
+        if delta > 0.0 {
+            let (mut u, mut prev) = (std::mem::take(&mut self.u), std::mem::take(&mut self.prev));
+            for (wide, rgb) in CLOSING_WIDE.into_iter().zip(c.tones) {
+                self.round(c.at, wide + 6.0, |i, d| {
+                    let off = d[0].hypot(d[1]) - wide;
+                    let high = 1.15 * delta * (-off * off / 5.0).exp();
+                    if high > 0.005 {
+                        for ch in 0..3 {
+                            for field in [&mut u[ch][i], &mut prev[ch][i]] {
+                                *field = (*field + high * rgb[ch]).clamp(-CLAMP, CLAMP);
+                            }
+                        }
+                    }
+                });
+            }
+            (self.u, self.prev) = (u, prev);
+        }
+        self.closing = if t >= 1.0 { None } else { Some(c) };
     }
 
     /// People stepping into or out of the light push the water, softly round their outline.
@@ -575,14 +681,14 @@ impl AcousticRipples {
             });
         }
         rings.retain(|r| r.age * r.hz < 3.0);
-        let loud = 0.35 * share(drive.audio);
+        let loud = 0.35 * self.audio_level;
         for lamp in drive.lamps.iter() {
             let n = usize::from(lamp.number) % MAX_LAMPS;
             // Rings, a spiral of one arm, one of two, and one that turns the other way.
             let arms = [0.0, 1.0, 2.0, -1.0][n % 4];
             let hz = 2.3 + 0.3 * (n % 5) as f32;
             let wide = 1.5 + 2.0 * f32::abs(arms);
-            let amp = 0.5 + 0.9 * share(lamp.trigger) + loud;
+            let amp = 0.5 + 0.9 * self.lamp_glow[n] + loud;
             let at = [
                 lamp.pos[0] / self.scale - 0.5,
                 lamp.pos[1] / self.scale - 0.5,
@@ -642,6 +748,8 @@ impl AcousticRipples {
             light::add(out, i64::from(x), i64::from(y), lit);
         }
         self.bloom.finish(out, 0.9);
+        cap_out_rgb(out);
+        super::fx_kit::clip_unreached(out, drive.fields, drive.respect_clutter);
     }
 
     /// The light of every cell: a soft glow in the crests, a bright line where the water bends

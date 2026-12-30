@@ -121,8 +121,91 @@ impl Face {
     }
 }
 
-/// What a scan of `faces` gives.
+/// A rotated projector in the camera's right-handed `(right, down, forward)` coordinate frame.
+#[derive(Debug, Clone, Copy)]
+pub struct ProjectorPose {
+    pub at: V3,
+    right: V3,
+    down: V3,
+    forward: V3,
+    pub throw: f64,
+}
+
+fn norm(v: V3) -> V3 {
+    let len = dot(v, v).sqrt();
+    [v[0] / len, v[1] / len, v[2] / len]
+}
+
+fn cam_turn(v: V3) -> V3 {
+    let (sp, cp) = PITCH.to_radians().sin_cos();
+    [v[0], cp * v[1] - sp * v[2], sp * v[1] + cp * v[2]]
+}
+
+impl ProjectorPose {
+    /// Builds a projector in room coordinates (`y` down, `z` into wall), rotated by `roll_deg`
+    /// about its optical axis while aimed straight from `at_room` toward `target_room`.
+    pub fn aimed_at(at_room: V3, target_room: V3, roll_deg: f64, throw: f64) -> Self {
+        let at = cam_turn(at_room);
+        let target = cam_turn(target_room);
+        let forward = norm(add(target, at, -1.0));
+        let world_down = cam_turn([0.0, 1.0, 0.0]);
+        let right0 = norm(cross(world_down, forward));
+        let down0 = norm(cross(forward, right0));
+        let (sr, cr) = roll_deg.to_radians().sin_cos();
+        let right = add([right0[0] * cr, right0[1] * cr, right0[2] * cr], down0, sr);
+        let down = add(
+            [right0[0] * -sr, right0[1] * -sr, right0[2] * -sr],
+            down0,
+            cr,
+        );
+        Self {
+            at,
+            right,
+            down,
+            forward,
+            throw,
+        }
+    }
+
+    /// Normalised projector coordinates `[0, 1]` where `(x, y)` on `face` lands.
+    pub fn lit_at(&self, face: &Face, x: f64, y: f64) -> Vec2 {
+        let p = add(face.at(x, y), self.at, -1.0);
+        let z = dot(p, self.forward);
+        Vec2::new(
+            0.5 + self.throw * dot(p, self.right) / z,
+            0.5 + self.throw * dot(p, self.down) / z * f64::from(W) / f64::from(H),
+        )
+    }
+
+    /// Local `(x, y)` metres on `face` lit by normalised projector coordinate `p`.
+    pub fn place(&self, face: &Face, p: Vec2) -> Vec2 {
+        let rx = (p.x - 0.5) / self.throw;
+        let ry = (p.y - 0.5) / self.throw * f64::from(H) / f64::from(W);
+        let ray = add(add(self.forward, self.right, rx), self.down, ry);
+        let (_, x, y) = face.meets(self.at, ray).unwrap();
+        Vec2::new(x, y)
+    }
+
+    /// An outline on `face` mapped into normalised projector coordinates.
+    pub fn outline(&self, face: &Face, places: &[[f64; 2]]) -> Vec<Vec2> {
+        places
+            .iter()
+            .map(|[x, y]| self.lit_at(face, *x, *y))
+            .collect()
+    }
+}
+
+/// What a scan of `faces` gives under the default unrotated projector.
 pub fn scan(output: &str, faces: &[Face]) -> ScanData {
+    scan_with_projector(output, faces, Face::lit_at)
+}
+
+/// What a scan of `faces` gives under a custom projector projection `lit_at(face, x, y)`.
+pub fn scan_with_projector(
+    output: &str,
+    faces: &[Face],
+    lit_at: impl Fn(&Face, f64, f64) -> Vec2,
+) -> ScanData {
     let camera = CameraIntrinsics::guess(W, H);
     let seen = |x: u32, y: u32| {
         let ray = camera.ray(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5));
@@ -147,7 +230,7 @@ pub fn scan(output: &str, faces: &[Face]) -> ScanData {
         .map(|(x, y)| {
             seen(x, y)
                 .filter(|(f, x, y)| !f.unread.as_ref().is_some_and(|b| within(b, *x, *y)))
-                .map(|(f, x, y)| f.lit_at(x, y))
+                .map(|(f, x, y)| lit_at(f, x, y))
                 .filter(|p| (0.0..1.0).contains(&p.x) && (0.0..1.0).contains(&p.y))
                 .map_or([f32::NAN; 2], |p| {
                     [(p.x * f64::from(W)) as f32, (p.y * f64::from(H)) as f32]

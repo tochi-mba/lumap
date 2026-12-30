@@ -52,6 +52,29 @@ impl WallFix {
     }
 }
 
+/// Active tool-on-wall notice for the phone remote and status bars (`None` in a live show or
+/// when no Set up tool is on the wall).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOnWall {
+    /// Exact sentence, e.g. `"On the wall: Grid, on projector left."`.
+    pub line: String,
+    /// Action button label (`"Take it off"`).
+    pub button: &'static str,
+    /// Confirmation text shown after taking it off (`"Taken off."`).
+    pub after: &'static str,
+}
+
+/// Returns the active tool notice for remote clients, or `None` in show mode or with no tool up.
+#[must_use]
+pub fn tool_on_wall(editor: &Editor) -> Option<ToolOnWall> {
+    let line = editor.tool_up_line()?;
+    Some(ToolOnWall {
+        line,
+        button: WallFix::TakeOffTool.label(),
+        after: "Taken off.",
+    })
+}
+
 /// What is on the wall, in words.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WallSays {
@@ -173,14 +196,13 @@ fn picture(editor: &Editor) -> WallSays {
     let on = |what: &str| format!("On the wall: {what}.");
     match editor.stage_state().owner {
         WallOwner::Tool => {
-            let tool = editor.tool_up().map_or_else(
-                || "a Set up tool".into(),
-                |up| format!("{}, on projector {}", up.kind.label(), up.projector),
-            );
+            let line = editor
+                .tool_up()
+                .map_or_else(|| on("a Set up tool"), super::tool_stage::ToolUp::line);
             WallSays {
                 fix: Some(WallFix::TakeOffTool),
                 ..says(
-                    on(&tool),
+                    line,
                     "Your show comes back when you take it off.",
                     WallTone::Notice,
                 )
@@ -197,8 +219,8 @@ fn picture(editor: &Editor) -> WallSays {
             WallTone::Notice,
         ),
         WallOwner::Reveal => says(
-            on("the outlines the scan found"),
-            "The show returns in a moment.",
+            on("the room the scan found"),
+            "Press any key to skip it. The show returns when it ends.",
             WallTone::Notice,
         ),
         WallOwner::Overlay => WallSays {
@@ -292,7 +314,7 @@ pub fn wall_says(editor: &Editor, monitors: &[MonitorInfo]) -> WallSays {
     }
     let tool = editor.tool_up();
     if let Some(up) = tool {
-        let up = format!("{} is on projector {}.", up.kind.label(), up.projector);
+        let up = format!("{} is on {}.", up.kind.label(), up.place());
         why = format!("{why} {up}").trim_start().to_string();
     }
     WallSays {
@@ -512,5 +534,71 @@ mod tests {
         e.fix_wall(says.fix.unwrap());
         assert!((e.project.master - 1.0).abs() < 1e-9);
         assert_eq!(wall_says(&e, &m).tone, WallTone::Fine);
+    }
+
+    #[test]
+    fn a_tool_on_the_wall_gives_its_line_and_takes_off_without_undo() {
+        use super::super::tool_stage::ToolKind;
+        use lumap_core::project::TestPattern;
+
+        let (mut e, m) = open();
+        assert!(tool_on_wall(&e).is_none());
+        let undo_before = e.history.undo_len();
+
+        assert!(e.enter_tool_stage("left", ToolKind::Pattern(TestPattern::Grid)));
+        let notice = tool_on_wall(&e).unwrap();
+        assert_eq!(notice.line, "On the wall: Grid, on projector left.");
+        assert_eq!(notice.button, "Take it off");
+        assert_eq!(notice.after, "Taken off.");
+
+        let says = wall_says(&e, &m);
+        assert_eq!(says.line, notice.line);
+        assert_eq!(says.fix, Some(WallFix::TakeOffTool));
+
+        // Even with blackout on, the tool remains offered via `also`.
+        e.project.blackout = true;
+        assert_eq!(wall_says(&e, &m).also, Some(WallFix::TakeOffTool));
+        e.project.blackout = false;
+
+        // In a live show, no tool notice is returned.
+        e.show_mode = true;
+        assert!(tool_on_wall(&e).is_none());
+        e.show_mode = false;
+
+        // Taking it off restores the show, emits "Taken off.", and adds no undo step.
+        assert_eq!(e.take_off_tool(), Some("Taken off."));
+        assert_eq!(e.status, "Taken off.");
+        assert!(tool_on_wall(&e).is_none());
+        assert_eq!(e.history.undo_len(), undo_before);
+        assert!(e.take_off_tool().is_none());
+        assert!(wall_says(&e, &m).line.starts_with("On the wall: "));
+    }
+
+    #[test]
+    fn remote_route_takes_off_tool_and_refuses_guest_and_game() {
+        use super::super::tool_stage::ToolKind;
+        use lumap_control::web::{parse_request_as, RemoteRole, RemoteState};
+        use lumap_core::project::TestPattern;
+
+        let (mut e, _) = open();
+        assert!(e.enter_tool_stage("left", ToolKind::Pattern(TestPattern::Grid)));
+        let undo_before = e.history.undo_len();
+        let state = RemoteState {
+            tool_on_wall: tool_on_wall(&e).map(|t| t.line),
+            ..RemoteState::default()
+        };
+        for role in [RemoteRole::Guest, RemoteRole::Game] {
+            let refused = parse_request_as(role, "POST", "/api/tool/take-off", "{}", &state);
+            assert_eq!(refused.status, 403, "{role:?}");
+            assert!(e.tool_stage_active());
+        }
+        let ok = parse_request_as(RemoteRole::Show, "POST", "/api/tool/take-off", "{}", &state);
+        assert_eq!(ok.status, 200);
+        for cmd in ok.commands {
+            assert_eq!(e.run_remote_command(cmd, 0.0), Ok(true));
+        }
+        assert!(!e.tool_stage_active());
+        assert_eq!(e.status, "Taken off.");
+        assert_eq!(e.history.undo_len(), undo_before);
     }
 }

@@ -44,6 +44,9 @@ const LAMP_GAIN: f64 = 0.3;
 const HEADLAMP: [f64; 3] = [0.9, 0.95, 1.0];
 const CAR_GAIN: f64 = 0.5;
 
+/// How much larger the window's light patches are drawn than their original size.
+pub(super) const SCALE: f64 = 1.8;
+
 /// Half the width of a bar between the panes, in the square measure.
 const BAR: f64 = 0.014;
 /// How much of the light still reaches the wall in a bar's shadow.
@@ -181,8 +184,8 @@ fn sun_patch(s: Sky, c: &Canvas) -> Patch {
     Patch {
         cx: -0.14 * s.across,
         cy: 0.04,
-        w: 0.28,
-        l: 0.24 + 0.2 * (1.0 - s.high),
+        w: 0.28 * SCALE,
+        l: (0.24 + 0.2 * (1.0 - s.high)) * SCALE,
         shear: -0.75 * s.across,
         blur0: 0.018,
         blur1: 0.04,
@@ -195,8 +198,8 @@ fn lamp_patch(c: &Canvas) -> Patch {
     Patch {
         cx: 0.06,
         cy: -0.06,
-        w: 0.26,
-        l: 0.3,
+        w: 0.26 * SCALE,
+        l: 0.3 * SCALE,
         shear: -0.3,
         blur0: 0.03,
         blur1: 0.055,
@@ -226,8 +229,8 @@ fn car_patches(gone: f64, way: f64, c: &Canvas) -> ([Patch; 2], f64) {
     let lamp = |cx: f64| Patch {
         cx,
         cy: -0.04,
-        w: 0.2,
-        l: 0.26,
+        w: 0.2 * SCALE,
+        l: 0.26 * SCALE,
         shear: -way * 1.2 * (gone - 0.5),
         blur0: 0.03,
         blur1: 0.05,

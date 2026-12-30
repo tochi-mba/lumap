@@ -31,6 +31,12 @@ pub const ENTER_SETTLE_SECS: f64 = 1.0;
 pub const LEAVE_SETTLE_SECS: f64 = 4.0;
 
 impl Editor {
+    /// Shared spatial legibility map computed for the companion (reused by step-aside).
+    #[must_use]
+    pub fn shared_safe_map(&self) -> Option<&SafeMap> {
+        self.companion.safe_map.as_ref()
+    }
+
     /// True when speech bubbles are hidden because no mapped surface is wide enough to read comfortably.
     #[must_use]
     pub fn companion_bubble_suppressed(&self) -> bool {
@@ -69,34 +75,7 @@ impl Editor {
                 *ray = None;
             }
         }
-        if (self.project.blackout
-            || !self.project.companion.enabled
-            || !self.project.companion.speak_audio
-            || self.companion_voice_silenced(now_secs))
-            && self.companion.voice.is_speaking()
-        {
-            self.companion.voice.stop();
-        }
-        let voice_hidden = !self.project.companion.enabled
-            || with_manners(
-                self.session_id,
-                lumap_core::companion::manners::CompanionManners::is_hidden,
-            );
-        let voice_out = self.companion_projector();
-        let voice_x =
-            self.room_x_for_output_x(voice_out.as_deref(), f64::from(self.companion.position[0]));
-        let (v_place, v_lp) = lumap_sources::voice::companion_voice_place(
-            voice_x,
-            0.0,
-            voice_hidden,
-            self.project.companion.spatial_voice,
-        );
-        self.companion.voice.set_place(v_place, v_lp);
-        self.companion.voice_tick = self.companion.voice.tick();
-        self.say_lost_voice();
-        let duck = self.companion.voice.ducking();
-        self.jukebox.set_voice_duck(duck);
-        self.ambient_sound.set_voice_duck(duck);
+        self.tick_companion_voice(now_secs);
         if !self.project.companion.enabled {
             self.companion.last_tick = Some(now_inst);
             return;
@@ -109,9 +88,13 @@ impl Editor {
         self.sync_companion_source();
         let out_id = self.companion_projector();
         let scan = out_id.as_deref().and_then(|id| self.scans.get(id));
+        let depth_clutter = seen
+            .filter(|s| s.depth.active)
+            .map(|s| s.depth.person_clutter_rects())
+            .unwrap_or_default();
         let expected_stamp = out_id.as_ref().map(|id| {
             let surfaces = self.companion_surface_shapes(id);
-            let cfg_hash = self.companion_map_hash(&surfaces);
+            let cfg_hash = self.companion_map_hash(&surfaces) ^ hash_clutter_rects(&depth_clutter);
             (
                 id.clone(),
                 scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
@@ -119,7 +102,11 @@ impl Editor {
             )
         });
         if self.companion.safe_map.is_none() || self.companion.map_stamp != expected_stamp {
-            self.rebuild_companion_safe_map();
+            if depth_clutter.is_empty() {
+                self.rebuild_companion_safe_map();
+            } else {
+                self.rebuild_companion_safe_map_with_depth(&depth_clutter, expected_stamp);
+            }
         }
 
         let hand_or_spot = self.tick_companion_camera(now_inst, now_secs, seen, scan.as_deref());
@@ -353,6 +340,33 @@ impl Editor {
                 .motion_at
                 .map(|[x, y]| [(x as f32).clamp(0.0, 1.0), (y as f32).clamp(0.0, 1.0)]);
         }
+        // When the primary camera misses a hand or person, keep following the fused multi-camera
+        // world so covering one camera does not drop companion tracking.
+        let wall_shape = scan.map_or(9.0 / 16.0, |s| {
+            f64::from(s.corr.proj_h) / f64::from(s.corr.proj_w.max(1))
+        });
+        let wall_w = crate::vision::clock::room::PICTURE_WIDTH_M;
+        let wall_h = (wall_w * wall_shape).max(1e-6);
+        let to_wall_norm = |p: Vec2| {
+            [
+                (p.x / wall_w).clamp(0.0, 1.0) as f32,
+                (p.y / wall_h).clamp(0.0, 1.0) as f32,
+            ]
+        };
+        if hand_pos.is_none() {
+            hand_pos = self
+                .hands()
+                .iter()
+                .find(|h| !h.count_only)
+                .map(|h| to_wall_norm(h.drawn));
+        }
+        if presence_pos.is_none() {
+            presence_pos = self
+                .people()
+                .iter()
+                .find(|p| !p.count_only)
+                .map(|p| to_wall_norm(p.drawn));
+        }
         (hand_pos, shadow_hit, presence_pos, spot_pos)
     }
 
@@ -474,6 +488,42 @@ impl Editor {
             self.companion.mood = fx.mood;
         }
         self.companion.turn_effects = fx;
+        self.tick_companion_idle_sleep(now_inst, now_secs, spoken_to);
+    }
+
+    fn tick_companion_voice(&mut self, now_secs: f64) {
+        if (self.project.blackout
+            || !self.project.companion.enabled
+            || !self.project.companion.speak_audio
+            || self.companion_voice_silenced(now_secs))
+            && self.companion.voice.is_speaking()
+        {
+            self.companion.voice.stop();
+        }
+        let voice_hidden = !self.project.companion.enabled
+            || self.project.companion.hidden_until_called
+            || with_manners(
+                self.session_id,
+                lumap_core::companion::manners::CompanionManners::is_hidden,
+            );
+        let voice_out = self.companion_projector();
+        let voice_x =
+            self.room_x_for_output_x(voice_out.as_deref(), f64::from(self.companion.position[0]));
+        let (v_place, v_lp) = lumap_sources::voice::companion_voice_place(
+            voice_x,
+            0.0,
+            voice_hidden,
+            self.project.companion.spatial_voice,
+        );
+        self.companion.voice.set_place(v_place, v_lp);
+        self.companion.voice_tick = self.companion.voice.tick();
+        self.say_lost_voice();
+        let duck = self.companion.voice.ducking();
+        self.jukebox.set_voice_duck(duck);
+        self.ambient_sound.set_voice_duck(duck);
+    }
+
+    fn tick_companion_idle_sleep(&mut self, now_inst: Instant, now_secs: f64, spoken_to: bool) {
         if !spoken_to
             && self.companion.speech.is_none()
             && matches!(self.companion.turn.turn, CompanionTurn::Idle)
@@ -556,29 +606,11 @@ impl Editor {
     }
 
     pub(super) fn push_companion_render_state(&self, now_secs: f64) {
-        let mut guard = self
-            .companion
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
         let cfg = &self.project.companion;
         let fx = &self.companion.turn_effects;
         let life_look = self.life_render_look();
         let (active_page, page_index, page_count) = self.companion_active_bubble(now_secs);
-        let out_id = self.companion_projector();
-        let proj_size = out_id
-            .as_deref()
-            .and_then(|id| self.project.output(id))
-            .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
-        let blur_px = self.companion_blur_at(self.companion.position);
-        let separate_bubble = out_id
-            .as_deref()
-            .is_some_and(|id| self.companion_bubble_rect(id).is_some());
-        let suppress_bubble = !separate_bubble
-            && cfg.stay_on_mapped_surfaces
-            && out_id
-                .as_deref()
-                .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
+        let (proj_size, blur_px, separate_bubble, suppress_bubble) = self.companion_bubble_layout();
         let mut accent = cfg.accent;
         if self.companion.face_dimmed {
             accent[0] *= 0.25;
@@ -586,7 +618,11 @@ impl Editor {
             accent[2] *= 0.25;
         }
         let (hushed, hidden, nodding) = with_manners(self.session_id, |m| {
-            (m.is_hushed(now_secs), m.is_hidden(), m.is_nodding(now_secs))
+            (
+                m.is_hushed(now_secs),
+                m.is_hidden() || self.project.companion.hidden_until_called,
+                m.is_nodding(now_secs),
+            )
         });
         let keep_private = self.keep_personal_on_phone();
         let focus_active = self.is_focus_active();
@@ -649,9 +685,32 @@ impl Editor {
             calm: life_look.calm,
             film_playing: life_look.film_playing,
         };
+        let mut guard = self
+            .companion
+            .shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if *guard != next {
             *guard = next;
         }
+    }
+
+    fn companion_bubble_layout(&self) -> ((u32, u32), f32, bool, bool) {
+        let out_id = self.companion_projector();
+        let proj_size = out_id
+            .as_deref()
+            .and_then(|id| self.project.output(id))
+            .map_or((1920, 1080), |o| (o.width.max(1), o.height.max(1)));
+        let blur_px = self.companion_blur_at(self.companion.position);
+        let separate_bubble = out_id
+            .as_deref()
+            .is_some_and(|id| self.companion_bubble_rect(id).is_some());
+        let suppress_bubble = !separate_bubble
+            && self.project.companion.stay_on_mapped_surfaces
+            && out_id
+                .as_deref()
+                .is_some_and(|id| !self.companion_surface_rects(id).is_empty());
+        (proj_size, blur_px, separate_bubble, suppress_bubble)
     }
 
     /// Standardized `lumap.companion.v1` state JSON for `/api/companion` and `/lab/state`.
@@ -729,7 +788,7 @@ impl Editor {
                 "talk_policy": m.talk_policy.slug(),
                 "hushed": m.is_hushed(self.companion.turn_clock),
                 "quiet_until": m.quiet_until_label(self.companion.turn_clock),
-                "hidden": m.is_hidden(),
+                "hidden": m.is_hidden() || self.project.companion.hidden_until_called,
                 "focus_active": self.is_focus_active(),
             })),
             "turns": self.companion.tell.recent_turns(4),
@@ -789,6 +848,7 @@ impl Editor {
             || self.is_silent(lumap_core::quiet::RoomKind::Voice)
             || self.companion.tell.is_quiet()
             || self.companion.tell.focus_mode
+            || self.project.companion.hidden_until_called
             || with_manners(self.session_id, |m| {
                 m.is_hushed(now_secs) || m.is_hidden() || m.talk_policy == TalkPolicy::NeverSpeaks
             })
@@ -864,4 +924,70 @@ impl Editor {
             "Ask me to keep away from a pin, point at a place, or pin a note onto a surface.",
         ))
     }
+
+    fn rebuild_companion_safe_map_with_depth(
+        &mut self,
+        depth_clutter: &[[f32; 4]],
+        stamp: Option<(String, usize, u64)>,
+    ) {
+        let Some(out_id) = self.companion_projector() else {
+            self.companion.safe_map = None;
+            self.companion.safe_spots.clear();
+            return;
+        };
+        let surfaces = self.companion_surface_shapes(&out_id);
+        let scan = self.scans.get(&out_id);
+        let optics = scan.as_ref().map(|s| s.room_optics());
+        let mut clutter_rects: Vec<[f32; 4]> = scan
+            .as_ref()
+            .map(|s| {
+                s.features
+                    .iter()
+                    .filter(|f| f.keep_dark)
+                    .filter_map(|f| norm_outline_rect(&f.outline))
+                    .collect()
+            })
+            .unwrap_or_default();
+        clutter_rects.extend_from_slice(depth_clutter);
+        let proj_h = self
+            .project
+            .output(&out_id)
+            .map_or(1080, |o| o.height.max(1));
+        let effective_cfg = lumap_core::companion::CompanionConfig {
+            max_blur_px: SafeMap::blur_limit_for_output(&self.project.companion, proj_h),
+            ..self.project.companion.clone()
+        };
+        let blur = optics.as_ref().and_then(|opt| {
+            scan.as_ref().is_some_and(|s| s.sharp.width > 0).then_some((
+                opt.blur.width,
+                opt.blur.height,
+                opt.blur.px.as_slice(),
+            ))
+        });
+        let light = optics
+            .as_ref()
+            .map(|opt| (opt.blur.width, opt.blur.height, opt.light.as_slice()));
+        let map = SafeMap::build_shapes(&effective_cfg, &surfaces, blur, light, &clutter_rects);
+        let size = self.companion.screen_size;
+        self.companion.safe_spots = map.safe_spots(size, 6);
+        self.companion.safe_map = Some(map);
+        self.companion.map_stamp = stamp;
+        self.rebuild_companion_perches(&out_id);
+        self.companion.zones_json_cache = None;
+    }
+}
+
+fn hash_clutter_rects(rects: &[[f32; 4]]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    if rects.is_empty() {
+        return 0;
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    rects.len().hash(&mut h);
+    for r in rects {
+        for v in r {
+            v.to_bits().hash(&mut h);
+        }
+    }
+    h.finish()
 }

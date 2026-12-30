@@ -78,6 +78,73 @@ fn values_blend() {
         blend_value(&ParamValue::Text("a".into()), &ParamValue::Number(2.0), 0.0),
         ParamValue::Number(2.0)
     );
+    // Hex RGB strings interpolate smoothly and clamp t.
+    assert_eq!(
+        blend_value(
+            &ParamValue::Text("#0000ff".into()),
+            &ParamValue::Text("#ff0000".into()),
+            0.0
+        ),
+        ParamValue::Text("#0000ff".into())
+    );
+    assert_eq!(
+        blend_value(
+            &ParamValue::Text("#0000ff".into()),
+            &ParamValue::Text("#ff0000".into()),
+            0.5
+        ),
+        ParamValue::Text("#800080".into())
+    );
+    assert_eq!(
+        blend_value(
+            &ParamValue::Text("#0000ff".into()),
+            &ParamValue::Text("#ff0000".into()),
+            1.0
+        ),
+        ParamValue::Text("#ff0000".into())
+    );
+    assert_eq!(
+        blend_value(
+            &ParamValue::Text("#0000ff".into()),
+            &ParamValue::Text("#ff0000".into()),
+            5.0
+        ),
+        ParamValue::Text("#ff0000".into())
+    );
+    assert_eq!(
+        blend_value(
+            &ParamValue::Text("#0000ff".into()),
+            &ParamValue::Text("#ff0000".into()),
+            -1.0
+        ),
+        ParamValue::Text("#0000ff".into())
+    );
+    assert_eq!(
+        blend_value(
+            &ParamValue::Text("#FF0000".into()),
+            &ParamValue::Text("#00FF00".into()),
+            0.5
+        ),
+        ParamValue::Text("#808000".into())
+    );
+    // "room", invalid hex, short hex, and non-ASCII strings fall back cleanly without panicking.
+    for (from, to) in [
+        ("#0000ff", "room"),
+        ("room", "#ff0000"),
+        ("#zzzzzz", "#00ff00"),
+        ("#123", "#00ff00"),
+        ("#\u{00e9}\u{00e9}\u{00e9}", "#0000ff"),
+    ] {
+        assert_eq!(
+            blend_value(
+                &ParamValue::Text(from.into()),
+                &ParamValue::Text(to.into()),
+                0.5
+            ),
+            ParamValue::Text(to.into()),
+            "{from} -> {to}"
+        );
+    }
 }
 
 #[test]
@@ -583,4 +650,171 @@ fn show_countdown_omits_defaults_and_round_trips() {
     assert!(toml_custom.contains("Curtain up"), "{toml_custom}");
     let parsed = Project::from_toml(&toml_custom).unwrap();
     assert_eq!(parsed.countdown, custom.countdown);
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn cues_fade_each_lamp_while_another_follows_the_room() {
+    use crate::game::{ControllerLocation, ControllerRole};
+    let mut p = demo_project();
+    p.game.lightbar.rgb = [10, 20, 30];
+    p.game
+        .set_pad_role("lamp-a", ControllerRole::RoomLamp, None);
+    p.game
+        .set_pad_role("lamp-b", ControllerRole::RoomLamp, None);
+    p.game
+        .set_pad_role("player", ControllerRole::Player(1), None);
+    p.game.lamp_mut("lamp-a").location = Some(ControllerLocation {
+        camera_pos: [0.2, 0.4],
+        projector: None,
+        projector_pos: None,
+        stage_pos: [0.2, 0.4],
+        surface_id: None,
+        confidence: 0.9,
+        by_hand: true,
+    });
+    p.game.lamp_mut("lamp-a").rgb = Some([0, 0, 255]);
+    p.game.lamp_mut("lamp-a").brightness = 100;
+    // lamp-b follows the room colour.
+    p.game.lamp_mut("lamp-b").rgb = None;
+    p.game.lamp_mut("lamp-b").brightness = 80;
+
+    let addrs = live_addresses(&p);
+    let snap_a = capture(&p);
+    assert_eq!(snap_a.len(), addrs.len());
+    assert!(addrs.contains(&"/game/lamp/1/rgb".to_string()));
+    assert!(addrs.contains(&"/game/lamp/1/follow".to_string()));
+    assert!(addrs.contains(&"/game/lamp/1/brightness".to_string()));
+    assert!(addrs.contains(&"/game/lamp/2/rgb".to_string()));
+    assert!(!addrs.iter().any(|a| a.contains("location")));
+    assert!(!addrs.iter().any(|a| a.contains("lamp-a")));
+    assert!(!addrs.iter().any(|a| a.starts_with("/game/lamp/3/")));
+    assert_eq!(
+        snap_a["/game/lamp/1/rgb"],
+        ParamValue::Text("#0000ff".into())
+    );
+    assert_eq!(snap_a["/game/lamp/1/follow"], ParamValue::Bool(false));
+    assert_eq!(snap_a["/game/lamp/2/rgb"], ParamValue::Text("room".into()));
+    assert_eq!(snap_a["/game/lamp/2/follow"], ParamValue::Bool(true));
+
+    // Second look: lamp 1 is red at 50% brightness; room light shifts too.
+    p.game.lightbar.rgb = [200, 100, 50];
+    p.game.lamp_mut("lamp-a").rgb = Some([255, 0, 0]);
+    p.game.lamp_mut("lamp-a").brightness = 50;
+    let snap_b = capture(&p);
+
+    p.cues = vec![
+        Cue {
+            role: None,
+            wait_for_go: false,
+            id: "a".into(),
+            name: "Blue".into(),
+            fade_seconds: 0.0,
+            follow_seconds: None,
+            values: snap_a,
+        },
+        Cue {
+            role: None,
+            wait_for_go: false,
+            id: "b".into(),
+            name: "Red".into(),
+            fade_seconds: 2.0,
+            follow_seconds: None,
+            values: snap_b,
+        },
+    ];
+
+    let apply = |p: &mut Project, patches: Vec<ParamPatch>| {
+        for patch in patches {
+            let _ = p.apply_patch(&patch);
+        }
+    };
+    let mut r = CueRunner::default();
+    r.go(&p, &p.cues[0], 0, 0.0);
+    apply(&mut p, r.tick(0.0));
+    assert_eq!(p.game.lamps[0].rgb, Some([0, 0, 255]));
+    assert_eq!(p.game.lamps[0].brightness, 100);
+    assert_eq!(p.game.lamps[1].rgb, None);
+    assert_eq!(
+        p.game.lamps[1].light(p.game.lightbar.rgb, false),
+        [8, 16, 24]
+    );
+    // Blackout wins over a lamp's own colour and is never stored by cues.
+    assert_eq!(p.game.lamps[0].light(p.game.lightbar.rgb, true), [0, 0, 0]);
+    assert!(!p.cues[0].values.contains_key("/show/blackout"));
+
+    r.go(&p, &p.cues[1], 1, 10.0);
+    apply(&mut p, r.tick(11.0));
+    assert_eq!(p.game.lamps[0].rgb, Some([128, 0, 128]));
+    assert_eq!(p.game.lamps[0].brightness, 75);
+    assert_eq!(p.game.lamps[1].rgb, None);
+    apply(&mut p, r.tick(12.0));
+    assert_eq!(p.game.lamps[0].rgb, Some([255, 0, 0]));
+    assert_eq!(p.game.lamps[0].brightness, 50);
+    assert_eq!(p.game.lamps[1].rgb, None);
+    assert_eq!(
+        p.game.lamps[1].light(p.game.lightbar.rgb, false),
+        [160, 80, 40]
+    );
+
+    // A lamp added after a cue was saved is left alone by that cue.
+    p.game
+        .set_pad_role("lamp-c", ControllerRole::RoomLamp, None);
+    p.game.lamp_mut("lamp-c").rgb = Some([12, 34, 56]);
+    r.go(&p, &p.cues[0], 0, 20.0);
+    apply(&mut p, r.tick(20.0));
+    assert_eq!(p.game.lamps[0].rgb, Some([0, 0, 255]));
+    assert_eq!(p.game.lamps[2].rgb, Some([12, 34, 56]));
+
+    // A lamp removed after a cue was saved is skipped with no panic or error.
+    p.game.forget_pad("lamp-b");
+    r.go(&p, &p.cues[1], 1, 30.0);
+    apply(&mut p, r.tick(32.0));
+    assert_eq!(p.game.lamps[0].rgb, Some([255, 0, 0]));
+}
+
+#[test]
+fn old_show_cues_without_lamp_values_load_and_play() {
+    use crate::game::ControllerRole;
+    let old = r#"
+schema_version = 2
+name = "Old show"
+
+[[outputs]]
+id = "left"
+width = 1280
+height = 720
+enabled = true
+
+[[sources]]
+id = "bg"
+kind = "solid"
+color = [1.0, 1.0, 1.0, 1.0]
+
+[[surfaces]]
+id = "wall"
+source = "bg"
+output = "left"
+opacity = 1.0
+visible = true
+
+[[cues]]
+id = "open"
+name = "Open"
+fade_seconds = 0.0
+
+[cues.values]
+"/surface/wall/opacity" = 0.25
+"#;
+    let mut p = Project::from_toml(old).unwrap();
+    p.game
+        .set_pad_role("lamp-a", ControllerRole::RoomLamp, None);
+    p.game.lamp_mut("lamp-a").rgb = Some([20, 40, 60]);
+    let mut r = CueRunner::default();
+    assert_eq!(r.go_next(&p, 0.0), Some(0));
+    for patch in r.tick(0.0) {
+        p.apply_patch(&patch).unwrap();
+    }
+    assert_eq!(p.surface("wall").unwrap().opacity, 0.25);
+    assert_eq!(p.game.lamps[0].rgb, Some([20, 40, 60]));
 }

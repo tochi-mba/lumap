@@ -72,7 +72,7 @@ fn a_show_operators_phone_cannot_point_a_widget_at_a_file_or_a_place() {
     let port = e.start_ephemeral_remote();
     let addr = format!("127.0.0.1:{port}");
     let show_link = e.remote.as_ref().unwrap().role_token(RemoteRole::Show);
-    let owner_link = e.remote.as_ref().unwrap().token().to_string();
+    let owner_link = e.remote.as_ref().unwrap().token().clone();
     for token in [&show_link, &owner_link] {
         let (status, body) = post(
             &addr,

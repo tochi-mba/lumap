@@ -36,12 +36,13 @@ fn light_notice_banner(
     notice: &crate::editor::follow::LightNotice,
     actions: &mut Actions,
 ) {
+    let max_w = (ctx.content_rect().width() - 32.0).clamp(200.0, 560.0);
     egui::Area::new(egui::Id::unique("lumap-light-notice"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {
-                ui.set_max_width(560.0);
+                ui.set_max_width(max_w);
                 ui.add(egui::Label::new(&notice.say).wrap());
                 for what in [LIGHT_SCAN, LIGHT_STAYS] {
                     let what = RichText::new(what).small().color(crate::theme::MUTED);
@@ -82,11 +83,15 @@ fn redesign_wizard_dialog(
     actions: &mut Actions,
 ) {
     let mut open = true;
-    let max_scroll_h = (ctx.content_rect().height() - 180.0).clamp(160.0, 420.0);
+    let vp = ctx.content_rect();
+    let max_w = (vp.width() - 32.0).clamp(200.0, 520.0);
+    let max_scroll_h = (vp.height() - 180.0).clamp(120.0, 420.0);
     egui::Window::new("Redesign ambient layout")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
+        .default_width(max_w)
+        .max_width(max_w)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
             ui.label(format!(
@@ -145,11 +150,13 @@ fn moved_alert_banner(
     alert: &crate::editor::follow::MovedAlert,
     actions: &mut Actions,
 ) {
+    let max_w = (ctx.content_rect().width() - 32.0).max(200.0);
     egui::Area::new(egui::Id::unique("lumap-projector-moved-alert"))
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
         .show(ctx, |ui| {
             crate::theme::toast_frame(true).show(ui, |ui| {
+                ui.set_max_width(max_w);
                 ui.horizontal_wrapped(|ui| {
                     crate::theme::pill_tone(ui, "Bumped", crate::theme::PillTone::Live);
                     ui.label(crate::editor::put_back::BUMPED);
@@ -157,6 +164,14 @@ fn moved_alert_banner(
                         RichText::new(format!("{} shifted {:.0} px", alert.projector, alert.px))
                             .color(crate::theme::MUTED),
                     );
+                    if !alert.stopped_pieces.is_empty() {
+                        ui.label(
+                            RichText::new(lumap_core::bumped_pieces::waiting_bar_line(
+                                &alert.projector,
+                            ))
+                            .color(crate::theme::MUTED),
+                        );
+                    }
                     let back = crate::theme::primary_button(ui, crate::editor::put_back::PUT_BACK)
                         .on_hover_text(crate::editor::put_back::PUT_BACK_HOW);
                     let name =
@@ -174,8 +189,11 @@ fn moved_alert_banner(
                         actions.follow_open_wizard = true;
                     }
                     if ui
-                        .small_button("Leave it where it is")
-                        .on_hover_text("Dismiss this alert and leave surfaces where they are")
+                        .small_button(lumap_core::bumped_pieces::LEAVE_IT_LABEL)
+                        .on_hover_text(
+                            "Dismiss this alert, leave surfaces where they are, and show the \
+                             pieces it hid again",
+                        )
                         .clicked()
                     {
                         actions.follow_ignore = true;

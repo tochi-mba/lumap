@@ -445,8 +445,16 @@ fn apply(
             return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);
         }
         Action::Recording { on, name } => {
-            use crate::editor::record::Ask;
-            e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
+            use lumap_core::recording_consent::{RecordingAction, RecordingAsker};
+            let action = if *on {
+                RecordingAction::Start
+            } else {
+                RecordingAction::Stop
+            };
+            let now_s = e.sources.time();
+            if let Err(reason) = e.ask_recording_as(RecordingAsker::Lab, action, now_s) {
+                return Err(reason.to_string());
+            }
             if *on {
                 rig::name_recording(app, name.as_deref());
             }
@@ -580,6 +588,12 @@ fn apply(
             use lumap_core::companion::{
                 CompanionCommand, CompanionMood, DeadZoneReason, FollowCameraMode,
             };
+            if *allow_camera_view == Some(true) {
+                return Err(
+                    "The lab cannot turn on live camera access for the companion; a person must tick Allow AI to access live camera in lumap."
+                        .into(),
+                );
+            }
             if let Some(on) = enabled {
                 e.apply_companion_command(CompanionCommand::SetEnabled(*on));
             }
@@ -619,8 +633,8 @@ fn apply(
                     if let Some(asw) = *auto_avoid_shadows {
                         c.auto_avoid_shadows = asw;
                     }
-                    if let Some(allow_cam) = *allow_camera_view {
-                        c.allow_camera_view = allow_cam;
+                    if *allow_camera_view == Some(false) {
+                        c.allow_camera_view = false;
                     }
                     if let Some(allow_ov) = *allow_ai_vision_override {
                         c.allow_ai_vision_override = allow_ov;
@@ -923,5 +937,46 @@ mod tests {
         )
         .is_err());
         assert_eq!(pattern_frame(&Pattern::Clear, 2, 2).unwrap().rgba[0], 0);
+    }
+
+    #[test]
+    fn lab_cannot_grant_companion_camera_view_but_may_turn_it_off() {
+        let mut app = crate::editor::ui_tests::app(crate::editor::Editor::new(
+            lumap_core::project::demo_project(),
+            None,
+        ));
+        let ctx = egui::Context::default();
+        let grant: Action =
+            serde_json::from_value(json!({ "do": "companion", "allow_camera_view": true }))
+                .unwrap();
+        let res = run(&mut app, &ctx, &grant, Instant::now());
+        assert_eq!(res["ok"], false, "{res}");
+        assert!(!app.editor.project.companion.allow_camera_view);
+
+        // Combined request must refuse before mutating `enabled` or any other field.
+        assert!(!app.editor.project.companion.enabled);
+        let combined: Action = serde_json::from_value(json!({
+            "do": "companion",
+            "enabled": true,
+            "allow_camera_view": true
+        }))
+        .unwrap();
+        let res = run(&mut app, &ctx, &combined, Instant::now());
+        assert_eq!(res["ok"], false, "{res}");
+        assert!(!app.editor.project.companion.allow_camera_view);
+        assert!(
+            !app.editor.project.companion.enabled,
+            "refused request must not enable companion"
+        );
+
+        // Revoking via the lab stays permitted.
+        app.editor
+            .companion_settings(|c| c.allow_camera_view = true);
+        let revoke: Action =
+            serde_json::from_value(json!({ "do": "companion", "allow_camera_view": false }))
+                .unwrap();
+        let res = run(&mut app, &ctx, &revoke, Instant::now());
+        assert_eq!(res["ok"], true, "{res}");
+        assert!(!app.editor.project.companion.allow_camera_view);
     }
 }

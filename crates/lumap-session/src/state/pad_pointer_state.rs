@@ -163,11 +163,6 @@ impl ScanMetric<'_> {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss
-)]
 fn stereo_delta(
     room: &lumap_vision::stereo_pose::StereoRoom,
     pos: [f64; 2],
@@ -439,7 +434,6 @@ impl Editor {
 
     /// Primary controller pointer `[x, y]` in `0.0..=1.0` for arcade paddles and cursors.
     #[must_use]
-    #[allow(clippy::cast_possible_truncation)]
     pub fn controller_arcade_pointer(&self) -> Option<[f32; 2]> {
         self.controller_pointers()
             .into_iter()
@@ -449,7 +443,6 @@ impl Editor {
 
     /// Multi-player controller pointers `(player_index, [x, y], trigger_down, rgb)` for games.
     #[must_use]
-    #[allow(clippy::cast_possible_truncation)]
     pub fn controller_player_pointers(&self) -> Vec<(usize, [f32; 2], bool, [u8; 3])> {
         self.controller_pointers()
             .into_iter()
@@ -467,7 +460,6 @@ impl Editor {
     /// Checks which normalised `[x0, y0, x1, y1]` "hold here" wall buttons currently contain an
     /// active controller pointer (with trigger held).
     #[must_use]
-    #[allow(clippy::cast_possible_truncation)]
     pub fn controller_hold_hits(&self, zones: &[[f32; 4]]) -> Vec<bool> {
         let active: Vec<[f32; 2]> = self
             .controller_pointers()
@@ -665,7 +657,6 @@ impl PadPaintCanvases {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn composite_over(dst: &mut Rgba, src: &Rgba) {
     if dst.width != src.width || dst.height != src.height {
         return;

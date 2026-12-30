@@ -41,6 +41,21 @@ impl OscFeedback {
         self.send_message(addr, values.iter().copied().map(OscType::Float).collect());
     }
 
+    /// Encodes and sends one text argument to `addr`. Errors are logged, never fatal.
+    pub fn send_text(&self, addr: &str, text: &str) {
+        self.send_message(addr, vec![OscType::String(text.to_string())]);
+    }
+
+    /// Encodes a [`ParamPatch`] into an OSC UDP datagram, returning `None` if encoding fails.
+    #[must_use]
+    pub fn encode_patch(patch: &ParamPatch) -> Option<Vec<u8>> {
+        let packet = OscPacket::Message(OscMessage {
+            addr: patch.address.to_string(),
+            args: vec![to_osc(&patch.value)],
+        });
+        rosc::encoder::encode(&packet).ok()
+    }
+
     /// Encodes and sends an arbitrary OSC message with multiple arguments. Errors are logged,
     /// never fatal.
     pub fn send_message(&self, addr: &str, args: Vec<OscType>) {

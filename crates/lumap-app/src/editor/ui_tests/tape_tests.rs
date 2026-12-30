@@ -145,7 +145,7 @@ fn kept_photos_are_read_again_with_nothing_on_the_wall() {
 }
 
 #[test]
-fn one_press_deletes_the_photos_and_leaves_the_scan() {
+fn deleting_the_photos_asks_first_and_leaves_the_scan() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
     let scan = plant(dir.path());
@@ -153,6 +153,14 @@ fn one_press_deletes_the_photos_and_leaves_the_scan() {
     let delete = format!("{DELETE}: left");
     wait_for(&mut h, &delete);
     click(&mut h, &delete);
+    assert!(h.query_by_label("Delete this photo?").is_some());
+    assert!(scan.join(FOLDER).exists());
+    click(&mut h, "Keep");
+    assert!(h.query_by_label("Delete this photo?").is_none());
+    assert!(scan.join(FOLDER).exists());
+    click(&mut h, &delete);
+    assert!(h.query_by_label("Delete this photo?").is_some());
+    click(&mut h, "Delete");
     assert!(!scan.join(FOLDER).exists());
     assert!(scan.join("scan.toml").is_file());
     let status = &h.state().editor.status;

@@ -5,7 +5,8 @@ use super::content::{LibraryState, Tile, PREVIEW_EVERY, TILE};
 use crate::editor::ghost_overlay::Destination;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
-use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
+use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect};
+use lumap_sources::cards::{self, Card};
 
 /// Height of a tile's name strip: room for a name wrapped onto two lines.
 const NAME_STRIP: f32 = 36.0;
@@ -133,6 +134,7 @@ pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
         Tile::Paint(input) => draw_paint_input(painter, img, *input),
         Tile::Camera => draw_camera_preview(painter, img),
         Tile::Screen => super::screens_picker::draw_screen_preview(painter, img),
+        Tile::BringToLife(t) => super::bring_to_life_ui::draw_preview(painter, img, *t),
         Tile::Pet => draw_pet_preview(painter, img),
         Tile::SnowDome => draw_snow_dome_preview(painter, img),
         Tile::Illusion(shape) => draw_illusion_preview(painter, img, *shape),
@@ -260,20 +262,9 @@ fn draw_pet_preview(painter: &egui::Painter, img: Rect) {
         Stroke::new(1.0, crate::theme::LINE),
         egui::StrokeKind::Inside,
     );
-    let c = img.center();
-    let r = img.height() * 0.30;
-    painter.circle_filled(c, r, crate::theme::SIGNAL.linear_multiply(0.24));
-    painter.circle_stroke(c, r, Stroke::new(1.6, crate::theme::SIGNAL));
-    painter.circle_filled(
-        Pos2::new(c.x - r * 0.35, c.y - r * 0.1),
-        2.2,
-        crate::theme::TEXT,
-    );
-    painter.circle_filled(
-        Pos2::new(c.x + r * 0.35, c.y - r * 0.1),
-        2.2,
-        crate::theme::TEXT,
-    );
+    // The real drawing, alive: what a click puts on the wall.
+    let pet = lumap_core::pet::PetConfig::of_kind(lumap_core::pet::PetKind::Mote);
+    super::pet_pictures::paint(painter, img.shrink(1.0), &pet, true);
 }
 
 fn draw_illusion_preview(
@@ -371,8 +362,9 @@ fn draw_media_placeholder(painter: &egui::Painter, img: Rect) {
 }
 
 /// The pixels a look's preview is drawn at, `pixels_per_point` pixels to a point: the shape the
-/// look takes in a tile's picture box (a tall photograph keeps its own shape, never squashed
-/// square), as large as fits the box. Drawn at the size it is shown at, it needs no shrinking.
+/// look takes in a tile's picture box (a tall photograph whole, with its soft sides, as a wide
+/// wall shows it), as large as fits the box. Drawn at the size it is shown at, it needs no
+/// shrinking.
 pub(super) fn preview_size(kind: GeneratorKind, pixels_per_point: f32) -> (u32, u32) {
     let ppp = f64::from(pixels_per_point.clamp(0.5, 4.0));
     let (bw, bh) = (
@@ -433,20 +425,19 @@ pub fn look_preview(
     Some(tex)
 }
 
-/// A test pattern's cached static preview texture.
-pub fn pattern_preview(
+/// A Set up card's cached picture, without its sentences: they could not be read this small.
+pub fn card_preview(
     ctx: &egui::Context,
     lib: &mut LibraryState,
-    name: &'static str,
-    p: TestPattern,
+    card: Card,
 ) -> egui::TextureHandle {
-    lib.patterns
-        .entry(name)
+    lib.cards
+        .entry(card)
         .or_insert_with(|| {
-            let frame = lumap_sources::pattern::generate(p, 96, 54);
+            let frame = cards::preview(card, 192, 108);
             ctx.load_texture(
-                format!("pattern-preview-{name}"),
-                downscale(&frame, 96),
+                format!("card-preview-{card:?}"),
+                downscale(&frame, 192),
                 egui::TextureOptions::LINEAR,
             )
         })
@@ -458,17 +449,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_look_preview_takes_the_shape_it_is_shown_in_and_a_tall_photograph_its_own() {
+    fn a_look_preview_takes_the_shape_it_is_shown_in_and_so_does_a_tall_photograph() {
         for ppp in [1.0, 2.0] {
             let (bw, bh) = ((88.0 * ppp) as u32, (46.0 * ppp) as u32);
-            // A pattern that takes any shape fills the 16:9-ish box.
-            let (w, h) = preview_size(GeneratorKind::Plasma, ppp);
-            assert!(w <= bw + 1 && h <= bh + 1, "{w}x{h} in {bw}x{bh}");
-            assert!(w + 2 >= bw && h + 2 >= bh, "{w}x{h} fills {bw}x{bh}");
-            // A tall photograph stays tall: as high as the box, far narrower than it.
-            let (w, h) = preview_size(GeneratorKind::NeonSubway, ppp);
-            assert_eq!(h, bh);
-            assert!(w * 3 < h * 2, "{w}x{h} keeps its 9:16 shape");
+            // Each fills the 16:9-ish box. A tall photograph did not until the generator drew
+            // it whole, with its reflection beside it, in a picture of the place's own shape.
+            for kind in [GeneratorKind::Plasma, GeneratorKind::NeonSubway] {
+                let (w, h) = preview_size(kind, ppp);
+                assert!(w <= bw + 1 && h <= bh + 1, "{w}x{h} in {bw}x{bh}");
+                assert!(w + 2 >= bw && h + 2 >= bh, "{w}x{h} fills {bw}x{bh}");
+            }
         }
     }
 }

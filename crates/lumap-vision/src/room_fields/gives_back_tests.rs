@@ -245,6 +245,45 @@ fn a_spot_somebody_passed_in_front_of_is_unknown() {
 }
 
 #[test]
+fn a_spot_changed_in_half_grey_only_is_unknown() {
+    let (map, _) = scanned();
+    let mut p = six([1.0; 6]);
+    // A sleeve before the green wall, in the half-grey photo alone (below CLIPPED = 250).
+    for y in 80..100 {
+        for x in 140..160 {
+            p[4].set(x, y, [180, 180, 180, 255]);
+        }
+    }
+    let got = GivesBack::measure(&photos(&p), None, &map).unwrap();
+    let hidden = |x: u32, y: u32| {
+        let (cx, cy) = pixel_at(map.reading(x, y).unwrap(), CAM.0, CAM.1).unwrap();
+        (140..160).contains(&cx) && (80..100).contains(&cy)
+    };
+    let spots: Vec<_> = (0..PROJ.1)
+        .flat_map(|y| (62..88).map(move |x| (x, y)))
+        .filter(|(x, y)| hidden(*x, *y))
+        .collect();
+    assert!(spots.len() > 50, "{}", spots.len());
+    assert!(spots.iter().all(|(x, y)| got.get(*x, *y).is_none()));
+    assert!(got.get(75, 80).is_some(), "the green below the sleeve");
+}
+
+#[test]
+fn a_filled_pixel_in_the_map_is_unknown() {
+    let (mut map, _) = scanned();
+    let p = six([1.0; 6]);
+    let (fx, fy) = (40u32, 45u32);
+    if map.filled.is_empty() {
+        map.filled = vec![false; (map.proj_w * map.proj_h) as usize];
+    }
+    map.filled[fy as usize * map.proj_w as usize + fx as usize] = true;
+    assert!(map.get(fx, fy).is_some() && map.reading(fx, fy).is_none());
+    let got = GivesBack::measure(&photos(&p), None, &map).unwrap();
+    assert_eq!(got.get(fx, fy), None, "filled pixel must be skipped");
+    assert!(got.get(fx + 1, fy).is_some(), "neighbour reading kept");
+}
+
+#[test]
 fn a_projector_that_adds_light_to_its_white_still_tells_its_colours() {
     let (map, _) = scanned();
     let mut p = six([1.0; 6]);

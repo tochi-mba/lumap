@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [camera.md, scan.md, several-cameras.md]
 ---
 # Check that a camera sees the wall
@@ -13,6 +13,8 @@ light before it scans, and says what to do when it does not.
 2. Press **Check now**, and stay out of the light. Each projector in turn shows large grey squares that swap for 7 to 10
    seconds.
 3. Read the card.
+
+To turn the camera while watching the wall instead of the laptop, press **Aim it** on the camera card first (or choose **Aim the camera** from the `Ctrl+K` command palette): dots and an arrow guide the turn until the wall says **Got it**. If the projector's window is closed, lumap offers **Open it and check** and closes it again afterwards. If no squares appear, answer **Do you see light squares on the wall?** (`Yes` to aim toward them, `No` for **Bring the window to the front**). The same marks appear over the camera's picture and on `Full` and `Room` phone remote links. **Aiming tick sound** and **Aiming buzz** can each be switched off. Blackout and show mode stop aiming immediately, and the card says why. See [The camera](camera.md#choose-and-aim-a-camera).
 
 | The card says | What to do |
 | --- | --- |
@@ -34,8 +36,11 @@ Settings turns it off.
 
 ## How long an answer counts
 
-An answer counts while the camera stands where it stood. Move it and the card says **Sees the wall: not checked**
-after two seconds; put it back and the answer returns. Answers are kept beside the show's scans.
+An answer counts while the camera stands where it stood and the same physical display stands in the projector's place.
+A renamed display with the same hardware identity keeps its answer. If another display of the same size takes its place,
+the answer is dropped. Legacy answers saved without a display identity are never trusted for beam masks or dimming
+around people until you check again. Move the camera and the card says **Sees the wall: not checked** after two seconds;
+put it back and the answer returns. Answers are kept beside the show's scans.
 
 ## What a camera is for
 

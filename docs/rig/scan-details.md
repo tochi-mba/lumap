@@ -16,6 +16,9 @@ grid drawn over the real wall, and "Through the projector" is the same wall as t
 - Parts that stay dark in the second picture are parts the camera cannot see.
 - Point at a spot in either picture, and the other shows where that spot is.
 - The line under the pictures says what to do when photos are taken again.
+- After the scan, **Fine grid from the scan** under **Set up** in the Library draws thin lines every 20
+  projector pixels through the scan's own map of a flat wall, with no numbers or names. Straight lines on
+  the wall confirm the map; waves or steps mean: scan again.
 
 <details>
 <summary>How it works</summary>
@@ -251,6 +254,23 @@ during a scan: when the disk refuses or falls behind, the photos are given up an
 
 </details>
 
+## What a scan can know
+
+Before trusting any size or depth from a scan, lumap says how much the scan could actually measure:
+
+- **lumap knows this room's depth and shapes.** Depth, angles between surfaces, and shapes all agree and are checked from more than one direction.
+- **lumap knows the depth here, but is not sure how the walls lean.** Depth came with help from the last scan, so wall tilt is not guaranteed.
+- **lumap knows the shape of each surface, but not how far things stand out. Scan from a second place to get depth.** Each face's shape is readable, but there is no reliable depth yet.
+- **lumap found the surfaces, but nothing in view checks how far they stand out or which way they face. Scan again with one more surface in view that faces another way, like a board stood at an angle.** The view needs a third face turning another way to check the others.
+- **One flat wall: no depth here.** A bare flat wall still gives a good surface, with nothing extra to do.
+- **The scan saw too little to measure the room. lumap placed things the simple way. Scan again with the room darker.** Too few clean readings came back to measure the room.
+
+If a scan contradicts itself, lumap refuses its sizes with **This scan does not agree with itself, so lumap does not trust its sizes.** and offers **Scan again**.
+
+For two-scan depth (from two cameras together or two walkaround spots), lumap also checks each solved face normal against the straight horizontal edges seen on that face in the photo (the **3 degree rule**): if any checked face disagrees by more than 3 degrees, the room depth is refused and shapes stay flat (or fall back to the single-scan answer), showing: *"Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth."* Featureless faces with no long straight edges are marked **not checked**, never wrong.
+
+For single-view scans and fallback results, lumap evaluates the room's flat faces, straight photo edges, and the camera's honest lens uncertainty on a background thread (and keeps that verdict beside the room), while flat walls and sparse scans answer right away without delaying the results sheet. Multi-view scans wait for the camera lens check to finish before grading the room so a measured lens is never replaced by a guess.
+
 ## When the end of the light cannot be found
 
 Room effects fade out before the place where the projector's light ends. When the camera read less than
@@ -260,11 +280,9 @@ again.
 
 ## How the scan checks itself
 
-When a scan ends, lumap looks over what it read, and checks the worst places again close up: at most six, in about four minutes. The sheet
-says which places and how long is left. **Skip the close-up checks** stops them. To turn them off, untick
-**Check unsure places close up after a scan** in Settings.
+When a scan ends, lumap looks over what it read and, when doubtful cells exist, runs **one short second pass** of at most 20 photos over the whole picture (about 40 to 50 seconds). The sheet says *Looking again at the parts lumap is not sure of* with the time left; **Stop scanning** keeps the scan as it was before the pass, and blackout or starting a show ends it immediately. If somebody walks through the light and breaks a pair's sum check, the sheet says *Something moved. Taking that photo again.* once and repeats the pair. A second round runs automatically only if it would improve at least 2 % of the lit area (two rounds at most).
 
-**Look closer** in a surface's inspector checks that one surface close up whenever the room is not showing.
+The by-hand close-up checks stay available for a single surface or box: **Look closer** in a surface's inspector checks that one surface close up whenever the room is not showing. Reading the close-up photos runs in the background so the window keeps responding (*reading close-up...*).
 
 <details>
 <summary>How it works</summary>
@@ -272,10 +290,12 @@ says which places and how long is left. **Skip the close-up checks** stops them.
 When a scan ends, lumap looks over what it read before it says it is done.
 
 It cuts the projector's picture into squares of about 64 pixels and scores each for doubt: places it read nothing or
-only guessed, places that read only the coarse stripes, readings that disagree with their neighbours, glare (places
+only guessed, readings that are truly noisy or unsure (a clean coarse-band stripe edge is not flagged when its own error
+is small), readings that disagree with their neighbours, glare (places
 **clipped** in the photo: so bright that they are plain white, with nothing left to read), places the daylight washed
 out, places too dark to read, and the edges of things standing in front of others, with a little more weight where a
-surface's outline runs.
+surface's outline runs. For older scans saved without error grids, it falls back to flagging places that read only the
+coarse stripes.
 
 Doubtful squares of the same kind join into boxes, and the worst are checked again close up, one by one, each with
 settings of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still clips) on a black
@@ -405,8 +425,10 @@ apart, so all those pairs obey one two-view rule for the whole room (a fundament
 in `lens::fit_from_scan_with_photo`, together with the camera lens's bend, and every later step
 reads it from the scan.
 
-- Which readings: the finest bands only (4 px wide or finer, else the finest 40 %), each
-  weighted by its band's error, up to 5000 of them spread over a 24 by 16 grid of cells.
+- Which readings: each reading is weighed by its own across/down error from `cam2proj-error.png`
+  (keeping the surest share, up to 5000 of them spread over a 24 by 16 grid of cells). Older
+  scans without error grids fall back to the finest bands only (4 px wide or finer, else the
+  finest 40 %), weighted by band error.
 - The rule: 400 random draws of 14 readings from different cells, each solved for the 9
   numbers of `F` in Hartley-scaled pixels and scored on 1200 readings with a loss capped at 2.5
   times each reading's error; the best is refined on all of them in 8 rounds, the cap shrinking
@@ -427,7 +449,9 @@ reads it from the scan.
   it leaves more than four fifths of the misfit, however coarse the readings are, and when the
   room is not flat and most of it lies off the wall the bend was fitted to.
 - Relief: under the rule every reading becomes one number `k`, how far it stands off a
-  reference plane, with an error from its band. `k` is linear on every flat face, so a box face,
+  reference plane, with an error taken from the reading's own across/down error projected onto
+  the line's normal (allowing for the residual slide between photos; older scans without error
+  grids fall back to the band's error). `k` is linear on every flat face, so a box face,
   a door or a frame parallel to the wall each come out as one even tone. Near the point where the projector's lines
   meet in the picture, relief is weak, and its error says so.
 - Misreads: a reading more than 3 errors off its line cannot be right (a bounce, a stripe
@@ -478,6 +502,21 @@ While photos are being taken again, the line at the foot of the scan sheet says 
 *Taking photos again: something moved in the light. Stay out of the light until the scan is done.* The rung of a pair
 taken twice names what spoiled its first try.
 
+**Scan details** on the finished scan card shows the shared thresholds used by both the editor and the assistant:
+decoded share (camera pixels and projector coverage; 70 % or more of the projector is **Good**, under 15 % is **Scan again**),
+mean contrast (12 levels or more is usable), lens residual (`rms_after` in px; under 1 px is sharp), precision in projector px,
+suspect stripe pairs, and any closing check mismatch.
+
+While decoding, lumap checks every stripe pair for smooth per-pair camera slide tied to the white photo frame (`steady` in `scan.toml`).
+Round 1 compares the stripe-free sum `P_k/g + Q_k/h` against `white + black` per 64 px node (Evidence B) and splits a pair into
+separate pattern and inverse fields only when bar-interior Evidence B shifts differ by more than 0.2 camera px. Round 2 combines
+Evidence B with stripe zero-crossings at least 8 camera px from depth jumps (Evidence A, using a leave-one-pair-out local plane
+from neighbouring bar interiors), solved jointly with Tukey robust weights and bending regularization, and re-decodes only when a
+pair's field changed by more than 0.02 camera px. Accepted fields also align colour stripe frames before building the clean photo,
+and `scan.toml` records `pair_shifts_px`, `pairs_split`, `rounds`, and `evidence_a_edges`. A field is applied only when held-out
+observations improve by at least 10 %; otherwise the photos are left untouched and the scan card notes *The camera's picture was
+steady: nothing to correct* or *The picture slid, but lumap could not measure it safely* (a quiet detail, not a warning).
+
 </details>
 
 ## Wall directions for squaring
@@ -495,17 +534,36 @@ non-upright edges on that face (or edges totaling at least a quarter of its widt
 *up*.
 
 Squaring then happens on the wall's own plane rather than in the camera's perspective; **Square as I see it** stays
-available in the same menu when you want a surface rectangular from the camera's viewpoint instead. If a face has too
+available in the same menu when you want a surface rectangular from the camera's viewpoint instead. With a guessed
+lens 5 % off, shapes on a wall turned up to 50 degrees stay within 3 % (aspect and diagonals), and on a wall
+turned more than 50 degrees (up to 60 degrees) they stay within 4.2 %. If a face has too
 few straight edges, lumap falls back cleanly to camera-view squaring.
 
 </details>
+
+## How lumap learns your phone's lens
+
+lumap starts from a guess for your phone's lens (0.70 of the picture's width on 16:9, scaled by
+the diagonal for other shapes, with 15 % error), then refines it from pairs of level directions
+60 to 120 degrees apart (ignoring any single pair more than 2 errors from the guess) and from a
+second scan taken after turning the phone slightly while the projector stood still. To give lumap
+a second angle, nudge the phone and scan again.
+
+Until the lens is measured, sizes and shapes say **about**. Once a second scan measures it, the finish sheet says:
+*"lumap now knows this camera's lens. Sizes are right to about 3 %."* If the projector moved between the two scans,
+lumap refuses the lens update quietly without changing the scan, and notes it under **Room measurement details**:
+*"The projector moved between the two scans, so the lens was not measured."* Experts see the reading in the same
+section, for example *"Lens: 911 px, +/- 1.3 %, from a turned phone"*. Estimates are keyed by camera and picture
+size, so a zoom or crop change is treated as a separate camera.
 
 ## The flat faces of the room
 
 From one scan lumap can work out every flat face the light reached: walls, a door leaf, the side
 of a box, a cabinet front. It uses the readings, not the colours of the photo, so a white box on
-a white wall still has its own faces, and a poster does not become one. Nothing in the app uses
-this yet: the scan still finds its surfaces as before.
+a white wall still has its own faces, and a poster does not become one. When flat planes cover at
+least 60 % of the readings, the finished scan card shows their count and uses them to place
+surfaces (falling back to the colour finder below 60 % with a plain note to scan again with less
+daylight).
 
 - **How it works.** On a flat face the relief (see "Relief and the lens bend") changes evenly. The
   photo is cut into squares of 5 to 16 pixels, and squares join, the flattest first, for as long
@@ -644,7 +702,8 @@ They are saved as `cam2proj-error.png` beside `cam2proj.png`, four bytes a camer
 errors as `12 * log2(sigma / 0.002)` (0.002 px to about 4700 px), blue is the chance wrong as `-32 * log10(p)` (bright
 blue is sure), and alpha says why (1 read from the greys, 2 the middle of an unread band, 3 on a stripe edge, 4 known
 only from its band; 16 a weak stripe bit, 32 the fit leaves room elsewhere, 64 no neighbour agrees, 128 the two axes
-are of different kinds and the kind is the one with the larger error).
+are of different kinds and the kind is the one with the larger error). Turn on **Show where the scan is unsure**
+to tint those readings directly over the photo.
 
 `lumap_vision::reading_error` reads it.
 
@@ -672,3 +731,53 @@ measured error: like every reading of a scan saved before the file existed, its 
 from its band, exactly as before. Nothing is weighed by these errors yet.
 
 </details>
+
+## Whole-scan warnings on the result card
+
+After a scan finishes, the result card also checks for whole-scan problems that affect every
+surface rather than one spot:
+
+- **Exposure swing** (`[!] The camera changed brightness mid-scan...`): relative gains jumped
+  more than `2.2x` overall or `1.8x` between adjacent stripe pairs (common with phone or virtual
+  cameras using auto-exposure). Lock exposure on the camera or use a USB webcam, then scan again.
+- **Bright room floor** (`[!] The room was bright with the projector black...`): the black frame
+  averaged above `20/255`. Dim room lights, close curtains, or shield bounced light before
+  scanning again.
+- **Collapsed decode** (`[!] Only ... % of camera pixels decoded...`): fewer than `8 %` of camera
+  pixels decoded (or fewer than `25 %` without a lens fit). The scan verdict switches to
+  **Scan again** so patchy results are not trusted.
+- **Frozen camera stream** (`[X] The camera's picture froze during the scan. Scan again, and keep
+  the phone awake and on Wi-Fi.`): recorded as a `frozen` trouble in `scan.toml` (not counted as a
+  blurry spot) and shown with **Scan again**.
+- **Glare and clipping on the sensor** (`A shiny place was too bright to read`): glare and clipped
+  checks multiply the exposure-normalised white and black photos back by the scan's saved gains so
+  a clipped spot is caught even after evening out exposure, and a merely bright spot (such as 200
+  of 255) is not falsely called glare.
+- **Fallback camera response**: when too few clear edges exist to fit the camera's tone curve,
+  lumap falls back to gamma `2.2` and shows the fallback notice on the finished scan sheet.
+
+## Coded inset-light alignment check
+
+The alignment check in `lumap-vision::align::{code, inset, measure}` replaces single-line edge
+detection with paired inset-light frames so neighbouring surfaces never bleed together and
+depth-edge or paint-colour jumps cancel out:
+
+1. **Graph colouring**: flattened surfaces (ordered by `z`) closer than `16` projector pixels
+   form a proximity graph coloured smallest-last. Planar rooms need at most six colours, each
+   mapped to a distinct 2-of-4 pair code (four pairs, eight photos). Extra colours beyond six
+   receive pair `0` plus one dedicated pair so dual-inset separation holds bidirectionally.
+   Rooms with one to three colours use one pair per colour and fall back to the scan's local
+   scale for zero-inset extrapolation.
+2. **Paired inverse frames**: each pair projects frame `A` (lit inset polygons at an
+   exposure-safe level capped below white, dim base elsewhere) and frame `B` (exact inverse).
+   If a lit face clips at or above `BLOWN`, that pair repeats once at half contrast above base.
+3. **Linear-light zero crossing**: for every sample along a side, both frames are linearized
+   (using the camera response curve or gamma `2.2` fallback), the scan's black frame is
+   subtracted, and the zero crossing of `(A - B) / (A + B)` gives each inset edge on the
+   object's own face.
+4. **Extrapolation and guards**: dual insets (`6` and `14` px, or `3` and `6` px for surfaces
+   `16` to `40` px wide) extrapolate via `(far * l_near - near * l_far) / (far - near)`.
+   Readings are rejected when the observed gap disagrees with the scan scale outside
+   `0.5..=1.5` or when the surface's interior on/off pattern disagrees with its assigned code
+   (*the light fell on something else*). Surfaces narrower than `16` px report *too narrow to
+   check*.

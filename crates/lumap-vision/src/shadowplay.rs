@@ -419,10 +419,224 @@ impl ShadowPlay {
                     for (d, v) in dst.iter_mut().zip(px) {
                         *d = (v.min(1.0) * 255.0 + 0.5) as u8;
                     }
+                    // Prevent low-alpha quantization ([k, k, k, k]) from un-premultiplying to pure white.
+                    if dst[3] > 0 && dst[0] == dst[3] && dst[1] == dst[3] && dst[2] == dst[3] {
+                        dst[2] = dst[2].saturating_sub(1);
+                    }
                 }
             }
         }
         self.rows = (cover, back, front);
+    }
+}
+
+/// Maximum channel value (0..=1) for capped monster eye/tooth whites (never pure 255).
+pub const MONSTER_EYE_MAX: f32 = 0.88;
+/// Minimum seconds a held mask resists clearing on camera drops, keeping transitions at most
+/// 2.5 per second (strictly under the 3 Hz flash limit even when every 6th frame is dropped).
+pub const MASK_DROP_HOLD_SECS: f32 = 0.4;
+
+/// Caps and softly tints a bright RGB value so eyes and teeth never blow out to pure white.
+#[must_use]
+pub fn cap_white_tint(rgb: [f32; 3], max_channel: f32) -> [f32; 3] {
+    let cap = if max_channel.is_finite() {
+        max_channel.clamp(0.0, 1.0)
+    } else {
+        MONSTER_EYE_MAX
+    };
+    let clean = rgb.map(|c| {
+        if c.is_finite() {
+            c.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    });
+    let spread = clean[0].max(clean[1]).max(clean[2]) - clean[0].min(clean[1]).min(clean[2]);
+    let tinted = if spread < 0.06 && clean[0].max(clean[1]).max(clean[2]) > 0.7 {
+        [clean[0] * 0.99, clean[1] * 0.97, clean[2] * 0.90]
+    } else {
+        clean
+    };
+    let peak = tinted[0].max(tinted[1]).max(tinted[2]);
+    if peak > cap && peak > 0.0 {
+        let scale = cap / peak;
+        tinted.map(|c| c * scale)
+    } else {
+        tinted
+    }
+}
+
+/// Ensures no visible pixel emitted by shadow effects is pure `[255, 255, 255]` after
+/// un-premultiplication and dithering, including low-alpha quantization edges.
+fn prevent_pure_white(out: &mut Rgba) {
+    let capped = cap_white_tint([1.0, 1.0, 1.0], MONSTER_EYE_MAX);
+    let replacement = [
+        (capped[0] * 255.0).round() as u8,
+        (capped[1] * 255.0).round() as u8,
+        (capped[2] * 255.0).round() as u8,
+    ];
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] > 0 && px[0] == 255 && px[1] == 255 && px[2] == 255 {
+            px[..3].copy_from_slice(&replacement);
+        }
+    }
+}
+
+/// Expands every marked pixel of `mask` (`> 0`) by `pad_px` pixels (Euclidean disc) into `out`,
+/// producing the forbidden shadow zone (person plus safety margin) where D1 keeps light off.
+///
+/// NOTE (two projectors): a second projector reaching the same spot may still light inside the
+/// first projector's shadow until multi-projector shadow coordination is wired.
+pub fn forbid_shadow_margin(mask: &Gray, pad_px: u32, out: &mut Gray) {
+    let (w, h) = (mask.width, mask.height);
+    if w == 0 || h == 0 || !mask.is_consistent() {
+        *out = Gray::new(w, h);
+        return;
+    }
+    if out.width != w || out.height != h || !out.is_consistent() {
+        *out = Gray::new(w, h);
+    }
+    out.data.fill(0);
+    let r = i64::from(pad_px);
+    let r2 = r * r;
+    let wi = i64::from(w);
+    let hi = i64::from(h);
+    for y in 0..hi {
+        for x in 0..wi {
+            if mask.data[(y * wi + x) as usize] == 0 {
+                continue;
+            }
+            if r == 0 {
+                out.data[(y * wi + x) as usize] = 255;
+                continue;
+            }
+            let y0 = (y - r).max(0);
+            let y1 = (y + r).min(hi - 1);
+            let x0 = (x - r).max(0);
+            let x1 = (x + r).min(wi - 1);
+            for ny in y0..=y1 {
+                let dy = ny - y;
+                let dy2 = dy * dy;
+                for nx in x0..=x1 {
+                    let dx = nx - x;
+                    if dx * dx + dy2 <= r2 {
+                        out.data[(ny * wi + nx) as usize] = 255;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// D1-safe light removal: inside every pixel marked in `forbidden` (`> 0`), removes any effect
+/// light so nothing is brighter than the steady `backlight` (or pure black `[0, 0, 0, 0]` when
+/// `backlight` is `None`). Never adds light beside people.
+pub fn keep_out_of_shadow(out: &mut Rgba, forbidden: &Gray, backlight: Option<&Gray>) {
+    let (w, h) = (out.width, out.height);
+    if w == 0
+        || h == 0
+        || !out.is_consistent()
+        || forbidden.width != w
+        || forbidden.height != h
+        || !forbidden.is_consistent()
+    {
+        return;
+    }
+    let back = backlight.filter(|b| b.width > 0 && b.height > 0 && b.is_consistent());
+    let stride = w as usize * 4;
+    for y in 0..h {
+        let row_f = &forbidden.data[y as usize * w as usize..(y as usize + 1) * w as usize];
+        let row_o = &mut out.data[y as usize * stride..(y as usize + 1) * stride];
+        for (x, &mark) in row_f.iter().enumerate() {
+            if mark == 0 {
+                continue;
+            }
+            let px = &mut row_o[x * 4..x * 4 + 4];
+            if let Some(bg) = back {
+                let luma = if bg.width == w && bg.height == h {
+                    bg.data[y as usize * w as usize + x]
+                } else {
+                    (behind(bg, (x as u32, y), (w, h)) * 255.0).round() as u8
+                };
+                let a = (pool_alpha(luma, (x as u32, y), (w, h)) * 255.0).round() as u8;
+                if a == 0 {
+                    px.fill(0);
+                } else {
+                    px.copy_from_slice(&[255, 255, 255, a]);
+                }
+            } else {
+                px.fill(0);
+            }
+        }
+    }
+}
+
+/// Holds each pixel of a person's shadow mask across brief camera drops (e.g. a dropped frame
+/// every sixth frame, or a child briefly lost while holding a grown-up's hand) so light stays
+/// off faces and empty-frame dropouts cannot strobe faster than three switches per second.
+#[derive(Debug, Clone, Default)]
+pub struct MaskDropGuard {
+    held: Gray,
+    /// Per-pixel remaining hold time in seconds after the camera stops seeing that pixel.
+    hold_left: Vec<f32>,
+    /// True while any shadow pixel is currently held.
+    active: bool,
+}
+
+impl MaskDropGuard {
+    /// A blank guard for frames `w` by `h`.
+    #[must_use]
+    pub fn new(w: u32, h: u32) -> Self {
+        let n = w as usize * h as usize;
+        Self {
+            held: Gray::new(w, h),
+            hold_left: vec![0.0; n],
+            active: false,
+        }
+    }
+
+    /// Updates the guard with `incoming` after `dt` seconds and returns the safe shadow mask.
+    ///
+    /// Seen pixels refresh their hold timer to [`MASK_DROP_HOLD_SECS`]; unseen pixels stay
+    /// forbidden until their timer expires. That keeps a lost child or hand dark during brief
+    /// dropouts without accumulating permanent ghost trails, and prevents > 3 Hz dropout
+    /// switching.
+    pub fn update(&mut self, incoming: &Gray, dt: f32) -> &Gray {
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        let fits = incoming.width == self.held.width
+            && incoming.height == self.held.height
+            && incoming.is_consistent();
+        let mut any = false;
+        for (i, (left, h)) in self
+            .hold_left
+            .iter_mut()
+            .zip(self.held.data.iter_mut())
+            .enumerate()
+        {
+            if fits && incoming.data[i] > 0 {
+                *left = MASK_DROP_HOLD_SECS;
+                *h = 255;
+                any = true;
+            } else if *left > 0.0 {
+                *left = (*left - dt).max(0.0);
+                if *left > 0.0 {
+                    *h = 255;
+                    any = true;
+                } else {
+                    *h = 0;
+                }
+            } else {
+                *h = 0;
+            }
+        }
+        self.active = any;
+        &self.held
+    }
+
+    /// True if any shadow pixel is currently held.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.active
     }
 }
 

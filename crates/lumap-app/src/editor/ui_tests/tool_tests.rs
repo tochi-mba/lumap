@@ -10,16 +10,17 @@ use crate::editor::camera::CameraHub;
 use crate::editor::panels::Actions;
 use crate::editor::scan::Kind;
 use crate::editor::Editor;
-use egui_kittest::kittest::Queryable;
-use lumap_core::project::{demo_project, TestPattern};
+use egui_kittest::kittest::{NodeT, Queryable};
+use lumap_core::project::demo_project;
 use lumap_session::state::tool_stage::ToolKind;
+use lumap_sources::cards::Card;
 use lumap_sources::live_input::camera::FakeCamera;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const CHECKER: ToolKind = ToolKind::Pattern(TestPattern::Checker);
+const SHARP: ToolKind = ToolKind::Card(Card::Sharp);
 
 /// The projector windows of a test.
 #[derive(Clone, Default)]
@@ -94,14 +95,19 @@ fn a_scan_takes_a_tool_off_first_and_nothing_of_it_is_on_the_wall() {
     let _settings = settings_guard();
     let name = "Camera for a scan with a tool left up (ui test)";
     let (mut h, wall) = demo();
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     let camera = Arc::new(FakeCamera::solid(name, 64, 36, [40, 40, 40, 255]));
     h.state_mut().camera = listed(CameraHub::new(camera as Arc<_>));
     h.state_mut().editor.project.camera.device = name.into();
     design_library(&mut h);
-    click(&mut h, "Checker");
+    click(&mut h, "Is it sharp?");
     assert!(up(&h));
     assert_eq!(h.state().editor.open_outputs, ["left"]);
-    let (_, checker) = h.state().editor.scan_pattern.clone().unwrap();
+    let (_, card) = h.state().editor.scan_pattern.clone().unwrap();
 
     let actions = Actions {
         scan: Some((Kind::Full, Some("left".into()))),
@@ -116,7 +122,7 @@ fn a_scan_takes_a_tool_off_first_and_nothing_of_it_is_on_the_wall() {
     }));
     h.run_steps(2);
     let (_, picture) = h.state().editor.scan_pattern.clone().unwrap();
-    assert!(!Arc::ptr_eq(&picture, &checker));
+    assert!(!Arc::ptr_eq(&picture, &card));
     assert!(!up(&h));
     let words = wall.words.borrow().clone();
     assert!(words.is_empty(), "words over the stripes: {words:?}");
@@ -130,7 +136,7 @@ fn a_controller_search_the_reveal_and_the_labs_picture_take_a_tool_off() {
     let _settings = settings_guard();
     let (mut h, _wall) = demo();
     let put_up = |h: &mut Harness<'static, LumapApp>| {
-        assert!(h.state_mut().editor.enter_tool_stage("left", CHECKER));
+        assert!(h.state_mut().editor.enter_tool_stage("left", SHARP));
     };
     put_up(&mut h);
     let actions = Actions {
@@ -174,7 +180,7 @@ fn escape_takes_a_tool_off_from_the_app_and_from_the_projectors_window() {
     };
     design_library(&mut h);
     h.state_mut().editor.selection = logo.clone();
-    click(&mut h, "Checker");
+    click(&mut h, "Is it sharp?");
     assert!(up(&h));
     h.key_press(Key::Escape);
     settle(&mut h);
@@ -186,7 +192,7 @@ fn escape_takes_a_tool_off_from_the_app_and_from_the_projectors_window() {
     assert_eq!(h.state().editor.selection, Selection::None);
 
     h.state_mut().editor.selection = logo.clone();
-    click(&mut h, "Checker");
+    click(&mut h, "Is it sharp?");
     assert!(up(&h));
     wall.escape.set(true);
     settle(&mut h);
@@ -207,7 +213,7 @@ fn every_part_of_the_app_says_which_tool_is_up_and_takes_it_off() {
         "Perform",
         "Start",
     ] {
-        assert!(h.state_mut().editor.enter_tool_stage("left", CHECKER));
+        assert!(h.state_mut().editor.enter_tool_stage("left", SHARP));
         if ws == "Start" {
             h.state_mut().panels.home = true;
             settle(&mut h);
@@ -215,7 +221,7 @@ fn every_part_of_the_app_says_which_tool_is_up_and_takes_it_off() {
             workspace(&mut h, ws);
         }
         assert!(
-            h.query_by_label("On the wall: Checker, on projector left.")
+            h.query_by_label("On the wall: Is it sharp?, on projector left.")
                 .is_some(),
             "in {ws}"
         );
@@ -226,12 +232,70 @@ fn every_part_of_the_app_says_which_tool_is_up_and_takes_it_off() {
 }
 
 #[test]
+fn a_card_goes_on_one_surface_and_on_through_the_questions_and_never_into_the_show() {
+    use crate::editor::panels::steps::library_menu::{ADD_AMBIENT, CARD_SURFACE, INSPECT};
+    let _settings = settings_guard();
+    let (mut h, _wall) = demo();
+    design_library(&mut h);
+    let show = h.state().editor.project.clone();
+    let undo = h.state().editor.history.undo_len();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    h.get_by_label("Is it straight?").scroll_to_me();
+    h.run_steps(20);
+    h.get_by_label("Is it straight?").click_secondary();
+    settle(&mut h);
+    for gone in [ADD_AMBIENT, INSPECT] {
+        assert!(h.query_by_label(gone).is_none(), "{gone} is for content");
+    }
+    h.get_by_label(CARD_SURFACE).click();
+    settle(&mut h);
+    let surface = |h: &Harness<'static, LumapApp>| {
+        let up = h.state().editor.tool_up().cloned();
+        up.map(|up| (up.kind, up.surface))
+    };
+    let on =
+        |card, surface: Option<&str>| Some((ToolKind::Card(card), surface.map(str::to_string)));
+    assert_eq!(surface(&h), on(Card::Straight, Some("wall-left")));
+    click(&mut h, "Next card");
+    assert_eq!(surface(&h), on(Card::Sharp, Some("wall-left")));
+    click(&mut h, "On the whole projector");
+    assert_eq!(surface(&h), on(Card::Sharp, None));
+    click(&mut h, "Only on wall-left");
+    assert_eq!(surface(&h), on(Card::Sharp, Some("wall-left")));
+    // The card that is up is off with one press of its tile.
+    click(&mut h, "Is it sharp?");
+    assert!(!up(&h));
+    assert_eq!(h.state().editor.project, show);
+    assert_eq!(h.state().editor.history.undo_len(), undo);
+}
+
+#[test]
+fn a_card_is_drawn_for_the_window_it_is_in() {
+    let _settings = settings_guard();
+    let (mut h, _wall) = demo();
+    h.state_mut()
+        .editor
+        .edit(|p| p.output_mut("left").unwrap().width = 1024);
+    assert!(h.state_mut().editor.enter_tool_stage("left", SHARP));
+    assert!(eventually(|| {
+        h.run_steps(1);
+        let (_, frame) = h.state().editor.scan_pattern.clone().unwrap();
+        (frame.width, frame.height) == (1280, 720)
+    }));
+    assert!(up(&h));
+}
+
+#[test]
 fn a_tool_left_alone_comes_off_and_whoever_comes_back_is_told() {
     let _settings = settings_guard();
     let (mut h, _wall) = demo();
     let undo = h.state().editor.history.undo_len();
     let show = h.state().editor.project.clone();
-    assert!(h.state_mut().editor.enter_tool_stage("left", CHECKER));
+    assert!(h.state_mut().editor.enter_tool_stage("left", SHARP));
     settle(&mut h);
     let (ctx, now) = (h.ctx.clone(), Instant::now());
     let later = |m: u64| now + Duration::from_mins(m);
@@ -247,4 +311,33 @@ fn a_tool_left_alone_comes_off_and_whoever_comes_back_is_told() {
     settle(&mut h);
     assert!(h.state().panels.toasts.iter().any(|t| t.text == said));
     assert_eq!(h.state_mut().editor.take_tool_note(), None, "said once");
+}
+
+#[test]
+fn fine_grid_from_the_scan_opens_by_name_and_takes_off_cleanly() {
+    let _settings = settings_guard();
+    let (mut h, _wall) = demo();
+    design_library(&mut h);
+    let tile = "Fine grid from the scan";
+    assert!(h.query_by_label(tile).is_some());
+    // Without a scan, the card is held (disabled) and clicking does not open it.
+    assert!(h.get_by_label(tile).accesskit_node().is_disabled());
+    assert!(!up(&h));
+
+    let scan = lumap_session::scan::leaning_scan("left");
+    assert!(scan.wall.is_some());
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+    assert!(!h.get_by_label(tile).accesskit_node().is_disabled());
+    click(&mut h, tile);
+    assert_eq!(
+        h.state().editor.tool_up().map(|u| u.kind),
+        Some(ToolKind::FineGridFromScan)
+    );
+    assert!(h
+        .query_by_label("On the wall: Fine grid from the scan, on projector left.")
+        .is_some());
+    click(&mut h, "Take it off");
+    assert!(!up(&h));
 }

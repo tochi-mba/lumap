@@ -322,6 +322,8 @@ pub struct RtspResponse {
     pub server_rtp_port: Option<u16>,
     /// The size of the body that follows the headers (`Content-Length`), 0 when there is none.
     pub content_length: usize,
+    /// Optional `Location` header value (for `3xx` redirects).
+    pub location: Option<String>,
 }
 
 /// Builds a CRLF-terminated RTSP request.
@@ -380,6 +382,7 @@ pub fn parse_rtsp_response(raw: &str) -> Result<RtspResponse, String> {
     let mut session = None;
     let mut server_rtp_port = None;
     let mut content_length = 0;
+    let mut location = None;
     for line in lines {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -393,6 +396,10 @@ pub fn parse_rtsp_response(raw: &str) -> Result<RtspResponse, String> {
             let id = value.split(';').next().unwrap_or(value).trim();
             if !id.is_empty() {
                 session = Some(id.to_string());
+            }
+        } else if name.eq_ignore_ascii_case("location") {
+            if !value.is_empty() {
+                location = Some(value.to_string());
             }
         } else if name.eq_ignore_ascii_case("content-length") {
             content_length = value.parse().unwrap_or(0);
@@ -418,6 +425,7 @@ pub fn parse_rtsp_response(raw: &str) -> Result<RtspResponse, String> {
         session,
         server_rtp_port,
         content_length,
+        location,
     })
 }
 

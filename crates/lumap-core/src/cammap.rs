@@ -163,7 +163,7 @@ impl CamMap {
         self.mappings
             .iter()
             .filter(|m| m.key == event.key)
-            .filter(|m| m.mode != MidiMode::Button || event.value >= PRESS_AT)
+            .filter(|m| m.effective_mode() != MidiMode::Button || event.value >= PRESS_AT)
             .filter_map(|m| m.patch(event.value))
             .collect()
     }
@@ -189,7 +189,7 @@ impl CamMap {
             .filter(|(e, m)| m.key == e.key)
             .filter(|(e, m)| {
                 let was = was(&e.key);
-                match m.mode {
+                match m.effective_mode() {
                     MidiMode::Fader => (e.value - was).abs() > 1.0 / 256.0,
                     MidiMode::Switch => (was >= PRESS_AT) != (e.value >= PRESS_AT),
                     MidiMode::Button => pressed.iter().any(|p| p.key == e.key),
@@ -201,11 +201,25 @@ impl CamMap {
 }
 
 impl CamMapping {
+    /// Mode used at runtime: a fader tied to `/show/blackout` in an older show file is treated as
+    /// a switch without changing what the file holds.
+    #[must_use]
+    pub fn effective_mode(&self) -> MidiMode {
+        if self.mode == MidiMode::Fader && crate::camlearn::is_blackout(&self.address) {
+            MidiMode::Switch
+        } else {
+            self.mode
+        }
+    }
+
     /// What a reading of `value` sends; a button is taken to be pressed.
     fn patch(&self, value: f64) -> Option<ParamPatch> {
+        if !value.is_finite() || !self.min.is_finite() || !self.max.is_finite() {
+            return None;
+        }
         let address = ParamAddress::parse(&self.address).ok()?;
         let value = value.clamp(0.0, 1.0);
-        let value = match self.mode {
+        let value = match self.effective_mode() {
             MidiMode::Fader => ParamValue::Number(self.min + (self.max - self.min) * value),
             MidiMode::Button => ParamValue::Bool(true),
             MidiMode::Switch => ParamValue::Bool(value >= PRESS_AT),
@@ -248,6 +262,9 @@ impl Held {
         if !on {
             *self = Self::default();
             return 0.0;
+        }
+        if !picture.is_finite() {
+            return self.time;
         }
         if let Some(last) = self.last.filter(|_| seen) {
             self.time += (picture - last).clamp(0.0, HELD_STEP);
@@ -511,5 +528,24 @@ mod tests {
         // A zone that is gone from the report is forgotten.
         assert!(p.tick(&[], &[]).is_empty());
         assert_eq!(p.tick(&[zone("door", 0.9)], &[]).len(), 1);
+    }
+
+    #[test]
+    fn non_finite_values_and_timestamps_never_poison_cammap_or_held() {
+        let mut map = CamMap::default();
+        map.learn(
+            CamKey::Zone {
+                zone: "door".into(),
+            },
+            "/show/master",
+            MidiMode::Fader,
+        );
+        assert!(map.translate(&zone("door", f64::NAN)).is_empty());
+        assert!(map.translate(&zone("door", f64::INFINITY)).is_empty());
+        let mut held = Held::default();
+        assert_eq!(held.tick(true, true, 1.0), 0.0);
+        assert_eq!(held.tick(true, true, f64::NAN), 0.0);
+        assert_eq!(held.tick(true, true, f64::INFINITY), 0.0);
+        assert!((held.tick(true, true, 1.1) - 0.1).abs() < 1e-9);
     }
 }

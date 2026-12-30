@@ -20,6 +20,7 @@ pub mod gpu_read;
 pub mod gpu_time;
 pub mod made_shader;
 pub mod mask_raster;
+pub mod output_safety;
 pub mod room;
 pub mod scene;
 pub mod sketch_overlay;

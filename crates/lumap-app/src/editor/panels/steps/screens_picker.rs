@@ -18,8 +18,6 @@ use lumap_sources::live_input::screens::{
 };
 use std::time::Instant;
 
-/// Visible name of the Library tile and `+ Add` item.
-pub const SCREEN_TILE_NAME: &str = "Screen or window";
 /// Search terms so "screen", "window", "monitor", "display", "browser", "desktop", "widget" find it.
 pub const SCREEN_TILE_KEYWORDS: &str =
     "screen window monitor display browser desktop widget live input share";
@@ -33,6 +31,7 @@ pub(super) fn live_input_tiles(
     show_cam: bool,
     show_screen: bool,
 ) {
+    use lumap_core::library::Item;
     if show_cam {
         super::content::add_tile(
             ui,
@@ -40,8 +39,8 @@ pub(super) fn live_input_tiles(
             menu,
             clicked,
             super::content::Tile::Camera,
-            "Camera",
-            "Live camera video feed",
+            Item::Camera.name(),
+            Item::Camera.line(),
             |_| None,
         );
     }
@@ -52,15 +51,12 @@ pub(super) fn live_input_tiles(
             menu,
             clicked,
             super::content::Tile::Screen,
-            SCREEN_TILE_NAME,
-            SCREEN_TILE_HINT,
+            Item::Screen.name(),
+            Item::Screen.line(),
             |_| None,
         );
     }
 }
-/// Short tooltip for the Library tile.
-pub const SCREEN_TILE_HINT: &str = "Show a window or display live on a surface";
-
 /// Fallback vector icon for the **Screen or window** Library tile.
 pub fn draw_screen_preview(painter: &egui::Painter, img: Rect) {
     painter.rect_filled(img, 4.0, crate::theme::INK);
@@ -136,7 +132,7 @@ pub fn show_picker_window(
     let mut clicked_restore: Option<u64> = None;
     let mut apply_to: Option<Vec<String>> = None;
 
-    egui::Window::new(SCREEN_TILE_NAME)
+    egui::Window::new(lumap_core::library::Item::Screen.name())
         .id(egui::Id::unique("lumap-screens-picker"))
         .open(&mut keep_open)
         .resizable(true)

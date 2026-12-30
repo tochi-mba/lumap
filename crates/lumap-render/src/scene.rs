@@ -9,9 +9,10 @@ use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
 use lumap_core::project::turns::Turn;
 use lumap_core::project::{
-    BlendMode, ColorAdjust, Crop, Overlay, PictureEdge, Project, SourceKind, Surface,
+    BlendMode, ColorAdjust, Crop, PictureEdge, Project, SourceKind, Surface,
 };
-use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
+use lumap_core::warp::{Quad, WarpError, WarpKind, WarpMesh};
+use lumap_sources::generator::LookPicture;
 use lumap_sources::{Frame, SourceSet};
 use std::sync::{Arc, OnceLock};
 
@@ -19,6 +20,9 @@ use std::sync::{Arc, OnceLock};
 pub mod night_filter;
 #[path = "quiet_hold.rs"]
 mod quiet_hold;
+#[path = "scene_cache.rs"]
+mod scene_cache;
+pub use scene_cache::MaskCache;
 
 /// Default subdivision per Bezier patch.
 pub const DEFAULT_MESH_DENSITY: u32 = 16;
@@ -44,6 +48,9 @@ pub struct SurfaceDraw {
     pub mesh: Arc<WarpMesh>,
     /// Source pixels.
     pub frame: Arc<Frame>,
+    /// Shader description of a look to draw on the graphics card at full sharpness, or `None`
+    /// to draw `frame`.
+    pub look: Option<LookPicture>,
     /// Source id, so a renderer can cache textures per source.
     pub source_id: String,
     /// Opacity in `[0,1]`.
@@ -68,7 +75,7 @@ pub struct SurfaceDraw {
     pub mask: Arc<MaskRaster>,
 }
 
-/// Where light is kept off people in the projector's beam ("eye-safe beam dimming"): one
+/// Where light is kept off people in the projector's beam ("beam dimming"): one
 /// byte per pixel across the output, 0 lets the light through, 255 turns it off, and values
 /// between dim it in proportion (a feathered edge). Applied last, after the post pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +116,76 @@ impl BeamRaster {
             .copied()
             .unwrap_or(0);
         1.0 - f64::from(v) / 255.0
+    }
+
+    /// Combines two rasters by taking the darker byte (lower pass-through) at every pixel.
+    #[must_use]
+    pub fn join_darker(&self, other: &Self) -> Self {
+        let (w, h) = (self.width.max(other.width), self.height.max(other.height));
+        let sample_dim = |r: &Self, x: u32, y: u32| -> u8 {
+            if r.width == 0 || r.height == 0 {
+                return 0;
+            }
+            let fx = (f64::from(x) + 0.5) / f64::from(w);
+            let fy = (f64::from(y) + 0.5) / f64::from(h);
+            let ix = ((fx * f64::from(r.width)).floor() as i64).clamp(0, i64::from(r.width) - 1);
+            let iy = ((fy * f64::from(r.height)).floor() as i64).clamp(0, i64::from(r.height) - 1);
+            r.data
+                .get(iy as usize * r.width as usize + ix as usize)
+                .copied()
+                .unwrap_or(0)
+        };
+        let data = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| sample_dim(self, x, y).max(sample_dim(other, x, y)))
+            .collect();
+        Self {
+            width: w,
+            height: h,
+            data,
+        }
+    }
+
+    /// Rasterizes *People walk here* polygons into a dimming raster that caps light at each
+    /// area's ceiling (`<= 40 %`, rounded conservatively darker with `.ceil()`). Returns `None`
+    /// when `areas` is empty or the size is zero.
+    #[must_use]
+    pub fn from_walk_areas(
+        width: u32,
+        height: u32,
+        areas: &[&lumap_core::mask::WalkArea],
+    ) -> Option<Self> {
+        if width == 0 || height == 0 || areas.is_empty() {
+            return None;
+        }
+        let masks: Vec<(lumap_core::mask::Mask, f64)> = areas
+            .iter()
+            .filter(|a| a.is_valid())
+            .map(|a| (a.as_mask(), a.effective_cap()))
+            .collect();
+        if masks.is_empty() {
+            return None;
+        }
+        let mut data = vec![0_u8; width as usize * height as usize];
+        for y in 0..height {
+            let py = (f64::from(y) + 0.5) / f64::from(height);
+            for x in 0..width {
+                let px = (f64::from(x) + 0.5) / f64::from(width);
+                let pt = Vec2::new(px, py);
+                let mut ceiling = 1.0_f64;
+                for (mask, cap) in &masks {
+                    let cov = mask.coverage(pt).clamp(0.0, 1.0);
+                    ceiling = ceiling.min(1.0 - cov * (1.0 - *cap));
+                }
+                let dim = ((1.0 - ceiling) * 255.0).ceil().clamp(0.0, 255.0) as u8;
+                data[y as usize * width as usize + x as usize] = dim;
+            }
+        }
+        Some(Self {
+            width,
+            height,
+            data,
+        })
     }
 }
 
@@ -184,180 +261,6 @@ impl Post {
     }
 }
 
-/// Remembers rasterised masks, tessellated warps, `source_quad` homographies, and generated
-/// overlays per surface/size so unchanged geometry costs nothing per frame.
-#[derive(Debug, Default)]
-pub struct MaskCache {
-    entries: std::collections::HashMap<
-        String,
-        (Vec<lumap_core::mask::Mask>, (u32, u32), Arc<MaskRaster>),
-    >,
-    warps: std::collections::HashMap<String, (WarpKind, u32, Arc<WarpMesh>)>,
-    source_maps: std::collections::HashMap<String, ([Vec2; 4], [f64; 9])>,
-    overlays: std::collections::HashMap<(Overlay, u32, u32), Arc<Frame>>,
-    /// Surfaces whose warp would not tessellate and that the log has been told of, so a bad
-    /// corner held for a whole show is said once, and again after it has drawn in between.
-    warp_failed: std::collections::HashSet<String>,
-    dragging: bool,
-}
-
-impl MaskCache {
-    /// Caps newly rasterised masks at [`MASK_DRAG_RESOLUTION`] while dragging a handle.
-    pub fn set_dragging(&mut self, dragging: bool) {
-        self.dragging = dragging;
-    }
-
-    /// True when interactive drag capping is active.
-    #[must_use]
-    pub fn is_dragging(&self) -> bool {
-        self.dragging
-    }
-
-    /// Returns the overlay frame at `width × height`, generating it once.
-    pub fn overlay(&mut self, kind: Overlay, width: u32, height: u32) -> Arc<Frame> {
-        Arc::clone(
-            self.overlays
-                .entry((kind, width, height))
-                .or_insert_with(|| Arc::new(lumap_sources::overlay::generate(kind, width, height))),
-        )
-    }
-
-    /// Returns the raster for `masks` at [`MASK_RESOLUTION`], rasterising only when changed.
-    pub fn get(&mut self, surface_id: &str, masks: &[lumap_core::mask::Mask]) -> Arc<MaskRaster> {
-        self.get_sized(surface_id, masks, (MASK_RESOLUTION, MASK_RESOLUTION))
-    }
-
-    /// Returns the raster for `masks` at `target` `(width, height)` (capped during drag),
-    /// rasterising only when the masks or effective size changed since last time.
-    pub fn get_sized(
-        &mut self,
-        surface_id: &str,
-        masks: &[lumap_core::mask::Mask],
-        target: (u32, u32),
-    ) -> Arc<MaskRaster> {
-        if masks.is_empty() {
-            self.entries.remove(surface_id);
-            return MaskRaster::shared_unit_full();
-        }
-        let size = if self.dragging {
-            (
-                target.0.clamp(1, MASK_DRAG_RESOLUTION),
-                target.1.clamp(1, MASK_DRAG_RESOLUTION),
-            )
-        } else {
-            (target.0.max(1), target.1.max(1))
-        };
-        if let Some((cached_masks, cached_size, raster)) = self.entries.get(surface_id) {
-            if *cached_size == size && cached_masks.as_slice() == masks {
-                return Arc::clone(raster);
-            }
-        }
-        let raster = Arc::new(MaskRaster::from_masks_sized(masks, size.0, size.1));
-        self.entries.insert(
-            surface_id.to_string(),
-            (masks.to_vec(), size, Arc::clone(&raster)),
-        );
-        raster
-    }
-
-    /// Returns the tessellated mesh for `warp` at `density`, caching by surface id.
-    pub fn warp(
-        &mut self,
-        surface_id: &str,
-        warp: &WarpKind,
-        density: u32,
-    ) -> Result<Arc<WarpMesh>, WarpError> {
-        if let Some((cached_warp, cached_density, mesh)) = self.warps.get(surface_id) {
-            if cached_density == &density && cached_warp == warp {
-                return Ok(Arc::clone(mesh));
-            }
-        }
-        let mesh = Arc::new(warp.tessellate(density)?);
-        self.warps.insert(
-            surface_id.to_string(),
-            (warp.clone(), density, Arc::clone(&mesh)),
-        );
-        Ok(mesh)
-    }
-
-    /// [`MaskCache::warp`] for a surface to be drawn: `None` when its shape cannot be warped,
-    /// told to the log once until it has drawn again.
-    fn surface_warp(
-        &mut self,
-        surface_id: &str,
-        warp: &WarpKind,
-        density: u32,
-    ) -> Option<Arc<WarpMesh>> {
-        match self.warp(surface_id, warp, density) {
-            Ok(mesh) => {
-                self.warp_failed.remove(surface_id);
-                Some(mesh)
-            }
-            Err(e) => {
-                if self.warp_failed.insert(surface_id.to_string()) {
-                    log::warn!(
-                        "surface {surface_id:?} is not drawn: its shape cannot be warped ({e})"
-                    );
-                }
-                None
-            }
-        }
-    }
-
-    /// Returns the cached `unit_square_to(quad)` matrix for `surface_id`.
-    pub fn source_map(&mut self, surface_id: &str, quad: [Vec2; 4]) -> Option<[f64; 9]> {
-        if let Some((cached_quad, matrix)) = self.source_maps.get(surface_id) {
-            if cached_quad == &quad {
-                return Some(*matrix);
-            }
-        }
-        let m = lumap_core::geom::Homography::unit_square_to(quad)
-            .ok()?
-            .matrix()
-            .0;
-        self.source_maps.insert(surface_id.to_string(), (quad, m));
-        Some(m)
-    }
-
-    /// Shared unit-quad full-frame mesh used by overlays.
-    pub fn full_frame_mesh(&self) -> Result<Arc<WarpMesh>, WarpError> {
-        static FULL: OnceLock<Option<Arc<WarpMesh>>> = OnceLock::new();
-        FULL.get_or_init(|| Quad::full_frame().tessellate(1).ok().map(Arc::new))
-            .as_ref()
-            .map(Arc::clone)
-            .ok_or_else(|| {
-                Quad::full_frame().tessellate(1).err().unwrap_or_else(|| {
-                    WarpError::from(lumap_core::geom::HomographyError::Degenerate)
-                })
-            })
-    }
-
-    /// Prunes cached surface entries no longer matched by `keep`.
-    pub fn retain_surfaces(&mut self, keep: impl Fn(&str) -> bool) {
-        self.entries.retain(|id, _| keep(id));
-        self.warps.retain(|id, _| keep(id));
-        self.source_maps.retain(|id, _| keep(id));
-    }
-
-    /// Clears all cached masks, warps, homographies, and overlays.
-    pub fn clear(&mut self) {
-        self.entries.clear();
-        self.warps.clear();
-        self.source_maps.clear();
-        self.overlays.clear();
-    }
-
-    /// Number of surfaces remembered.
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// True when nothing is cached.
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-}
-
 /// Everything needed to render one output.
 #[derive(Debug, Clone)]
 pub struct Scene {
@@ -402,7 +305,13 @@ impl SurfaceDraw {
     /// new.
     #[must_use]
     pub fn same_picture(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.frame, &other.frame)
+        let same_look = match (&self.look, &other.look) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same_value(b),
+            _ => false,
+        };
+        same_look
+            && Arc::ptr_eq(&self.frame, &other.frame)
             && self.opacity.to_bits() == other.opacity.to_bits()
             && self.level.to_bits() == other.level.to_bits()
             && self.tint.map(f64::to_bits) == other.tint.map(f64::to_bits)
@@ -515,7 +424,7 @@ impl Scene {
             // Pictures that take turns are drawn as whichever is up.
             let shown = room.as_ref().map_or(s.source.as_str(), |r| r.0);
             let turn = project.turn_at(shown, sources.time());
-            let Some(frame) = sources.frame(turn.now) else {
+            let Some((frame, look)) = surface_frame(sources, turn.now) else {
                 continue;
             };
             // A surface whose shape cannot be warped is left out, not the whole output.
@@ -538,7 +447,7 @@ impl Scene {
                 mask_sizes.push(sz);
             }
             let source_map = s.source_quad.and_then(|q| cache.source_map(&s.id, q));
-            pending.push((s, mesh, frame, turn, source_map));
+            pending.push((s, mesh, frame, look, turn, source_map));
         }
         fit_mask_budget(&mut mask_sizes, MASK_BUDGET_BYTES);
         let mut slot_sizes = vec![(1, 1); pending.len()];
@@ -546,12 +455,14 @@ impl Scene {
             slot_sizes[slot] = sz;
         }
         let mut draws = Vec::with_capacity(pending.len() + 1);
-        for ((s, mesh, frame, turn, source_map), sz) in pending.into_iter().zip(slot_sizes) {
-            let placed = project.placed(s, (width, height), (frame.width, frame.height));
+        for ((s, mesh, frame, look, turn, source_map), sz) in pending.into_iter().zip(slot_sizes) {
+            let src_size = look.map_or((frame.width, frame.height), |l| l.size());
+            let placed = project.placed(s, (width, height), src_size);
             let mut draw = SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
-                frame: Arc::clone(frame),
+                frame,
+                look,
                 source_id: turn.now.to_string(),
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
@@ -567,22 +478,7 @@ impl Scene {
             draws.extend(next);
         }
         if let Some(kind) = output.overlay.filter(|_| overlays) {
-            draws.push(SurfaceDraw {
-                id: format!("overlay:{kind:?}"),
-                mesh: cache
-                    .full_frame_mesh()
-                    .map_err(|e| SceneError::Warp("overlay".into(), e))?,
-                frame: cache.overlay(kind, width, height),
-                source_id: format!("overlay:{kind:?}:{width}x{height}"),
-                opacity: 1.0,
-                level: 1.0,
-                tint: [1.0; 3],
-                blend_mode: BlendMode::Normal,
-                crop: Crop::default(),
-                source_map: None,
-                edge: None,
-                mask: MaskRaster::shared_unit_full(),
-            });
+            draws.push(overlay_draw(kind, width, height, cache)?);
         }
         let post = Post::for_output(project, output);
         Ok(Self {
@@ -597,6 +493,48 @@ impl Scene {
     }
 }
 
+/// Resolves `(frame, look)` for a source id, using a shared placeholder when only `look` exists.
+fn surface_frame(sources: &SourceSet, id: &str) -> Option<(Arc<Frame>, Option<LookPicture>)> {
+    let look = sources.look(id).copied();
+    let frame = match (sources.frame(id), look) {
+        (Some(frame), _) => Arc::clone(frame),
+        (None, Some(_)) => look_placeholder(),
+        (None, None) => return None,
+    };
+    Some((frame, look))
+}
+
+fn overlay_draw(
+    kind: lumap_core::project::Overlay,
+    width: u32,
+    height: u32,
+    cache: &mut MaskCache,
+) -> Result<SurfaceDraw, SceneError> {
+    Ok(SurfaceDraw {
+        id: format!("overlay:{kind:?}"),
+        mesh: cache
+            .full_frame_mesh()
+            .map_err(|e| SceneError::Warp("overlay".into(), e))?,
+        frame: cache.overlay(kind, width, height),
+        look: None,
+        source_id: format!("overlay:{kind:?}:{width}x{height}"),
+        opacity: 1.0,
+        level: 1.0,
+        tint: [1.0; 3],
+        blend_mode: BlendMode::Normal,
+        crop: Crop::default(),
+        source_map: None,
+        edge: None,
+        mask: MaskRaster::shared_unit_full(),
+    })
+}
+
+/// Shared 1x1 placeholder frame carried on draws whose pixels come from [`SurfaceDraw::look`].
+fn look_placeholder() -> Arc<Frame> {
+    static BLANK: OnceLock<Arc<Frame>> = OnceLock::new();
+    Arc::clone(BLANK.get_or_init(|| Arc::new(Frame::solid(1, 1, [0, 0, 0, 0]))))
+}
+
 /// The picture that is coming in over `draw` on surface `s`, whose pictures take turns, while
 /// one changes into the next; `draw` goes down as it comes up.
 fn coming_in(
@@ -608,12 +546,14 @@ fn coming_in(
     draw: &mut SurfaceDraw,
 ) -> Option<SurfaceDraw> {
     let next = turn.next.filter(|_| turn.change > 0.0)?;
-    let frame = sources.frame(next)?;
-    let placed = project.placed(s, output, (frame.width, frame.height));
+    let (frame, look) = surface_frame(sources, next)?;
+    let src_size = look.map_or((frame.width, frame.height), |l| l.size());
+    let placed = project.placed(s, output, src_size);
     let over = SurfaceDraw {
         // Its own name, so a renderer keeps the two apart.
         id: format!("{}+next", s.id),
-        frame: Arc::clone(frame),
+        frame,
+        look,
         source_id: next.to_string(),
         opacity: draw.opacity * turn.change,
         crop: placed.crop,
@@ -656,6 +596,7 @@ impl Scene {
             id: "camera-dot".into(),
             mesh,
             frame: Arc::clone(dot),
+            look: None,
             source_id: "camera-dot".into(),
             opacity: 1.0,
             level: 1.0,
@@ -705,6 +646,7 @@ impl Scene {
             id: format!("flash:{}", s.id),
             mesh,
             frame: Arc::new(Frame::solid(2, 2, [rgb[0], rgb[1], rgb[2], 255])),
+            look: None,
             source_id: format!("flash:{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]),
             opacity: strength.min(1.0),
             level: 1.0,
@@ -746,6 +688,8 @@ impl Scene {
 }
 
 #[cfg(test)]
+use lumap_core::warp::Warp;
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "scene_warp_tests.rs"]
 mod warp_tests;
@@ -760,7 +704,7 @@ mod turns_tests;
 mod tests {
     use super::*;
     use lumap_core::mask::Mask;
-    use lumap_core::project::demo_project;
+    use lumap_core::project::{demo_project, Overlay};
     use std::path::Path;
 
     fn demo_sources(p: &Project) -> SourceSet {

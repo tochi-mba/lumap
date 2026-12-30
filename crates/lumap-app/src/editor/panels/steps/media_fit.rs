@@ -1,6 +1,6 @@
-//! The surface inspector's Picture shape section: Stretch, Fill or Whole picture as three small
-//! pictures, the point Fill keeps in view on a thumbnail of the content, and one press that
-//! gives every photo in the show the same choice.
+//! The surface inspector's Picture shape section: Automatic, Stretch, Fill or Whole picture as
+//! four small pictures, the point Fill keeps in view on a thumbnail of the content, and one press
+//! that gives every photo in the show the same choice.
 
 use super::super::super::Editor;
 use super::super::param_menu::param_menu;
@@ -13,6 +13,8 @@ use lumap_session::state::media_fit::is_photo_or_film;
 
 /// The section's heading.
 pub const TITLE: &str = "Picture shape";
+/// First choice: lets lumap pick what suits the picture.
+pub const AUTOMATIC: &str = "Automatic";
 /// The thumbnail with the point on it.
 pub const POINT: &str = "Point to keep in view";
 /// Puts the point back.
@@ -24,6 +26,8 @@ const SHARED: &str = "This surface shows its share of one picture that runs acro
     surfaces, so it has no shape of its own to choose.";
 const LIVE: &str = "The show is running. Leave show mode to change this here; a cue or a \
     controller still can.";
+const AUTOMATIC_HINT: &str = "Let lumap choose what suits the picture. Tall scenes fit \
+    themselves without stretching; photos and films fill; cameras and screens stay whole.";
 
 /// A choice's label.
 #[must_use]
@@ -78,8 +82,15 @@ pub(super) fn picture_shape(
     let why = if shared { SHARED } else { LIVE };
     ui.add_enabled_ui(!shared && !editor.show_mode, |ui| {
         ui.horizontal_wrapped(|ui| {
+            let auto_on = !fit.chosen && fit.toward_next <= 0.0;
+            if automatic_choice(ui, auto_on).clicked() {
+                // A click on the point may still be open: this is a step of its own.
+                editor.commit();
+                editor.set_fit(id, Fit::for_content(&kind));
+                editor.commit();
+            }
             for mode in FitMode::ALL {
-                let on = fit.mode == mode && fit.toward_next <= 0.0;
+                let on = fit.chosen && fit.mode == mode && fit.toward_next <= 0.0;
                 let r = choice(ui, mode, on);
                 param_menu(
                     &r,
@@ -118,8 +129,8 @@ pub(super) fn picture_shape(
     } else if Fit::for_content(&kind).is_stretch() {
         note(
             ui,
-            "lumap draws most of its own content at the surface's shape, so the three can look \
-             the same here.",
+            "lumap draws most of its own content at the surface's shape, so the choices can look \
+             the same here. Tall scenes keep their shape under Automatic.",
         );
     }
     if fit.mode == FitMode::Fill {
@@ -159,11 +170,28 @@ fn note(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).weak().small());
 }
 
+/// The Automatic choice: a balanced picture with soft sides inside the little surface.
+fn automatic_choice(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    choice_card(ui, AUTOMATIC, AUTOMATIC_HINT, on, paint_automatic)
+}
+
 /// One choice: a drawing of a face on a wide surface, and its name under it.
 fn choice(ui: &mut egui::Ui, mode: FitMode, on: bool) -> egui::Response {
+    choice_card(ui, label(mode), hint(mode), on, |ui, wall| {
+        paint_wall(ui, wall, mode);
+    })
+}
+
+fn choice_card(
+    ui: &mut egui::Ui,
+    text: &str,
+    tooltip: &str,
+    on: bool,
+    draw: impl FnOnce(&egui::Ui, Rect),
+) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(Vec2::new(84.0, 66.0), Sense::click());
     let enabled = ui.is_enabled();
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label(mode)));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, text));
     if ui.is_rect_visible(rect) {
         let (fill, line) = if on {
             (SIGNAL.linear_multiply(0.14), SIGNAL)
@@ -181,16 +209,32 @@ fn choice(ui: &mut egui::Ui, mode: FitMode, on: bool) -> egui::Response {
             egui::StrokeKind::Inside,
         );
         let wall = Rect::from_center_size(rect.center() - Vec2::new(0.0, 9.0), WALL);
-        paint_wall(ui, wall, mode);
+        draw(ui, wall);
         p.text(
             Pos2::new(rect.center().x, rect.bottom() - 5.0),
             egui::Align2::CENTER_BOTTOM,
-            label(mode),
+            text,
             egui::FontId::proportional(11.0),
             if enabled { TEXT } else { MUTED },
         );
     }
-    r.on_hover_text(hint(mode))
+    r.on_hover_text(tooltip)
+}
+
+fn paint_automatic(ui: &egui::Ui, wall: Rect) {
+    let p = ui.painter().with_clip_rect(wall.intersect(ui.clip_rect()));
+    p.rect_filled(wall, 0.0, Color32::BLACK);
+    p.rect_filled(wall, 0.0, MUTED.linear_multiply(0.32));
+    let photo = photo_on(wall, FitMode::Whole);
+    p.rect_filled(photo, 0.0, MUTED);
+    let at = |x: f32, y: f32| photo.min + photo.size() * Vec2::new(x, y);
+    let round = |centre: Pos2, x: f32, y: f32| {
+        egui::epaint::EllipseShape::filled(centre, photo.size() * Vec2::new(x, y), TEXT)
+    };
+    p.add(round(at(0.5, 1.0), 0.34, 0.28));
+    p.add(round(at(0.5, 0.42), 0.17, 0.22));
+    ui.painter()
+        .rect_stroke(wall, 0.0, Stroke::new(1.0, LINE), egui::StrokeKind::Outside);
 }
 
 /// The little surface each choice is drawn on: twice as wide as it is tall.

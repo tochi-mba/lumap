@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="stage-view.html">Stage view</a></li>
             <li><a href="colour.html">Projector colour</a></li>
             <li><a href="edge-blending.html">Edge blending</a></li>
-            <li><a href="test-patterns.html">Test patterns</a></li>
+            <li><a href="test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="camera.html">The camera</a></li>
             <li><a href="camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -195,6 +213,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#run-a-scan">Run a scan</a></li>
           <li class="level-2"><a href="#aiming-the-camera">Aiming the camera</a></li>
+          <li class="level-3"><a href="#carry-the-camera-in">Carry the camera in</a></li>
           <li class="level-2"><a href="#what-it-found">What it found</a></li>
           <li class="level-3"><a href="#map-the-room-in-one-press">Map the room in one press</a></li>
           <li class="level-3"><a href="#the-reveal">The reveal</a></li>
@@ -203,6 +222,8 @@
           <li class="level-2"><a href="#one-more-look-only-when-it-helps">One more look, only when it helps</a></li>
           <li class="level-2"><a href="#review-surface-positions">Review surface positions</a></li>
           <li class="level-2"><a href="#keep-a-scans-photos">Keep a scan's photos</a></li>
+          <li class="level-2"><a href="#what-the-scan-verdict-means">What the scan verdict means</a></li>
+          <li class="level-2"><a href="#automatic-wall-cut-outs">Automatic wall cut-outs</a></li>
           <li class="level-2"><a href="#it-looks-wrong">It looks wrong</a></li>
           <li class="level-2"><a href="#the-scans-folder">The scan's folder</a></li>
           <li class="level-2"><a href="#one-model-of-the-room">One model of the room</a></li>
@@ -226,8 +247,12 @@
 <li>Step out of the light, and leave the camera and the projectors alone until it is done.</li>
 <li>Read what it found, and press <strong>Use these</strong> to make a surface on every place.</li>
 </ol>
-<p><strong>You should see:</strong> each projector in turn go white, black and striped while the others stay black. Then the room's
-edges glow on the real wall for a few seconds.</p>
+<p><strong>You should see:</strong> each projector in turn pause briefly on black, then a steady mid-grey picture
+while the sheet says <strong>Letting the camera settle</strong>, then go white, black and striped while the
+others stay black. Then the room's edges glow on the real wall for a few seconds. The widest stripe
+pair is balanced to light about half the wall so the camera's auto-exposure stays steady; if a
+camera keeps changing its brightness, the scan continues and says: <em>&quot;The camera kept changing its
+brightness. Edges may be less exact.&quot;</em></p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Run a scan"><table class="api-table">
 <thead><tr><th scope="col">How long</th><th scope="col">Time</th></tr></thead>
 <tbody>
@@ -235,7 +260,8 @@ edges glow on the real wall for a few seconds.</p>
 <tr><td>One projector, with a phone</td><td>About a minute and a half</td></tr>
 <tr><td>Setting the camera first</td><td>Up to about a minute with each projector</td></tr>
 <tr><td>A <a class="term" data-term="careful-scan" href="scan-daylight.html">careful scan</a></td><td>Two or three times as long</td></tr>
-<tr><td><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Close-up</a> checks at the end</td><td>Four minutes at most</td></tr>
+<tr><td>Second pass at the end</td><td>40 to 50 s (at most 20 photos)</td></tr>
+<tr><td><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Close-up</a> checks by hand</td><td>Four minutes at most</td></tr>
 </tbody></table></div>
 <p>The scan sheet shows how long is left. <strong>Stop scanning</strong> ends the scan and changes nothing. So does a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>.</p>
 <p><strong>If it goes wrong:</strong></p>
@@ -243,7 +269,7 @@ edges glow on the real wall for a few seconds.</p>
 <li>&quot;Fix the camera first&quot;: see <a href="#aiming-the-camera">Aiming the camera</a>.</li>
 <li><strong>Scan the room</strong> is greyed out: hover over it to read why. A show is running, or there is no camera.</li>
 <li>The camera does not start: look its word up in
-<a href="camera.html#what-the-camera-card-says">What the camera card says</a>, then press <strong>Try again</strong>.</li>
+<a href="camera.html#what-the-camera-card-says">What the camera card says</a>, then press <strong><a class="term" data-term="save-somewhere-else" href="../get-started/files.html">Try again</a></strong>.</li>
 <li><a href="../reference/troubleshooting.html#the-scan-fails-in-daylight">The scan fails in daylight</a></li>
 <li><a href="../reference/troubleshooting.html#outlines-land-beside-the-real-edges">Outlines land beside the real edges</a></li>
 </ul>
@@ -260,15 +286,26 @@ stays white, and its outline follows the camera as you move it.</p>
 <li>Hold the camera still. After a second and a half the scan looks again by itself. If it does not, press
 <strong>Check again</strong>.</li>
 </ol>
-<p><strong>Scan anyway</strong> scans with the view as it is. What the camera cannot see is then missing.</p>
+<p><strong>Scan anyway</strong> scans with the view as it is. What the camera cannot see is then missing. When the camera cannot see
+any of the projector's light, <strong>Scan anyway</strong> is not offered: turn the camera towards the lit wall or switch cameras.</p>
 <ul>
-<li><strong>The wall comes out pure white.</strong> lumap turns its own light down first. If it still asks: for the projector's light,
-put a lamp on, or lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app. For the room's light, close the curtain or switch the
-lamp off.</li>
+<li><strong>The wall comes out pure white.</strong> lumap checks for burnt light before cut-off edges and turns its own light down
+first. If it still asks: for the projector's light, put a lamp on, or lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app. For
+the room's light, close the curtain or switch the lamp off.</li>
 <li><strong>The camera is far off.</strong> lumap says to come closer when the light fills less than 30 % of the picture, because edges
 come out coarse. It never stops a scan for this.</li>
-<li><strong>A phone stands upright.</strong> Turn it on its side: black bars take up much of its picture.</li>
+<li><strong>A phone stands upright.</strong> &quot;The camera's picture is upright. Turn the phone on its side.&quot; is shown first, and dark
+gaps explained by the black bars are not reported as something blocking the light. You can still choose <strong>Scan anyway</strong>.</li>
 </ul>
+<h3 id="carry-the-camera-in">Carry the camera in <a class="heading-link" href="#carry-the-camera-in" aria-label="Link to: Carry the camera in"><span aria-hidden="true">#</span></a></h3>
+<p>During aiming, the projector shows a calm, still black-and-white grid of square tags below full brightness with the
+line <em>&quot;Carry your camera to its place. lumap is learning the room.&quot;</em> (repeated on screen as accessible text). As you
+walk, lumap reads up to four pictures a second on a background worker and keeps a handful of sharp, widely spaced
+views, switching automatically to larger tags when fewer than twelve small ones read. Once the camera stands still for
+two seconds, the wall and aiming screen say <em>&quot;Hold still... starting&quot;</em> with a filling ring and the scan begins by
+itself; press <strong>Scan</strong> to start sooner or <strong>Stop scanning</strong> to cancel. If the camera never moves or the walk is
+blurred, the scan continues normally and the finish sheet says honestly: <em>&quot;Sizes are a guess: lumap saw the room from
+one place only. Carry the camera in next time, or move it a step and scan again.&quot;</em></p>
 <details>
 <summary>How it works</summary>
 <p><strong>lumap sets the camera.</strong> A webcam that hunts for focus or changes its exposure while the stripes are up spoils the
@@ -312,13 +349,24 @@ because coming closer would cut it off.</p>
 45 for one that is still starting.</p>
 </details>
 <h2 id="what-it-found">What it found <a class="heading-link" href="#what-it-found" aria-label="Link to: What it found"><span aria-hidden="true">#</span></a></h2>
+<p>Above the results, one line says how much the scan could measure before trusting any depth or size (for example, <em>One flat wall: no depth here.</em> when there is only a bare wall, or <strong><a class="term" data-term="scan-again" href="#what-the-scan-verdict-means">Scan again</a></strong> if the scan disagrees with itself). If two-scan depth does not line up with straight edges in the photo (over 3 degrees off), the results say <em>&quot;Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth.&quot;</em> Open <strong><a class="term" data-term="room-measurement-details" href="scan-details.html">Room measurement details</a></strong> under it for the measured numbers. See <a href="scan-details.html#what-a-scan-can-know">What a scan can know</a>.</p>
 <p>The scan sheet shows the wall as the projector sees it, with the room's edges and the found surfaces on it. Beside it
-stand how much of the projector's picture the camera saw, how many surfaces it found and how long the scan took. Point at
-a name to find it on the picture.</p>
+stand how much of the projector's picture the camera saw, how many flat faces lumap found from the scan readings (for
+example, <em>Found 9 flat faces, 2 curved things and 1 place lumap could not read</em>), how many surfaces it offers and how
+long the scan took. Point at a name to find it on the picture. Each face carries a plain name (<em>Door, left</em>, <em>Panel,
+middle</em>) on hover and in the list, never a raw plane number, and every list row can be reached by keyboard. If under
+60 % of readings lie on flat planes, the result says <em>lumap could not find the flat faces in this scan, so it shows what
+it found by colour. A scan with less daylight usually helps.</em> and offers <strong>Scan again</strong>.</p>
 <p>The switches over the picture show more: <strong>How deep</strong> shades the relief (what stands off the wall), <strong>Grey by depth</strong> gives each face
 a grey of its own, <strong>How sharp</strong> shows blur, <strong>Where no light reaches</strong> shows shadows, <strong>What went wrong</strong> shows the
 trouble spots, and <strong>Edges and corners</strong> shows <a class="term" data-term="ledge" href="../design/room-effects.html">ledges</a> and clutter. A switch is there only when the scan has something for
 it.</p>
+<p>Each scan also keeps the learned camera brightness curve (and remaining edge pull) inside <code>scan.toml</code>, plus an optional
+16-bit linear-light <code>clean.png</code> built from the stripe pairs when scan photos are kept. Older scans without <code>clean.png</code>
+keep working from <code>camera.png</code> silently. If a room has too few clear edges to measure the curve, the scan details say:
+<em>&quot;This room has few clear edges, so lumap guessed how your camera sees brightness. Edges may be up to a pixel off.&quot;</em> Open <strong>Scan details</strong> to see the reading share, curved and unread counts, median face error, and per-face miss in
+projector pixels.</p>
+<p>One solver fits planes, creases and shared edges together so neighbouring surfaces meet on the exact same line with no dark or double-bright seam. Beside a surface it says what it kept in plain words (such as <em>Square to the wall</em> or <em>Stands open by 4 degrees</em>: an open door stays open). Where two edges are too close to merge safely it says <em>Check this side: two edges are close together here</em>, and a face with fewer than three good lines says <em>A guess: drag the corners if it is off</em>.</p>
 <h3 id="map-the-room-in-one-press">Map the room in one press <a class="heading-link" href="#map-the-room-in-one-press" aria-label="Link to: Map the room in one press"><span aria-hidden="true">#</span></a></h3>
 <ol>
 <li>Look at the list of places. Press a name, or the thing in the picture, to leave it out or to use it.</li>
@@ -339,11 +387,16 @@ moved by this.</li>
 the room in the camera's picture.</li>
 </ul>
 <h3 id="the-reveal">The reveal <a class="heading-link" href="#the-reveal" aria-label="Link to: The reveal"><span aria-hidden="true">#</span></a></h3>
-<p>When a scan is done, the projectors play it <strong>on the real wall</strong> for a few seconds. This is the <strong>reveal</strong>: a line of
-light crosses the wall and leaves the room's edges glowing on the real edges, then the found outlines draw on, and the
-show comes back.</p>
-<p>It is an honest check. Outlines that sit beside the real edges mean that the camera or the projector moved, so scan
-again. <strong>Play the room on the wall</strong> plays it again, and <strong>Stop playing the room</strong> ends it. It never plays during a show.</p>
+<p>When a scan is done, the projectors play it <strong>on the real wall</strong> for nine seconds. This is the
+<strong>reveal</strong>: the wall starts dark and wakes from a located controller (or the middle of the light),
+a pulse spreads through the room bending over what stands in it and lighting the real edges, each
+found surface locks on in order with corner brackets and its name, one breath and flash run across
+the room with the lamps firing in time, and the picture melts back into the show.</p>
+<p>It is an honest check. Outlines that sit beside the real edges mean that the camera or the
+projector moved, so scan again. <strong>Play the room on the wall</strong> (<strong>Play it again</strong> after it has
+played) runs it again, and <strong>Stop playing the room</strong>, any key, a click, <strong>Go live</strong>, or <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>
+ends it at once. With reduced motion on, the pulse, flash, lamp flicker, and controller <a class="term" data-term="rumble" href="sticks-and-rumble.html">rumble</a> are
+skipped for a gentle fade. It never plays during a show.</p>
 <h3 id="try-an-effect">Try an effect <a class="heading-link" href="#try-an-effect" aria-label="Link to: Try an effect"><span aria-hidden="true">#</span></a></h3>
 <p><strong><a class="term" data-term="snow-that-settles" href="../design/room-effects.html">Snow that settles</a></strong>, <strong>Trace the room</strong> and <strong>Bouncing light</strong> play on the wall without changing your show. Press the
 same one again, or <kbd>Esc</kbd>, to take it off. <strong>Keep it in my show</strong> adds it.</p>
@@ -356,7 +409,7 @@ same one again, or <kbd>Esc</kbd>, to take it off. <strong>Keep it in my show</s
 <tbody>
 <tr><td>&quot;Too-bright&quot;</td><td>The camera saw pure white</td><td>Lower the <a class="term" data-term="exposure" href="action-camera.html">exposure</a> in the camera's own app if it has one, then scan again. For one glossy thing, press <strong>Sharpen unsure spots</strong></td></tr>
 <tr><td>&quot;Washed-out&quot;</td><td>The room's light was stronger than the projector</td><td>Close the curtains or dim the lights, then scan again</td></tr>
-<tr><td>&quot;Blurry&quot;</td><td>The finest stripes were too soft to read</td><td>Focus the projector or the camera, or press <strong><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></strong>. If pointing at the spot says &quot;lit by bounced light&quot;, aim the projector more straight on or cover the wall that throws the light back</td></tr>
+<tr><td>&quot;Blurry&quot;</td><td>The finest stripes were too soft to read</td><td>Focus the projector or the camera, or press <strong><a class="term" data-term="close-up" href="scan-details.html#how-the-scan-checks-itself">Sharpen unsure spots</a></strong>. If pointing at the spot says &quot;light reaches here off a mirror or a shiny thing&quot;, aim the projector more straight on or cover the shiny surface that throws the light back</td></tr>
 </tbody></table></div>
 <p><strong>Fix it with Claude</strong> asks the <a class="term" data-term="co-pilot" href="../interactive/co-pilot.html">Co-Pilot</a> to look at the scan, say what went wrong and propose
 changes. It needs an <a class="term" data-term="api-key" href="../interactive/co-pilot.html">API key</a>, and nothing changes before you say yes.</p>
@@ -366,11 +419,14 @@ changes. It needs an <a class="term" data-term="api-key" href="../interactive/co
 <thead><tr><th scope="col">It says</th><th scope="col">What to do</th></tr></thead>
 <tbody>
 <tr><td><em>One look was enough.</em></td><td>Nothing</td></tr>
-<tr><td>Where to stand, and what that brings into view</td><td>Press <strong>Take that look</strong>. It opens <a href="several-cameras.html#walkaround">the walk around the room</a> with this scan as its first look</td></tr>
+<tr><td>Where to stand, and what that brings into view</td><td>Press <strong>Take one more look</strong>. It opens <a href="several-cameras.html#walkaround">the walk around the room</a> with this scan as its first look. If ignored for 20 seconds, the offer goes away and the scan stays kept</td></tr>
 <tr><td>That the camera only has to be turned</td><td>Turn it, then press <strong>Scan once more</strong></td></tr>
 <tr><td>That corners are not sure, and no photo would help</td><td>Press <strong>Set the corners by hand</strong></td></tr>
 </tbody></table></div>
 <p><strong>Good enough</strong> puts the advice away. The scan is kept whatever you choose.</p>
+<p>To let lumap learn your <a class="term" data-term="phone-camera" href="phone-camera.html">phone camera</a>'s lens (tightening sizes and shapes to about 3 %), nudge the phone slightly and scan
+again while the projector stays still. See
+<a href="scan-details.html#how-lumap-learns-your-phones-lens">How lumap learns your phone's lens</a>.</p>
 <details>
 <summary>How it works</summary>
 <p>One look is enough when every part of the projector's picture was read and every corner of what was found is known to
@@ -433,6 +489,17 @@ undone.</li>
 </ul>
 <p>If the disk is full or too slow, lumap gives the photos up and says so in the result. The scan itself goes on.</p>
 <p>More in <a href="scan-details.html#photos-kept-with-a-scan">How a scan works</a>.</p>
+<h2 id="what-the-scan-verdict-means">What the scan verdict means <a class="heading-link" href="#what-the-scan-verdict-means" aria-label="Link to: What the scan verdict means"><span aria-hidden="true">#</span></a></h2>
+<p>When a scan finishes, the top of its card gives one of three words (with a short mark so it does not rely on colour alone) and one sentence with the main fix:</p>
+<ul>
+<li><strong>Good</strong> (<code>OK</code>): lumap read at least 70 % of the lit wall with clean contrast and no movement.</li>
+<li><strong>Usable</strong> (<code>!</code>): the scan works, but part of the wall was missed, soft, <a class="term" data-term="washed-out" href="scan-daylight.html">washed out</a>, or needed extra tries. Surfaces there may sit slightly off.</li>
+<li><strong>Scan again</strong> (<kbd>X</kbd>): under 15 % of the lit wall was read, contrast was too low (under 12 levels), or the closing check saw the camera or light change during the scan.</li>
+</ul>
+<p>Open <strong>Scan details</strong> under the verdict for the decoded share, contrast, lens residual, precision, suspect stripe pairs, closing check, and error-map summary. Before a scan, if the checked camera sees fewer than 70,000 pixels on the lit wall, lumap warns that the scan will be coarse and offers <strong>Scan anyway</strong> or <strong>I moved it, look again</strong>; cameras running 2 s or more behind add <em>(longer than usual: this camera is slow)</em> to the time estimate.</p>
+<h2 id="automatic-wall-cut-outs">Automatic wall cut-outs <a class="heading-link" href="#automatic-wall-cut-outs" aria-label="Link to: Automatic wall cut-outs"><span aria-hidden="true">#</span></a></h2>
+<p>When you map a room from a scan, lumap cuts holes in a parent wall for confident child surfaces inside it (such as a door panel, a picture frame, or a TV) and for sharp dark interior obstacles on a bright wall.</p>
+<p>Hiding a flat panel fills the wall back in by default, while hiding an object in front keeps its <a class="term" data-term="cut-out" href="../design/masks-and-pins.html">cut-out</a> dark. You can change that on the child's <strong>Masks &amp; Pins</strong> tab (the options for what happens when the child is hidden), remove a cut on the wall's tab, or delete the child to fill the wall back in. One Undo brings it back.</p>
 <h2 id="it-looks-wrong">It looks wrong <a class="heading-link" href="#it-looks-wrong" aria-label="Link to: It looks wrong"><span aria-hidden="true">#</span></a></h2>
 <p>When the wall does not look right and you do not know what the fault is called, press <strong>It looks wrong</strong>, on the line above
 the canvas or in <a href="calibration-studio.html">the Calibration Studio</a>.</p>
@@ -444,6 +511,13 @@ did not load. If it finds the fault, it says so in one sentence, with a button t
 <li>Press the button it offers. If the wall is still wrong, press <strong>That did not help</strong> for the next likely cause.</li>
 </ol>
 <p><strong>Pick what you see</strong> goes straight to the drawings.</p>
+<ul>
+<li><em>Play the room on the wall</em> plays the reveal (<em>Play it again</em> once it has played).</li>
+<li><em>Try an effect on the wall</em> starts snow, a light that traces the room, or a bouncing light.</li>
+<li><em>Fix the scan with Claude</em> is the same as the button.</li>
+<li><em>Shade the relief</em> and <em>Show the trouble spots</em> switch the shading and the numbered spots on the
+picture.</li>
+</ul>
 <h2 id="the-scans-folder">The scan's folder <a class="heading-link" href="#the-scans-folder" aria-label="Link to: The scan's folder"><span aria-hidden="true">#</span></a></h2>
 <p>Each projector's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/</code>, or, when that folder is already there, in a new
 <code>&lt;show&gt;.scan/&lt;projector&gt;.take-...</code> beside it. The show file says which one it uses.</p>
@@ -503,7 +577,7 @@ photos, replays saved edits when compatible, and notes <code>&quot;remade from t
             <a class="prev" rel="prev" href="action-camera.html"><span>Previous</span>Wi-Fi cameras</a>
             <a class="next" rel="next" href="scan-daylight.html"><span>Next</span>Scan in daylight</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/scan.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Scan%20the%20room&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fscan.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

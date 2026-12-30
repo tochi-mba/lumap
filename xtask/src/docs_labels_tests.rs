@@ -186,10 +186,12 @@ fn what_only_a_test_says_is_on_no_screen() {
     let code = "#[cfg(test)]\nmod song_tests;\nui.button(\"Go live\");\n\
                 #[cfg(test)]\n#[allow(clippy::unwrap_used)]\nmod tests {\n    \"Old name\"\n}\n\
                 #[cfg(test)]\nfn drag(\n    at: f32,\n) {\n    \"Old handle\"\n}\n\
-                ui.button(\"Blackout\");\n";
+                impl Thing {\n    #[cfg(test)]\n    fn test_only() {\n        \"Hidden helper\"\n    }\n    fn live() {\n        \"Blackout\"\n    }\n}\n";
     let strings = Strings::new([without_tests(code).as_str()]);
     assert!(strings.has("Go live") && strings.has("Blackout"));
-    assert!(!strings.has("Old name") && !strings.has("Old handle"));
+    assert!(
+        !strings.has("Old name") && !strings.has("Old handle") && !strings.has("Hidden helper")
+    );
     for name in ["tests", "song_tests.rs", "tests_v2.rs", "spot_test.rs"] {
         assert!(is_for_tests(name), "{name}");
     }

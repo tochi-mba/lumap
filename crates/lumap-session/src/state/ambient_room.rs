@@ -1,9 +1,11 @@
-//! Room-persistent ambient layer (`ambient-room.toml`) so the room's ambient scene survives
-//! a new show, opening another show (unless it defines its own ambient pieces) and restarting
-//! the app. Every committed edit to the scene writes the file; the app reads it at start.
+//! Room-persistent ambient layer (`rooms/<id>/ambient-room.toml`) so each room's ambient scene
+//! survives a new show, opening another show in the same room and restarting the app. Every
+//! committed edit to the scene writes the room's file; the app reads it at start.
 //!
-//! A file that cannot be read is set aside, never written over, and the room comes back as it was
-//! at the last good start (`ambient-room.last.toml`); the person is told (`room_health.rs`).
+//! A legacy single `ambient-room.toml` beside `settings.toml` is copied once into
+//! `rooms/default/ambient-room.toml` and kept in place. A file that cannot be read is set aside,
+//! never written over, and the room comes back from its `ambient-room.last.toml`; the person is
+//! told (`room_health.rs`).
 
 #[path = "room_health.rs"]
 mod room_health;
@@ -24,6 +26,76 @@ use lumap_core::widget_controls::{
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+/// Key under `Project::extra` storing a show's room id (`room = "<id>"`, no schema bump).
+pub const ROOM_EXTRA_KEY: &str = "room";
+
+/// Room id used for shows that do not specify `room`, and for the one-time legacy migration.
+pub const DEFAULT_ROOM_ID: &str = "default";
+
+/// Identity of a room whose ambient scene is stored separately on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Room {
+    /// Stable folder-safe identifier (`room = "<id>"` in show files).
+    pub id: String,
+    /// Human-readable room name (for example "Bedroom" or "Living room").
+    pub name: String,
+}
+
+/// Normalises a room identifier into a single folder-safe ASCII segment.
+#[must_use]
+pub fn sanitize_room_id(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.trim().chars() {
+        if out.len() >= 64 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            out.push(ch.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let id = out.trim_matches(|c| c == '-' || c == '_');
+    if id.is_empty() {
+        return DEFAULT_ROOM_ID.to_string();
+    }
+    let reserved = matches!(id, "con" | "prn" | "aux" | "nul")
+        || matches!(
+            id.as_bytes(),
+            [b'c', b'o', b'm', b'1'..=b'9'] | [b'l', b'p', b't', b'1'..=b'9']
+        );
+    if reserved {
+        format!("room-{id}")
+    } else {
+        id.to_string()
+    }
+}
+
+/// Reads the show's explicit `room` id from `project.extra`, or `None` when absent/empty.
+#[must_use]
+pub fn read_room_id(project: &Project) -> Option<String> {
+    let raw = project.extra.get(ROOM_EXTRA_KEY)?.as_str()?.trim();
+    if raw.is_empty() {
+        None
+    } else {
+        Some(sanitize_room_id(raw))
+    }
+}
+
+/// Returns the show's room id, falling back to [`DEFAULT_ROOM_ID`] for older shows.
+#[must_use]
+pub fn room_id_for(project: &Project) -> String {
+    read_room_id(project).unwrap_or_else(|| DEFAULT_ROOM_ID.to_string())
+}
+
+/// Writes the sanitised `room` id into `project.extra`.
+pub fn write_room_id(project: &mut Project, id: &str) {
+    project.extra.insert(
+        ROOM_EXTRA_KEY.into(),
+        toml::Value::String(sanitize_room_id(id)),
+    );
+}
 
 fn is_default_followers(cfg: &FollowerConfig) -> bool {
     *cfg == FollowerConfig::default()
@@ -311,12 +383,38 @@ impl RoomAmbient {
         true
     }
 
-    /// Default persistence path beside `settings.toml`.
+    /// Directory holding `settings.toml`, `ambient-room.toml`, and `rooms/<id>/`.
+    #[must_use]
+    pub fn settings_dir() -> PathBuf {
+        crate::settings::settings_path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_default()
+    }
+
+    /// Legacy single-file path beside `settings.toml`.
     #[must_use]
     pub fn default_path() -> PathBuf {
-        crate::settings::settings_path()
-            .and_then(|p| p.parent().map(|d| d.join("ambient-room.toml")))
-            .unwrap_or_else(|| PathBuf::from("ambient-room.toml"))
+        let dir = Self::settings_dir();
+        if dir.as_os_str().is_empty() {
+            PathBuf::from("ambient-room.toml")
+        } else {
+            dir.join("ambient-room.toml")
+        }
+    }
+
+    /// Per-room ambient path under `settings_dir/rooms/<id>/ambient-room.toml`.
+    #[must_use]
+    pub fn room_path_in(settings_dir: &Path, room_id: &str) -> PathBuf {
+        settings_dir
+            .join("rooms")
+            .join(sanitize_room_id(room_id))
+            .join("ambient-room.toml")
+    }
+
+    /// Per-room ambient path inside the default settings directory.
+    #[must_use]
+    pub fn room_path(room_id: &str) -> PathBuf {
+        Self::room_path_in(&Self::settings_dir(), room_id)
     }
 
     /// Serialises this room ambient layer to TOML on disk.
@@ -325,12 +423,81 @@ impl RoomAmbient {
         crate::settings::write_whole(path, &raw)
     }
 
+    /// Parses a room ambient TOML string, repairing legacy widget source references.
+    #[must_use]
+    pub fn parse_toml(raw: &str) -> Option<Self> {
+        toml::from_str(&lumap_core::project::widget::repair_widget_sources(raw)).ok()
+    }
+
     /// Loads the saved room ambient layer from disk, returning `None` when absent or unreadable.
     #[must_use]
     pub fn load_from_path(path: &Path) -> Option<Self> {
         let raw = std::fs::read_to_string(path).ok()?;
-        toml::from_str(&lumap_core::project::widget::repair_widget_sources(&raw)).ok()
+        Self::parse_toml(&raw)
     }
+}
+
+fn has_any_room_file(settings_dir: &Path) -> bool {
+    std::fs::read_dir(settings_dir.join("rooms"))
+        .ok()
+        .is_some_and(|entries| {
+            entries
+                .flatten()
+                .any(|e| e.path().is_dir() && e.path().join("ambient-room.toml").is_file())
+        })
+}
+
+/// For `<settings>/rooms/<id>/ambient-room.toml`, returns `(<settings>, <id>)`.
+fn room_location(path: &Path) -> Option<(PathBuf, String)> {
+    if path.file_name()? != "ambient-room.toml" {
+        return None;
+    }
+    let room_dir = path.parent()?;
+    let id = room_dir.file_name()?.to_str()?.to_string();
+    let rooms_dir = room_dir.parent()?;
+    if rooms_dir.file_name()? != "rooms" {
+        return None;
+    }
+    Some((rooms_dir.parent()?.to_path_buf(), id))
+}
+
+/// Migrates a legacy `<settings>/ambient-room.toml` once into
+/// `<settings>/rooms/default/ambient-room.toml`. The original file is kept intact as a copy,
+/// never deleted. Returns the newly written path when migration ran.
+pub fn migrate_legacy_file(settings_dir: &Path) -> Result<Option<PathBuf>, String> {
+    let legacy = settings_dir.join("ambient-room.toml");
+    let target = RoomAmbient::room_path_in(settings_dir, DEFAULT_ROOM_ID);
+    if target.exists() || has_any_room_file(settings_dir) {
+        return Ok(None);
+    }
+    let raw = match std::fs::read_to_string(&legacy) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "Could not read legacy ambient-room.toml ({e}); original left untouched"
+            ));
+        }
+    };
+    if RoomAmbient::parse_toml(&raw).is_none() {
+        return Err(format!(
+            "Legacy ambient-room.toml at {} is damaged and was left untouched",
+            legacy.display()
+        ));
+    }
+    crate::settings::write_whole(&target, &raw)?;
+    let verify = std::fs::read_to_string(&target)
+        .map_err(|e| format!("Migrated room file could not be verified ({e})"))?;
+    if verify != raw || RoomAmbient::parse_toml(&verify).is_none() {
+        return Err("Migrated room file failed verification; legacy file kept intact".into());
+    }
+    let legacy_last = last_good(&legacy);
+    if let Ok(last_raw) = std::fs::read_to_string(&legacy_last) {
+        if RoomAmbient::parse_toml(&last_raw).is_some() && !last_good(&target).exists() {
+            let _ = crate::settings::write_whole(&last_good(&target), &last_raw);
+        }
+    }
+    Ok(Some(target))
 }
 
 /// What the room file holds.
@@ -354,10 +521,7 @@ impl Kept {
         };
         String::from_utf8(bytes)
             .ok()
-            .and_then(|raw| {
-                let raw = lumap_core::project::widget::repair_widget_sources(&raw);
-                toml::from_str(&raw).ok()
-            })
+            .and_then(|raw| RoomAmbient::parse_toml(&raw))
             .map_or(Self::Broken, |room| Self::Room(Box::new(room)))
     }
 }
@@ -376,6 +540,10 @@ impl Editor {
     /// The room kept in `path`. One that cannot be read is set aside and the last good one
     /// taken, with a word to the person; `true` when the file may be written from now on.
     fn read_room_file(&mut self, path: &Path) -> (Option<RoomAmbient>, bool) {
+        let label = room_location(path).map_or_else(
+            || "The room's".to_string(),
+            |(_, id)| format!("Room '{id}'"),
+        );
         let what = match Kept::read(path) {
             Kept::Nothing => return (None, true),
             Kept::Room(room) => {
@@ -389,7 +557,7 @@ impl Editor {
             }
             Kept::Broken => std::fs::rename(path, unreadable(path)).map(|()| {
                 format!(
-                    "The room's saved scene was damaged. The damaged file is kept as {}",
+                    "{label} saved scene was damaged. The damaged file is kept as {}",
                     unreadable(path).display()
                 )
             }),
@@ -398,7 +566,7 @@ impl Editor {
         let free = what.is_ok();
         let what = what.unwrap_or_else(|e| {
             format!(
-                "The room's saved scene cannot be opened ({e}), so changes to the room are not \
+                "{label} saved scene cannot be opened ({e}), so changes to the room are not \
                  kept. Close whatever holds {} and start lumap again",
                 path.display()
             )
@@ -416,9 +584,32 @@ impl Editor {
         (last, free)
     }
 
-    /// Carries the previous editor's room ambient scene onto a newly opened show if the opened show
-    /// defines no ambient pieces of its own. The room file goes with it.
+    /// Carries the previous editor's room ambient scene onto a newly opened show when both
+    /// belong to the same room (or the new show names no room). When the opened show explicitly
+    /// names a different room, it switches to that room's file without carrying the previous
+    /// room's scene.
     pub fn preserve_room_ambient_from(&mut self, previous: &Self) {
+        let prev_id = read_room_id(&previous.project)
+            .or_else(|| {
+                previous
+                    .room_file
+                    .as_deref()
+                    .and_then(room_location)
+                    .map(|(_, id)| id)
+            })
+            .unwrap_or_else(|| DEFAULT_ROOM_ID.to_string());
+        if let Some(next_id) = read_room_id(&self.project) {
+            if next_id != prev_id {
+                self.room_file = None;
+                self.rules.watch.room_note = None;
+                if let Some((dir, _)) = previous.room_file.as_deref().and_then(room_location) {
+                    let _ = self.use_room_in(&dir, &next_id);
+                }
+                self.status = room_switch_notice(&next_id);
+                self.sync_soundboard_audio();
+                return;
+            }
+        }
         if self.room_file.is_none() {
             self.room_file.clone_from(&previous.room_file);
         }
@@ -427,7 +618,12 @@ impl Editor {
             self.rules.watch.room_note.clone_from(note);
         }
         if let Some(room) = RoomAmbient::capture(&previous.project) {
-            self.take_room_ambient(&room);
+            if self.path.is_some() {
+                // Never silently merge another show's ambient scene into a saved show on Open.
+                self.status = room_merge_question(&prev_id);
+            } else {
+                self.take_room_ambient(&room);
+            }
         }
         // The last show's loops ended with it: the ones this show has (its own, or the room's
         // it has just taken in) play now.
@@ -438,11 +634,15 @@ impl Editor {
     /// an opened one and the app's start do. Returns whether the show changed.
     /// Synchronises in-memory Focus, contextual wall menu, and wall buttons from `self.project`.
     pub(super) fn hydrate_room_extras_from_project(&mut self) {
-        let focus_cfg = read_focus_config(&self.project);
-        let enable_focus = focus_cfg.enabled && !self.is_focus_active();
-        super::notify::with_focus_mut(self.session_id, |st| st.config = focus_cfg);
-        if enable_focus {
-            let _ = self.set_focus_enabled(true);
+        if let Some(now_epoch) = self.local_epoch_secs() {
+            let _ = self.hydrate_focus_at(now_epoch);
+        } else {
+            let focus_cfg = read_focus_config(&self.project);
+            let enable_focus = focus_cfg.enabled && !self.is_focus_active();
+            super::notify::with_focus_mut(self.session_id, |st| st.config = focus_cfg);
+            if enable_focus {
+                let _ = self.set_focus_enabled(true);
+            }
         }
         super::spatial_menu::set_persisted_configs(
             self.session_id,
@@ -465,15 +665,54 @@ impl Editor {
         true
     }
 
+    /// Explicitly merges `room` into this show as **one undo step** after the user confirmed
+    /// [`room_merge_question`]. Returns `false` with no undo step when nothing would change.
+    pub fn apply_room_merge(&mut self, room: &RoomAmbient) -> bool {
+        let mut staged = self.project.clone();
+        if !room.apply_to(&mut staged) {
+            return false;
+        }
+        let changed = self.edit_named("Bring ambient scene into this show", |p| {
+            let _ = room.apply_to(p);
+        });
+        if changed {
+            self.hydrate_room_extras_from_project();
+            self.reload_sources();
+            self.invalidate_frame_scenes();
+        }
+        changed
+    }
+
     /// Keeps the room's ambient scene in `path` from now on, and takes the one kept there into
     /// this show when it has none of its own. The app calls it once at start.
     pub fn use_room_file(&mut self, path: PathBuf) -> bool {
         let (kept, free) = self.read_room_file(&path);
         self.room_file = free.then_some(path);
         if let Some(room) = &kept {
-            self.offer_safety_sources(&room.focus.safety_sources);
+            if !room.focus.safety_sources.is_empty()
+                && !self.offer_safety_sources(&room.focus.safety_sources)
+            {
+                self.presence
+                    .room_safety_sources
+                    .clone_from(&room.focus.safety_sources);
+            } else {
+                self.presence.room_safety_sources.clear();
+            }
+        } else {
+            self.presence.room_safety_sources.clear();
         }
         kept.is_some_and(|room| self.take_room_ambient(&room))
+    }
+
+    /// Opens `room_id`'s ambient file under `settings_dir/rooms/<id>/ambient-room.toml`,
+    /// migrating a legacy single `ambient-room.toml` into `default` once without deleting it.
+    pub fn use_room_in(&mut self, settings_dir: &Path, room_id: &str) -> bool {
+        if let Err(msg) = migrate_legacy_file(settings_dir) {
+            log::warn!("ambient room migration: {msg}");
+            self.status.clone_from(&msg);
+            self.rules.watch.room_note = Some(msg);
+        }
+        self.use_room_file(RoomAmbient::room_path_in(settings_dir, room_id))
     }
 
     /// Writes this show's ambient scene to the room file, so the next show and the next start
@@ -483,245 +722,36 @@ impl Editor {
             return;
         };
         // An older lumap's safety alert sources are kept on this computer before they leave it.
-        let listed = RoomAmbient::load_from_path(&path).map(|r| r.focus.safety_sources);
-        if !self.offer_safety_sources(&listed.unwrap_or_default()) {
-            return;
+        if !self.presence.room_safety_sources.is_empty() {
+            let listed = std::mem::take(&mut self.presence.room_safety_sources);
+            if !self.offer_safety_sources(&listed) {
+                self.presence.room_safety_sources = listed;
+                return;
+            }
         }
         let room = RoomAmbient::capture(&self.project).unwrap_or_default();
-        if let Err(e) = room.save_to_path(&path) {
-            log::warn!("ambient room: {e}");
-            self.status = format!("The room's ambient scene could not be kept: {e}");
-        }
+        self.disk_writer.enqueue(crate::disk_writer::WriteJob::Room(
+            crate::disk_writer::RoomJob {
+                path,
+                room: Box::new(room),
+            },
+        ));
     }
+}
+
+/// Plain-English status line when switching to a show that belongs to another room.
+#[must_use]
+pub fn room_switch_notice(room_id: &str) -> String {
+    format!("This show is in {room_id}. Its own ambient scene is back.")
+}
+
+/// Plain-English question when opening a saved show would otherwise merge another room's scene.
+#[must_use]
+pub fn room_merge_question(from_room: &str) -> String {
+    format!("Bring {from_room}'s ambient scene into this show?")
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::state::ambient::{Content, Put};
-    use lumap_core::project::{demo_project, ClockFace, SourceKind};
-
-    fn put_clock(surface: &str, id: &str) -> Put {
-        Put {
-            id: id.into(),
-            surface: surface.into(),
-            content: Content::Kind(SourceKind::Clock {
-                face: ClockFace::Analog,
-                seconds: true,
-                hours24: true,
-                color: [1.0; 4],
-                glow: 0.0,
-                wide: false,
-            }),
-            opacity: Some(0.9),
-            blend: None,
-            hours: None,
-            sound: None,
-        }
-    }
-
-    #[test]
-    fn ambient_scene_survives_opening_another_show() {
-        let mut prev_proj = demo_project();
-        let mut door_surf = prev_proj.surfaces[0].clone();
-        door_surf.id = "door-frame".into();
-        prev_proj.surfaces.push(door_surf);
-
-        let mut prev = Editor::new(prev_proj, None);
-        prev.edit(|p| p.ambient.enabled = true);
-        prev.ambient_put(put_clock("door-frame", "hall-piece"))
-            .unwrap();
-
-        let mut next_proj = Project::default();
-        let mut out = demo_project().outputs[0].clone();
-        out.id = "main-proj".into();
-        out.enabled = true;
-        next_proj.outputs.push(out);
-
-        let mut next = Editor::new(next_proj, None);
-        next.preserve_room_ambient_from(&prev);
-
-        assert!(next.project.ambient.enabled);
-        assert_eq!(next.project.ambient.pieces.len(), 1);
-        assert_eq!(next.project.ambient.pieces[0].id, "hall-piece");
-        let src_id = &next.project.ambient.pieces[0].source;
-        assert!(next.project.source(src_id).is_some());
-        let carried_surf = next.project.surface("door-frame").unwrap();
-        assert_eq!(carried_surf.output, "main-proj");
-    }
-
-    #[test]
-    fn room_ambient_round_trips_through_toml_file() {
-        let p = demo_project();
-        let mut e = Editor::new(p, None);
-        e.edit(|proj| proj.ambient.enabled = true);
-        let target = e.project.surfaces[0].id.clone();
-        e.ambient_put(put_clock(&target, "p1")).unwrap();
-        let captured = RoomAmbient::capture(&e.project).unwrap();
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
-        captured.save_to_path(&file).unwrap();
-        let reloaded = RoomAmbient::load_from_path(&file).unwrap();
-        assert_eq!(reloaded, captured);
-    }
-
-    #[test]
-    fn every_ambient_edit_keeps_the_room_file_and_a_restart_takes_it_back() {
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
-        let mut e = Editor::new(demo_project(), None);
-        assert!(!e.use_room_file(file.clone()), "nothing kept yet");
-        let target = e.project.surfaces[0].id.clone();
-        e.ambient_put(put_clock(&target, "lamp-clock")).unwrap();
-        e.ambient_settings(|a| a.enabled = true);
-        let kept = RoomAmbient::load_from_path(&file).unwrap();
-        assert!(kept.ambient.enabled);
-        assert_eq!(kept.ambient.pieces[0].id, "lamp-clock");
-        assert_eq!(kept.outputs.len(), 1, "the clock's projector goes with it");
-
-        // The app starts again with the same show, saved before the clock went on.
-        let mut restarted = Editor::new(demo_project(), None);
-        assert!(restarted.use_room_file(file.clone()));
-        assert_eq!(restarted.project.ambient.pieces.len(), 1);
-        assert!(restarted.project.ambient.enabled);
-        assert!(!restarted.dirty, "the room's scene is not an unsaved edit");
-
-        // Taking every piece out and switching it off leaves an empty room for next time.
-        restarted.ambient_clear();
-        let cleared = RoomAmbient::load_from_path(&file).unwrap();
-        assert!(cleared.ambient.pieces.is_empty());
-        // Undo and redo keep the room too.
-        assert!(restarted.undo());
-        let back = RoomAmbient::load_from_path(&file).unwrap();
-        assert_eq!(back.ambient.pieces.len(), 1);
-        assert!(restarted.redo());
-        restarted.ambient_settings(|a| a.enabled = false);
-        let empty = RoomAmbient::load_from_path(&file).unwrap();
-        assert!(empty.ambient.pieces.is_empty() && !empty.ambient.enabled);
-        let mut again = Editor::new(demo_project(), None);
-        assert!(!again.use_room_file(file));
-    }
-
-    #[test]
-    fn a_damaged_room_file_is_set_aside_and_the_last_good_room_comes_back() {
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
-        let mut e = Editor::new(demo_project(), None);
-        e.use_room_file(file.clone());
-        let target = e.project.surfaces[0].id.clone();
-        e.ambient_put(put_clock(&target, "hall-clock")).unwrap();
-        // A good start keeps a copy.
-        assert!(Editor::new(demo_project(), None).use_room_file(file.clone()));
-
-        // Bytes that are not text, as a disk that lost power leaves them.
-        std::fs::write(&file, [0_u8, 0xff, 0xfe, 0]).unwrap();
-        let mut hurt = Editor::new(demo_project(), None);
-        assert!(hurt.use_room_file(file.clone()));
-        assert_eq!(hurt.project.ambient.pieces[0].id, "hall-clock");
-        assert!(hurt.status.contains("damaged"), "{}", hurt.status);
-        assert!(hurt.room_health().iter().any(|l| l.contains("damaged")));
-        let aside = tmp.path().join("ambient-room.unreadable.toml");
-        assert_eq!(std::fs::read(&aside).unwrap(), [0_u8, 0xff, 0xfe, 0]);
-        // The next change is kept as ever, and the next start says nothing.
-        hurt.ambient_settings(|a| a.enabled = true);
-        let mut well = Editor::new(demo_project(), None);
-        assert!(well.use_room_file(file));
-        assert!(!well.room_health().iter().any(|l| l.contains("damaged")));
-        assert!(aside.exists());
-    }
-
-    #[test]
-    fn a_room_file_the_system_refuses_is_never_written_over() {
-        // A folder of its name is the refusal every system gives alike.
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
-        std::fs::create_dir(&file).unwrap();
-        let mut e = Editor::new(demo_project(), None);
-        assert!(!e.use_room_file(file.clone()));
-        assert_eq!(e.room_file, None);
-        let said = e.room_health().join(" ");
-        assert!(
-            said.contains("not") && said.contains("start lumap again"),
-            "{said}"
-        );
-        e.ambient_settings(|a| a.enabled = true);
-        assert!(file.is_dir());
-    }
-
-    #[test]
-    fn a_new_show_keeps_the_room_and_its_projector() {
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
-        let mut prev = Editor::new(demo_project(), None);
-        prev.use_room_file(file.clone());
-        let target = prev.project.surfaces[0].id.clone();
-        prev.ambient_put(put_clock(&target, "hall-clock")).unwrap();
-
-        // What File > New makes: an empty show, given the old one's room.
-        let mut fresh = Editor::new(Project::default(), None);
-        fresh.preserve_room_ambient_from(&prev);
-        assert_eq!(fresh.room_file.as_deref(), Some(file.as_path()));
-        assert_eq!(fresh.project.ambient.pieces[0].id, "hall-clock");
-        let surface = fresh.project.surface(&target).unwrap();
-        assert!(fresh.project.output(&surface.output).is_some());
-        assert!(
-            fresh.project.validate().iter().all(|i| !i.error),
-            "{:?}",
-            fresh.project.validate()
-        );
-        // A show with its own pieces keeps them.
-        let mut own = Editor::new(demo_project(), None);
-        own.ambient_put(put_clock(&target, "own-clock")).unwrap();
-        own.preserve_room_ambient_from(&prev);
-        assert_eq!(own.project.ambient.pieces.len(), 1);
-        assert_eq!(own.project.ambient.pieces[0].id, "own-clock");
-    }
-
-    #[test]
-    fn companion_placements_pins_followers_and_night_mode_persist_at_room_level() {
-        use lumap_core::companion::ambient::AmbientOp;
-        let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("ambient-room.toml");
-        let mut e = Editor::new(demo_project(), None);
-        assert!(!e.use_room_file(file.clone()));
-        e.edit(|p| {
-            p.companion.enabled = true;
-            p.companion.allow_ambient_edits = true;
-        });
-        let surf_id = e.project.surfaces[0].id.clone();
-
-        // Companion puts a clock on the wall, pins a reminder, pins a follower, and enables wind-down.
-        let choice = crate::state::ambient_ask::ambient_choices()
-            .into_iter()
-            .find(|c| c.name == "clock")
-            .unwrap();
-        assert!(e.apply_companion_ambient(&AmbientOp::Put {
-            choice,
-            surface: surf_id.clone(),
-            zone: None,
-        }));
-        let pin = e
-            .add_memory_pin(&surf_id, [0.5, 0.5], "Lock back door", None, None, None)
-            .unwrap();
-        let slot_id = e.add_follower_slot("Companion screen", "__companion__");
-        e.pin_follower_slot(&slot_id, Some(&surf_id));
-        e.set_night_mode(true);
-
-        // Opening a brand-new show keeps all four room-mode domains automatically.
-        let mut restarted = Editor::new(demo_project(), None);
-        assert!(restarted.use_room_file(file));
-        assert_eq!(restarted.project.ambient.pieces.len(), 1);
-        assert_eq!(restarted.project.ambient.pieces[0].surface, surf_id);
-        assert_eq!(restarted.project.memory_pins.pins.len(), 1);
-        assert_eq!(restarted.project.memory_pins.pins[0].id, pin.pin.id);
-        assert_eq!(restarted.project.followers.slots.len(), 1);
-        assert_eq!(
-            restarted.project.followers.slots[0]
-                .pinned_surface
-                .as_deref(),
-            Some(surf_id.as_str())
-        );
-        assert!(restarted.project.night_mode.enabled);
-    }
-}
+#[path = "ambient_room_tests.rs"]
+mod tests;

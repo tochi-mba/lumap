@@ -6,20 +6,30 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 use super::content::{
-    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, PATTERNS, SPOUT_FOLD,
+    apply_tile, apply_tile_to_surfaces, matches_query, Filter, Tile, ADVANCED, FINE_GRID_HOVER,
+    FINE_GRID_LABEL, SOLID_PRESETS, SPOUT_FOLD,
 };
 pub(super) use super::content_features::{draw_scope_tag, filters, more_looks_toggle};
-use super::content_previews::pattern_preview;
+use super::content_previews::card_preview;
 use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText, Stroke};
-use lumap_core::project::{SourceKind, TestPattern, OWN_SOURCE};
+#[cfg(test)]
+use lumap_core::lamps::LightSettings;
+use lumap_core::library::{self, Item, Kind, SolidLight};
+use lumap_core::project::{SourceKind, OWN_SOURCE};
 use lumap_session::state::tool_stage::ToolKind;
+use lumap_sources::cards::Card;
 use std::sync::Arc;
+
+mod empty;
+pub(in crate::editor) use empty::{apply_tile_on_new_surface, FULL_FRAME};
 
 /// Tag shown on tiles targeting one surface.
 pub const TAG_ONE_SURFACE: &str = "one surface";
 /// Tag shown on tiles targeting the whole projector.
 pub const TAG_WHOLE_PROJECTOR: &str = "whole projector";
+/// Canonical shelf name for a person's own things in the Library (audit C27).
+pub const OWNED_SHELF: &str = "In this show";
 
 /// Where content made by `+ Add` goes.
 pub(super) fn place_added(editor: &mut Editor, id: &str) {
@@ -152,15 +162,6 @@ pub(super) fn spout_fold(ui: &mut egui::Ui, editor: &mut Editor, sender: &mut St
                     }
                 }
             });
-            ui.label(
-                RichText::new(
-                    "This puts the picture on one surface. To draw on the whole room from \
-                     TouchDesigner or a game engine, start with the kit in Interactive, Game \
-                     Mode, For game developers.",
-                )
-                .weak()
-                .small(),
-            );
         });
 }
 
@@ -172,8 +173,38 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(6.0);
 }
 
-/// Renders the **Light** group (the lights, Last Light, Borrow a Colour, Hidden Strip Lights) and **Set up** group
-/// (Grid, Colour bars, Checker, Grey ramp on the Tool stage).
+/// Renders the missing-projector prompt (and remembers a tile clicked before any projector
+/// existed so `missing::offer` can offer it again once a projector is added).
+pub(super) fn render_no_projector_prompt(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    if editor.project.outputs.is_empty() {
+        if let Some(tile) = state.library.asked.clone() {
+            super::super::missing::row_button(
+                ui,
+                editor,
+                super::super::missing::Step::AddProjector,
+                "put content on it",
+                vec![super::super::missing::Want::Tile(tile)],
+            );
+        }
+        if ui
+            .small_button("Go to Rig")
+            .on_hover_text("Add a projector in Rig first")
+            .clicked()
+        {
+            actions.open_stage_view = true;
+        }
+    } else {
+        state.library.asked = None;
+    }
+}
+
+/// Renders the **Light** group (the lights, Last Light, Hidden Strip Lights) and **Set up** group
+/// (Grid, Colour bars, Checker, Grey ramp on the Tool stage). *Borrow a Colour* lives in **Wall apps**.
 pub(super) fn render_light_and_setup(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -215,85 +246,128 @@ fn render_light_group(
     let window = (state.library.filter == Filter::Light)
         .then(|| super::lights_ui::window_light(query))
         .flatten();
+    let show_white = matches_query(
+        query,
+        Item::White.name(),
+        &format!("light solid soft edge warmth white {}", Item::White.line()),
+    );
+    let presets: Vec<_> = SOLID_PRESETS
+        .iter()
+        .enumerate()
+        .filter(|(_, (light, ..))| {
+            // Shaped flickering Candle glow is already offered right above by lights_ui::tiles.
+            if *light == SolidLight::CandleGlow {
+                return false;
+            }
+            let item = Item::SolidLight(*light);
+            matches_query(query, item.name(), &format!("light solid {}", item.line()))
+        })
+        .collect();
     let show_last_light = matches_query(
         query,
-        "Last Light",
-        "scenery sunset sunrise wake bedtime night glow ledges whole projector",
-    );
-    let show_borrow = matches_query(
-        query,
-        "Borrow a Colour",
-        "light camera lemon colour spill flood ring boost keeps seam",
+        Item::LastLight.name(),
+        &format!(
+            "scenery sunset sunrise wake bedtime night glow ledges whole projector {}",
+            Item::LastLight.line()
+        ),
     );
     let show_strip = matches_query(
         query,
-        "Hidden Strip Lights",
-        "light strip shelf picture glow behind outline gap reach scenery",
+        Item::HiddenStrip.name(),
+        &format!(
+            "light strip shelf picture glow behind outline gap reach scenery {}",
+            Item::HiddenStrip.line()
+        ),
+    );
+    let show_fade = matches_query(
+        query,
+        "Fade the Room",
+        "light fade greyscale black white blank monochrome scan dark",
     );
     let count = lights.len()
-        + usize::from(window.is_some())
+        + usize::from(show_white)
+        + presets.len()
         + usize::from(show_last_light)
-        + usize::from(show_borrow)
-        + usize::from(show_strip);
+        + usize::from(show_strip)
+        + usize::from(show_fade)
+        + usize::from(window.is_some());
     if count == 0 {
         return (false, None);
     }
-    let show = [show_last_light, show_borrow, show_strip];
+    let show = [show_white, show_last_light, show_strip, show_fade];
     let mut clicked = None;
     crate::theme::section_header(ui, &format!("Light ({count})"));
     grid(ui, |ui| {
         super::lights_ui::tiles(ui, editor, &mut state.library, menu, &mut clicked, &lights);
+        render_light_tiles(ui, editor, menu, &mut clicked, &presets, show);
         if let Some(i) = window {
-            window_light_tile(ui, editor, &mut state.library, menu, &mut clicked, i);
+            let now = ui.input(|input| input.time);
+            let look = &lumap_core::looks::LOOKS[i];
+            super::content::add_tile(
+                ui,
+                editor,
+                menu,
+                &mut clicked,
+                Tile::Look(i),
+                look.name,
+                look.blurb,
+                |ctx| {
+                    super::content_previews::look_preview(ctx, &mut state.library, i, now).map(
+                        |texture| {
+                            let [w, h] = texture.size();
+                            (texture.id(), (w as u32, h as u32))
+                        },
+                    )
+                },
+            );
         }
-        render_light_tiles(ui, editor, menu, &mut clicked, show);
     });
-    let targets = super::content::targets(editor, canvas);
-    super::lights_ui::library_card(ui, editor, &targets);
     if matches!(state.library.filter, Filter::All | Filter::Light) {
         super::roomview::hidden_strip_controls(ui, editor);
         super::last_light_ui::last_light_controls(ui, editor);
-        super::borrow_colour_ui::borrow_colour_controls(ui, editor);
     }
+    let targets = super::content::targets(editor, canvas);
+    super::lights_ui::library_card(ui, editor, &targets);
     (true, clicked)
 }
 
-/// *Window light* among the lights: the look itself, so it is one thing wherever it is pressed.
-fn window_light_tile(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    library: &mut super::content::LibraryState,
-    menu: &mut LibraryMenu,
-    clicked: &mut Option<Tile>,
-    i: usize,
-) {
-    let look = &lumap_core::looks::LOOKS[i];
-    let now = ui.input(|input| input.time);
-    super::content::add_tagged_tile(
-        ui,
-        editor,
-        menu,
-        clicked,
-        Tile::Look(i),
-        look.name,
-        look.blurb,
-        TAG_ONE_SURFACE,
-        |ctx| {
-            super::content_previews::look_preview(ctx, library, i, now).map(|h| {
-                let [w, tall] = h.size();
-                (h.id(), (w as u32, tall as u32))
-            })
-        },
-    );
-}
+type SolidPresetEntry<'a> = (usize, &'a (SolidLight, [f32; 4], f32, f32));
 
 fn render_light_tiles(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     menu: &mut LibraryMenu,
     clicked: &mut Option<Tile>,
-    [show_last_light, show_borrow, show_strip]: [bool; 3],
+    presets: &[SolidPresetEntry<'_>],
+    [show_white, show_last_light, show_strip, show_fade]: [bool; 4],
 ) {
+    if show_white {
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::White,
+            Item::White.name(),
+            &format!("{} ({TAG_ONE_SURFACE})", Item::White.line()),
+            TAG_ONE_SURFACE,
+            |_| None,
+        );
+    }
+    for (i, (light, ..)) in presets {
+        let item = Item::SolidLight(*light);
+        super::content::add_tagged_tile(
+            ui,
+            editor,
+            menu,
+            clicked,
+            Tile::SolidLight(*i),
+            item.name(),
+            &format!("{} ({TAG_ONE_SURFACE})", item.line()),
+            TAG_ONE_SURFACE,
+            |_| None,
+        );
+    }
     if show_last_light {
         super::content::add_tagged_tile(
             ui,
@@ -301,23 +375,10 @@ fn render_light_tiles(
             menu,
             clicked,
             Tile::LastLight,
-            "Last Light",
-            "A sunset to fall asleep by: it goes down at bedtime and rests last on your shelves (whole projector)",
+            Item::LastLight.name(),
+            &format!("{} ({TAG_WHOLE_PROJECTOR})", Item::LastLight.line()),
             TAG_WHOLE_PROJECTOR,
             |ctx| Some((super::last_light_ui::tile_picture(ctx).id(), (96, 54))),
-        );
-    }
-    if show_borrow {
-        super::content::add_tagged_tile(
-            ui,
-            editor,
-            menu,
-            clicked,
-            Tile::BorrowColour,
-            "Borrow a Colour",
-            &super::borrow_colour_ui::tile_hint(editor),
-            TAG_ONE_SURFACE,
-            |ctx| Some((super::borrow_colour_ui::tile_picture(ctx).id(), (96, 54))),
         );
     }
     if show_strip {
@@ -327,11 +388,31 @@ fn render_light_tiles(
             menu,
             clicked,
             Tile::HiddenStrip,
-            "Hidden Strip Lights",
-            "Soft glow spills out from behind a mapped shelf or picture (one surface)",
+            Item::HiddenStrip.name(),
+            &format!("{} ({TAG_ONE_SURFACE})", Item::HiddenStrip.line()),
             TAG_ONE_SURFACE,
             |_| None,
         );
+    }
+    if show_fade {
+        let has_scan = !editor.scans.ready().is_empty();
+        let fx = lumap_core::project::RoomEffect::FadeTheRoom;
+        let _ = ui
+            .add_enabled_ui(has_scan, |ui| {
+                super::content::add_tagged_tile(
+                    ui,
+                    editor,
+                    menu,
+                    clicked,
+                    Tile::Room(fx),
+                    fx.label(),
+                    fx.blurb(),
+                    TAG_WHOLE_PROJECTOR,
+                    |_| None,
+                )
+            })
+            .inner
+            .on_disabled_hover_text("Scan the room first");
     }
 }
 
@@ -339,37 +420,98 @@ fn render_setup_group(
     ui: &mut egui::Ui,
     editor: &Editor,
     state: &mut PanelState,
-    _canvas: &CanvasState,
+    canvas: &CanvasState,
     query: &str,
     menu: &mut LibraryMenu,
 ) -> (bool, Option<Tile>) {
-    let pats: Vec<(&str, TestPattern)> = PATTERNS
+    let cards: Vec<Card> = Card::ALL
         .into_iter()
-        .filter(|(name, _)| matches_query(query, name, "set up tool pattern calibration"))
+        .filter(|card| matches_query(query, card.question(), card.found_by()))
         .collect();
-    if pats.is_empty() {
+    let show_fine = !editor.show_mode
+        && matches_query(
+            query,
+            FINE_GRID_LABEL,
+            "set up tool pattern calibration scan grid wall",
+        );
+    let pats: Vec<_> = library::of(Kind::SetUp)
+        .filter_map(|item| match item {
+            Item::Pattern(pattern) => matches_query(
+                query,
+                item.name(),
+                &format!("test pattern calibration {}", item.line()),
+            )
+            .then_some((item, pattern)),
+            _ => None,
+        })
+        .collect();
+    if cards.is_empty() && pats.is_empty() && !show_fine {
         return (false, None);
     }
     let mut clicked = None;
-    crate::theme::section_header(ui, &format!("Set up ({})", pats.len()));
+    let total = cards.len() + pats.len() + usize::from(show_fine);
+    crate::theme::section_header(ui, &format!("{} ({total})", Kind::SetUp.label()));
     grid(ui, |ui| {
-        for (name, p) in pats {
-            let lib = &mut state.library;
-            let active = editor
-                .tool_up()
-                .is_some_and(|up| up.kind == ToolKind::Pattern(p));
-            let r = super::content::add_tagged_tile(
+        for (item, pattern) in pats {
+            super::content::add_tagged_tile(
                 ui,
                 editor,
                 menu,
                 &mut clicked,
-                Tile::Pattern(p),
-                name,
-                "Opens pixel-for-pixel on the Tool stage over the show (whole projector)",
+                Tile::Pattern(pattern),
+                item.name(),
+                item.line(),
                 TAG_WHOLE_PROJECTOR,
-                |ctx| Some((pattern_preview(ctx, lib, name, p).id(), (96, 54))),
+                |_| None,
             );
-            if active {
+        }
+        for card in cards {
+            let lib = &mut state.library;
+            super::content::add_tagged_tile(
+                ui,
+                editor,
+                menu,
+                &mut clicked,
+                Tile::Card(card),
+                card.question(),
+                &format!(
+                    "{} It goes over your show and changes nothing in it.",
+                    card.about()
+                ),
+                TAG_WHOLE_PROJECTOR,
+                |ctx| Some((card_preview(ctx, lib, card).id(), (96, 54))),
+            );
+        }
+        if show_fine {
+            let preferred = super::map::current_projector(editor, canvas);
+            let target = super::room::target_projector(editor, preferred.as_deref());
+            let held = match target.as_deref().and_then(|id| editor.scans.get(id)) {
+                None => Some("Scan this projector first to draw a grid from its map."),
+                Some(scan) if scan.wall.is_none() => {
+                    Some("This scan has no flat wall map yet. Scan the wall again.")
+                }
+                Some(_) => None,
+            };
+            let active = editor
+                .tool_up()
+                .is_some_and(|up| up.kind == ToolKind::FineGridFromScan);
+            let r = ui
+                .add_enabled_ui(held.is_none(), |ui| {
+                    super::content::add_tagged_tile(
+                        ui,
+                        editor,
+                        menu,
+                        &mut clicked,
+                        Tile::FineGridFromScan,
+                        FINE_GRID_LABEL,
+                        FINE_GRID_HOVER,
+                        TAG_WHOLE_PROJECTOR,
+                        |_| None,
+                    )
+                })
+                .inner
+                .on_disabled_hover_text(held.unwrap_or(""));
+            if held.is_none() && active {
                 ui.painter().rect_stroke(
                     r.rect,
                     8.0,
@@ -382,27 +524,12 @@ fn render_setup_group(
     (true, clicked)
 }
 
-/// What the tile of something that works says when it is pointed at.
-fn media_hint(desc: &str, live: bool) -> String {
-    if live {
-        format!("{desc} · Live input. Right-click for its settings.")
-    } else {
-        format!("{desc} · Right-click for its settings, or to remove it.")
-    }
-}
-
-/// Renders Project Media and Live input sections.
-pub(super) fn render_media_section(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
+fn owned_media_tiles(
+    editor: &Editor,
+    state: &PanelState,
     query: &str,
-    actions: &mut Actions,
-    menu: &mut LibraryMenu,
-) -> (bool, Option<Tile>) {
-    let mut shown_any = false;
-    let mut clicked = None;
-    let media: Vec<(String, bool, String)> = editor
+) -> Vec<(String, bool, String)> {
+    editor
         .project
         .sources
         .iter()
@@ -418,28 +545,37 @@ pub(super) fn render_media_section(
         .filter_map(|s| {
             let desc = describe(&s.kind);
             matches_query(query, &s.id, &desc).then(|| {
-                (
-                    s.id.clone(),
-                    matches!(
-                        s.kind,
-                        SourceKind::Spout { .. }
-                            | SourceKind::Camera { .. }
-                            | SourceKind::Screen(_)
-                    ),
-                    desc,
-                )
+                let live = matches!(
+                    s.kind,
+                    SourceKind::Spout { .. } | SourceKind::Camera { .. } | SourceKind::Screen(_)
+                );
+                (s.id.clone(), live, desc)
             })
         })
-        .collect();
-    let show_cam = matches_query(query, "Camera", "live input webcam video");
+        .collect()
+}
+
+/// Renders Project Media and Live input sections.
+pub(super) fn render_media_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    query: &str,
+    actions: &mut Actions,
+    menu: &mut LibraryMenu,
+) -> (bool, Option<Tile>) {
+    let mut shown_any = false;
+    let mut clicked = None;
+    let media = owned_media_tiles(editor, state, query);
+    let show_cam = matches_query(query, Item::Camera.name(), "live input webcam video");
     let show_screen = matches_query(
         query,
-        super::screens_picker::SCREEN_TILE_NAME,
+        Item::Screen.name(),
         super::screens_picker::SCREEN_TILE_KEYWORDS,
     );
     if !media.is_empty() || show_cam || show_screen || query.is_empty() {
         shown_any = true;
-        crate::theme::section_header(ui, "In this show");
+        crate::theme::section_header(ui, OWNED_SHELF);
         if media.is_empty() {
             ui.label(
                 RichText::new("Nothing of yours here yet. Drag a photo or a film from a folder onto a surface, or press Add media.")
@@ -454,8 +590,10 @@ pub(super) fn render_media_section(
                 let thumbs = &mut state.thumbs;
                 let hint = if let Some(trouble) = &trouble {
                     format!("{desc} · {}", trouble.said())
+                } else if *live {
+                    format!("{desc} · Live input. Right-click for its settings.")
                 } else {
-                    media_hint(desc, *live)
+                    format!("{desc} · Right-click for its settings, or to remove it.")
                 };
                 super::content::add_tile(
                     ui,
@@ -471,6 +609,12 @@ pub(super) fn render_media_section(
         });
     }
     missing_media(ui, editor, &media, actions);
+    let (btl_shown, btl_clicked) =
+        super::bring_to_life_ui::section(ui, editor, query, actions, menu);
+    shown_any |= btl_shown;
+    if btl_clicked.is_some() {
+        clicked = btl_clicked;
+    }
     if query.is_empty() || show_cam || show_screen {
         ui.horizontal(|ui| {
             let goes = super::super::file_sheet::goes_where(editor);
@@ -682,7 +826,7 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
         egui::DragAndDrop::payload::<Tile>(ctx).as_deref(),
         Some(Tile::Room(_) | Tile::Paint(_))
     ) {
-        drop_whole_room_effect(ctx, editor, canvas, rect, pos);
+        drop_whole(ctx, editor, canvas, rect, pos);
         return;
     }
     let sid = if canvas.is_room() {
@@ -693,6 +837,11 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
         let Some(sid) =
             crate::editor::room_canvas::surface_at_in_view(editor, &canvas.seen_from, c)
         else {
+            if rect.contains(pos) {
+                if let Some(out) = super::map::current_projector(editor, canvas) {
+                    empty::drop_on_empty_room(ctx, editor, &out, pos);
+                }
+            }
             return;
         };
         ctx.layer_painter(egui::LayerId::new(
@@ -723,28 +872,35 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
             })
             .map(|s| (s.id.clone(), s.warp.clone()))
         else {
+            if rect.contains(pos) {
+                empty::drop_on_empty_canvas(ctx, editor, &out, rect, p);
+            }
             return;
         };
+        let is_widget = matches!(
+            egui::DragAndDrop::payload::<Tile>(ctx).as_deref(),
+            Some(Tile::Widget(_))
+        );
         let outline = surface_outline(&map, &warp);
-        let painter = ctx
-            .layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::unique("lumap-drop-target"),
-            ))
-            .with_clip_rect(rect);
-        painter.add(egui::Shape::closed_line(
-            outline.clone(),
-            Stroke::new(6.0, egui::Color32::from_black_alpha(190)),
-        ));
-        painter.add(egui::Shape::closed_line(
-            outline,
-            Stroke::new(3.0, crate::theme::SIGNAL),
-        ));
+        super::ambient_widgets::paint_drop_outline(
+            ctx, editor, &sid, outline, rect, pos, is_widget,
+        );
         sid
     };
     if ctx.input(|i| i.pointer.any_released()) {
         if let Some(tile) = egui::DragAndDrop::take_payload::<Tile>(ctx) {
-            apply_tile(editor, &Arc::unwrap_or_clone(tile), &sid);
+            match Arc::unwrap_or_clone(tile) {
+                Tile::Card(card) => {
+                    editor.enter_tool_on_surface(&sid, ToolKind::Card(card));
+                }
+                tile @ Tile::Widget(_) => {
+                    if !super::ambient_widgets::allow_widget_drop(editor, &sid) {
+                        return;
+                    }
+                    apply_tile(editor, &tile, &sid);
+                }
+                tile => apply_tile(editor, &tile, &sid),
+            }
             editor.selection = Selection::Surface {
                 id: sid,
                 mask: None,
@@ -754,7 +910,17 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
     }
 }
 
-fn drop_whole_room_effect(
+/// Whether what is being dragged is a Set up card.
+fn dragged_card(ctx: &egui::Context) -> bool {
+    matches!(
+        egui::DragAndDrop::payload::<Tile>(ctx).as_deref(),
+        Some(Tile::Card(_))
+    )
+}
+
+/// A room effect, paint or a Set up card held over the canvas: the whole of it lights up, and
+/// letting go puts it there.
+fn drop_whole(
     ctx: &egui::Context,
     editor: &mut Editor,
     canvas: &CanvasState,
@@ -777,7 +943,11 @@ fn drop_whole_room_effect(
     painter.text(
         rect.left_top() + egui::vec2(12.0, 28.0),
         egui::Align2::LEFT_TOP,
-        "WHOLE ROOM · drop to apply",
+        if dragged_card(ctx) {
+            "WHOLE PROJECTOR · drop to put it up"
+        } else {
+            "WHOLE ROOM · drop to apply"
+        },
         egui::FontId::proportional(12.0),
         crate::theme::SIGNAL,
     );
@@ -788,6 +958,10 @@ fn drop_whole_room_effect(
                 let res = match *tile {
                     Tile::Room(e) => Some(super::room::apply_room_effect(editor, &proj, e)),
                     Tile::Paint(i) => Some(super::room::apply_paint_effect(editor, &proj, i)),
+                    Tile::Card(card) => {
+                        editor.enter_tool_stage(&proj, ToolKind::Card(card));
+                        None
+                    }
                     _ => None,
                 };
                 if let Some(Err(e)) = res {
@@ -800,128 +974,5 @@ fn drop_whole_room_effect(
 
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use crate::editor::panels::steps::content::{press_tile, targets, LibraryState};
-    use lumap_core::lamps::LightShape;
-    use lumap_core::looks::LOOKS;
-    use lumap_core::project::{demo_project, TestPattern};
-
-    #[test]
-    fn tiles_put_looks_media_patterns_and_a_light_on_a_surface() {
-        let mut e = Editor::new(demo_project(), None);
-        let anniversary = LOOKS
-            .iter()
-            .position(|l| l.name == "Anniversary")
-            .unwrap_or_else(|| unreachable!());
-        apply_tile(&mut e, &Tile::Look(anniversary), "wall-left");
-        assert_eq!(
-            e.project
-                .surface("wall-left")
-                .map(|s| s.source.clone())
-                .as_deref(),
-            Some("look-anniversary")
-        );
-        apply_tile(&mut e, &Tile::Source("bars".into()), "wall-left");
-        assert_eq!(
-            e.project
-                .surface("wall-left")
-                .map(|s| s.source.clone())
-                .as_deref(),
-            Some("bars")
-        );
-        let before = e.project.sources.len();
-        apply_tile(&mut e, &Tile::Pattern(TestPattern::Grid), "wall-left");
-        assert_eq!(e.project.sources.len(), before, "the demo's grid is reused");
-        apply_tile(&mut e, &Tile::Pattern(TestPattern::Checker), "wall-left");
-        assert_eq!(e.project.sources.len(), before + 1);
-        apply_tile(&mut e, &Tile::Light(LightShape::Lamplight), "logo");
-        assert_eq!(e.project.sources.len(), before + 2, "a light of its own");
-        apply_tile(&mut e, &Tile::Look(usize::MAX), "wall-left");
-        assert_eq!(Filter::default(), Filter::All);
-        assert!(format!("{:?}", LibraryState::default()).contains("All"));
-    }
-
-    #[test]
-    fn a_click_goes_to_the_selection_or_to_the_whole_projector() {
-        let mut e = Editor::new(demo_project(), None);
-        let canvas = CanvasState::default();
-        assert_eq!(targets(&e, &canvas), ["wall-left"]);
-        e.selection = Selection::Surface {
-            id: "logo".into(),
-            mask: None,
-        };
-        e.extra_selected = vec!["wall-right".into()];
-        assert_eq!(targets(&e, &canvas), ["logo", "wall-right"]);
-        let empty = Editor::new(lumap_core::project::Project::default(), None);
-        assert!(targets(&empty, &canvas).is_empty());
-    }
-
-    #[test]
-    fn setup_tool_tile_shows_over_running_show_and_second_click_restores_unchanged() {
-        let mut e = Editor::new(demo_project(), None);
-        let canvas = CanvasState::default();
-        let mut lib = LibraryState::default();
-        let before_project = e.project.clone();
-        let before_undo = e.history.undo_len();
-
-        press_tile(&mut e, &canvas, &mut lib, Tile::Pattern(TestPattern::Grid));
-        assert!(e.scan_pattern.is_some());
-        assert_eq!(e.project, before_project);
-        assert_eq!(e.history.undo_len(), before_undo);
-
-        press_tile(&mut e, &canvas, &mut lib, Tile::Pattern(TestPattern::Grid));
-        assert!(e.scan_pattern.is_none());
-        assert_eq!(e.project, before_project);
-        assert_eq!(e.history.undo_len(), before_undo);
-    }
-
-    #[test]
-    fn active_tile_is_marked_on_surface_now_and_hidden_strip_preserves_target_content() {
-        let mut e = Editor::new(demo_project(), None);
-        let canvas = CanvasState::default();
-        let mut lib = LibraryState::default();
-        e.selection = Selection::Surface {
-            id: "logo".into(),
-            mask: None,
-        };
-        let Some(orig_logo) = e.project.surface("logo").map(|s| s.source.clone()) else {
-            panic!("missing logo surface");
-        };
-        // Press a light -> active on logo, second press restores orig_logo even after another edit.
-        press_tile(
-            &mut e,
-            &canvas,
-            &mut lib,
-            Tile::Light(LightShape::Lamplight),
-        );
-        let (active, surf) = crate::editor::panels::steps::library_menu::active_tile_for_targets(
-            &e,
-            &["logo".into()],
-        );
-        assert_eq!(active, Some(Tile::Light(LightShape::Lamplight)));
-        assert_eq!(surf.as_deref(), Some("logo"));
-        e.edit(|p| p.master = 0.5);
-        press_tile(
-            &mut e,
-            &canvas,
-            &mut lib,
-            Tile::Light(LightShape::Lamplight),
-        );
-        assert_eq!(
-            e.project.surface("logo").map(|s| s.source.as_str()),
-            Some(orig_logo.as_str())
-        );
-        assert!((e.project.master - 0.5).abs() < 1e-6);
-
-        // Press HiddenStrip -> attaches strip without overwriting logo's source; press again removes.
-        press_tile(&mut e, &canvas, &mut lib, Tile::HiddenStrip);
-        assert_eq!(
-            e.project.surface("logo").map(|s| s.source.as_str()),
-            Some(orig_logo.as_str())
-        );
-        assert!(lumap_session::room::whole::hidden_strip_for_surface(&e.project, "logo").is_some());
-        press_tile(&mut e, &canvas, &mut lib, Tile::HiddenStrip);
-        assert!(lumap_session::room::whole::hidden_strip_for_surface(&e.project, "logo").is_none());
-    }
-}
+#[path = "content_drop_tests.rs"]
+mod tests;

@@ -1,4 +1,6 @@
 use super::*;
+use crate::scene::Post;
+use lumap_core::blend::BlendCurve;
 
 #[test]
 fn post_uniforms_mirror_post() {

@@ -110,16 +110,23 @@ fn one(
     ui.horizontal_wrapped(|ui| {
         gap(ui, "Everyone must", &mut new.goal, Goal::ALL, Goal::label);
         ui.label(new.goal.object());
-        gap(
-            ui,
-            "A new one lights",
-            &mut new.every,
-            Every::ALL,
-            Every::label,
-        );
+        if new.goal != Goal::InOrder {
+            gap(
+                ui,
+                "A new one lights",
+                &mut new.every,
+                Every::ALL,
+                Every::label,
+            );
+        }
         role(ui, editor, &mut new.role);
         gap(ui, "What hurts:", &mut new.hurts, Hurts::ALL, Hurts::label);
-        gap(ui, "It costs", &mut new.cost, Cost::ALL, Cost::label);
+        let can_hurt = new.hurts != Hurts::Nothing || new.goal == Goal::StayOff;
+        ui.add_enabled_ui(can_hurt, |ui| {
+            gap(ui, "It costs", &mut new.cost, Cost::ALL, Cost::label);
+        })
+        .response
+        .on_disabled_hover_text("Nothing hurts in this game yet.");
         gap(ui, "The winner is", &mut new.ends, Ends::ALL, Ends::label);
     });
     if new != *own {
@@ -134,7 +141,7 @@ fn one(
             .add_enabled(problem.is_none(), egui::Button::new(PLAY_THIS))
             .on_hover_text("It begins again whenever you change a word")
             .on_disabled_hover_text("Nobody could win it");
-        if play.clicked() && editor.start_own_game(place) && editor.open_outputs.is_empty() {
+        if play.clicked() && editor.open_own_game(place) && editor.open_outputs.is_empty() {
             act.open_placed_outputs = true;
         }
         if ui.button(REMOVE_THIS).clicked() {

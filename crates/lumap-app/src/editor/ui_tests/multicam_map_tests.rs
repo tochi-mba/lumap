@@ -264,8 +264,10 @@ fn room_view_badge_converts_to_quad_and_add_surface_defaults_to_current_projecto
     h.state_mut().editor.select_surface(&rv_surf, false);
     settle(&mut h);
     click(&mut h, "Transform");
-    assert!(h.query_by_label("Corners locked by Room View").is_some());
-    click(&mut h, "Convert to Quad");
+    assert!(h
+        .query_by_label("This surface follows the room scan, so its corners cannot be dragged.")
+        .is_some());
+    click(&mut h, "Let me move it myself");
     assert_eq!(
         h.state().editor.project.surface(&rv_surf).unwrap().source,
         inner_src

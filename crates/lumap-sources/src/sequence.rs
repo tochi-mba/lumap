@@ -13,6 +13,7 @@ mod files;
 mod folder;
 mod shrink;
 
+pub(crate) use files::HALF_COPIED;
 use folder::FolderStream;
 
 /// Most frames loaded eagerly for a GIF or [`Clip::load_folder`].
@@ -236,7 +237,7 @@ fn sanitize_fps(fps: f64) -> f64 {
 /// How two files of one folder come after each other: by name, letter by letter, with the numbers
 /// in the names compared as numbers, so `frame_9.png` is before `frame_10.png`. Names that differ
 /// only in leading zeros (`1.png` and `01.png`) keep the plain order of their letters.
-pub(crate) fn numbered_order(a: &Path, b: &Path) -> std::cmp::Ordering {
+pub fn numbered_order(a: &Path, b: &Path) -> std::cmp::Ordering {
     let mut x = a.as_os_str().as_encoded_bytes();
     let mut y = b.as_os_str().as_encoded_bytes();
     while let (Some(p), Some(q)) = (x.first(), y.first()) {
@@ -301,7 +302,7 @@ fn scan_folder(dir: &Path) -> Result<Vec<PathBuf>, SourceError> {
 /// Loads one PNG or JPEG in sRGB, applying its EXIF orientation and scaling down to
 /// [`MAX_WIDTH`] on its longest side.
 pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
-    let mut read = decode(path, Decoding::Frame)?;
+    let mut read = decode(path, Decoding::Frame, false)?;
     read.img.apply_orientation(read.orientation);
     let mut frame = fit_frame(into_frame(read.img));
     if let Some(colours) = read.colours {
@@ -315,11 +316,22 @@ pub fn load_oriented_frame(path: &Path) -> Result<Frame, SourceError> {
 /// averaging, so it does not sparkle) until that side is exactly that long, keeping its shape.
 /// It is shrunk before it is turned, so a big photo is never copied whole.
 pub fn load_photo(path: &Path) -> Result<Frame, SourceError> {
+    load_photo_inner(path, false)
+}
+
+/// Like [`load_photo`], except a JPEG missing its end mark is decoded anyway instead of waiting:
+/// used by mending once the file has sat unchanged for a minute, since half a photo is better
+/// than none when a copy never finishes.
+pub(crate) fn load_photo_allowing_half(path: &Path) -> Result<Frame, SourceError> {
+    load_photo_inner(path, true)
+}
+
+fn load_photo_inner(path: &Path, allow_half: bool) -> Result<Frame, SourceError> {
     let Decoded {
         img,
         orientation,
         colours,
-    } = decode(path, Decoding::Photo)?;
+    } = decode(path, Decoding::Photo, allow_half)?;
     let mut img = match photo_size(img.width(), img.height()) {
         None => img,
         // Far bigger than it is shown: a box average straight to the size, which needs no
@@ -385,12 +397,12 @@ struct Decoded {
 
 /// Decodes a PNG or JPEG, refusing one too big for `what` from its header, one that is only
 /// partly there, and one in a format lumap cannot open, which it names.
-fn decode(path: &Path, what: Decoding) -> Result<Decoded, SourceError> {
+fn decode(path: &Path, what: Decoding, allow_half: bool) -> Result<Decoded, SourceError> {
     let fail = |e: image::ImageError| {
         let why = files::unopened_format(path).map_or_else(|| e.to_string(), files::cannot_open);
         SourceError::Image(path.to_path_buf(), why)
     };
-    let half = || SourceError::Image(path.to_path_buf(), files::HALF_COPIED.into());
+    let half = || SourceError::Image(path.to_path_buf(), HALF_COPIED.into());
     let mut reader = image::ImageReader::open(path)
         .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?
         .with_guessed_format()
@@ -400,7 +412,7 @@ fn decode(path: &Path, what: Decoding) -> Result<Decoded, SourceError> {
     } else {
         files::JpegEnd::Reached
     };
-    if end == files::JpegEnd::Missing {
+    if !allow_half && end == files::JpegEnd::Missing {
         return Err(half());
     }
     if matches!(what, Decoding::Photo) {
@@ -434,10 +446,10 @@ fn decode(path: &Path, what: Decoding) -> Result<Decoded, SourceError> {
             ),
         ),
         // A photo cut off in its header or its first rows does not decode at all.
-        _ if end == files::JpegEnd::NoMark => half(),
+        _ if !allow_half && end == files::JpegEnd::NoMark => half(),
         other => fail(other),
     })?;
-    if end == files::JpegEnd::NoMark && files::corner_is_blank(&img) {
+    if !allow_half && end == files::JpegEnd::NoMark && files::corner_is_blank(&img) {
         return Err(half());
     }
     Ok(Decoded {

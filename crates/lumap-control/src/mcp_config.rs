@@ -176,17 +176,24 @@ pub fn client_config(
             "args": [
                 "mcp-companion",
                 "--remote", base.trim_start_matches("http://"),
-                "--token", token,
                 "--profile", profile.as_str(),
             ],
+            "env": {
+                "LUMAP_REMOTE_TOKEN": token,
+            },
         }),
         McpClient::Cursor => {
             let profile_q = if profile == McpProfile::Companion {
                 String::new()
             } else {
-                format!("&profile={}", profile.as_str())
+                format!("?profile={}", profile.as_str())
             };
-            json!({ "url": format!("{base}/api/companion/mcp?token={token}{profile_q}") })
+            json!({
+                "url": format!("{base}/api/companion/mcp{profile_q}"),
+                "headers": {
+                    "Authorization": format!("Bearer {token}"),
+                },
+            })
         }
     };
     let doc = json!({ "mcpServers": { "lumap": server } });
@@ -288,12 +295,12 @@ mod tests {
                 "mcp-companion",
                 "--remote",
                 "192.168.1.5:8080",
-                "--token",
-                "tok",
                 "--profile",
                 "show"
             ])
         );
+        assert_eq!(server["env"]["LUMAP_REMOTE_TOKEN"], "tok");
+        assert!(!claude.contains("--token"));
         let cursor = client_config(
             McpClient::Cursor,
             "http://192.168.1.5:8080",
@@ -304,8 +311,13 @@ mod tests {
         let v: Value = serde_json::from_str(&cursor).unwrap();
         assert_eq!(
             v["mcpServers"]["lumap"]["url"],
-            "http://192.168.1.5:8080/api/companion/mcp?token=tok"
+            "http://192.168.1.5:8080/api/companion/mcp"
         );
+        assert_eq!(
+            v["mcpServers"]["lumap"]["headers"]["Authorization"],
+            "Bearer tok"
+        );
+        assert!(!cursor.contains("?token="));
         let studio = client_config(
             McpClient::Cursor,
             "http://h:1",
@@ -313,7 +325,7 @@ mod tests {
             McpProfile::Studio,
             "x",
         );
-        assert!(studio.contains("&profile=studio"));
+        assert!(studio.contains("?profile=studio") && !studio.contains("?token="));
         for c in McpClient::ALL {
             assert!(!c.label().is_empty() && c.file().contains("json"));
         }

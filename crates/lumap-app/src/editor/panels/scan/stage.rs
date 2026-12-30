@@ -75,7 +75,8 @@ pub(super) fn show(
     max_h: f32,
     state: &mut PanelState,
 ) {
-    ui.ctx().request_repaint();
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(33));
     let camera_shape = camera_texture(ui, state);
     refresh(ui, session, progress.index, &mut state.scan_ui.layers);
     let layers = state.scan_ui.layers.as_ref();
@@ -130,9 +131,13 @@ pub(super) fn show(
     if let Some(l) = layers {
         painter.image(l.developed.id(), projector, uv(), Color32::WHITE);
     } else {
-        let waiting = match session.pattern() {
-            Some(PatternFrame::White | PatternFrame::Black) => "Finding the projector's light",
-            _ => "Nothing placed yet",
+        let waiting = if let Some(line) = session.settle_line() {
+            line
+        } else {
+            match session.pattern() {
+                Some(PatternFrame::White | PatternFrame::Black) => "Finding the projector's light",
+                _ => "Nothing placed yet",
+            }
         };
         painter.text(
             projector.center(),

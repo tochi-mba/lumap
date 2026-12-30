@@ -138,6 +138,7 @@ impl ShadowPlay {
             face::draw(out, f, alpha, &least, |x, y| self.coverage(x, y));
         }
         light::finish(out);
+        super::prevent_pure_white(out);
     }
 
     /// How bright the lit wall reads at pixel `(x, y)`: nothing drawn over it is darker.
@@ -317,8 +318,14 @@ impl ShadowPlay {
                 let [root, tip] = coats[usize::from(self.owner[i]).min(coats.len() - 1)];
                 let rgb = std::array::from_fn(|c| tip[c] + (root[c] - tip[c]) * k);
                 // Never darker than the lit wall, or it would read as more shadow.
-                let rgb = super::lifted(rgb, self.least(backdrop, i));
-                let lit = light::tint(rgb, strength * k.sqrt() * 0.95, 0.12 * k);
+                let least = self.least(backdrop, i);
+                let rgb = super::lifted(rgb, least);
+                let cap = super::MONSTER_EYE_MAX.max(least);
+                let lit_rgb = super::cap_white_tint(
+                    rgb.map(|c| c + (super::MONSTER_EYE_MAX - c).max(0.0) * 0.12 * k),
+                    cap,
+                );
+                let lit = light::tint(lit_rgb, strength * k.sqrt() * 0.95, 0.0);
                 let cell = &mut self.back[i];
                 *cell = std::array::from_fn(|c| (cell[c] * (1.0 - lit[3]) + lit[c]).min(1.0));
             }
@@ -358,11 +365,19 @@ impl ShadowPlay {
                     let base = dark[c] + (coat[c] - dark[c]) * (0.65 - 0.5 * y).clamp(0.0, 1.0);
                     (base + (spot[c] - base) * 0.75 * s) * k.min(1.0)
                 });
-                let lit = super::lifted(rgb, self.least(backdrop, i));
+                let least = self.least(backdrop, i);
+                let lit = super::cap_white_tint(
+                    super::lifted(rgb, least),
+                    super::MONSTER_EYE_MAX.max(least),
+                );
                 self.front[i] = [lit[0] * alpha, lit[1] * alpha, lit[2] * alpha, alpha];
             } else {
                 let a = alpha * 0.85 * rim;
-                let lit = super::lifted(coat, self.least(backdrop, i));
+                let least = self.least(backdrop, i);
+                let lit = super::cap_white_tint(
+                    super::lifted(coat, least),
+                    super::MONSTER_EYE_MAX.max(least),
+                );
                 self.front[i] = [lit[0] * a, lit[1] * a, lit[2] * a, a];
             }
         }

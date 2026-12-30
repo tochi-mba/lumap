@@ -304,7 +304,9 @@ fn two_bent_cameras_are_found_whatever_the_projector_does_to_its_picture() {
         let pose = pose(&a, &b, rig.2.size, &seen.0).unwrap();
         assert_right(&pose, &rig);
         assert!(pose.error_px < 0.2, "{}", pose.error_px);
-        // Half the points, 3 m away, come back within five centimetres.
+        // Commit 2bf9d7d5 broadened this from 15 mm (plain lens) to 50 mm once the projector
+        // model allows squash (0.9) and keystone lean (2.5 deg): half the points 3 m away stay
+        // within five centimetres (reprojection error remains < 0.2 px).
         let off = median_error_mm(&pose, &rig, &seen);
         assert!(off < 50.0, "{off} mm");
     }
@@ -318,6 +320,8 @@ fn wrong_readings_do_not_throw_it() {
     let seen = matches(&scene, &rig, 0.1, 0.033);
     let pose = pose(&a, &b, rig.2.size, &seen.0).unwrap();
     assert_right(&pose, &rig);
+    // With 1-in-30 outlier readings on the squashed/leaning projector (commit 2bf9d7d5),
+    // median depth error stays within 50 mm (tighter than clean-input 15 mm is not expected here).
     let off = median_error_mm(&pose, &rig, &seen);
     assert!(off < 50.0, "{off} mm");
 }
@@ -403,8 +407,8 @@ fn too_few_shared_points_and_unrelated_scans_are_not_known() {
 
 #[test]
 fn every_reason_says_what_to_do() {
-    use NotKnown::{Disagree, Flat, SameSpot, TooFew, Unsure};
-    for why in [TooFew, Disagree, Flat, SameSpot, Unsure] {
+    use NotKnown::{Disagree, EdgesDisagree, Flat, SameSpot, TooFew, Unsure};
+    for why in [TooFew, Disagree, Flat, SameSpot, Unsure, EdgesDisagree] {
         let says = why.says();
         assert!(
             ["scan", "Scan", "Move"].iter().any(|w| says.contains(w)),
@@ -552,4 +556,135 @@ fn two_scans_give_the_room_and_tell_a_touch_from_a_hover() {
     assert!(fires([0.45, 0.2, 2.4]), "on it");
     assert!(!fires([0.45, 0.2, 2.4]), "still on it");
     assert!(!fires([0.45, 0.2, 2.25]), "and off again");
+}
+
+/// Two scans from the same phone, turned 5 degrees and moved 1 % of the distance (3 cm at 3 m),
+/// recover the focal length within 2 %. Moving the projector by 10 px between scans is refused.
+#[test]
+fn a_nudged_phone_gives_its_focal_length_within_two_percent() {
+    let scene = furnished(0.6);
+    let f_true = 930.0;
+    let size = (1280, 720);
+    let turn_rad = 5.0_f64.to_radians();
+    let a = Cam::looking(
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 3.0],
+        f_true,
+        size,
+        (-0.04, 0.0),
+        0.0,
+    );
+    let b_at = [0.02, 0.02, 0.01];
+    let b_to = [
+        b_at[0] + 3.0 * turn_rad.sin(),
+        b_at[1],
+        b_at[2] + 3.0 * turn_rad.cos(),
+    ];
+    let b = Cam::looking(b_at, b_to, f_true, size, (-0.04, 0.0), 0.0);
+    let mut p = Cam::looking(
+        [0.1, 0.5, 0.3],
+        [0.0, 0.1, 3.0],
+        1500.0,
+        (1280, 720),
+        (0.0, 0.0),
+        160.0,
+    );
+    p.reshaped = (0.9, 2.5_f64.to_radians().tan());
+
+    let eye_a = Eye {
+        size,
+        lens: LensDistortion::identity(size.0, size.1),
+    };
+    let eye_b = eye_a;
+
+    // 1. Projector stood still: recovers focal length within 2 %.
+    let cam_rig = (a, b, p);
+    let (good, _) = matches(&scene, &cam_rig, 0.1, 0.0);
+    let est = focal_from_pair(&eye_a, &eye_b, &good).unwrap();
+    assert!(
+        (est.focal_px / f_true - 1.0).abs() < 0.02,
+        "expected {f_true} within 2 %, got {:.1} px",
+        est.focal_px
+    );
+    assert_eq!(est.source, focal::FocalSource::TurnedPhone);
+
+    // 2. Projector bumped/tilted by ~10 camera px vertically between scan A and scan B: refused.
+    let (a, b, p) = &cam_rig;
+    let mut p_moved = Cam::looking(
+        [0.1, 0.5, 0.3],
+        [0.0, 0.132, 3.0],
+        1500.0,
+        (1280, 720),
+        (0.0, 0.0),
+        160.0,
+    );
+    p_moved.reshaped = p.reshaped;
+    let mut noise = Noise(Dice(9));
+    let mut moved = Vec::new();
+    for y in (10..p.size.1).step_by(24) {
+        for x in (10..p.size.0).step_by(24) {
+            let at = Vec2::new(f64::from(x), f64::from(y));
+            let da = p.dir(at);
+            let db = p_moved.dir(at);
+            let (Some(ta), Some(tb)) = (scene.hit(p.at, da), scene.hit(p_moved.at, db)) else {
+                continue;
+            };
+            let xa = add3(p.at, scale3(da, ta));
+            let xb = add3(p_moved.at, scale3(db, tb));
+            if let (Some(pa), Some(pb)) = (scene.seen(a, xa), scene.seen(b, xb)) {
+                moved.push(Match {
+                    a: noise.near(pa, 0.1),
+                    b: noise.near(pb, 0.1),
+                    p: at,
+                });
+            }
+        }
+    }
+    assert_eq!(
+        focal_from_pair(&eye_a, &eye_b, &moved),
+        Err(FocalRefused::ProjectorMoved)
+    );
+}
+
+#[test]
+fn coplanar_slide_and_pure_yaw_is_refused_honestly() {
+    let scene = furnished(0.6);
+    let f_true = 930.0;
+    let size = (1280, 720);
+    let turn_rad = 5.0_f64.to_radians();
+    let a = Cam::looking(
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 3.0],
+        f_true,
+        size,
+        (-0.04, 0.0),
+        0.0,
+    );
+    let b_at = [0.03, 0.0, 0.0];
+    let b_to = [
+        b_at[0] + 3.0 * turn_rad.sin(),
+        b_at[1],
+        b_at[2] + 3.0 * turn_rad.cos(),
+    ];
+    let b = Cam::looking(b_at, b_to, f_true, size, (-0.04, 0.0), 0.0);
+    let mut p = Cam::looking(
+        [0.1, 0.5, 0.3],
+        [0.0, 0.1, 3.0],
+        1500.0,
+        (1280, 720),
+        (0.0, 0.0),
+        160.0,
+    );
+    p.reshaped = (0.9, 2.5_f64.to_radians().tan());
+
+    let eye = Eye {
+        size,
+        lens: LensDistortion::identity(size.0, size.1),
+    };
+    let cam_rig = (a, b, p);
+    let (coplanar, _) = matches(&scene, &cam_rig, 0.1, 0.0);
+    assert_eq!(
+        focal_from_pair(&eye, &eye, &coplanar),
+        Err(FocalRefused::Unsure)
+    );
 }

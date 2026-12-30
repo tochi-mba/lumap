@@ -1,10 +1,13 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [../reference/troubleshooting.md, go-live.md, ../ambient/after-a-restart.md]
 ---
 # When something fails in a show
 
 What lumap does by itself when the graphics card, the computer or lumap stops.
+
+In a live show, `B` always turns the wall black and `B` again brings it back, whatever is on the
+laptop's screen. Held `B`, `Space` and `Escape` keys do not repeat.
 
 Find what happened. Do the last column first.
 
@@ -37,12 +40,17 @@ show the desktop.
 
 ## The picture stutters
 
-The line at the bottom of the live screen says *Smooth*, or how many pictures were missed in the last minute and what is
-heavy.
+The line at the bottom of the editor and live screen says *Smooth*, or how many pictures were missed in the last minute and
+what is heavy. When one or more sources keep falling behind, the line names the slowest one as `<Name> is slow here` with
+a **Lighter** button beside it. Frame pacing follows the fastest active projector's refresh rate (up to 240 Hz, or 30 fps
+while saving power). When a look cannot keep up, the shared step-down ladder eases its update rate on CPU and GPU (full
+rate, half rate, or quarter rate) and halves GPU look resolution while keeping its last picture on the wall so films and
+cameras stay responsive. Once a look is already at half size and quarter rate, **Lighter** disables itself (unless a screen
+share can still lower its capture rate).
 
 1. Close other programs: browsers with video, games, screen recorders.
 2. Plug a laptop in.
-3. Go to a cue with a lighter look.
+3. Press **Lighter** beside the slow source, or go to a cue with a lighter look.
 4. After the show, change the content that the line named.
 
 ## A projector is bumped

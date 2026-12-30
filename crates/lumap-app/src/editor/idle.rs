@@ -28,12 +28,22 @@ pub(super) fn somebody_used(i: &egui::InputState) -> bool {
     })
 }
 
+/// A pointer move or touch event this frame without a click or key press.
+pub(super) fn pointer_moved(i: &egui::InputState) -> bool {
+    i.events
+        .iter()
+        .any(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::Touch { .. }))
+}
+
 impl LumapApp {
-    /// Somebody used lumap's window: a sleeping room wakes, and its stillness is counted
-    /// again. (The projector windows say so themselves, in `outputs.rs`.)
+    /// Somebody used lumap's window: a click, key or wheel wakes both sleeping and dimmed rooms;
+    /// a bare pointer move wakes only an absence-dimmed room (a knocked mouse never wakes a
+    /// sleeping room at night). (The projector windows say so themselves, in `outputs.rs`.)
     pub(super) fn note_person_at_the_computer(&mut self, ctx: &egui::Context) {
         if ctx.input(somebody_used) {
-            self.editor.person_touched();
+            self.editor.window_touched();
+        } else if ctx.input(pointer_moved) {
+            self.editor.window_pointer_moved();
         }
     }
 

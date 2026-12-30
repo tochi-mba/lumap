@@ -1,5 +1,5 @@
 // Output post pass: colour adjustment, gamma-correct edge blend, master and blackout, then the
-// eye-safe beam dimming and the finishing tile. Mirrors lumap_render::scene::Scene::finish exactly.
+// beam dimming and the finishing tile. Mirrors lumap_render::scene::Scene::finish exactly.
 
 struct PostUniforms {
     widths: vec4<f32>,   // left, right, top, bottom
@@ -14,7 +14,7 @@ struct PostUniforms {
 @group(0) @binding(0) var<uniform> u: PostUniforms;
 @group(0) @binding(1) var composite: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
-// Eye-safe beam dimming: 0 lets the light through, 1 turns it off (BeamRaster, R8Unorm). A
+// Beam dimming: 0 lets the light through, 1 turns it off (BeamRaster, R8Unorm). A
 // 1 by 1 clear texture when nothing is dimmed.
 @group(0) @binding(3) var beam: texture_2d<f32>;
 // The finishing tile's cells, 1 up and 0 down (lumap_render::tile).

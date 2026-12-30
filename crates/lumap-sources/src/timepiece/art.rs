@@ -31,7 +31,7 @@ pub(super) struct Paint {
     color: Rgb,
     alpha: f32,
     /// The halo, 0 to 1.
-    glow: f32,
+    pub glow: f32,
     /// Stroke weight: thicker in a bright room.
     pub stroke: f32,
     /// The faint marks are drawn (false in a bright room).

@@ -35,7 +35,7 @@ impl SourceCore {
             SourceKind::Sequence { .. } => opener.path.exists(),
             _ => true,
         };
-        here.then(|| opener.open(&source.kind)).flatten()
+        here.then(|| opener.open(&source.kind, false)).flatten()
     }
 
     /// How `source` is opened on a thread; `None` for content with no file on this computer.

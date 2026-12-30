@@ -13,14 +13,22 @@ MediaPipe, Apache-2.0). The installer puts them in a `models` folder beside `lum
 this computer, and no picture leaves it. The `LUMAP_MODELS` environment variable points at another
 folder. If you build lumap yourself, `installer/fetch-models.ps1` downloads them.
 
-lumap follows two hands at most. The one it has followed longest is the one that draws, grabs and
-makes signs. Somebody else's hand takes over when it is held up open and the first has done nothing
-for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is hidden
-for a moment, up to a third of a second, is still the same hand when it comes back. Left or right
-hand makes no difference.
+lumap follows two hands at most per camera. When several proven cameras see the wall, lumap fuses their hand tracks
+into one shared list so covering or blocking one camera lets another keep tracking your hand. The hand it has followed
+longest is the one that draws, grabs and makes signs. Somebody else's hand takes over when it is held up open and the
+first has done nothing for two seconds, so a hand resting in a lap does not keep everybody else out. A hand that is
+hidden for a moment, up to a third of a second, is still the same hand when it comes back. Left or right hand is
+worked out from each camera's scan map rather than assuming a selfie picture, and no face or camera picture is kept.
 
-A hand near the camera is found at once. One across the room can take most of a second: lumap looks
-at one part of the picture at a time, first where something moved and where it sees a shadow.
+A hand near the camera is found at once. In the last rig measurement, hands were read reliably up
+to 1.5 m (8 of 8), partly at 2 m (2 of 8), and not at 2.5 m; re-measuring real room distances
+requires a camera rig. Across the room, finding a hand can take most of a second: lumap looks at
+one part of the picture at a time, first where something moved and where it sees a shadow.
+
+When lumap is not sure, it does nothing and never guesses. Low-confidence readings, carried frames,
+non-finite timestamps, hands resting passively or oscillating while talking, and hands reaching
+without stopping open first are held back instead of firing signs. A sign guard also suppresses
+signs inside or just leaving a head zone when head zones are supplied.
 
 **Paint with your hand** (Design, the *Room FX* group of the **Library**). Open your hand, then
 pinch thumb and finger to draw, and open your hand to stop. The line starts the moment they meet. Before the first line, stop with your hand open for a fifth of
@@ -61,7 +69,10 @@ still, hold it up, or turn it to the camera. [Holding a sign](zones-and-gestures
 says how long each takes.
 
 **Switches.** *Follow hands* turns all of it off: no hand draws, moves a corner or makes a sign until
-you turn it on again or start lumap anew. *Show the ring in a live show* is off at first: the ring
+you turn it on again. In a live show, press **Hands on** / **Hands off** on the LIVE LOCK bar, or
+press `H` (not while typing). Zones and Blackout still work when hands are off. No hand sign ever
+starts a recording, and none can black the wall out unless *A hand sign may black the wall out* is
+ticked on the Camera card. *Show the ring in a live show* is off at first: the ring
 that marks your hand on the wall is there while you make the show, and gone when you go live. Turn
 it on if you paint in front of people and want to see where your hand is. It is kept with the show,
 and Undo takes it back. *Bring the paint back* is there after a wipe, and on the bar of a live show.
@@ -99,7 +110,9 @@ can read it, but a hand that is found shows at once.
 | No hand seen | Hold one hand up, open, where the camera can see it, or come closer |
 | Come closer | Your palm, from the wrist to the knuckles, is too short in the picture. The line gives its length and the length it needs: a fortieth of the picture's longer side, which is 32 pixels of 1280. How near that is depends on the camera's lens |
 | It is too dark | Turn on a light |
+| The camera sees nothing: is the lens covered? | The picture is black and even all over, not a dim room with things in it. Take the lens cap off, or move whatever covers the camera |
 | Too dark to keep up with a quick hand | Your hand is followed while it moves slowly. Turn on a light for [quick hands](#quick-hands) |
+| Hands are slow: signs may come late | The camera is being read slowly for a few seconds. Close other apps that use the camera or computer, or move more slowly |
 | The camera is late | It is more than 0.4 seconds behind, and the line says by how much. Everything your hand does shows that much later: move slowly, or use a webcam on a cable |
 | Not in front of the picture on the wall | The scan knows only the part of the wall that the projector lights: move your hand there |
 | Scan the room first | Signs work without a scan. Drawing on the wall and moving corners need one made with this camera |

@@ -24,6 +24,28 @@ enum OutlinerEntry {
     Surface { id: String, depth: usize },
 }
 
+fn push_cut_children(
+    editor: &Editor,
+    ordered: &[String],
+    parent_id: &str,
+    depth: usize,
+    emitted: &mut HashSet<String>,
+    entries: &mut Vec<OutlinerEntry>,
+) {
+    for entry in editor.project.cut_by_of(parent_id) {
+        if ordered.contains(&entry.child)
+            && editor.project.group_of_surface(&entry.child).is_none()
+            && emitted.insert(entry.child.clone())
+        {
+            entries.push(OutlinerEntry::Surface {
+                id: entry.child.clone(),
+                depth,
+            });
+            push_cut_children(editor, ordered, &entry.child, depth + 1, emitted, entries);
+        }
+    }
+}
+
 fn build_entries(editor: &Editor, output: &str, show_made: bool) -> Vec<OutlinerEntry> {
     let ordered: Vec<String> = editor
         .project
@@ -32,7 +54,16 @@ fn build_entries(editor: &Editor, output: &str, show_made: bool) -> Vec<Outliner
         .filter(|s| show_made || !lumap_core::autoshow::is_made(&s.id))
         .map(|s| s.id.clone())
         .collect();
+    let cut_children: HashSet<String> = editor
+        .project
+        .all_cut_by()
+        .into_iter()
+        .filter(|(parent_id, _)| ordered.contains(parent_id))
+        .flat_map(|(_, list)| list.into_iter().map(|e| e.child))
+        .filter(|cid| ordered.contains(cid))
+        .collect();
     let mut emitted_groups = HashSet::new();
+    let mut emitted_surfaces = HashSet::new();
     let mut entries = Vec::new();
 
     // Show empty groups for this output at the top so users can drag layers into them.
@@ -53,19 +84,40 @@ fn build_entries(editor: &Editor, output: &str, show_made: bool) -> Vec<Outliner
                 if emitted_groups.insert(group.id.clone()) {
                     entries.push(OutlinerEntry::Group(group.clone()));
                 }
-                if !group.collapsed {
+                if !group.collapsed && emitted_surfaces.insert(sid.clone()) {
                     entries.push(OutlinerEntry::Surface {
                         id: sid.clone(),
                         depth: 1,
                     });
+                    push_cut_children(
+                        editor,
+                        &ordered,
+                        sid,
+                        2,
+                        &mut emitted_surfaces,
+                        &mut entries,
+                    );
                 }
                 continue;
             }
         }
-        entries.push(OutlinerEntry::Surface {
-            id: sid.clone(),
-            depth: 0,
-        });
+        if cut_children.contains(sid) {
+            continue;
+        }
+        if emitted_surfaces.insert(sid.clone()) {
+            entries.push(OutlinerEntry::Surface {
+                id: sid.clone(),
+                depth: 0,
+            });
+            push_cut_children(
+                editor,
+                &ordered,
+                sid,
+                1,
+                &mut emitted_surfaces,
+                &mut entries,
+            );
+        }
     }
     entries
 }
@@ -575,11 +627,15 @@ fn surface_pinned_controls(
     });
     crate::theme::says_on(&eye_resp.inner, visible);
     if eye_resp.inner.clicked() {
-        editor.set_param(
-            &format!("/surface/{sid}/visible"),
-            ParamValue::Bool(!visible),
-        );
-        editor.commit();
+        if lumap_session::scan::map_room::is_cut_child(&editor.project, sid) {
+            lumap_session::scan::map_room::set_child_visible(editor, sid, !visible);
+        } else {
+            editor.set_param(
+                &format!("/surface/{sid}/visible"),
+                ParamValue::Bool(!visible),
+            );
+            editor.commit();
+        }
     }
 
     let lock_resp = ui.scope_builder(egui::UiBuilder::new().max_rect(lock_rect), |ui| {
@@ -729,7 +785,6 @@ fn level_bar(ui: &mut egui::Ui, level: f64) {
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, crate::theme::LINE);
     let mut lit = rect;
-    #[allow(clippy::cast_possible_truncation)]
     lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
     painter.rect_filled(lit, 2.0, crate::theme::MUTED);
     response.on_hover_text(format!("Level {:.0} %", level * 100.0));

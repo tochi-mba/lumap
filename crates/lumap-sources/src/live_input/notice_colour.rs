@@ -121,7 +121,6 @@ pub fn from_rgb8(p: [u8; 3]) -> Lab {
     static LINEAR: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
     let table = LINEAR.get_or_init(|| {
         std::array::from_fn(|v| {
-            #[allow(clippy::cast_precision_loss)]
             let c = v as f32 / 255.0;
             to_linear(c)
         })
@@ -268,9 +267,7 @@ impl Rng {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
-        #[allow(clippy::cast_precision_loss)]
-        let v = (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32 / (1u64 << 24) as f32;
-        v
+        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32 / (1u64 << 24) as f32
     }
 }
 
@@ -287,11 +284,6 @@ pub fn kmeans(points: &[(Lab, f32)], k: usize) -> Vec<Swatch> {
     }
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut centres: Vec<Lab> = Vec::with_capacity(k);
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
     let first = ((rng.next() * points.len() as f32) as usize).min(points.len() - 1);
     centres.push(points[first].0);
     while centres.len() < k {
@@ -352,14 +344,12 @@ pub fn kmeans(points: &[(Lab, f32)], k: usize) -> Vec<Swatch> {
     for o in &owner {
         counts[*o] += 1;
     }
-    #[allow(clippy::cast_precision_loss)]
     let n = points.len() as f32;
     let mut out: Vec<Swatch> = centres
         .iter()
         .zip(&counts)
         .filter(|(_, n)| **n > 0)
         .map(|(c, count)| {
-            #[allow(clippy::cast_precision_loss)]
             let share = *count as f32 / n;
             Swatch { lab: *c, share }
         })
@@ -399,7 +389,6 @@ pub fn palette(rgba: &[u8], w: u32, h: u32) -> Character {
         }
     }
     let palette = kmeans(&points, K);
-    #[allow(clippy::cast_precision_loss)]
     let mean_chroma = if points.is_empty() {
         0.0
     } else {
@@ -540,9 +529,7 @@ pub fn cap_table(peak: f32) -> [u8; 256] {
     let k = to_linear(peak.clamp(0.0, 1.0));
     let mut t = [0u8; 256];
     for (v, out) in t.iter_mut().enumerate() {
-        #[allow(clippy::cast_precision_loss)]
         let lin = to_linear(v as f32 / 255.0) * k;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         {
             *out = (from_linear(lin) * 255.0).round().clamp(0.0, 255.0) as u8;
         }
@@ -587,7 +574,6 @@ pub fn lift(rgba: &mut [u8], mean: f32) {
         let l = (mean + (lab[0] - mean) * LIFT).clamp(0.0, 1.0);
         let rgb = to_srgb([l, lab[1], lab[2]]);
         for (k, c) in rgb.iter().enumerate() {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 p[k] = (c * 255.0).round().clamp(0.0, 255.0) as u8;
             }

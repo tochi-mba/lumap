@@ -550,3 +550,173 @@ fn join_validation_rejects_empty_ssid_and_never_leaks_password() {
     let err = join_network_with_password("Wi-Fi 2", "ZC_M11_1", Some(secret)).unwrap_err();
     assert!(!err.contains("SuperSecret"));
 }
+
+fn adapters_from_netsh(ifaces_text: &str, addrs_text: &str) -> Vec<WifiAdapter> {
+    let mut adapters = parse_netsh_interfaces(ifaces_text);
+    let addrs = parse_netsh_interface_addresses(addrs_text);
+    for a in &mut adapters {
+        if let Some((_, addr)) = addrs.iter().find(|(name, _)| *name == a.name) {
+            a.ipv4 = addr.ipv4;
+            a.gateway = addr.gateway;
+        }
+    }
+    adapters
+}
+
+const IFACE_DISCONNECTED: &str = "\
+    Name                   : Wi-Fi 2
+    State                  : disconnected
+";
+
+const IFACE_CONNECTED_ZC: &str = "\
+    Name                   : Wi-Fi 2
+    State                  : connected
+    SSID                   : ZC_M11_0123456789ab
+";
+
+const IFACE_CONNECTED_OTHER: &str = "\
+    Name                   : Wi-Fi 2
+    State                  : connected
+    SSID                   : HomeWifi
+";
+
+const ADDR_ZC: &str = "\
+Configuration for interface \"Wi-Fi 2\"
+    IP Address:                           192.168.169.2
+    Subnet Prefix:                        192.168.169.0/24 (mask 255.255.255.0)
+    Default Gateway:                      192.168.169.1
+";
+
+#[test]
+fn wait_for_join_succeeds_immediately_from_netsh_text() {
+    let mut calls = 0;
+    let mut sleeps = 0;
+    let res = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_secs(15),
+        std::time::Duration::from_millis(400),
+        || {
+            calls += 1;
+            Ok(adapters_from_netsh(IFACE_CONNECTED_ZC, ADDR_ZC))
+        },
+        |_| sleeps += 1,
+    );
+    assert_eq!(
+        res,
+        Ok("Connected \"Wi-Fi 2\" to \"ZC_M11_0123456789ab\"".into())
+    );
+    assert_eq!((calls, sleeps), (1, 0));
+}
+
+#[test]
+fn wait_for_join_succeeds_after_three_asks() {
+    let mut calls = 0;
+    let mut sleeps = 0;
+    let res = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_secs(15),
+        std::time::Duration::from_millis(400),
+        || {
+            calls += 1;
+            if calls < 3 {
+                Ok(adapters_from_netsh(IFACE_DISCONNECTED, ""))
+            } else {
+                Ok(adapters_from_netsh(IFACE_CONNECTED_ZC, ADDR_ZC))
+            }
+        },
+        |_| sleeps += 1,
+    );
+    assert!(res.is_ok());
+    assert_eq!((calls, sleeps), (3, 2));
+}
+
+#[test]
+fn wait_for_join_times_out_with_plain_english_message() {
+    let mut sleeps = 0;
+    let err = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_secs(1),
+        std::time::Duration::from_millis(400),
+        || Ok(adapters_from_netsh(IFACE_DISCONNECTED, "")),
+        |_| sleeps += 1,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        "Windows did not join ZC_M11_0123456789ab. The password may be wrong, or the camera is too far away."
+    );
+    assert!(sleeps > 0);
+}
+
+#[test]
+fn wait_for_join_ignores_wrong_ssid_until_timeout() {
+    let err = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_millis(800),
+        std::time::Duration::from_millis(400),
+        || Ok(adapters_from_netsh(IFACE_CONNECTED_OTHER, ADDR_ZC)),
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(err.contains("Windows did not join ZC_M11_0123456789ab."));
+}
+
+#[test]
+fn wait_for_join_waits_for_ipv4_address_even_when_connected() {
+    let mut calls = 0;
+    let res = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_millis(800),
+        std::time::Duration::from_millis(400),
+        || {
+            calls += 1;
+            Ok(adapters_from_netsh(IFACE_CONNECTED_ZC, ""))
+        },
+        |_| {},
+    );
+    assert!(res.is_err());
+    assert!(calls >= 2);
+}
+
+#[test]
+fn parses_netsh_profile_names_for_safe_cleanup() {
+    let output = "\
+Profiles on interface Wi-Fi 2:
+
+Group policy profiles (read only)
+---------------------------------
+    <None>
+
+User profiles
+-------------
+    All User Profile     : HomeWifi
+    Current User Profile : ZC_M11_0123456789ab
+";
+    assert_eq!(
+        parse_profile_names(output),
+        vec!["HomeWifi".to_string(), "ZC_M11_0123456789ab".to_string()]
+    );
+}
+
+#[test]
+fn wait_for_join_recognises_localized_connected_state() {
+    let german = "\
+    Name                   : Wi-Fi 2
+    Status                 : verbunden
+    SSID                   : ZC_M11_0123456789ab
+";
+    let res = wait_for_join(
+        "Wi-Fi 2",
+        "ZC_M11_0123456789ab",
+        std::time::Duration::from_secs(1),
+        std::time::Duration::from_millis(400),
+        || Ok(adapters_from_netsh(german, ADDR_ZC)),
+        |_| {},
+    );
+    assert!(res.is_ok(), "localized connected state must match: {res:?}");
+}

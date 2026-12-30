@@ -258,7 +258,8 @@ pub(super) fn light(
         return c.paint(color, |_, _| [0.0; 3]);
     };
     let pulse = pulse.clamped();
-    let party = smoothstep(0.02, 0.25, f64::from(pulse.env.max(pulse.bass)));
+    // Follows the eased bass alone, not raw env, so short drum hits cannot flash the door.
+    let party = smoothstep(0.02, 0.25, f64::from(pulse.bass));
     let lamp = color.map(|v| f64::from(v.clamp(0.0, 1.0)));
     let hue = PARTY[((t * 0.5).floor() as i64).rem_euclid(PARTY.len() as i64) as usize];
     // The lamp's light stirs slowly, as if somebody moves about in the room: under a quarter

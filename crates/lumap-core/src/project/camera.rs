@@ -6,13 +6,15 @@ use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
 pub use super::camera_slot::{
-    redact_url, strip_url_credentials, CameraKind, CameraRole, CameraSlot, WifiCamProtocol,
+    extract_url_credentials, inject_url_credentials, looks_like_login_in_url, redact_url,
+    strip_url_credentials, CameraKind, CameraRole, CameraSlot, UrlCredentials, WifiCamProtocol,
     ACTIONCAM_ADDRESS, EXPOSURE_LIMIT,
 };
 
 /// The camera a show uses and what it watches for.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // Independent settings persisted with the show.
 pub struct CameraSetup {
     /// The device as the camera list names it; empty means none chosen yet.
     pub device: String,
@@ -34,6 +36,19 @@ pub struct CameraSetup {
     /// there while the show is made, and no audience sees it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hand_ring_live: bool,
+    /// When true, hand signs are switched off (zones still work). Kept in the show file so
+    /// switching hands off while live persists.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hands_off: bool,
+    /// Opt-in allowing a hand sign (mapping or rule) to black the wall out. Off in a new show;
+    /// automatically turned on when loading an older show that omits this field and already has
+    /// a hand-sign blackout tie or rule.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hand_signs_may_blackout: bool,
+    /// Whether the main camera (`device`, when not listed as a `Main` slot in `views`) dims
+    /// projector beams where somebody stands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beam_dimming: bool,
     /// What zones and gestures drive.
     #[serde(flatten)]
     pub map: CamMap,
@@ -49,6 +64,9 @@ impl CameraSetup {
             && self.views.is_empty()
             && self.zones.is_empty()
             && !self.hand_ring_live
+            && !self.hands_off
+            && !self.hand_signs_may_blackout
+            && !self.beam_dimming
             && self.map.mappings.is_empty()
     }
 
@@ -94,8 +112,9 @@ impl CameraSetup {
                     },
                     role: CameraRole::Main,
                     view: self.view,
-                    beam_dimming: false,
+                    beam_dimming: self.beam_dimming,
                     looks_at: self.looks_at,
+                    night_vision: crate::project::NightVisionMode::default(),
                 },
             );
         }
@@ -110,6 +129,7 @@ impl CameraSetup {
                 view: crate::camview::CameraView::default(),
                 beam_dimming: false,
                 looks_at: None,
+                night_vision: crate::project::NightVisionMode::default(),
             });
         }
         out
@@ -220,6 +240,12 @@ pub enum RoomEffect {
     ShadowMonsters,
     /// Snow falls and settles on the room's real ledges.
     Snow,
+    /// People's shadows stay behind on the wall for a second.
+    SecondAgo,
+    /// People's shadows stay on the wall after they step away.
+    KeepShadow,
+    /// The room grows moss and flowers where things stay still.
+    Stillness,
     /// Balls of light bounce off edges and shadows.
     Bounce,
     /// Marbles roll down the room's edges.
@@ -269,11 +295,17 @@ pub enum RoomEffect {
     // Festive
     /// The room dresses itself for Christmas in light.
     ChristmasRoom,
+    /// Clear aqua water, rising glass bubbles and sky ribbons that meet your shelves.
+    GlassLagoon,
+    /// Draw banks to guide a stream around room features.
+    River,
+    /// Cancels the room's colours toward black and white, then blank mist.
+    FadeTheRoom,
 }
 
 impl RoomEffect {
     /// Every effect, in library order.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 33] = [
         Self::Trace,
         Self::Letters,
         Self::ShadowFill,
@@ -303,8 +335,15 @@ impl RoomEffect {
         Self::Thunderstorm,
         // Festive
         Self::ChristmasRoom,
+        // Water and glass
+        Self::GlassLagoon,
         // The room itself
         Self::RoomApart,
+        Self::SecondAgo,
+        Self::KeepShadow,
+        Self::Stillness,
+        Self::River,
+        Self::FadeTheRoom,
     ];
 
     /// What the library calls it.
@@ -339,8 +378,15 @@ impl RoomEffect {
             Self::Thunderstorm => "Thunderstorm",
             // Festive
             Self::ChristmasRoom => "Christmas room",
+            // Water and glass
+            Self::GlassLagoon => "Glass Lagoon",
             // The room itself
             Self::RoomApart => "The room comes apart",
+            Self::River => "Steer the river",
+            Self::SecondAgo => "A second ago",
+            Self::KeepShadow => "Keep a shadow",
+            Self::Stillness => "Stillness grows",
+            Self::FadeTheRoom => "Fade the Room",
         }
     }
 
@@ -378,8 +424,15 @@ impl RoomEffect {
             Self::Thunderstorm => [0.8, 0.85, 1.0, 1.0],
             // Festive
             Self::ChristmasRoom => [1.0, 0.94, 0.86, 1.0],
+            // Water and glass
+            Self::GlassLagoon => [0.22, 0.78, 0.92, 1.0],
             // The room itself
             Self::RoomApart => [0.25, 0.65, 1.0, 1.0],
+            Self::River => [0.12, 0.8, 1.0, 1.0],
+            Self::SecondAgo => [0.75, 0.6, 1.0, 1.0],
+            Self::KeepShadow => [0.55, 0.75, 1.0, 1.0],
+            Self::Stillness => [0.45, 0.95, 0.5, 1.0],
+            Self::FadeTheRoom => [0.86, 0.88, 0.94, 1.0],
         }
     }
 
@@ -391,6 +444,10 @@ impl RoomEffect {
             Self::ShadowFill => "Your shadow opens onto a sky of moving colour and stars.",
             Self::ShadowMonsters => "Your shadow grows fur, horns and a face that watches you.",
             Self::Snow => "Snow drifts down and piles up on shelves and frames.",
+            Self::River => "Draw banks of light to lead a stream to seeds that bloom.",
+            Self::SecondAgo => "People's shadows stay behind on the wall for a second.",
+            Self::KeepShadow => "People's shadows stay on the wall after they step away.",
+            Self::Stillness => "The room grows moss and flowers where things stay still.",
             Self::Bounce => "Balls of light bounce off the room and light up what they strike.",
             Self::MarbleRun => "Glass marbles roll along the room's edges and light them up.",
             Self::Topography => "Contour lines map the depth of the room under a moving lamp.",
@@ -415,9 +472,16 @@ impl RoomEffect {
             Self::Thunderstorm => "Lightning throws hard shadows off everything in the room.",
             // Festive
             Self::ChristmasRoom => "Lights, garlands, snow and a tree dress your own shelves.",
+            // Water and glass
+            Self::GlassLagoon => {
+                "Clear aqua water, rising glossy bubbles and calm sky ribbons in a frutiger aero style."
+            }
             // The room itself
             Self::RoomApart => {
                 "Your room, drawn in points of light on top of itself, flies apart and lands again."
+            }
+            Self::FadeTheRoom => {
+                "Your real room turns black and white, then fades away. Needs a dark room and a scan. Do not look into the projector."
             }
         }
     }
@@ -431,6 +495,8 @@ impl RoomEffect {
             Self::Letters
                 | Self::ShadowFill
                 | Self::ShadowMonsters
+                | Self::KeepShadow
+                | Self::SecondAgo
                 | Self::Snow
                 | Self::Bounce
                 | Self::MarbleRun
@@ -462,6 +528,7 @@ impl RoomEffect {
             | Self::AcousticRipples
             | Self::Fireflies
             | Self::ChristmasRoom
+            | Self::GlassLagoon
             | Self::RoomApart => true,
             // The room wonders: a hand melts frost, someone near sends the eyes down.
             Self::Frost | Self::Peekaboo => true,
@@ -473,6 +540,11 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::BlackHole
             | Self::Thunderstorm => false,
+            Self::River => true,
+            Self::SecondAgo => false,
+            Self::KeepShadow => false,
+            Self::Stillness => true,
+            Self::FadeTheRoom => true,
         }
     }
 
@@ -506,6 +578,7 @@ impl RoomEffect {
             | Self::Fireflies
             | Self::Snow
             | Self::ChristmasRoom
+            | Self::GlassLagoon
             | Self::RoomApart => true,
             // The room wonders: a beat or a bar starts each one's moment.
             Self::Tide
@@ -518,6 +591,11 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::BlackHole
             | Self::Thunderstorm => true,
+            Self::River => true,
+            Self::SecondAgo => false,
+            Self::KeepShadow => false,
+            Self::Stillness => true,
+            Self::FadeTheRoom => false,
         }
     }
 
@@ -545,6 +623,7 @@ impl RoomEffect {
             | Self::Fireflies
             | Self::Snow
             | Self::ChristmasRoom
+            | Self::GlassLagoon
             | Self::RoomApart => true,
             // Warmth to the frost, what the eyes watch, a hole each; a moon over the tide, a
             // measured point, a laser each, what the lanterns lean to, a light behind the
@@ -557,6 +636,11 @@ impl RoomEffect {
             | Self::Cobwebs
             | Self::WindowLight
             | Self::Thunderstorm => true,
+            Self::River => true,
+            Self::SecondAgo => false,
+            Self::KeepShadow => true,
+            Self::Stillness => true,
+            Self::FadeTheRoom => false,
         }
     }
 
@@ -566,11 +650,16 @@ impl RoomEffect {
     /// marbles land on the edges the scan vouches for (a named ledge, lip or corner, or a
     /// depth step) and never on its clutter.
     #[must_use]
-    #[allow(clippy::match_same_arms)] // In families, as the library lists them.
+    #[allow(clippy::match_same_arms, clippy::too_many_lines)] // In families, as the library lists them.
     pub const fn scan_tags(self) -> &'static [ScanLayer] {
         match self {
+            Self::River => &[ScanLayer::Edges],
             Self::Trace => &[ScanLayer::Edges, ScanLayer::Clutter],
-            Self::ShadowFill | Self::ShadowMonsters => &[],
+            Self::ShadowFill
+            | Self::ShadowMonsters
+            | Self::SecondAgo
+            | Self::KeepShadow
+            | Self::Stillness => &[],
             Self::Letters | Self::Snow | Self::Bounce | Self::MarbleRun => &[
                 ScanLayer::Edges,
                 ScanLayer::Features,
@@ -657,6 +746,13 @@ impl RoomEffect {
                 ScanLayer::Unreached,
                 ScanLayer::Clutter,
             ],
+            // Water and glass
+            Self::GlassLagoon => &[
+                ScanLayer::Edges,
+                ScanLayer::Features,
+                ScanLayer::Clutter,
+                ScanLayer::Albedo,
+            ],
             // The room itself
             Self::RoomApart => &[
                 ScanLayer::Edges,
@@ -666,6 +762,7 @@ impl RoomEffect {
                 ScanLayer::Clutter,
                 ScanLayer::Albedo,
             ],
+            Self::FadeTheRoom => &[ScanLayer::Clutter, ScanLayer::Albedo, ScanLayer::Focus],
         }
     }
 }

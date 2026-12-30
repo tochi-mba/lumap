@@ -164,12 +164,13 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
     assert_eq!(st, 200);
 
     let applied = ed.poll_remote(1.2);
-    // The notice, the game input and the question are taken. The answer to the card is not: it
-    // came over the full link with no paired phone, which cannot say it is the owner.
+    // The notice, the game input and the question are taken. Neither /api/notify's written flag
+    // nor the approval answer is trusted as the owner's own words over an unpaired bearer link,
+    // so the notification is dressed to its topic ("doorbell").
     assert_eq!(applied, 3, "applied commands");
     assert_eq!(
         ed.rules.recent.front().map(|n| n.title.as_str()),
-        Some("Visitor")
+        Some("doorbell")
     );
     assert!((ed.game.phone_steer - 0.75).abs() < 1e-4);
     assert!(ed.game.phone_launch);

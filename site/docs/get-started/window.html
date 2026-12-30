@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html">Light up your wall</a></li>
+            <li><a href="first-show.html">Your first show</a></li>
             <li><a href="window.html" aria-current="page">The window</a></li>
             <li><a href="top-bar.html">The top bar and the command palette</a></li>
             <li><a href="wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -222,13 +240,13 @@ only</em>; with no projector plugged in it plays in the <a class="term" data-ter
 each action needs beside it) and <strong>Open a show</strong>. It lists the displays it found once, with
 one <em>Rescan displays</em>.</p>
 <p>Above the three paths is <strong>Party now</strong>: people are at the door, and the mapped room dances to your songs or to
-what is playing on this computer. See <a href="../perform/party.html">A party right now</a>.</p>
+what is playing on this computer. See <a class="term" data-term="party-now" href="../perform/party.html">A party right now</a>.</p>
 <h2 id="the-workspaces">The workspaces <a class="heading-link" href="#the-workspaces" aria-label="Link to: The workspaces"><span aria-hidden="true">#</span></a></h2>
 <p>Every workspace has a left rail, the canvas in the middle and a right rail. Both rails can be
 dragged wider.</p>
 <h3 id="rig">Rig <a class="heading-link" href="#rig" aria-label="Link to: Rig"><span aria-hidden="true">#</span></a></h3>
 <p>Projectors and the camera. The left rail lists <strong>Projectors</strong> (<em>Add a projector</em>, one card per
-projector, <em>Use every display</em> when more than one display is plugged in) and the
+projector, <em><a class="term" data-term="use-every-display" href="../rig/projectors.html">Use every display</a></em> when more than one display is plugged in) and the
 <strong>Camera</strong> card. A projector card says <em>window open</em> while its window is open and <em>off in show</em>
 when it will not light up in <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>. Click a card to set the projector up in the right rail;
 with none selected the right rail offers <em>Add projector</em>, <em>Suggest blends</em> and, once two
@@ -271,7 +289,7 @@ button in Ambient shows that piece's settings, with <em>Back to Ambient</em> to 
 off: it stays in the same place and keeps its name. One of several choices has a ring instead,
 with a dot in the one that is picked.</li>
 <li>A <strong>card</strong> opens and folds from its whole title.</li>
-<li><strong>News</strong> (<em>Saved</em>, <em>Undid</em>) goes by itself after a few seconds. What <strong>could not be done</strong>
+<li><strong>News</strong> (<em>Saved</em>, <em>Undid</em>) goes by itself after a few seconds. Hovering the <a class="term" data-term="output-pill" href="top-bar.html">output pill</a> shows plain status lines such as <em>Wall: off</em>, <em>Wall: black</em>, or <em>Wall: held</em>. What <strong>could not be done</strong>
 stays, in red and with what to do about it, until you press <strong>Dismiss</strong>.</li>
 </ul>
 <h2 id="a-control-that-is-greyed-out">A control that is greyed out <a class="heading-link" href="#a-control-that-is-greyed-out" aria-label="Link to: A control that is greyed out"><span aria-hidden="true">#</span></a></h2>
@@ -334,10 +352,10 @@ code to scan with your phone. During a live show the links to the guide are grey
             <li><a href="../perform/console.html">The Perform console</a><span>Every button you run the show with, and why one is greyed out.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="prev" rel="prev" href="first-light.html"><span>Previous</span>Light up your wall</a>
+            <a class="prev" rel="prev" href="first-show.html"><span>Previous</span>Your first show</a>
             <a class="next" rel="next" href="top-bar.html"><span>Next</span>The top bar and the command palette</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

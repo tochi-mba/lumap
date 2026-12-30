@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -235,21 +253,24 @@ does not change those.</li>
 </tbody></table></div>
 <p>While the camera cannot tell, a line on the card says when somebody was last seen and why: <em>Last seen 4 min ago.
 The camera's picture has stopped.</em> &quot;Cannot see&quot; is never counted as &quot;nobody is here&quot;.</p>
+<p>A camera with <strong><a class="term" data-term="night-vision" href="../rig/camera.html">Night vision</a></strong> (infrared) can still see movement in a pitch-black room instead of
+falling back to <em>Presence: Cannot see</em>, which also lets the bedside Path light turn on when
+<em>Movement wakes the room at night</em> is on.</p>
 <p>Presence goes by movement, not by people. A television, a swaying curtain or a pet in the camera's view counts as
 somebody, even on the less sensitive setting. Point the camera away from them.</p>
-<p>A hand the camera follows, a controller in use and a touch on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody too.</p>
+<p>A hand the camera follows, a controller in use, a touch on the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>, and a real pointer move or key press inside lumap's window count as somebody too. While a pointer or key event at the controls is why the room is lit, the card reads <strong>Somebody at the controls</strong> and eases the room to the level the hour calls for (at night, the night level). Programs such as <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a>, and rules never wake a dimmed room.</p>
 <p><em>Presence fine tuning</em> has the times and levels: <em>Rest after quiet</em>, <em>Dark after quiet</em>, <em>Resting brightness</em>,
 <em>Greeting pulse</em> and more.</p>
 <h3 id="when-the-camera-drops-out">When the camera drops out <a class="heading-link" href="#when-the-camera-drops-out" aria-label="Link to: When the camera drops out"><span aria-hidden="true">#</span></a></h3>
 <p>A gap in the camera's pictures is never somebody coming or going.</p>
 <ul>
-<li><strong>At first:</strong> the room stays as it was, and the quiet time stands still.</li>
+<li><strong>At first:</strong> the room stays as it was, and both the quiet time and night-mode stillness timer stand still. The card reads <em>Waiting for the camera to come back. The room stays as it is.</em> (Hover the pill to see how long the gap has lasted.)</li>
 <li><strong>After 30 seconds:</strong> the scene is drawn as bright as you set it, so that a lost camera never leaves you in
 the dark.</li>
-<li><strong>When the pictures come back:</strong> lumap waits three seconds before it reads them, because a camera that is
-finding its <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> shows movement nobody made.</li>
+<li><strong>After a minute:</strong> the card adds <em>Still no picture. Check the camera's cable or Wi-Fi.</em> with a <strong>Camera</strong> button to open the <strong>Camera</strong> card in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>.</li>
+<li><strong>When the pictures come back:</strong> lumap waits three seconds before it reads them (including for zone-only set-ups with presence turned off), because a camera that is finding its <a class="term" data-term="exposure" href="../rig/action-camera.html">exposure</a> shows movement nobody made. After a long gap into an empty dark room, the scene fades down smoothly over the normal fade time rather than dropping in a single frame.</li>
 </ul>
-<p>A scan or a position check borrows the camera. Presence waits, and goes on from where it was.</p>
+<p><em>Presence: Manual only</em> is kept for when there is genuinely no camera. A scan or a position check borrows the camera. Presence waits, and goes on from where it was.</p>
 <h3 id="empty-room-rules">Empty-room rules <a class="heading-link" href="#empty-room-rules" aria-label="Link to: Empty-room rules"><span aria-hidden="true">#</span></a></h3>
 <p>A rule can wait for <em>Room empty</em> for some minutes, or for <em>Someone comes in</em>. A rule for <em>Room empty 60 min</em> runs
 once, an hour after the last person left, and again only after somebody has come and gone. See <a class="term" data-term="automation" href="automations.html#triggers">Automations</a>.</p>
@@ -280,8 +301,8 @@ unless its time ran out meanwhile.</p>
 <ul>
 <li><strong>The badge says Manual only:</strong> no camera picture. Pick a camera in <strong><a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a></strong>, or see
 <a href="../reference/troubleshooting.html#starting-the-camera-never-ends">&quot;Starting the camera&quot; never ends</a>.</li>
-<li><strong>The badge says Cannot see:</strong> the room is too dark for the camera. Leave a small light on, or raise
-<em>Resting brightness</em>.</li>
+<li><strong>The badge says Cannot see:</strong> the room is too dark for the camera. Leave a small light on, raise
+<em>Resting brightness</em>, or use a camera with <strong><a class="term" data-term="night-vision" href="../rig/camera.html">Night vision</a></strong>.</li>
 <li><strong>The room goes dim while you sit still:</strong> make <em>Rest after quiet</em> longer, or pick <strong>More sensitive</strong>.</li>
 <li><strong>The room does nothing by itself:</strong> look for <em>Manual override active</em>, and press <strong><a class="term" data-term="manual-override" href="#the-manual-override">Resume Auto</a></strong>.</li>
 </ul>
@@ -317,7 +338,7 @@ unless its time ran out meanwhile.</p>
             <a class="prev" rel="prev" href="smart-home.html"><span>Previous</span>Connect your smart home</a>
             <a class="next" rel="next" href="position-check.html"><span>Next</span>If the projector is knocked</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/presence.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Presence%20and%20the%20manual%20override&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fpresence.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

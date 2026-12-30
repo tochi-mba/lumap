@@ -532,22 +532,12 @@ fn apply_wifi_edit(
     hub.close_device(&old_key);
 }
 
-/// The username and password written in an address itself.
+/// The username and password written in an address itself (authority, query, or path).
 pub(in crate::editor) fn parse_inline_creds(raw_url: &str) -> Option<CameraCredentials> {
-    let trimmed = raw_url.trim();
-    let scheme_end = trimmed.find("://")?;
-    let after = &trimmed[scheme_end + 3..];
-    let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
-    let authority = &after[..auth_end];
-    let at_pos = authority.rfind('@')?;
-    let userinfo = &authority[..at_pos];
-    let (user, pass) = match userinfo.split_once(':') {
-        Some((u, p)) => (u.to_string(), p.to_string()),
-        None => (userinfo.to_string(), String::new()),
-    };
+    let c = lumap_core::project::extract_url_credentials(raw_url)?;
     Some(CameraCredentials {
-        username: user,
-        password: pass,
+        username: c.username,
+        password: c.password,
     })
 }
 

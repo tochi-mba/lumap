@@ -58,10 +58,11 @@ Nothing joins a network until you press the button. When joining would cut somet
 **Cancel** or **Keep my connection** leaves everything as it is. Joining is off while a show is live or a projector
 window is open.
 
-**The Wi-Fi password.** lumap writes it into no show, settings file or log. But it hands it to Windows, and Windows keeps
-it for your Windows account, as for any network you join. That can be so even when joining failed. Whoever uses that
-account may be able to look it up. To take it back, open the list of known Wi-Fi networks in the Windows settings and
-forget the camera's network.
+**The Wi-Fi password.** lumap writes it into no show, settings file or log. It hands it to Windows, and Windows keeps
+it for your Windows account once the join succeeds, as for any network you join. If lumap added a new profile for a
+join that failed, lumap deletes that profile again. A profile that was already in Windows is never deleted. Whoever
+uses your Windows account may be able to look up a saved password. To take it back, open the list of known Wi-Fi
+networks in the Windows settings and forget the camera's network.
 
 ### Keep the internet meanwhile
 
@@ -93,6 +94,8 @@ card.
 
 To change it later, press **Edit / Re-test** on the camera's row, then **Re-test stream** and **Save changes**.
 
+**Note:** Many Wi-Fi body and network cameras switch on infrared LEDs in the dark, and lumap marks them with a **Night vision** badge. That helps in a dark room, though if the camera's night light washes out the stripes during a scan, turn night vision off on the camera for the scan and back on afterwards.
+
 ## If it does not work
 
 | lumap says | What it means | What to do |
@@ -102,7 +105,8 @@ To change it later, press **Edit / Re-test** on the camera's row, then **Re-test
 | "No spare Wi-Fi adapter is available" | Every Wi-Fi adapter belongs to a camera on the show's list already, perhaps to this one, or this computer has none | Join the camera in Windows yourself, or plug in another adapter |
 | "Needs the Wi-Fi password printed on the camera" | Most often, Windows has no password for this network. The words in brackets give its answer | Type it, or press **Use 12345678**, then **Connect** |
 | "authentication failed or timed out" | Windows did not take the password, or the camera did not answer in time | Type it again, close to the camera. A Wi-Fi password has at least 8 characters. If the camera's network is marked "WPA3", join it in Windows yourself |
-| "Connected ... to ...", and then "Camera didn't expose a standard stream" | lumap says "Connected" as soon as Windows has taken the request. Windows may still be joining, or the password may be wrong. The rest can then be about another device, such as your own router | Look in Windows which network it is on. On the camera's: press **Scan nearby Wi-Fi** and **Detect & connect stream**. On another or none: press the join button again and type the password, even if Windows knows the network |
+| "Windows did not join ..." | lumap waited up to about 15 seconds for Windows to connect to the camera's network and get an address, and it did not | Check the password and that the camera is close enough, then press **Connect** again. Nothing is probed until Windows has joined |
+| "Connected ... to ...", and then "Camera didn't expose a standard stream" | Windows joined the network and got an address, but nothing at that address answered as a standard camera stream | Look in Windows which network it is on and check the camera's address. On another or none: press the join button again and type the password, even if Windows knows the network |
 | "all common camera ports" | Nothing answered as a camera at that address, whatever else the line says | Check that this computer is on the camera's network and that the address is right |
 | "asked for a username and password" | The camera has a login of its own | Make sure that this computer is on the camera's network, so that the password does not go to another device. Press **Enter custom RTSP/HTTP URL manually** when lumap offers it. Under **Network camera / URL**, type the name and password and press **Test stream** |
 | "port 8899 open" | The camera probably speaks only to its maker's app | See below |
@@ -134,10 +138,14 @@ A camera that worked before and has stopped: see
   another computer is called without it. An address written in a way two programs could read as two different computers
   (a `#` or a second `@` before the path, a backslash or a space in the address, or an IP address written as one long
   number) is refused. lumap's own picture readers do not follow a camera that sends them on to another address.
-- An `https://` or RTSP stream is decoded by ffmpeg, which is given the password in the address. Before that, lumap asks
-  an `rtsp://` camera without the password whether it sends callers on to another address, and does not open one that
-  does. A camera that only does so after it has the password, and an `https://` or `rtsps://` one, is not caught by
-  this.
+- Both `http://` and `https://` streams decoded by `ffmpeg` with a password go through a small loopback proxy on
+  `127.0.0.1` with a random per-stream token, so the password stays off `ffmpeg`'s command line and redirects are not
+  followed. For `https://`, the proxy also checks the camera's certificate against the remembered fingerprint for that
+  session scope. An RTSP
+  stream (`rtsp://` or `rtsps://`) is decoded by `ffmpeg`, which is given the password in the address because `ffmpeg`
+  lacks a header option for RTSP credentials. Before that, lumap asks an `rtsp://` camera without the password whether
+  it sends callers on to another address, and does not open one that does. A camera that only does so after it has the
+  password, and an `rtsps://` one, is not caught by this.
 
 </details>
 
@@ -152,9 +160,13 @@ only yours. Without it, lumap has the password until it closes.
   Keychain on a Mac, the Secret Service on Linux. It is never in the show, a settings file, a log
   or the phone remote. `this-computer.toml` in the settings folder lists only the addresses that
   have one. The camera's address and the username are in the show.
-- **Type it in its own box, not in the address.** lumap takes a password out of an address only where
-  it knows it: before the `@`, and after `password=`, `passwd=`, `pwd=` or `pass=` behind a `?`.
-  Anywhere else it is saved in the show with the address, for everyone you give the show to.
+- **Type it in its own box, not in the address.** lumap takes a password out of an address before
+  saving when it recognises it: before the `@`, in common query names (`password`, `passwd`, `pwd`,
+  `pass`, `pw`, `p`, `loginpas`, `userpassword`, `passcode`, `token`, `apikey`, `api_key`, `key`,
+  `secret`, `auth`, `pin`), and in path segments such as `/user=...&password=...` or
+  `/path;password=...`. It puts the password back from memory or the password store when opening the
+  camera. If an address still looks as if it holds a login elsewhere, the form warns that the
+  address is saved in the show.
 - **Where it is sent:** to the one address it was typed for (`rtsp` or `http`, the computer and
   the port), and only after somebody here
   [said yes to that address](camera.md#a-camera-at-an-address-waits-for-your-yes). Cameras at the
@@ -163,7 +175,21 @@ only yours. Without it, lumap has the password until it closes.
   few wrong ones. The camera's row says *needs its password* and has the boxes to type it again,
   with **Use this password**. **Try it again** sends the same one once more, for a camera that was
   only starting. Both work during a show.
-- **When the store does not take it:** lumap says so, and the password works until lumap closes.
+- **When the store does not take it or does not answer:** lumap waits at most 2 seconds for the
+  password store. If the store does not answer, lumap says *"The password store did not answer"* and
+  keeps the camera card usable; a password typed for this session works until lumap closes.
+- **Redirects:** lumap does not follow a redirect to another address (including after login on
+  lumap's own HTTP reader and on its local `http://` proxy for `ffmpeg`). It stops and says *"The
+  camera sent lumap to another address, so the password was not sent."* with a **Show the address**
+  control so you can inspect where the camera pointed before changing anything.
+- **Remembered camera identity (certificates):** home cameras commonly use self-signed HTTPS
+  certificates, so checking every camera against a public certificate authority would break most
+  of them. lumap remembers the SHA-256 fingerprint of the certificate first seen for each camera
+  address (`scheme://host:port`) and warns when it changes (*"This camera now shows a different
+  identity than before. If you did not change it, do not go on."*, with **Use it anyway** and
+  **Stop**). `https://` streams with credentials decoded by `ffmpeg` check certificates through
+  the loopback TLS proxy; `rtsps://` streams decoded directly by `ffmpeg` do not yet capture
+  certificates, and neither loopback proxy has been verified on real camera hardware yet.
 - **To take it back:** press **Forget password** on the camera's row. Taking a camera off the list
   keeps its password, so that undo brings back a camera that works; the addresses still
   remembered are under the list of cameras, each with **Forget password**. Undo never brings back
@@ -171,8 +197,11 @@ only yours. Without it, lumap has the password until it closes.
   runs goes on until the camera is opened again.
 - **What it does not do:** an address is only an address. On another network, another device may
   answer at it, and an `http://` camera is told the password unencrypted. While an `rtsp://` or
-  `https://` picture runs or an `rtsp://` one is tested, other programs on this computer can read
-  the password from ffmpeg's command line.
+  `rtsps://` picture runs (or an `rtsp://` one is tested), other programs you run can read it while
+  the camera is on, because `ffmpeg` takes the password on its command line. Plain `http://` and
+  `https://` streams decoded by `ffmpeg` use a local loopback proxy so the password stays off
+  `ffmpeg`'s command line (verified with a fake spawner and loopback proxy; not yet tested on real
+  camera hardware).
 
 ## Action cameras over Wi-Fi
 

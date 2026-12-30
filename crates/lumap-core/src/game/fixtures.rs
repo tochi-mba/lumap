@@ -54,6 +54,7 @@ fn base_fixture_kit(
         lamps: Vec::new(),
         room_features,
         safe_map: None,
+        depth_size: None,
         projectors,
         layout_profile: StageLayoutProfile::default(),
         spatial_audio: StageSpatialAudio::default(),

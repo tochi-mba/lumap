@@ -19,8 +19,10 @@ pub enum ClaudeKeyJob {
     Tested {
         /// Key that was tested.
         key: String,
-        /// True when the key was also saved to the OS password store before testing.
+        /// True when the key was saved to the OS password store after a passing test.
         saved: bool,
+        /// Save error if storing the tested key failed.
+        save_error: Option<String>,
         /// Outcome of the verification call.
         result: Result<(), String>,
     },
@@ -75,7 +77,7 @@ pub fn spawn_forget_claude_key(state: &mut PanelState) {
         });
 }
 
-/// Spawns a background API test for `key` (saving it to the OS store first when `save` is true).
+/// Spawns a background API test for `key` (saving it to the OS store only after a passing test).
 pub fn spawn_test_claude_key(state: &mut PanelState, key: String, save: bool) {
     state.claude_key_testing = true;
     state.claude_key_status = None;
@@ -84,12 +86,21 @@ pub fn spawn_test_claude_key(state: &mut PanelState, key: String, save: bool) {
     let _ = std::thread::Builder::new()
         .name("lumap-claude-key-test".into())
         .spawn(move || {
-            let saved = save && !key.trim().is_empty();
-            if saved {
-                let _ = lumap_control::platform::save_claude_key(&key);
-            }
             let result = lumap_session::assistant_anthropic::test_api_key(&key);
-            let _ = tx.send(ClaudeKeyJob::Tested { key, saved, result });
+            let (saved, save_error) = if result.is_ok() && save && !key.trim().is_empty() {
+                match lumap_control::platform::save_claude_key(&key) {
+                    Ok(()) => (true, None),
+                    Err(e) => (false, Some(e)),
+                }
+            } else {
+                (false, None)
+            };
+            let _ = tx.send(ClaudeKeyJob::Tested {
+                key,
+                saved,
+                save_error,
+                result,
+            });
         });
 }
 
@@ -105,6 +116,13 @@ pub fn section(
     let before = a.clone();
     ui.checkbox(&mut a.enabled, "Enable assistant");
     ui.checkbox(&mut a.allow_photos, "Allow sending room photos to Claude");
+    ui.label(
+        RichText::new(
+            "Controls whether lab proof-sheet replies include camera images. The Co-Pilot chat drawer does not attach room photos yet.",
+        )
+        .weak()
+        .small(),
+    );
     ui.checkbox(
         &mut a.auto_approve_read_only,
         "Auto-approve read-only Co-Pilot steps",
@@ -120,6 +138,7 @@ pub fn section(
     });
 
     ui.add_space(4.0);
+    super::super::assistant::model_picker_for(ui, &mut a.model, "lumap-settings-copilot-model");
     claude_key_row(ui, state, actions);
 
     ui.horizontal(|ui| {
@@ -142,6 +161,42 @@ pub fn section(
         a.companion_use_full_model = full_model;
     });
 
+    day_limits_section(ui, state, &mut a);
+
+    if a != before {
+        actions.assistant_settings = Some(a);
+    }
+}
+
+fn day_limits_section(
+    ui: &mut egui::Ui,
+    state: &PanelState,
+    a: &mut lumap_session::settings::AssistantSettings,
+) {
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Co-Pilot day limit");
+        ui.add(
+            egui::Slider::new(&mut a.copilot_day_limit_usd, 0.10..=20.00)
+                .prefix("$")
+                .fixed_decimals(2),
+        )
+        .labelled_by(lbl.id)
+        .on_hover_text("Maximum USD direct Co-Pilot runs may spend with Claude in one day.");
+    });
+    let copilot_cost_word = if lumap_session::assistant_prices::is_known_model(&a.model) {
+        "about"
+    } else {
+        "guess"
+    };
+    ui.label(
+        RichText::new(format!(
+            "Today's Co-Pilot cost: {copilot_cost_word} {} / ${:.2}",
+            format_usd(a.copilot_today_cost_usd),
+            a.copilot_day_limit_usd
+        ))
+        .weak()
+        .small(),
+    );
     ui.horizontal(|ui| {
         let lbl = ui.label("Companion day limit");
         ui.add(
@@ -152,20 +207,22 @@ pub fn section(
         .labelled_by(lbl.id)
         .on_hover_text("Maximum USD the companion may spend with Claude in one day.");
     });
-
+    let cost_word = if a.companion_use_full_model
+        && !lumap_session::assistant_prices::is_known_model(&a.model)
+    {
+        "guess"
+    } else {
+        "about"
+    };
     ui.label(
         RichText::new(format!(
-            "Today's Claude cost: about {} / ${:.2}",
+            "Today's companion cost: {cost_word} {} / ${:.2}",
             format_usd(state.companion_today_usd),
             a.companion_day_limit_usd
         ))
         .weak()
         .small(),
     );
-
-    if a != before {
-        actions.assistant_settings = Some(a);
-    }
 }
 
 fn claude_key_row(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {

@@ -90,7 +90,10 @@ pub(super) fn render_tuned(
             pulse.clamped(),
             tuning,
         )
-        .unwrap_or_else(|| render_live(kind, t, color, width, height, pulse)),
+        .map_or_else(
+            || render_live(kind, t, color, width, height, pulse),
+            |frame| super::finish_frame(kind, frame),
+        ),
         _ => render_live(kind, t, color, width, height, pulse),
     }
 }
@@ -271,6 +274,7 @@ pub(super) fn costs() -> Vec<(&'static str, std::time::Duration)> {
             std::hint::black_box(f);
         })
     };
+    let chase = super::render_sized(GeneratorKind::EdgeChase, 1.0, [1.0; 4], size, size);
     vec![
         (
             "Stars, dial at most",
@@ -287,6 +291,20 @@ pub(super) fn costs() -> Vec<(&'static str, std::time::Duration)> {
                 None,
                 Some(noon.with_seconds(18.0 * 3600.0)),
             ),
+        ),
+        (
+            "NeonSubway, fitted to a 16:9 wall",
+            best(&|t| {
+                let kind = GeneratorKind::NeonSubway;
+                let (w, h) = super::size_for(kind, Some(16.0 / 9.0));
+                std::hint::black_box(super::render_sized(kind, t, [1.0; 4], w, h));
+            }),
+        ),
+        (
+            "the glow alone, on a copy of EdgeChase",
+            best(&|_| {
+                std::hint::black_box(super::finish_frame(GeneratorKind::EdgeChase, chase.clone()));
+            }),
         ),
         (
             "helper: timed layer, worked out",

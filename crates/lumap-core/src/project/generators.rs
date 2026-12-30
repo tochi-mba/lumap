@@ -70,6 +70,16 @@ pub struct Dial {
 }
 
 impl Dial {
+    /// A dial from nothing to all of it, in per cent.
+    const fn percent(label: &'static str, default: f32) -> Self {
+        Self {
+            label,
+            range: (0.0, 100.0),
+            default,
+            whole: true,
+        }
+    }
+
     /// The dial set at `dial` (0 to 1; `None` is the default), in the label's own measure.
     #[must_use]
     pub fn value(self, dial: Option<f32>) -> f64 {
@@ -147,16 +157,62 @@ impl GeneratorKind {
                 default: 0.6,
                 whole: false,
             }),
+            Self::FlameOrgan => Some(Dial {
+                label: "Flames (5 to 24)",
+                range: (5.0, 24.0),
+                default: 11.0 / 19.0,
+                whole: true,
+            }),
+            Self::MirrorBallSpots => Some(Dial {
+                label: "Spots (40 to 200)",
+                range: (40.0, 200.0),
+                default: 70.0 / 160.0,
+                whole: true,
+            }),
             Self::WrittenInTheSteam => Some(Dial {
                 label: "Mist comes back after, in minutes",
                 range: (1.0, 15.0),
                 default: 3.0 / 14.0,
                 whole: true,
             }),
+            Self::Unzipped => Some(Dial {
+                label: "Inside (0 sky, 1 gold, 2 clear)",
+                range: (0.0, 2.0),
+                default: 0.0,
+                whole: true,
+            }),
             Self::TwoBirds => Some(Dial {
                 label: "How long it takes (2 to 120 minutes)",
                 range: (2.0, 120.0),
                 default: 28.0 / 118.0,
+                whole: true,
+            }),
+            Self::WinterWindow => Some(Dial::percent("How much snow, in %", 0.6)),
+            Self::ChristmasTree => Some(Dial::percent("How coloured the lights are, in %", 1.0)),
+            Self::ChristmasFireside => Some(Dial::percent("How big the fire is, in %", 0.5)),
+            Self::TheSleepingDoor => Some(Dial {
+                label: "How lightly it sleeps",
+                range: (0.0, 1.0),
+                default: 0.5,
+                whole: false,
+            }),
+            Self::TheatreCurtain => Some(Dial::percent("How far it opens", 0.8)),
+            Self::UnderTheWallpaper => Some(Dial {
+                label: "Lump size (3 to 12 cm)",
+                range: (3.0, 12.0),
+                default: 3.0 / 9.0,
+                whole: true,
+            }),
+            Self::HandInTheDoor => Some(Dial {
+                label: "Who is there (hand, two hands, cat's paws)",
+                range: (0.0, 2.0),
+                default: 0.0,
+                whole: true,
+            }),
+            Self::TreeThatKnowsTheDate => Some(Dial {
+                label: "Day of the year (today, or held anywhere)",
+                range: (0.0, 365.0),
+                default: 0.0,
                 whole: true,
             }),
             _ => None,
@@ -175,23 +231,46 @@ impl GeneratorKind {
         )
     }
 
+    /// The one thing the look does that makes people look up, when it is asked for its big
+    /// moment (`/source/<id>/moment`), in a sentence; `None` for a look with no such moment.
+    #[must_use]
+    pub fn moment(self) -> Option<&'static str> {
+        match self {
+            Self::WinterWindow => Some("A sleigh crosses the moon and leaves gold dust behind."),
+            Self::ChristmasTree => Some("The lights run up the tree and its star bursts."),
+            Self::ChristmasFireside => {
+                Some("The logs settle: a rush of sparks, and the fire leaps up.")
+            }
+            _ => None,
+        }
+    }
+
+    /// How many seconds the big moment of a look lasts.
+    pub const MOMENT_SECONDS: f64 = 7.5;
+
     /// Whether the look has a beginning worth seeing again: Start again
     /// (`/source/<id>/restart`) runs it from there. Every other look is the same wherever it
     /// starts, and shows no Start again.
     #[must_use]
     pub fn has_beginning(self) -> bool {
-        matches!(self, Self::Blocks | Self::TwoBirds | Self::ColoursYouMadeUp)
+        matches!(
+            self,
+            Self::Blocks | Self::TwoBirds | Self::ColoursYouMadeUp | Self::TreeThatKnowsTheDate
+        )
     }
 
     /// Whether the look draws for the hour of the show (seconds since midnight, the date,
     /// sunrise and sunset) when it is told one. Without it, it draws as it always did.
     #[must_use]
     pub fn knows_the_hour(self) -> bool {
-        matches!(self, Self::SunShafts | Self::WindowLight)
+        matches!(
+            self,
+            Self::SunShafts | Self::WindowLight | Self::TreeThatKnowsTheDate
+        )
     }
 
     /// Every kind, for menus.
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 80] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -222,6 +301,8 @@ impl GeneratorKind {
         Self::Waterfall,
         Self::WheelsThatTurn,
         Self::ColoursYouMadeUp,
+        Self::UnderTheWallpaper,
+        Self::Unzipped,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -252,16 +333,24 @@ impl GeneratorKind {
         Self::CrtPhosphor,
         Self::KineticMoire,
         Self::TheLift,
+        Self::TheSleepingDoor,
+        Self::HandInTheDoor,
+        Self::TheatreCurtain,
         Self::HearthEmbers,
         Self::SolarNebula,
         Self::InkFlow,
         Self::TwoBirds,
         Self::LissajousLaser,
         Self::LoudspeakerDoor,
+        Self::FlameOrgan,
         Self::CherryDrift,
         Self::AutumnLanterns,
         Self::FrostCrystal,
         Self::MirrorBallSpots,
+        Self::WinterWindow,
+        Self::ChristmasTree,
+        Self::ChristmasFireside,
+        Self::TreeThatKnowsTheDate,
     ];
 
     /// Which menu group the kind belongs to.
@@ -296,7 +385,9 @@ impl GeneratorKind {
             | Self::LilacChaser
             | Self::Waterfall
             | Self::WheelsThatTurn
-            | Self::ColoursYouMadeUp => GeneratorCategory::Illusions,
+            | Self::ColoursYouMadeUp
+            | Self::UnderTheWallpaper
+            | Self::Unzipped => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -316,7 +407,10 @@ impl GeneratorKind {
             | Self::WindowLight
             | Self::CrtPhosphor
             | Self::KineticMoire
-            | Self::TheLift => GeneratorCategory::Facade,
+            | Self::TheLift
+            | Self::TheSleepingDoor
+            | Self::TheatreCurtain
+            | Self::HandInTheDoor => GeneratorCategory::Facade,
             Self::Water
             | Self::Fire
             | Self::Aurora
@@ -329,11 +423,17 @@ impl GeneratorKind {
             | Self::Kaleidoscope
             | Self::LissajousLaser
             | Self::MirrorBallSpots
-            | Self::LoudspeakerDoor => GeneratorCategory::Party,
+            | Self::LoudspeakerDoor
+            | Self::FlameOrgan
+            | Self::SingToTheDoor => GeneratorCategory::Party,
             Self::Hearts | Self::Candle | Self::WrittenInTheSteam => GeneratorCategory::Romance,
-            Self::CherryDrift | Self::AutumnLanterns | Self::FrostCrystal => {
-                GeneratorCategory::Seasonal
-            }
+            Self::CherryDrift
+            | Self::AutumnLanterns
+            | Self::FrostCrystal
+            | Self::WinterWindow
+            | Self::ChristmasTree
+            | Self::ChristmasFireside
+            | Self::TreeThatKnowsTheDate => GeneratorCategory::Seasonal,
         }
     }
 
@@ -371,6 +471,8 @@ impl GeneratorKind {
             Self::Waterfall => "Waterfall drift",
             Self::WheelsThatTurn => "Wheels that turn",
             Self::ColoursYouMadeUp => "Colours you made up",
+            Self::UnderTheWallpaper => "Under the wallpaper",
+            Self::Unzipped => "Unzipped",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",
@@ -401,16 +503,25 @@ impl GeneratorKind {
             Self::CrtPhosphor => "CRT phosphor",
             Self::KineticMoire => "Kinetic moire",
             Self::TheLift => "The lift",
+            Self::TheSleepingDoor => "The sleeping door",
+            Self::TheatreCurtain => "Theatre curtain",
+            Self::HandInTheDoor => "Hand in the door",
             Self::HearthEmbers => "Hearth embers",
             Self::SolarNebula => "Solar nebula",
             Self::InkFlow => "Ink flow",
             Self::TwoBirds => "Two birds on a wire",
             Self::LissajousLaser => "Laser lissajous",
             Self::LoudspeakerDoor => "The door is a loudspeaker",
+            Self::FlameOrgan => "Flame organ",
             Self::CherryDrift => "Cherry blossoms",
             Self::AutumnLanterns => "Sky lanterns",
             Self::FrostCrystal => "Frost crystal",
             Self::MirrorBallSpots => "Mirror ball spots",
+            Self::SingToTheDoor => "Sing to the door",
+            Self::WinterWindow => "Winter window",
+            Self::ChristmasTree => "Christmas tree",
+            Self::ChristmasFireside => "Christmas fireside",
+            Self::TreeThatKnowsTheDate => "The tree that knows the date",
         }
     }
 }

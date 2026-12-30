@@ -277,6 +277,7 @@ pub fn generated_tools(profile: McpProfile) -> Vec<Value> {
         }));
     }
     out.push(crate::mcp_preview::tool_definition());
+    out.push(crate::mcp_make::tool_definition());
     out
 }
 
@@ -496,14 +497,13 @@ mod tests {
             dropped_resp["result"]["structuredContent"]["retry_after_ms"],
             json!(1000)
         );
-        // The preview tool is offered with the generated tools, never to the companion.
-        let has_preview = |p: McpProfile| {
-            generated_tools(p)
-                .iter()
-                .any(|t| t["name"] == crate::mcp_preview::PREVIEW_TOOL)
-        };
-        assert!(has_preview(McpProfile::Show) && has_preview(McpProfile::Studio));
-        assert!(!has_preview(McpProfile::Companion));
+        // The preview and make tools are offered with the generated tools, never to the companion.
+        let has_tool =
+            |p: McpProfile, name: &str| generated_tools(p).iter().any(|t| t["name"] == name);
+        for extra in [crate::mcp_preview::PREVIEW_TOOL, crate::mcp_make::MAKE_TOOL] {
+            assert!(has_tool(McpProfile::Show, extra) && has_tool(McpProfile::Studio, extra));
+            assert!(!has_tool(McpProfile::Companion, extra));
+        }
         let preview = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"toggle_blackout"}}}}"#;
         let queued = crate::mcp::handle_json_rpc_profile(preview, &state, None, McpProfile::Show);
         assert!(queued.response.is_none() && queued.preview.is_some());

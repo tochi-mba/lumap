@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<!-- Made by `cargo xtask docs` from docs/. Change the Markdown or docs/nav.json, not this file. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="How lumap caps flashes, large bright areas and slow frame rates on anything you make or import.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Keeping made things safe - lumap docs - REX Technologies">
+  <meta property="og:description" content="How lumap caps flashes, large bright areas and slow frame rates on anything you make or import.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs/make/safety.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs/make/safety.html">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../styles.css">
+  <link rel="stylesheet" href="../../docs.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <title>Keeping made things safe - lumap docs - REX Technologies</title>
+</head>
+<body class="docs">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Site">
+        <a href="../../index.html">Overview</a>
+        <a href="../../docs.html">Docs</a>
+        <a href="../../index.html#looks">Looks</a>
+        <a href="../../index.html#install">Download</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <div class="docs-layout">
+      <div class="docs-sidebar">
+        <div class="docs-find" role="search">
+          <label for="docs-search">Search the docs <kbd aria-hidden="true">/</kbd></label>
+          <input id="docs-search" type="search" role="combobox" aria-expanded="false" aria-controls="docs-results" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a word, such as MIDI" data-index="../search.json">
+          <ul id="docs-results" role="listbox" aria-label="Search results" hidden></ul>
+          <p id="docs-search-status" aria-live="polite"></p>
+          <p id="docs-search-none" hidden>Try another word, look it up in the <a href="../reference/glossary.html">glossary</a>, or see <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
+        </div>
+        <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
+        <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details open><summary>Make</summary><ul>
+            <li><a href="index.html">Make your own</a></li>
+            <li><a href="01-remix.html">Change one I like</a></li>
+            <li><a href="02-describe.html">Say what I want</a></li>
+            <li><a href="03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="05-blocks.html">Build from blocks</a></li>
+            <li><a href="06-write.html">Write the instructions</a></li>
+            <li><a href="07-program.html">Bring another program</a></li>
+            <li><a href="safety.html" aria-current="page">Keeping made things safe</a></li>
+          </ul></details>
+          <details><summary>Get started</summary><ul>
+            <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
+            <li><a href="../get-started/window.html">The window</a></li>
+            <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
+            <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
+            <li><a href="../get-started/files.html">Files, settings and updates</a></li>
+          </ul></details>
+          <details><summary>Rig</summary><ul>
+            <li><a href="../rig/projectors.html">Projectors and displays</a></li>
+            <li><a href="../rig/stage-view.html">Stage view</a></li>
+            <li><a href="../rig/colour.html">Projector colour</a></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
+            <li><a href="../rig/camera.html">The camera</a></li>
+            <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
+            <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
+            <li><a href="../rig/several-cameras.html">Several cameras</a></li>
+            <li><a href="../rig/beam-dimming.html">When somebody stands in the beam</a></li>
+            <li><a href="../rig/action-camera.html">Wi-Fi cameras</a></li>
+            <li><a href="../rig/scan.html">Scan the room</a></li>
+            <li><a href="../rig/scan-daylight.html">Scan in daylight</a></li>
+            <li><a href="../rig/scan-details.html">How a scan works</a></li>
+            <li><a href="../rig/calibration-studio.html">The Calibration Studio</a></li>
+            <li><a href="../rig/alignment.html">Check the alignment</a></li>
+            <li><a href="../rig/room-spots.html">Room spots</a></li>
+            <li><a href="../rig/controllers.html">Controllers</a></li>
+            <li><a href="../rig/sticks-and-rumble.html">Sticks and rumble</a></li>
+          </ul></details>
+          <details><summary>Design</summary><ul>
+            <li><a href="../design/surfaces.html">Surfaces</a></li>
+            <li><a href="../design/corner-pin.html">Corner pin</a></li>
+            <li><a href="../design/bezier-mesh.html">Curved surfaces</a></li>
+            <li><a href="../design/masks-and-pins.html">Masks and pins</a></li>
+            <li><a href="../design/align-lock-order.html">Align, lock and order</a></li>
+            <li><a href="../design/canvas.html">The canvas</a></li>
+            <li><a href="../design/whole-room.html">The whole room</a></li>
+            <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
+            <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
+            <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
+            <li><a href="../design/media.html">Images, video and other content</a></li>
+            <li><a href="../design/looks.html">Looks</a></li>
+            <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
+            <li><a href="../design/widgets.html">Widgets</a></li>
+            <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
+            <li><a href="../design/clocks.html">Clocks</a></li>
+            <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
+            <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
+            <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
+            <li><a href="../design/room-effects.html">Room effects</a></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
+            <li><a href="../design/camera-as-content.html">The camera as content</a></li>
+            <li><a href="../design/screens.html">Screens and windows</a></li>
+          </ul></details>
+          <details><summary>Ambient</summary><ul>
+            <li><a href="../ambient/first-evening.html">Make the room look good when nothing is on</a></li>
+            <li><a href="../ambient/room-switch.html">The ambient scene</a></li>
+            <li><a href="../ambient/room-behaviors.html">What the room can do by itself</a></li>
+            <li><a href="../ambient/atmospheres.html">Atmospheres</a></li>
+            <li><a href="../ambient/pieces.html">Pieces and the room canvas</a></li>
+            <li><a href="../ambient/day-parts.html">Parts of the day</a></li>
+            <li><a href="../ambient/last-light.html">Last Light and the night</a></li>
+            <li><a href="../ambient/sound.html">Ambient sound</a></li>
+            <li><a href="../ambient/notifications.html">Notifications on the wall</a></li>
+            <li><a href="../ambient/notice-banner.html">Every banner and glow setting</a></li>
+            <li><a href="../ambient/room-lamp.html">The room lamp</a></li>
+            <li><a href="../ambient/controller-lamps.html">Controllers as lamps</a></li>
+            <li><a href="../ambient/automations.html">Automations</a></li>
+            <li><a href="../ambient/automation-recipes.html">Three automations to start with</a></li>
+            <li><a href="../ambient/automation-undo.html">Automations, tries and Undo</a></li>
+            <li><a href="../ambient/smart-home.html">Connect your smart home</a></li>
+            <li><a href="../ambient/presence.html">Presence and the manual override</a></li>
+            <li><a href="../ambient/position-check.html">If the projector is knocked</a></li>
+            <li><a href="../ambient/after-a-restart.html">Keep the room running</a></li>
+            <li><a href="../ambient/power.html">Power and battery</a></li>
+          </ul></details>
+          <details><summary>Interactive</summary><ul>
+            <li><a href="../interactive/phone-remote.html">Phone remote</a></li>
+            <li><a href="../interactive/game-mode.html">Game Mode and Room Breaker</a></li>
+            <li><a href="../interactive/players.html">Players and their controllers</a></li>
+            <li><a href="../interactive/room-games.html">The built-in room games</a></li>
+            <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
+            <li><a href="../interactive/game-night.html">A game night</a></li>
+            <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
+            <li><a href="../interactive/companion.html">AI Companion</a></li>
+            <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
+            <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
+            <li><a href="../interactive/hands.html">Paint and grab with your hand</a></li>
+            <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a></li>
+          </ul></details>
+          <details><summary>Perform</summary><ul>
+            <li><a href="../perform/console.html">The Perform console</a></li>
+            <li><a href="../perform/cues.html">Cues and GO</a></li>
+            <li><a href="../perform/self-running-list.html">A list that runs itself</a></li>
+            <li><a href="../perform/music.html">Music</a></li>
+            <li><a href="../perform/show-maker.html">The show maker</a></li>
+            <li><a href="../perform/control.html">OSC and MIDI</a></li>
+            <li><a href="../perform/go-live.html">Go live</a></li>
+            <li><a href="../perform/go-live-check.html">The go-live check</a></li>
+            <li><a href="../perform/party.html">A party right now</a></li>
+            <li><a href="../perform/setlists.html">Setlists</a></li>
+            <li><a href="../perform/recording.html">Record the show</a></li>
+            <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
+            <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Reference</summary><ul>
+            <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
+            <li><a href="../reference/osc.html">OSC addresses</a></li>
+            <li><a href="../reference/cli.html">Command line</a></li>
+            <li><a href="../reference/project-file.html">The project file</a></li>
+            <li><a href="../reference/glossary.html">Glossary</a></li>
+            <li><a href="../reference/requirements.html">System requirements</a></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
+            <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
+            <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
+            <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
+            <li><a href="../reference/whats-new/0-13.html">What's new in lumap 0.13</a></li>
+            <li><a href="../reference/whats-new/0-12.html">What's new in lumap 0.12</a></li>
+          </ul></details>
+          <details><summary>Developers</summary><ul>
+            <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
+            <li><a href="../developers/game-kit.html">The game kit</a></li>
+            <li><a href="../developers/unity.html">Unity, step by step</a></li>
+            <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
+            <li><a href="../developers/film-kit.html">The film kit</a></li>
+            <li><a href="../developers/companion.html">The companion API</a></li>
+            <li><a href="../developers/companion-clients.html">Companion clients for Python and Node</a></li>
+            <li><a href="../developers/mcp.html">MCP</a></li>
+            <li><a href="../developers/lab.html">The lab</a></li>
+            <li><a href="../developers/logs.html">The logs</a></li>
+            <li><a href="../developers/shelf.html">The Shelf</a></li>
+            <li><a href="../reference/platforms.html">Platforms</a></li>
+          </ul></details>
+        </nav>
+      </div>
+      <nav class="page-toc" aria-label="On this page">
+        <button class="page-toc-toggle" type="button" aria-expanded="false" aria-controls="page-toc">On this page</button>
+        <p class="page-toc-title" aria-hidden="true">On this page</p>
+        <ul id="page-toc">
+          <li class="level-2"><a href="#1-flash-limit-at-most-3-flashes-a-second">1. Flash limit (at most 3 flashes a second)</a></li>
+          <li class="level-2"><a href="#2-large-area-white-cap">2. Large-area white cap</a></li>
+          <li class="level-2"><a href="#3-eye-patches-always-on">3. Eye patches (always on)</a></li>
+          <li class="level-2"><a href="#4-blackout-obey">4. Blackout obey</a></li>
+          <li class="level-2"><a href="#5-frame-time-guard">5. Frame-time guard</a></li>
+          <li class="level-2"><a href="#6-sandbox-and-execution-bounds">6. Sandbox and execution bounds</a></li>
+        </ul>
+      </nav>
+      <article class="docs-page">
+        <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#make">Make</a></li><li aria-current="page">Keeping made things safe</li></ol></nav>
+<h1 id="keeping-made-things-safe">Keeping made things safe</h1>
+<p>Every look, <a class="term" data-term="room-effect" href="../design/room-effects.html">room effect</a>, <a class="term" data-term="mask" href="../design/masks-and-pins.html">mask</a>, game, or Wall app that someone makes passes through the same
+output safety limits in lumap (<code>crates/lumap-core/src/made/safety.rs</code>, enforced before projector
+presentation by <code>crates/lumap-render/src/output_safety.rs</code>). Built-in looks, layered films,
+games, and the strobe pass through the same unified output stage (Decision D7). A made or shared
+thing cannot turn these limits off or raise them.</p>
+<h2 id="1-flash-limit-at-most-3-flashes-a-second">1. Flash limit (at most 3 flashes a second) <a class="heading-link" href="#1-flash-limit-at-most-3-flashes-a-second" aria-label="Link to: 1. Flash limit (at most 3 flashes a second)"><span aria-hidden="true">#</span></a></h2>
+<p>Whole-frame brightness swings of <code>0.15</code> or more (<code>MIN_FLASH_STEP</code>) are tracked over a sliding
+1-second window by <code>FlashLimiter</code> using local trough/peak hysteresis.</p>
+<ul>
+<li>At most <strong>3 rising flashes</strong> are allowed in any 1-second window (<code>MAX_FLASHES_PER_SECOND</code>,
+matching <code>PHOTOSAFE_FLASHES_PER_SECOND</code>).</li>
+<li>Tracking local troughs and peaks catches both hard square waves (including a 15-a-second <a class="term" data-term="strobe" href="../design/media.html">strobe</a>
+recipe) and smooth high-frame-rate triangle or sine ramps whose per-frame step is smaller than
+<code>0.15</code>.</li>
+<li>A slow single fade from dark to light counts as one rise and is left alone.</li>
+<li>When this limit acts, the maker sees <strong><code>softened: too fast a flash</code></strong> (<code>SOFTENED_FLASH_LABEL</code>)
+paired with its <strong>&quot;Why?&quot;</strong> note (<code>SOFTENED_FLASH_WHY</code>).</li>
+<li>On built-in strobes (<code>OutputOrigin::BuiltIn</code>), flashing faster than 3 Hz is gated behind an
+owner-only switch that is <strong>off in every new show</strong> (<code>SafetyPolicy::new_show()</code>) and displays:
+<strong>&quot;Faster flashing can trigger seizures in some people&quot;</strong> (<code>STROBE_RISK_WARNING</code>).</li>
+<li>A made or shared thing (<code>OutputOrigin::MadeOrShared</code>) can never enable that switch.</li>
+</ul>
+<h2 id="2-large-area-white-cap">2. Large-area white cap <a class="heading-link" href="#2-large-area-white-cap" aria-label="Link to: 2. Large-area white cap"><span aria-hidden="true">#</span></a></h2>
+<p>A dark room stays comfortable when large surfaces do not jump to full white.</p>
+<ul>
+<li>Luminance is measured with Rec. 709 weights (<code>rgb_luma</code>). On large frames lumap samples a
+deterministic <code>64 x 36</code> grid; frames of <code>4096</code> pixels or fewer are checked pixel by pixel.</li>
+<li>If more than <strong>25%</strong> of sampled pixels (<code>LARGE_AREA_SHARE</code>) exceed <strong><code>0.85</code></strong> luminance
+(<code>MAX_WHITE_LUMA</code>), <code>check_white_cap</code> scales the frame down to stay within <code>0.85</code>.</li>
+<li>Small bright highlights (25% of the frame or less) are left alone.</li>
+<li>When this limit acts, the maker sees <strong><code>softened: bright white area</code></strong> (<code>SOFTENED_WHITE_LABEL</code>)
+paired with its <strong>&quot;Why?&quot;</strong> note (<code>SOFTENED_WHITE_WHY</code>).</li>
+<li>The owner can lift this cap for a bright venue through <code>SafetyPolicy::with_owner_white_cap</code>
+on built-in outputs only. <code>SafetyPolicy::effective_for_origin(OutputOrigin::MadeOrShared)</code> and
+<code>SafetyPolicy::effective_for_made_thing()</code> always keep the cap on for made and shared things.</li>
+</ul>
+<h2 id="3-eye-patches-always-on">3. Eye patches (always on) <a class="heading-link" href="#3-eye-patches-always-on" aria-label="Link to: 3. Eye patches (always on)"><span aria-hidden="true">#</span></a></h2>
+<p>Eye patches (<code>EyePatchZone</code>) on any followed face are locked on inside <code>SafetyPolicy</code> and zeroed
+directly by <code>OutputSafetyStage::apply_rgba</code>. There is no setting, venue switch, or made-thing
+option that can turn them off.</p>
+<h2 id="4-blackout-obey">4. Blackout obey <a class="heading-link" href="#4-blackout-obey" aria-label="Link to: 4. Blackout obey"><span aria-hidden="true">#</span></a></h2>
+<p>When <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> is active (<code>blackout = true</code> or <code>Scene::post.blackout</code>), <code>OutputSafetyStage</code>
+immediately sets every pixel's RGB to <code>0</code> on that exact frame. <code>FlashLimiter::reset_for_blackout</code>
+drops the brightness state to <code>0.0</code> while keeping recent rising-flash timestamps so toggling
+blackout rapidly cannot strobe the wall when blackout lifts.</p>
+<h2 id="5-frame-time-guard">5. Frame-time guard <a class="heading-link" href="#5-frame-time-guard" aria-label="Link to: 5. Frame-time guard"><span aria-hidden="true">#</span></a></h2>
+<p>A slow shader or effect steps down rather than stalling the show (<code>FrameRateGuard</code>, default
+budget <strong>8 ms</strong> per frame or built from active display refresh rates via
+<code>FrameRateGuard::from_output_hz</code>, reusing <code>lumap_core::slow_looks::fastest_output_hz</code> and
+<code>lumap_core::slow_looks::ease_dimensions</code>):</p>
+<ol>
+<li>After <strong>12 consecutive slow frames</strong> (<code>SLOW_FRAME_TRIGGER</code>), lumap halves its resolution:
+<em>&quot;This made thing was slow, so lumap halved its resolution.&quot;</em></li>
+<li>After <strong>12 more consecutive slow frames</strong>, lumap halves its resolution and rate:
+<em>&quot;This made thing is still slow, so lumap halved its resolution and rate.&quot;</em></li>
+<li>Resetting the guard restores full resolution and frame rate.</li>
+</ol>
+<h2 id="6-sandbox-and-execution-bounds">6. Sandbox and execution bounds <a class="heading-link" href="#6-sandbox-and-execution-bounds" aria-label="Link to: 6. Sandbox and execution bounds"><span aria-hidden="true">#</span></a></h2>
+<p>Made and shared things are checked by <code>crates/lumap-core/src/made/sandbox.rs</code>
+(<code>check_made_sandbox</code>, <code>check_time_bound</code>, <code>check_loop_bound</code>, <code>check_shader_size</code>):</p>
+<ul>
+<li><strong>Allowed inputs only:</strong> a thing may receive only the <code>RoomInput</code>s declared in its file.</li>
+<li><strong>Blocked capabilities:</strong> filesystem reads/writes, path traversal (<code>../</code>), network URLs and
+sockets, raw camera pixels, safety-override keys (such as <code>lift_white_cap</code>, <code>allow_fast_strobe</code>,
+<code>disable_eye_patches</code>, or <code>ignore_blackout</code>), and raw code keys on shared things.</li>
+<li><strong>Bounded work:</strong> iterative non-recursive recipe scan capped at <strong>8 levels</strong>
+(<code>MAX_RECIPE_DEPTH</code>) and <strong>512 items</strong> (<code>MAX_RECIPE_NODES</code>), loop counts capped at <strong>1024</strong>
+(<code>MAX_LOOP_ITERATIONS</code>), shader source capped at <strong>64 KB</strong> (<code>MAX_SHADER_BYTES</code>), and finite
+execution time within the frame budget (<code>check_time_bound</code>).</li>
+</ul>
+        <footer class="docs-foot">
+          <h2 id="related-pages">Related</h2>
+          <ul>
+            <li><a href="../design/looks.html">Looks</a><span>Ready-made moving pictures you put on a surface with one click.</span></li>
+            <li><a href="../design/room-effects.html">Room effects</a><span>Light, snow, water and shadows that follow the real shape of the room.</span></li>
+            <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
+          </ul>
+          <nav class="docs-next" aria-label="Previous and next page">
+            <a class="prev" rel="prev" href="07-program.html"><span>Previous</span>Bring another program</a>
+            <a class="next" rel="next" href="../get-started/first-light.html"><span>Next</span>Light up your wall</a>
+          </nav>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/make/safety.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Keeping%20made%20things%20safe&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fmake%2Fsafety.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>Free for non-commercial use</span>
+      <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
+    </div>
+  </footer>
+  <script type="module" src="../../app.js"></script>
+  <script type="module" src="../../docs.js"></script>
+  <script type="module" src="../../search.js"></script>
+  <script type="module" src="../../terms.js"></script>
+</body>
+</html>

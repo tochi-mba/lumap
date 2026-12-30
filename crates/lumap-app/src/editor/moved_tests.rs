@@ -303,6 +303,7 @@ mod multicam_tests {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
         let mut e = Editor::new(p, None);
         e.scans.put(scan);
@@ -480,9 +481,20 @@ mod multicam_tests {
         t.app.editor.show_mode = true;
         let t0 = Instant::now();
         t.app.watch_camera(t0);
+        let wait_nudges = |app: &mut LumapApp, at: Instant| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while app.live.moved.nudge_busy && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+                app.watch_camera(at);
+            }
+            assert!(!app.live.moved.nudge_busy, "nudge check never finished");
+        };
+        wait_nudges(&mut t.app, t0);
         assert!(!t.app.live.moved.lost_proof("Main cam, nudge test"));
         t.see((5, 0), (0, 0));
-        t.app.watch_camera(t0 + NUDGE_EVERY);
+        let t1 = t0 + NUDGE_EVERY;
+        t.app.watch_camera(t1);
+        wait_nudges(&mut t.app, t1);
         assert!(t.app.live.moved.lost_proof("Main cam, nudge test"));
         assert!(!t.app.live.moved.lost_proof("Side cam, backup"));
         assert!(t

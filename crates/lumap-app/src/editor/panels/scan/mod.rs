@@ -47,6 +47,8 @@ pub struct ScanUi {
     aim: Option<adjust::Aim>,
     /// The pictures of what a scan found.
     results: Option<done::Results>,
+    /// The reveal has played on the wall since this scan began.
+    pub(crate) reveal_played: bool,
     /// The projector whose results show.
     pub(in crate::editor) chosen: Option<String>,
     /// Leave what stands off the wall unshaded.
@@ -171,14 +173,14 @@ fn sheet_body(
             stage::show(ui, session, progress, max_h, state);
             meters::show(ui, session, progress);
             extra_cameras(ui, session);
-            if progress.phase == Phase::Showing {
-                ui.add_space(6.0);
-                if ui.button("Stop scanning").clicked() {
-                    actions.scan_cancel = true;
-                }
+            ui.add_space(6.0);
+            if ui.button("Stop scanning").clicked() {
+                actions.scan_cancel = true;
             }
         }
-        Phase::Adjust(advice) => adjust::show(ui, session, advice, max_h, state, actions),
+        Phase::Adjust(advice) => {
+            adjust::show(ui, editor, hub, session, advice, max_h, state, actions);
+        }
         // The scan has landed and checks what it is unsure of, close up.
         Phase::Done if closer.is_some() => {
             if let Some(p) = closer {
@@ -194,57 +196,117 @@ fn sheet_body(
                 actions.scan_close = true;
             }
         }
-        Phase::Failed(why) => {
-            let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
-            let in_use = hub
-                .resolve_kept(&editor.project.camera.main_camera())
-                .unwrap_or_default();
-            let health = hub.health(&in_use);
-            if let Some(rec) = preflight::after_scan(&health, why, !names.is_empty()) {
-                preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
-            } else {
-                ui.label(RichText::new(why).color(crate::theme::LIVE));
-            }
-            done::camera_told(ui, session);
-            if !editor.scans.ready().is_empty() {
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new("Your previous room scan is still saved and active.")
-                        .color(crate::theme::SIGNAL)
-                        .small(),
-                );
-            }
+        Phase::Failed(why) => failed_body(ui, editor, hub, session, why, actions),
+        Phase::Cancelled => cancelled_body(ui, editor, session, actions),
+    }
+}
+
+fn failed_body(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    session: &ScanSession,
+    why: &str,
+    actions: &mut Actions,
+) {
+    let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+    let in_use = hub
+        .resolve_kept(&editor.project.camera.main_camera())
+        .unwrap_or_default();
+    let health = hub.health(&in_use);
+    let rec = preflight::after_scan(&health, why, !names.is_empty());
+    let is_camera = rec
+        .as_ref()
+        .is_some_and(|r| r.reason != Some(lumap_sources::camera_hub::Reason::Other));
+    if let Some(rec) = rec.filter(|_| is_camera) {
+        preflight::recovery_card(ui, &rec, &names, &in_use, editor, hub, actions);
+    } else {
+        ui.label(
+            RichText::new("The scan could not finish")
+                .family(crate::theme::strong_family())
+                .color(crate::theme::LIVE),
+        );
+        ui.add(egui::Label::new(RichText::new(why).color(crate::theme::LIVE)).wrap());
+    }
+    done::camera_told(ui, session);
+    if !editor.scans.ready().is_empty() {
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new("Your previous room scan is still saved and active.")
+                .color(crate::theme::SIGNAL)
+                .small(),
+        );
+    }
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        let retry_label = if is_camera { "Try again" } else { "Scan again" };
+        if crate::theme::primary_button(ui, retry_label).clicked() {
+            actions.scan = Some((session.kind, None));
+        }
+        if session.kind != Kind::Drift
+            && ui
+                .button("Try again carefully (slower, for daylight)")
+                .clicked()
+        {
+            actions.scan_careful = true;
+            actions.scan = Some((session.kind, None));
+        }
+        if ui.button("Close").clicked() {
+            actions.scan_close = true;
+        }
+    });
+}
+
+fn cancelled_body(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    session: &ScanSession,
+    actions: &mut Actions,
+) {
+    let kept = session.kept_on_stop();
+    let left = session.left_on_stop();
+    if kept.is_empty() {
+        ui.label("Stopped.");
+        if !editor.scans.ready().is_empty() {
+            ui.label(
+                RichText::new("Your previous room scan is still saved and active.")
+                    .color(crate::theme::SIGNAL)
+                    .small(),
+            );
+        }
+    } else {
+        let kept_verb = if kept.len() == 1 { "is" } else { "are" };
+        let mut line = format!("Stopped. {} {kept_verb} scanned and kept.", join_ids(kept));
+        if !left.is_empty() {
+            let left_verb = if left.len() == 1 { "is" } else { "are" };
+            line.push(' ');
+            line.push_str(&join_ids(left));
+            line.push(' ');
+            line.push_str(left_verb);
+            line.push_str(" not.");
+        }
+        ui.label(line);
+        if !left.is_empty() {
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Try again").clicked() {
-                    actions.scan = Some((session.kind, None));
-                }
-                if session.kind != Kind::Drift
-                    && ui
-                        .button("Try again carefully (slower, for daylight)")
-                        .clicked()
-                {
-                    actions.scan_careful = true;
-                    actions.scan = Some((session.kind, None));
-                }
-                if ui.button("Close").clicked() {
-                    actions.scan_close = true;
+                for id in left {
+                    if crate::theme::primary_button(ui, &format!("Scan {id}")).clicked() {
+                        actions.scan = Some((Kind::Full, Some(id.clone())));
+                    }
                 }
             });
         }
-        Phase::Cancelled => {
-            ui.label("Stopped.");
-            if !editor.scans.ready().is_empty() {
-                ui.label(
-                    RichText::new("Your previous room scan is still saved and active.")
-                        .color(crate::theme::SIGNAL)
-                        .small(),
-                );
-            }
-            if ui.button("Close").clicked() {
-                actions.scan_close = true;
-            }
-        }
+    }
+    if ui.button("Close").clicked() {
+        actions.scan_close = true;
+    }
+}
+
+fn join_ids(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 

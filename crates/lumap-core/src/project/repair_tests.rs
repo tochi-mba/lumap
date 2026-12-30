@@ -80,7 +80,7 @@ fn a_damaged_file_opens_with_every_number_in_range_and_says_what_changed() {
     assert_eq!(p.companion.home, [0.5, 0.5]);
     assert_eq!(p.companion.move_speed, 0.2);
     assert_eq!(p.ambient.presence.motion_threshold, 0.06);
-    assert!((p.night_mode.warmth - 0.75).abs() < 1e-6);
+    assert!((p.night_mode.warmth - 0.45).abs() < 1e-6);
     let song = &p.beatmap.songs[0];
     assert_eq!(song.bpm, 0.0);
     assert_eq!(song.bars, vec![0.0, 2.0]);

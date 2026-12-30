@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -207,7 +225,7 @@
       <article class="docs-page">
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#perform">Perform</a></li><li aria-current="page">Cues and GO</li></ol></nav>
 <h1 id="cues-and-go">Cues and GO</h1>
-<p>Keep a look as a cue, and fade from one to the next.</p>
+<p><a class="term" data-term="keep" href="party.html">Keep</a> a look as a cue, and fade from one to the next.</p>
 <p>A <strong>cue</strong> is a snapshot of what is on the walls now, with a time for the fade into it. You make a few,
 put them in order, and press GO to go from one to the next.</p>
 <h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
@@ -221,7 +239,7 @@ same cues as pictures.</li>
 <li>Make the wall look the way you want it.</li>
 <li>Type a <strong>Cue name</strong>, if you want one.</li>
 <li>Set <strong>Fade</strong>: how many seconds the change takes.</li>
-<li>Press <strong>Keep this look as a new cue</strong>.</li>
+<li>Press <strong>Keep this look as a new cue</strong> (or press <kbd>C</kbd> while not typing in a box or inside an open sheet).</li>
 </ol>
 <p>You should see a new card in the <strong>Running order</strong>. It goes in after the cue you had selected. In
 <a href="self-running-list.html">a list that runs itself</a> it goes where the show is.</p>
@@ -238,17 +256,21 @@ is on now into&quot; and the cue's name. Point at it first to see what would cha
 <strong>Move up</strong>, <strong>Move down</strong> and <strong>Delete this cue</strong>. <strong>Big moment with this cue</strong> makes the <a class="term" data-term="room-effect" href="../design/room-effects.html">room effects</a> on
 the wall do their <a href="../design/room-effects.html#big-moment-now">big moment</a> once the cue has faded in.</p>
 <p>When a controller is the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>, a cue with its light in it has a small colour beside its name. Click
-it to change that colour.</p>
+it to change that colour. On the Storyboard, a cue card that holds individual lamps also shows <em>Also keeps
+1 lamp</em> or <em>Also keeps N lamps</em>.</p>
 <h2 id="put-the-cues-in-order">Put the cues in order <a class="heading-link" href="#put-the-cues-in-order" aria-label="Link to: Put the cues in order"><span aria-hidden="true">#</span></a></h2>
 <p>Drag a card by its dots, or right-click it and choose <strong>Move up</strong> or <strong>Move down</strong>.</p>
 <h2 id="run-the-cues">Run the cues <a class="heading-link" href="#run-the-cues" aria-label="Link to: Run the cues"><span aria-hidden="true">#</span></a></h2>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Run the cues"><table class="api-table">
 <thead><tr><th scope="col">To do this</th><th scope="col">Press</th><th scope="col">From another app</th></tr></thead>
 <tbody>
+<tr><td><a class="term" data-term="keep" href="party.html">Keep</a> the current look as a new cue</td><td><strong>Keep this look as a new cue</strong> or <kbd>C</kbd></td><td>(editor)</td></tr>
 <tr><td>Fade to the next cue</td><td><strong>GO</strong> or <kbd>Space</kbd></td><td><code>/cue/go</code></td></tr>
 <tr><td>Go to one cue</td><td><strong>GO</strong> on its card</td><td><code>/cue/&lt;id&gt;/go</code></td></tr>
 <tr><td>Go back one</td><td><strong>Back</strong></td><td><code>/cue/back</code></td></tr>
 <tr><td>Stop where it is</td><td><strong>Stop all</strong></td><td><code>/cue/stop</code></td></tr>
+<tr><td>Mute all sound until the show ends</td><td><kbd>M</kbd> (<em>Sound muted until the show ends</em>)</td><td>(live key)</td></tr>
+<tr><td>Mark lyrics at the current beat</td><td><kbd>K</kbd> (<em>Mark lyrics</em>)</td><td>(live key)</td></tr>
 <tr><td>Make the wall dark</td><td><strong>Blackout</strong> or <kbd>B</kbd></td><td><code>/show/blackout 1</code></td></tr>
 </tbody></table></div>
 <ul>
@@ -259,9 +281,10 @@ it to change that colour.</p>
 goes to the start of that part. Press it again for the part before.</li>
 </ul>
 <h2 id="stop-a-doubled-press">Stop a doubled press <a class="heading-link" href="#stop-a-doubled-press" aria-label="Link to: Stop a doubled press"><span aria-hidden="true">#</span></a></h2>
-<p>Set <strong>GO guard</strong>, on the bar across the top, to a second or so. A second GO that comes sooner than that is
-ignored, wherever it comes from. It goes up to 5 seconds, and 0 turns it off. Its address is
-<code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
+<p>A new show sets <strong>GO guard</strong> to 0.3 seconds so a doubled press is ignored and the status line says
+<em>GO ignored: pressed twice</em>. Older show files keep the value they were saved with. Set <strong>GO guard</strong>,
+on the bar across the top, higher or lower as you need. It goes up to 5 seconds, and 0 turns it off.
+Its address is <code>/show/go_guard</code>. <strong>Back</strong>, and <strong>GO</strong> on a cue's own card, are never held.</p>
 <h2 id="the-storyboard">The Storyboard <a class="heading-link" href="#the-storyboard" aria-label="Link to: The Storyboard"><span aria-hidden="true">#</span></a></h2>
 <p><strong>Storyboard</strong>, at the top left of <strong>Perform</strong>, shows the same cues as cards with a small picture of the
 room. Each card is a <strong>moment</strong>: one part of the show.</p>
@@ -288,7 +311,7 @@ your own under <strong>Custom seconds...</strong>, or <strong>Wait for my click 
 plays it.</p>
 <p>With one moment or none, the card <em>Start your show in 3 steps</em> helps you begin: <strong>Add a song</strong>,
 <strong>Quick-make from song</strong> and <strong>Preview in Practice Wall</strong>.</p>
-<p>Click or drag along <a href="music.html#the-song-strip">the song strip</a> to put the whole show at that point of the
+<p>Click or drag along <a class="term" data-term="song-strip" href="music.html#the-song-strip">the song strip</a> to put the whole show at that point of the
 song. An older show whose cues wait for GO opens on <strong>Cue list</strong> instead.</p>
 <h2 id="what-a-cue-holds">What a cue holds <a class="heading-link" href="#what-a-cue-holds" aria-label="Link to: What a cue holds"><span aria-hidden="true">#</span></a></h2>
 <p>A cue keeps, for the whole show:</p>
@@ -296,12 +319,19 @@ song. An older show whose cues wait for GO opens on <strong>Cue list</strong> in
 <li>each surface: whether it shows, and how strong;</li>
 <li>each projector: on or off, brightness, contrast and <a class="term" data-term="gamma" href="../rig/colour.html">gamma</a>;</li>
 <li>each film: playing or not, looping or not, and its speed;</li>
-<li>the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>'s colour and brightness, when there is one.</li>
+<li>the <a class="term" data-term="room-lamp" href="../ambient/room-lamp.html">room lamp</a>'s colour and brightness, when there is one;</li>
+<li>each controller lamp's colour, brightness, and whether it follows the room's colour (never where the lamp
+stands, or which controller it is).</li>
 </ul>
+<p>A cue saved before a lamp was added leaves that lamp alone. If a lamp is removed after the cue was saved,
+the cue skips it without a message. If a lamp's controller is switched off, it keeps the cue's value and
+takes it when it comes back.</p>
 <p>It does not keep <strong>Master</strong>, <strong>Blackout</strong> or the blend widths. Those stay as you set them, whichever cue
 comes.</p>
-<p>In a fade, numbers such as brightness slide from the old value to the new. Things that are on or off
-switch half way.</p>
+<p>In a fade, numbers such as brightness slide from the old value to the new, and a lamp fading from one
+colour of its own to another blends smoothly through red, green and blue. Things that are on or off switch
+half way, and switching a lamp between its own colour and the room's colour applies the new setting
+without blending.</p>
 <h2 id="if-it-goes-wrong">If it goes wrong <a class="heading-link" href="#if-it-goes-wrong" aria-label="Link to: If it goes wrong"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li><strong>GO</strong> is grey: see <a href="console.html#greyed-out-buttons-and-the-countdown">Greyed-out buttons</a>.</li>
@@ -319,7 +349,7 @@ switch half way.</p>
             <a class="prev" rel="prev" href="console.html"><span>Previous</span>The Perform console</a>
             <a class="next" rel="next" href="self-running-list.html"><span>Next</span>A list that runs itself</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/cues.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Cues%20and%20GO&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcues.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/cues.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Cues%20and%20GO&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcues.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

@@ -484,3 +484,108 @@ fn a_lamp_chosen_before_its_address_was_read_stays_a_lamp() {
     let role = e.game.pads.find(&known.id()).unwrap().role;
     assert_eq!(role, ControllerRole::Player2);
 }
+
+#[test]
+fn forgotten_lamp_keeps_later_lamp_numbers_through_go_undo_redo_and_mid_fade() {
+    use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+
+    let (mut e, _here) = room(3, &[0, 1, 2]);
+    let (a, b, c) = (id(0), id(1), id(2));
+    // Initial colours so Undo clearly distinguishes A, B, and C.
+    e.project.game.lamp_mut(&a).rgb = Some([10, 10, 10]);
+    e.project.game.lamp_mut(&b).rgb = Some([20, 20, 20]);
+    e.project.game.lamp_mut(&c).rgb = Some([30, 30, 30]);
+    e.commit();
+    // Cue 0 lights A red, B green, C blue with a 1s fade.
+    e.edit(|p| {
+        let mut cue = lumap_core::cues::Cue {
+            id: "c1".into(),
+            name: "Tri".into(),
+            fade_seconds: 1.0,
+            follow_seconds: None,
+            wait_for_go: false,
+            role: None,
+            values: BTreeMap::new(),
+        };
+        cue.values.insert(
+            "/game/lamp/1/rgb".into(),
+            ParamValue::Text("#ff0000".into()),
+        );
+        cue.values.insert(
+            "/game/lamp/2/rgb".into(),
+            ParamValue::Text("#00ff00".into()),
+        );
+        cue.values.insert(
+            "/game/lamp/3/rgb".into(),
+            ParamValue::Text("#0000ff".into()),
+        );
+        p.cues.push(cue);
+    });
+    // Forget A, GO cue, finish fade: B stays green, C stays blue.
+    assert!(e.forget_pad(&a));
+    assert!(e.cue_go(0, 10.0));
+    e.tick_cues(11.0);
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
+    // Undo brings A back at #1 with its own colour (never B's green), B and C keep theirs.
+    assert!(e.undo());
+    assert_eq!(e.project.game.lamp_number(&a), Some(1));
+    assert_eq!(e.project.game.lamp_number(&b), Some(2));
+    assert_eq!(e.project.game.lamp_number(&c), Some(3));
+    assert_eq!(
+        e.project.game.lamp(&a).and_then(|l| l.rgb),
+        Some([10, 10, 10])
+    );
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
+    assert_eq!(e.project.cues[0].values.len(), 3);
+    // Redo removes A again while B and C keep their colours.
+    assert!(e.redo());
+    assert_eq!(e.project.game.lamp(&a), None);
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
+
+    // Mid-fade forget: start fade on A/B/C, forget A at t=20.4, finish at t=21.0.
+    assert!(e.undo());
+    assert!(e.cue_go(0, 20.0));
+    e.tick_cues(20.4);
+    assert!(e.forget_pad(&a));
+    e.tick_cues(21.0);
+    assert_eq!(
+        e.project.game.lamp(&b).and_then(|l| l.rgb),
+        Some([0, 255, 0])
+    );
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([0, 0, 255])
+    );
+
+    // Wall-button / held-rule param target on /game/lamp/3/rgb still drives C.
+    let patch = ParamPatch {
+        address: ParamAddress::parse("/game/lamp/3/rgb").unwrap(),
+        value: ParamValue::Text("#ffff00".into()),
+    };
+    assert!(e.handle_control(&patch, 22.0));
+    assert_eq!(
+        e.project.game.lamp(&c).and_then(|l| l.rgb),
+        Some([255, 255, 0])
+    );
+}

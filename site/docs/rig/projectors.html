@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="stage-view.html">Stage view</a></li>
             <li><a href="colour.html">Projector colour</a></li>
             <li><a href="edge-blending.html">Edge blending</a></li>
-            <li><a href="test-patterns.html">Test patterns</a></li>
+            <li><a href="test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="camera.html">The camera</a></li>
             <li><a href="camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -266,7 +284,7 @@ the editor is on, or on a virtual display, unless you choose that display yourse
 <tr><td>The same projector is on another connection</td><td>Uses it</td><td><strong>It is right</strong>, or move it to a free display</td></tr>
 <tr><td>Another projector stands in its place</td><td>Uses it</td><td><strong>It is right</strong>, or move it to a free display</td></tr>
 <tr><td>Two projectors look the same and both changed connection</td><td>Uses the nearest</td><td>Swap them, or <strong>They are right</strong></td></tr>
-<tr><td>The display has another shape, such as 4:3 for 16:9</td><td>Keeps the picture's shape between black bars</td><td><strong>Use the whole display</strong> and scan the room again, or <strong>Leave it</strong></td></tr>
+<tr><td>The display has another shape, such as 4:3 for 16:9</td><td><a class="term" data-term="keep" href="../perform/party.html">Keeps</a> the picture's shape between black bars</td><td><strong>Use the whole display</strong> and scan the room again, or <strong>Leave it</strong></td></tr>
 </tbody></table></div>
 <p>A press that would move a picture waits until the show is stopped. Putting a dark projector on a free
 display always works.</p>
@@ -289,7 +307,7 @@ lumap says so.</p>
 <tr><td>The picture of a finished scan</td><td><strong>Review them in Design</strong>, <strong>Play the room on the wall</strong>, <strong>Try an effect on the wall</strong>, <strong>Sharpen the unsure spots</strong>, <strong>Fix the scan with Claude</strong>, and a tick for each layer of the picture</td></tr>
 <tr><td>A found surface's name</td><td><strong>Rename this surface</strong>, then the same as the picture</td></tr>
 </tbody></table></div>
-<p><strong>Did it move?</strong> and <strong>Check it for glare</strong> need a scan of that projector.</p>
+<p><strong>Did it move?</strong> and <strong>Check it for glare</strong> need a scan of that projector. Pressing <strong>Delete projector</strong> in the confirmation prompt removes a projector and its surfaces, and Undo brings both back.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -303,7 +321,7 @@ lumap says so.</p>
             <a class="prev" rel="prev" href="../get-started/files.html"><span>Previous</span>Files, settings and updates</a>
             <a class="next" rel="next" href="stage-view.html"><span>Next</span>Stage view</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/projectors.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Projectors%20and%20displays&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fprojectors.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/projectors.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Projectors%20and%20displays&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fprojectors.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

@@ -2,6 +2,7 @@
 
 use super::segments::Segment;
 use crate::correspondence::Correspondence;
+use crate::lens::LensDistortion;
 use crate::Gray;
 use lumap_core::geom::Vec2;
 
@@ -26,13 +27,19 @@ pub(super) struct Messy {
 }
 
 impl Messy {
-    /// Whether most of `s` lies in clutter.
-    pub fn holds(&self, s: &Segment) -> bool {
+    /// Whether most of `s` (distorted back to raw camera coordinates when `lens` is given)
+    /// lies in clutter.
+    pub fn holds_with_lens(&self, s: &Segment, lens: Option<&LensDistortion>) -> bool {
         let inside = (0..=20)
             .filter(|k| {
                 let p = s.a.lerp(s.b, f64::from(*k) / 20.0);
-                let (x, y) = ((p.x / self.cell) as usize, (p.y / self.cell) as usize);
-                x < self.size.0 && y < self.size.1 && self.dense[y * self.size.0 + x]
+                let raw = lens.map_or(p, |l| l.distort(p));
+                let (x, y) = ((raw.x / self.cell) as usize, (raw.y / self.cell) as usize);
+                raw.x >= 0.0
+                    && raw.y >= 0.0
+                    && x < self.size.0
+                    && y < self.size.1
+                    && self.dense[y * self.size.0 + x]
             })
             .count();
         inside >= 12

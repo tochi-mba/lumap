@@ -92,7 +92,7 @@ class PageParser(HTMLParser):
             self.description = values.get("content", "")
         if tag == "a" and "href" in values:
             self.hrefs.append(values["href"])
-            if values.get("target") == "_blank" and "noopener" not in values.get("rel", ""):
+            if values.get("target") == "_blank" and "noopener" not in values.get("rel", "").split():
                 self.unsafe_blank.append(values["href"])
         if tag == "table" and not (self._open and "table-wrap" in self._open[-1][1]):
             self.loose_tables += 1

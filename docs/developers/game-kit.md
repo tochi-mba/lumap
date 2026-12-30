@@ -30,6 +30,8 @@ The button opens a dialog:
 | --- | --- |
 | `stage.json` | The room for a game, version 2 (below). |
 | `stage_template.png` | Every surface to scale, to line a scene up on. |
+| `depth.png` | Optional 16-bit greyscale depth picture from the room scan (off by default; white is nearest to the camera / farthest out from the wall, black is the wall or unknown; size recorded as `depth_size: [width, height]` in `stage.json`). |
+| `room.jpg` | Optional JPEG photograph of the room from the last scan (off by default, asked about on every export because it shows your room; never sent to guests or the phone remote). |
 | `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png` | Each projector's warp (16-bit positions split over two bytes) and edge blend, to play mapped without lumap running. |
 | `unity/*.cs` | `LumapStage` (loads stage.json, sizes the [RenderTexture](https://docs.unity3d.com/ScriptReference/RenderTexture.html), reloads on change), `LumapSpout` (gives the picture and its name to KlakSpout's sender), `LumapInput` (keys and buttons with either of Unity's input systems), `LumapWarpOutput` (the baked warp on a camera of its own), `LumapVisionOsc` (camera, players and phone gamepad over OSC), `LumapHaptics` (rumble and light bar), `LumapBakedWarpBinder` (feeds a warp material), `LumapSpatialAudio` (maps stage coordinates onto calibrated audio speakers), `LumapRoomBreaker`. |
 | `unity/builtin`, `unity/urp`, `unity/hdrp` | The baked warp shader for each pipeline. |
@@ -55,6 +57,8 @@ role is only what the name suggests). The file also has:
   `stage_x`, `stage_y`, `surface_id` and `confidence`. `/game/lamp/<number>/rgb` colours that one.
 - `projectors`: where each projector's picture lies on the stage, as `[x, y, width, height]`.
   Keep words inside one of them. Left out when the game has one surface to itself.
+- `depth_size`: `[width, height]` of `depth.png` when the optional depth picture was exported.
+  Omitted otherwise.
 - `room_features`: what the room scans found (ledges, lips, corners, clutter to keep dark),
   each with `kind`, `output_id`, `outline_flat` on the stage, `keep_dark` and `score`.
 - `safe_map`, once the AI Companion has mapped the wall: the legibility grid of one projector
@@ -120,6 +124,14 @@ lumap tells the game where a light and a hand are on the stage, who holds which 
 each player does with it. The addresses are in
 [OSC addresses](../reference/osc.md#what-lumap-sends-to-a-game); the kit's scripts for Unity and Godot
 read them. Without a room scan, the place on the stage is only roughly right.
+
+When Game Mode is on and **Send what the camera sees to the game (OSC)** is ticked, lumap follows
+hands by itself without needing *Try your hands*, a hand rule, or a built-in game switched on. One
+status line beside the box says whether hands are being followed (*Following hands*) or why not
+(*The camera is off* with **Turn the camera on again**, *No camera*, or *Hands cannot be followed
+with this camera*). Turning Game Mode or the box off stops following hands unless something else
+still wants them. Game Mode hands are sent out over OSC only; they never trigger Blackout or start
+a recording.
 
 *Check my game* says which part works, and what to do about the rest: the sender's name, the picture,
 its size, whether the game hears lumap, and the controllers. For the fourth, press *Start listening*

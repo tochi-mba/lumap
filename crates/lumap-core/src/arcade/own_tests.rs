@@ -65,7 +65,12 @@ fn every_sentence_is_played_to_its_end_or_says_why_not() {
                             ..rules(goal, hurts, cost, ends)
                         };
                         if rules.problem().is_some() {
-                            assert_eq!(ends, Ends::LastStanding, "{}", rules.sentence());
+                            assert!(
+                                ends == Ends::LastStanding
+                                    || (goal == Goal::StayOff && ends == Ends::TenPoints),
+                                "{}",
+                                rules.sentence()
+                            );
                             continue;
                         }
                         let mut game = start(&rules, false);

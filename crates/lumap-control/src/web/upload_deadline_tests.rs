@@ -101,7 +101,7 @@ fn a_slow_upload_arrives_whole_and_others_are_answered_meanwhile() {
     server.set_deadlines(quick());
     let addr = local(&server);
     server.publish(show("Uploads", 1.0));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let body = picture(64 + 12 * 512);
     let mut s = start_upload(addr, &token, &body, 64);
     // Trickle the rest for about three times the old deadline, never idle for long.
@@ -150,7 +150,7 @@ fn a_stalled_upload_is_cut_off_at_the_idle_deadline_and_frees_its_place() {
     });
     let addr = local(&server);
     server.publish(show("Uploads", 1.0));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let body = picture(4096);
     let stalled = start_upload(addr, &token, &body, 100);
 
@@ -187,7 +187,7 @@ fn an_ordinary_request_still_has_the_short_deadline() {
     server.set_deadlines(quick());
     let addr = local(&server);
     server.publish(show("Uploads", 1.0));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let body = r#"{"address":"/show/master","value":0.5}"#;
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();

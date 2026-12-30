@@ -119,7 +119,6 @@ fn the_choices_have_names_labels_and_indices() {
             BannerEntrance::parse(&ParamValue::Text(e.name().to_uppercase())),
             Some(e)
         );
-        #[allow(clippy::cast_precision_loss)]
         let n = ParamValue::Number(i as f64);
         assert_eq!(BannerEntrance::parse(&n), Some(e));
         assert!(!e.label().is_empty());

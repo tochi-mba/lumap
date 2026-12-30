@@ -357,25 +357,18 @@ fn refit(
             updates.push((s.id.clone(), warp, anchor));
         }
     }
-    let revived = editor
-        .project
-        .ambient
-        .pieces
-        .iter()
-        .any(|pc| !pc.visible && revive.contains(&pc.id));
+    // Piece hiding during a bump alert is transient (`lumap_core::bumped_pieces::BumpHideState`)
+    // so saved `piece.visible` flags stay untouched: manually hidden pieces remain hidden after
+    // Put it back, Apply redesign, and Leave it where it is alike.
+    let _ = revive;
     let n = updates.len();
     let mut step = None;
-    if n > 0 || revived {
+    if n > 0 {
         let done = editor.edit_repair("Put the picture back", |p| {
             for (id, warp, anchor) in updates {
                 if let Some(s) = p.surface_mut(&id) {
                     s.follow(warp);
                     s.face_anchor = anchor;
-                }
-            }
-            for pc in &mut p.ambient.pieces {
-                if revive.contains(&pc.id) {
-                    pc.visible = true;
                 }
             }
         });

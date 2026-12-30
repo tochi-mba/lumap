@@ -202,10 +202,17 @@ impl Editor {
     /// Why a message to `address` was refused, for the command bus's reply: the reason a game
     /// message gave (taken, so the next asker is not given it), else `<what> <address>`.
     pub(crate) fn refusal_for(&mut self, address: &str, what: &str) -> String {
-        match self.game.dev.said_no.take() {
-            Some((to, why)) if to == address => why,
-            _ => super::super::owner_only::refused(address, what),
+        if let Some((to, why)) = self.game.dev.said_no.take() {
+            if to == address {
+                return why;
+            }
         }
+        if let Some((to, why)) = self.bus.osc_waiting.last_refusal.take() {
+            if to == address {
+                return why;
+            }
+        }
+        super::super::owner_only::refused(address, what)
     }
 }
 

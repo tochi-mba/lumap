@@ -6,6 +6,7 @@
 //! when it comes from a source the owner marked as one ([`FocusConfig::safety_sources`]), never
 //! because of its words. Turning Focus off restores the prior state cleanly without jarring jumps.
 
+use crate::focus_duration::{FocusChoice, FocusSchedule};
 use crate::project::Project;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -51,6 +52,13 @@ pub struct FocusConfig {
     /// Replace casual `WallToast` popups with a low-contrast corner indicator dot.
     #[serde(default = "default_true")]
     pub soften_wall_toasts: bool,
+    /// Optional chosen Focus duration (absent on older show files, where `enabled = true`
+    /// continues to mean [`FocusChoice::UntilTurnedOff`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<FocusChoice>,
+    /// Optional wall-clock expiry in local epoch seconds (`None` means until turned off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at_epoch_secs: Option<i64>,
     /// The sources the owner marked as safety: the topics or app names a smoke alarm, a carbon
     /// monoxide sensor or the doorbell sends its notifications under. Only a notification from
     /// one of these counts as a safety alert (it breaks through Focus and *Keep personal on
@@ -73,6 +81,8 @@ impl Default for FocusConfig {
             mute_companion_voice: true,
             mute_piece_chimes: true,
             soften_wall_toasts: true,
+            choice: None,
+            ends_at_epoch_secs: None,
             safety_sources: Vec::new(),
         }
     }
@@ -92,6 +102,49 @@ impl FocusConfig {
             "Focus active"
         } else {
             "Room normal"
+        }
+    }
+
+    /// Projects this config onto a [`FocusSchedule`] for deadline and recovery checks.
+    #[must_use]
+    pub const fn to_schedule(&self) -> FocusSchedule {
+        FocusSchedule {
+            enabled: self.enabled,
+            choice: self.choice,
+            ends_at_epoch_secs: self.ends_at_epoch_secs,
+        }
+    }
+
+    /// Copies the schedule's enabled/choice/deadline fields back onto this config.
+    pub fn apply_schedule(&mut self, schedule: &FocusSchedule) {
+        self.enabled = schedule.enabled;
+        self.choice = schedule.choice;
+        self.ends_at_epoch_secs = schedule.ends_at_epoch_secs;
+    }
+
+    /// Effective Focus duration choice (legacy files without an end mean
+    /// [`FocusChoice::UntilTurnedOff`]).
+    #[must_use]
+    pub const fn effective_choice(&self) -> Option<FocusChoice> {
+        self.to_schedule().effective_choice()
+    }
+
+    /// True when Focus is still active at wall-clock `now_local_epoch`.
+    #[must_use]
+    pub const fn is_active_at(&self, now_local_epoch: i64) -> bool {
+        self.to_schedule().is_active_at(now_local_epoch)
+    }
+
+    /// Reconciles persisted Focus state at `now_local_epoch`.
+    ///
+    /// Returns `true` when Focus had expired and was turned off cleanly.
+    pub fn reconcile_at(&mut self, now_local_epoch: i64) -> bool {
+        let mut sched = self.to_schedule();
+        if sched.reconcile_at(now_local_epoch) {
+            self.apply_schedule(&sched);
+            true
+        } else {
+            false
         }
     }
 
@@ -398,5 +451,16 @@ mod tests {
         let back: FocusConfig = toml::from_str(&encoded).unwrap();
         assert_eq!(back, FocusConfig::default(), "the list is never written");
         assert!(!encoded.contains("safety_sources"));
+    }
+
+    #[test]
+    fn legacy_enabled_config_without_end_stays_until_turned_off() {
+        let mut cfg: FocusConfig = toml::from_str("enabled = true\n").unwrap();
+        assert_eq!(cfg.choice, None);
+        assert_eq!(cfg.ends_at_epoch_secs, None);
+        assert_eq!(cfg.effective_choice(), Some(FocusChoice::UntilTurnedOff));
+        assert!(cfg.is_active_at(99_999_999));
+        assert!(!cfg.reconcile_at(99_999_999));
+        assert!(cfg.enabled);
     }
 }

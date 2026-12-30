@@ -2,6 +2,9 @@
 //! to Control > Phone remote), set-up text for Claude Desktop and Cursor copied in one click,
 //! every MCP tool the chosen profile offers, and the SDK export.
 
+#[path = "../../companion_wizard.rs"]
+pub mod companion_wizard;
+
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
@@ -10,6 +13,8 @@ use lumap_control::mcp_config::{client_config, McpClient};
 
 /// The server switch.
 pub const SERVER_TOGGLE: &str = "Run the companion API and MCP server";
+/// The switch allowing the companion to make looks, effects, and masks as a try.
+pub const MAKE_THINGS_TOGGLE: &str = "May make looks and effects for me";
 /// The copy-the-endpoint button.
 pub const COPY_ENDPOINT: &str = "Copy MCP endpoint";
 
@@ -21,6 +26,44 @@ pub fn copy_label(client: McpClient) -> String {
 
 /// The Connect AI tab.
 pub fn connect_tab(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let open_key = ui.make_persistent_id("lumap-companion-wizard-open");
+    let state_key = ui.make_persistent_id("lumap-companion-wizard-state");
+    let mut open: bool = ui.data(|d| d.get_temp(open_key)).unwrap_or(false);
+    if ui
+        .button(companion_wizard::WIZARD_TITLE)
+        .on_hover_text("Open the optional six-step guided companion setup")
+        .clicked()
+    {
+        open = true;
+    }
+    ui.data_mut(|d| d.insert_temp(open_key, open));
+    if open {
+        let mut wizard: companion_wizard::CompanionWizardState =
+            ui.data(|d| d.get_temp(state_key)).unwrap_or_default();
+        let mut still_open = open;
+        egui::Window::new(companion_wizard::WIZARD_TITLE)
+            .id(ui.make_persistent_id("lumap-companion-wizard-window"))
+            .open(&mut still_open)
+            .resizable(true)
+            .show(ui.ctx(), |ui| {
+                companion_wizard::show(ui, editor, state, actions, &mut wizard);
+            });
+        ui.data_mut(|d| {
+            d.insert_temp(open_key, still_open);
+            d.insert_temp(state_key, wizard);
+        });
+    }
+    ui.add_space(4.0);
+    developer_kit_body(ui, editor, state, actions);
+}
+
+/// The API and MCP server switch, endpoint copy buttons, tool list, and SDK export.
+pub(super) fn developer_kit_body(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
@@ -38,6 +81,20 @@ pub fn connect_tab(
         .changed()
     {
         actions.remote_port = Some(if on { state.remote_port } else { 0 });
+    }
+    let mut may_make = editor.project.companion.allow_make_things;
+    if ui
+        .checkbox(&mut may_make, MAKE_THINGS_TOGGLE)
+        .on_hover_text(
+            "Off by default. Lets the companion show a look, effect, or mask as a try and ask \
+             'Keep it?' before anything is saved. During a live show it only suggests. Uses the \
+             built-in AI's normal run cost when you ask lumap's own companion.",
+        )
+        .changed()
+    {
+        editor.edit_named("Toggle companion make things", |p| {
+            p.companion.allow_make_things = may_make;
+        });
     }
     let Some(base) = editor.remote_plain_base_url().filter(|_| running) else {
         ui.label(

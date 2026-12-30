@@ -17,6 +17,28 @@ walls, incremental event polling (`/api/companion/events`), granular simulated-w
 masked AI vision feeds (*Leave out blurry/shadowed/unmapped zones*, per-surface allow/block
 policies, camera privacy guard, and live *Preview what your AI sees*) (see [the Companion guide](../developers/companion.md)).
 
+## Meet your companion (guided setup)
+
+Open **Meet your companion** (under **More** > **Connect AI (MCP & SDK)** > **Developers**) for an
+optional six-step setup you can re-enter anytime to redo any step:
+
+1. **Pick a friend:** Choose a character tile (face, name, and sample line) and press **Say hello**
+   to put it on the wall with no key at all. It works offline right away and says honestly: *"I can
+   chat properly once I have a brain."*
+2. **What may it do:** Plain switches (*Talk to me*, *Look through the camera*, *Change the room's
+   light*, *Make things*, *Speak to guests*), every one starting off until you turn it on, with a
+   note beside each saying what leaves this computer.
+3. **How it behaves:** Chattiness, quiet hours, evening bedtime schedule, and the name it answers to.
+4. **Its brain:** Optional built-in Claude key, a model on this computer, or your own assistant.
+5. **Its looks:** Keep the drawn face, upload your own picture, or pick a sprite sheet or separate
+   layers.
+6. **For developers:** The local API and MCP server switch, access profiles, endpoint copy buttons,
+   and the generated SDK kit. Technical terms (`API`, `MCP`, `endpoint`, `profile`) appear only on
+   this last step.
+
+Press **Turn companion off** from the wizard anytime to turn it off in one press. Turning it off
+saves `enabled = false` with the show.
+
 ## Set it up
 
 1. In the Interactive workspace, open *AI Companion* and tick *Enable AI Companion*.
@@ -97,7 +119,9 @@ answering for it), the companion follows one set of rights:
   waiting." and the question stays up for you to answer at the computer.
 
 Only you can say yes: typed in lumap, spoken in the room, or from your own or a room phone that
-you paired (with an invite link or a PIN). A guest's phone and an outside AI cannot. A program or
+you paired (with an invite link or a PIN). A spoken yes answers only a question you raised by voice
+or in lumap; anything raised by a guest's phone, another phone, or an outside AI needs a tap in
+lumap or on your phone. A guest's phone and an outside AI cannot. A program or
 script that uses the full or room link without a paired phone counts as an outside AI. A guest's
 phone may ask for the first group only, at most one change every 20 seconds for each paired phone
 (guests on a link with no paired phone share one 20 seconds); your own phone is never held back.
@@ -154,7 +178,10 @@ the picture it gets:
   requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
   `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
   palm in front of a camera (or tap *Quiet for an hour*) to hush spoken replies; tap *Hide the
-  ambient room pieces* or *Wake up* anytime. It speaks only when you talk to it; choosing that
+  ambient room pieces* or *Wake up* anytime. A hush lasts across a restart until its time passes
+  (one that ended while lumap was closed does not come back), *Go away* stays until you call it
+  back, and the talk choice is kept with them on this computer only (`companion-manners.toml`),
+  never inside a shared show. It speaks only when you talk to it; choosing that
   yourself is planned, and so is always-on wake word capture, which waits on built-in speech
   recognition. Speaker output pans
   horizontally to match the companion's position on the wall across stereo or surround outputs.

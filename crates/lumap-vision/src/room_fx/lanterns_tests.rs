@@ -139,3 +139,40 @@ fn every_controller_draws_the_lanterns_near_it() {
     assert!(two[left] < calm[left] - 1.0, "{two:?} from {calm:?}");
     assert!(two[right] > calm[right] + 1.0, "{two:?} from {calm:?}");
 }
+
+#[test]
+fn lanterns_never_bleed_inside_solid_unreached_tv_rectangle() {
+    use crate::room_features::FeatureKind;
+    use crate::room_fx::nature::fixture::feature;
+
+    let tv = Gray::from_fn(160, 90, |x, y| {
+        if (60..110).contains(&x) && (35..75).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    // Long shelf above and to the left of the TV so lantern light shines right toward it.
+    let shelf = feature(FeatureKind::Ledge, 0.08, 0.22, 0.40, 0.24);
+    let f = fields((160, 90), None, None, Some(&tv), &[shelf]);
+    let mut lanterns = Lanterns::new(&f, 2);
+    let mut out = Rgba::default();
+    lanterns.render(
+        &mut out,
+        &f,
+        &Drive {
+            intensity: 1.0,
+            ..Drive::default()
+        },
+    );
+    assert!(lit(&out) > 100, "lantern glows outside the TV");
+    for y in 35..75 {
+        for x in 60..110 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

@@ -415,3 +415,136 @@ fn two_projectors_each_carry_their_own_surfaces_in_one_step() {
     assert!(editor.undo());
     assert_eq!(editor.project, before);
 }
+
+#[test]
+fn moved_camera_rescan_keeps_round_thing_on_slanted_wall_true() {
+    use crate::outline_surface::drawn_room::{scan_with_projector, Face, ProjectorPose, H, W};
+    use crate::outline_surface::{add_outline_surface, lit_outline};
+    use crate::scan::rematch::{build_plan, extract_faces, remember_suggestion};
+    use lumap_vision::find::{Suggestion, SuggestionKind};
+    use std::f64::consts::TAU;
+
+    let wall = Face::new([0.0, 0.2, 3.0], 40.0, 0.0, [4.0, 3.0], 200).marked(&[
+        [-1.5, -0.62, 1.5, -0.55],
+        [-1.5, 0.52, 1.5, 0.6],
+        [-1.2, -0.45, -1.1, 0.45],
+        [1.1, -0.45, 1.25, 0.45],
+    ]);
+    let clock_wall: Vec<[f64; 2]> = (0..12)
+        .map(|i| {
+            let a = TAU * (f64::from(i) + 0.3) / 12.0;
+            [0.2 + 0.3 * a.cos(), -0.05 + 0.3 * a.sin()]
+        })
+        .collect();
+    let add_clock = |s: &mut ScanData, pts: Vec<Vec2>| {
+        s.found.clear();
+        s.stretch.clear();
+        s.found.push(Suggestion {
+            kind: SuggestionKind::Polygon,
+            points: pts
+                .into_iter()
+                .map(|p| Vec2::new(p.x * f64::from(W), p.y * f64::from(H)))
+                .collect(),
+            score: 0.95,
+            label: "Clock".into(),
+        });
+        s.stretch.push(Some(1.0));
+    };
+
+    let mut first = scan_with_projector("p", std::slice::from_ref(&wall), Face::lit_at);
+    let first_outline = wall.outline(&clock_wall);
+    add_clock(&mut first, first_outline.clone());
+
+    let pose2 = ProjectorPose::aimed_at([0.50, 0.16, -0.25], [0.0, 0.2, 3.0], 8.0, 1.05);
+    let mut second = scan_with_projector("p", std::slice::from_ref(&wall), |f, x, y| {
+        pose2.lit_at(f, x, y)
+    });
+    add_clock(&mut second, pose2.outline(&wall, &clock_wall));
+
+    let mut editor = editor_with("p");
+    editor.project.surfaces.clear();
+    editor.scans.put(first);
+    let first_ref = editor.scans.get("p").unwrap();
+    let pts: Vec<[f64; 2]> = first_outline.iter().map(|p| [p.x, p.y]).collect();
+    let id = add_outline_surface(&mut editor, "p", "clock", &pts).unwrap();
+    {
+        let s = editor.project.surface_mut(&id).unwrap();
+        remember_suggestion(s, &first_ref, 0);
+        assert_eq!(s.shape_guess(), None);
+    }
+
+    let old_faces = extract_faces(&first_ref);
+    let new_faces = extract_faces(&second);
+    let surf_refs: Vec<_> = editor.project.surfaces_for_output("p");
+    let mut plan = build_plan("p", &old_faces, &new_faces, None, &surf_refs);
+    assert!(!plan.camera_same());
+    assert!(!plan.face_pairs[0].lands_followed);
+    plan.answer_question(&id, true);
+    let did = plan.apply_edits(&mut editor.project, Some(&second));
+    assert_eq!(did.moved, [id.as_str()]);
+
+    let s = editor.project.surface(&id).unwrap();
+    assert_eq!(s.shape_guess(), None);
+    let got = s.warp.outer_corners();
+    let px = |p: Vec2| Vec2::new(p.x * f64::from(W), p.y * f64::from(H));
+    for (corner, [x, y]) in got
+        .iter()
+        .zip([[-0.1, -0.35], [0.5, -0.35], [0.5, 0.25], [-0.1, 0.25]])
+    {
+        let off = px(*corner).distance(px(pose2.lit_at(&wall, x, y)));
+        assert!(off < 3.0, "corner off by {off:.1} px: {got:?}");
+    }
+    let on = got.map(|c| pose2.place(&wall, c));
+    let wide = f64::midpoint(on[0].distance(on[1]), on[3].distance(on[2]));
+    let high = f64::midpoint(on[0].distance(on[3]), on[1].distance(on[2]));
+    assert!(((wide / high) - 1.0).abs() < 0.03, "aspect {wide}/{high}");
+    for p in lit_outline(s).unwrap() {
+        let r = pose2.place(&wall, p).distance(Vec2::new(0.2, -0.05));
+        assert!((r / 0.3 - 1.0).abs() < 0.03, "rim radius {r}");
+    }
+}
+
+#[test]
+fn plan_rematch_on_fake_scans_moves_asks_keeps_missing_and_adopts() {
+    use crate::scan::rematch::plan_rematch;
+
+    let shelf_moved = Thing {
+        at: [90.0, 50.0, 130.0, 62.0],
+        ..SHELF
+    };
+    let shift = moved();
+    let root = crate::folders::sandbox_root().join("rematch-fake-scan");
+    let old = wall_scan("p", root.join("old"), &[DOOR, SHELF, POSTER], Vec2::ZERO);
+    let new = wall_scan("p", root.join("new"), &[DOOR, shelf_moved], shift);
+    let mut editor = editor_with("p");
+    let model = lumap_core::project::demo_project().surfaces[0].clone();
+    for thing in [DOOR, SHELF, POSTER] {
+        let mut s = model.clone();
+        s.id = format!("{}-light", thing.name);
+        s.output = "p".into();
+        s.warp = quad(thing.corners(Vec2::ZERO));
+        editor.project.surfaces.push(s);
+    }
+    let mut plan = plan_rematch(&editor.project, &old, &new);
+    assert!(plan.camera_same());
+    assert_eq!(plan.old_folder, old.folder);
+    assert_eq!(
+        (plan.moved_count, plan.ask_count, plan.stay_count),
+        (1, 1, 1)
+    );
+    assert!(plan.actions.iter().any(|a| matches!(
+        a,
+        SurfaceAction::Stay {
+            why: WhyStay::NotFound,
+            ..
+        } if a.surface_id() == "poster-light"
+    )));
+    plan.answer_question("shelf-light", true);
+    let did = plan.apply_edits(&mut editor.project, None);
+    assert_eq!(did.moved.len(), 2);
+    near(corners(&editor, "door-light"), DOOR.corners(shift));
+    near(corners(&editor, "shelf-light"), shelf_moved.corners(shift));
+    assert_eq!(corners(&editor, "poster-light"), POSTER.corners(Vec2::ZERO));
+    assert!(editor.project.surface("poster-light").unwrap().visible);
+    assert!(left_behind(&editor, "poster-light"));
+}

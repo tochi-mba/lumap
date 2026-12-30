@@ -515,24 +515,28 @@ pub fn answer_query(editor: &Editor, query: &Query) -> Value {
     answer_query_for(editor, query, false)
 }
 
-/// Replaces any known local filesystem paths in `text` so companion runs never leak them.
+/// Replaces any known local filesystem paths in `text` (JSON-escaped `\\`, raw, and forward-slash
+/// forms) so tool results never leak them.
 #[must_use]
 pub fn scrub_local_paths(editor: &Editor, text: &str) -> String {
-    let mut out = text.to_string();
-    let avatar = editor.project.companion.avatar_path.trim();
-    if !avatar.is_empty() {
-        out = out.replace(avatar, "[face]");
-        let slash = avatar.replace('\\', "/");
-        out = out.replace(&slash, "[face]");
-    }
-    if let Some(path) = &editor.path {
-        let s = path.to_string_lossy();
-        if !s.is_empty() {
-            out = out.replace(s.as_ref(), "[show]");
-            out = out.replace(&s.replace('\\', "/"), "[show]");
+    let replace_variants = |mut s: String, raw: &str, token: &str| -> String {
+        if raw.is_empty() {
+            return s;
         }
-    }
-    out
+        // Replace JSON-escaped `\\` first so no stray backslash remains after scrubbing.
+        s = s.replace(&raw.replace('\\', "\\\\"), token);
+        s = s.replace(raw, token);
+        s = s.replace(&raw.replace('\\', "/"), token);
+        s
+    };
+    let out = replace_variants(
+        text.to_string(),
+        editor.project.companion.avatar_path.trim(),
+        "[face]",
+    );
+    editor.path.as_ref().map_or(out.clone(), |p| {
+        replace_variants(out, p.to_string_lossy().as_ref(), "[show]")
+    })
 }
 
 fn scrub_value_paths(editor: &Editor, val: &mut Value) {
@@ -802,6 +806,22 @@ impl BusTools<'_> {
         who: Option<&str>,
         approved: Option<YesFrom>,
     ) -> ToolResult {
+        self.execute_with_photo(call, companion_only, actor, who, approved, false, None)
+    }
+
+    /// [`Self::execute_approved_as`], attaching `pending_png` strictly when the tool asks for a
+    /// room photo **and** both `allow_photos` and `companion.allow_camera_view` are enabled.
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_with_photo(
+        &mut self,
+        call: &ToolCall,
+        companion_only: bool,
+        actor: Actor,
+        who: Option<&str>,
+        approved: Option<YesFrom>,
+        allow_photos: bool,
+        pending_png: Option<(&[u8], u32, u32)>,
+    ) -> ToolResult {
         let never = self.companion_never(call, actor);
         let (mut content, is_error) = match call.name.as_str() {
             COMMAND_TOOL if never.is_some() => (never.unwrap_or_default(), true),
@@ -842,14 +862,17 @@ impl BusTools<'_> {
             }
             other => (format!("unknown tool {other:?}"), true),
         };
-        if companion_only {
-            content = scrub_local_paths(self.editor, &content);
+        let (attachment, photo_note) =
+            attach_room_photo(self.editor, call, allow_photos, pending_png);
+        if let Some(note) = photo_note {
+            content = format!("{content}\n{note}");
         }
+        content = scrub_local_paths(self.editor, &content);
         ToolResult {
             tool_use_id: call.id.clone(),
             content,
             is_error,
-            attachment: None,
+            attachment,
         }
     }
 }
@@ -872,99 +895,10 @@ impl ToolExecutor for BusTools<'_> {
     }
 }
 
+#[path = "assistant_photo.rs"]
+mod photo;
+pub use photo::{attach_room_photo, wants_room_photo, ROOM_PHOTO_REFUSED};
+
 #[cfg(test)]
 #[path = "assistant_bus_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod companion_query_tests {
-    use super::*;
-    use lumap_core::companion::CompanionEventKind;
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn companion_zones_and_events_queries_return_live_zones_and_events() {
-        let mut editor = Editor::new(demo_project(), None);
-        editor.companion_settings(|c| c.enabled = true);
-        editor.push_companion_event(
-            CompanionEventKind::UserMessage,
-            "keep away from the light switch",
-            None,
-            None,
-        );
-        let zones = answer_query(&editor, &Query::CompanionZones);
-        assert!(zones.get("surfaces").is_some(), "{zones}");
-        assert!(zones.get("dead_zones").is_some(), "{zones}");
-        assert!(zones.get("safe_spots").is_some(), "{zones}");
-
-        let all_events = answer_query(&editor, &Query::CompanionEvents { since: None });
-        let arr = all_events["events"].as_array().unwrap();
-        assert_eq!(arr.len(), 1);
-        assert_eq!(arr[0]["message"], "keep away from the light switch");
-
-        let seq = arr[0]["seq"].as_u64().unwrap();
-        let none_after = answer_query(&editor, &Query::CompanionEvents { since: Some(seq) });
-        assert!(none_after["events"].as_array().unwrap().is_empty());
-    }
-
-    #[test]
-    fn keep_away_from_light_switch_resolves_pin_and_adds_undoable_dead_zone() {
-        use lumap_core::project::Pin;
-        let mut e = Editor::new(demo_project(), None);
-        e.project.surfaces[0].pins.push(Pin {
-            name: "light switch".into(),
-            at: Vec2::new(0.25, 0.50),
-        });
-        let before_undo = e.history.undo_len();
-        let dz = e
-            .companion_avoid_pin("keep away from the light switch", None)
-            .unwrap();
-        assert!(dz.label.contains("light switch"));
-        assert_eq!(e.project.companion.dead_zones.len(), 1);
-        assert_eq!(e.history.undo_len(), before_undo + 1);
-        assert!(e.undo());
-        assert!(e.project.companion.dead_zones.is_empty());
-    }
-
-    #[test]
-    fn memory_pin_lifecycle_safemap_nudge_zone_wake_and_dismiss_undo() {
-        use lumap_core::memory_pins::{AWAKE_PIN_ALPHA, DIM_PIN_ALPHA};
-        use lumap_core::project::Pin;
-        let mut e = Editor::new(demo_project(), None);
-        e.project.surfaces[0].pins.push(Pin {
-            name: "light switch".into(),
-            at: Vec2::new(0.50, 0.50),
-        });
-        let placed = e
-            .add_memory_pin(
-                "wall-left",
-                [0.50, 0.50],
-                "Grab keys",
-                Some("front-door".into()),
-                Some(2_000_000_000),
-                Some("daily".into()),
-            )
-            .unwrap();
-        assert!(placed.nudged);
-        assert_eq!(placed.reason.as_deref(), Some("light switch"));
-
-        e.tick_memory_pins(1_999_999_900, &[]);
-        let dim = e.list_memory_pins(false);
-        assert_eq!(dim.len(), 1);
-        assert!((dim[0].brightness - DIM_PIN_ALPHA).abs() < 1e-6);
-
-        e.tick_memory_pins(2_000_000_005, &["front-door".into()]);
-        let awake = e.list_memory_pins(false);
-        assert!((awake[0].brightness - AWAKE_PIN_ALPHA).abs() < 1e-6);
-        assert!(awake[0].due);
-
-        assert!(e.dismiss_memory_pin(&placed.pin.id));
-        assert!(e.list_memory_pins(false).is_empty());
-        assert!(e.undo());
-        assert_eq!(e.list_memory_pins(false).len(), 1);
-        assert!(e.dismiss_memory_pin(&placed.pin.id));
-        assert!(e.restore_memory_pin(&placed.pin.id));
-        assert_eq!(e.list_memory_pins(false).len(), 1);
-    }
-}

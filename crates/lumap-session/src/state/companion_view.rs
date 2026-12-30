@@ -83,6 +83,7 @@ fn source_is_public(project: &Project, source_id: &str, depth: usize) -> bool {
             | S::Spout { .. }
             | S::Screen(_)
             | S::Notifications { .. }
+            | S::BringToLife(_)
             | S::RoomView { .. }
             | S::Turns(_) => false,
         };
@@ -577,7 +578,11 @@ pub fn maybe_publish_companion_view(
         return;
     }
     let cam_mode = editor.project.companion.vision.mode == CompanionViewMode::LiveCamera;
-    if (cam_mode && camera_rgba.is_none()) || !should_publish_companion_view(editor, now) {
+    if cam_mode && camera_rgba.is_none() {
+        editor.withdraw_companion_view();
+        return;
+    }
+    if !should_publish_companion_view(editor, now) {
         return;
     }
     let cfg = editor.project.companion.vision.clone();
@@ -633,9 +638,12 @@ pub fn maybe_publish_companion_view(
 /// How long the live camera's picture may leave after a person's words went to an outside AI.
 pub const CAMERA_VIEW_AFTER_ASK: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Plain refusal reason when a program polls the live camera view without a recent person ask.
+pub const NO_RECENT_ASK_REASON: &str = "no one has asked in the last 30 s";
+
 /// Whether `asker` is known to be a person whose ask opens the camera view: the owner in lumap, a
-/// voice in the room, or a phone lumap remembers (`who`). A phone nobody named may be a program
-/// holding the link (`/api/keyboard` does not say who typed), and a guest does not decide this.
+/// voice in the room, or a phone lumap remembers (`who`). An unpaired link may be a program
+/// holding the link, and a guest does not decide this.
 fn is_a_known_person(asker: CompanionAsker, who: Option<&str>) -> bool {
     match asker {
         CompanionAsker::Owner | CompanionAsker::Voice => true,
@@ -660,13 +668,32 @@ impl Editor {
     /// [`CAMERA_VIEW_AFTER_ASK`]. A program that only polls is not a person and opens nothing.
     #[must_use]
     pub fn companion_view_may_leave(&self, now: std::time::Instant) -> bool {
+        self.companion_view_refusal_reason(now).is_none()
+    }
+
+    /// Plain reason the companion's picture may not leave lumap at `now`, or `None` when allowed.
+    #[must_use]
+    pub fn companion_view_refusal_reason(&self, now: std::time::Instant) -> Option<&'static str> {
         let cfg = &self.project.companion;
-        companion_view_allowed(cfg)
-            && (cfg.vision.mode != CompanionViewMode::LiveCamera
-                || self
-                    .companion
-                    .camera_view_until
-                    .is_some_and(|until| now < until))
+        if !cfg.enabled {
+            return Some("the AI companion is turned off");
+        }
+        if !cfg.vision.enabled {
+            return Some("the AI companion vision feed is disabled");
+        }
+        if cfg.vision.mode == CompanionViewMode::LiveCamera {
+            if !cfg.allow_camera_view {
+                return Some("live camera view is turned off");
+            }
+            if self
+                .companion
+                .camera_view_until
+                .is_none_or(|until| now >= until)
+            {
+                return Some(NO_RECENT_ASK_REASON);
+            }
+        }
+        None
     }
 
     /// `asker`'s words (from the remembered phone `who`) went to an outside AI: when they are a
@@ -683,6 +710,11 @@ impl Editor {
     }
 
     /// Takes the companion's published picture down at once: `GET /api/companion/view.png`
+    /// Closes the permission window opened by a recent question.
+    pub fn end_companion_camera_view(&mut self) {
+        self.companion.camera_view_until = None;
+    }
+
     /// answers with no picture, and one still being drawn is dropped when it is done.
     pub fn withdraw_companion_view(&self) {
         // Bumped before the picture is cleared, so a drawing thread that looks after this

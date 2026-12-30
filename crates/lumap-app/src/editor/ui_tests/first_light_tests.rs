@@ -9,7 +9,8 @@ use crate::editor::camera::fakes::listed;
 use crate::editor::camera::CameraHub;
 use crate::editor::panels::first_light::fit::CORNERS;
 use crate::editor::panels::first_light::words::{
-    BACK, ELSEWHERE, GO_ON, HELP, KEEP, LOOK_AGAIN, NOT_NOW, NO_CAMERA, START,
+    BACK, CHANGE_THINGS, ELSEWHERE, GO_ON, HELP, KEEP, LOOK_AGAIN, NOT_NOW, NO_CAMERA,
+    PICK_ANOTHER, PLAY_NOW, START,
 };
 use lumap_core::project::Project;
 use lumap_session::first_light::{name, wear, Page};
@@ -29,7 +30,7 @@ const DOOR: Thing = Thing {
 const LOOK: &str = "Look at my wall";
 const YES: &str = "Yes, it glows";
 const NOBODY: &str = "I have no projector here";
-const OPEN: &str = "Open my show";
+const OPEN: &str = PLAY_NOW;
 
 /// This window's display and `beamers` projectors of the size the made-up scans have.
 fn displays(beamers: usize) -> Vec<MonitorInfo> {
@@ -148,6 +149,7 @@ fn from_the_welcome_page_to_a_saved_show_in_six_presses() {
     assert_eq!(wall_shows(&h, "projector-1-wall"), "look-campfire");
     press(&mut h, KEEP);
     assert_eq!(page(&h), Some(Page::Kept));
+    assert!(has(&h, PLAY_NOW) && has(&h, CHANGE_THINGS) && has(&h, PICK_ANOTHER));
     assert!(h.query_by_label_contains(&name::of(&file)).is_some());
     let saved = Project::load(&file).unwrap();
     assert_eq!(
@@ -501,4 +503,79 @@ fn every_page_fits_the_smallest_window_and_every_control_has_a_name() {
             click(&mut h, next);
         }
     }
+}
+
+#[test]
+fn recent_show_asks_put_it_on_the_wall_and_respects_no_projector() {
+    use crate::editor::panels::output_pill::{
+        LOOK_AGAIN, NO_PROJECTOR_PLUGGED_IN, OFFER_NOT_NOW, PUT_ON_WALL_TITLE, YES_LIGHT_WALL,
+    };
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let birthday = dir.path().join("Birthday.lumap.toml");
+    demo_project().save(&birthday).unwrap();
+
+    // With a projector connected, clicking a recent show asks before lighting the wall.
+    let mut h = welcome(WINDOW, 1, false);
+    h.state_mut().settings.recent = vec![birthday];
+    settle(&mut h);
+    click(&mut h, "Birthday.lumap.toml");
+    assert!(has(&h, PUT_ON_WALL_TITLE));
+    assert!(has(&h, YES_LIGHT_WALL));
+    assert!(has(&h, OFFER_NOT_NOW));
+    // "Not now" opens without lighting outputs and is remembered for this sitting.
+    click(&mut h, OFFER_NOT_NOW);
+    assert!(h.state().editor.open_outputs.is_empty());
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    click(&mut h, "Birthday.lumap.toml");
+    assert!(!has(&h, PUT_ON_WALL_TITLE));
+
+    // With no external projector, it says so and offers Look again instead of lighting this screen.
+    let gala = dir.path().join("Gala.lumap.toml");
+    demo_project().save(&gala).unwrap();
+    let mut h2 = welcome(WINDOW, 0, false);
+    h2.state_mut().settings.recent = vec![gala];
+    settle(&mut h2);
+    click(&mut h2, "Gala.lumap.toml");
+    assert!(has(&h2, PUT_ON_WALL_TITLE));
+    assert!(has(&h2, NO_PROJECTOR_PLUGGED_IN));
+    assert!(has(&h2, LOOK_AGAIN));
+    assert!(!has(&h2, YES_LIGHT_WALL));
+}
+
+#[test]
+fn scan_my_room_on_empty_show_asks_for_a_projector_and_camera_card_jumps_to_rig() {
+    use crate::editor::canvas::CanvasView;
+    use crate::editor::panels::shell::Workspace;
+    use crate::editor::panels::Actions;
+
+    let _settings = settings_guard();
+    let mut app = app(Editor::new(Project::default(), None));
+    let ctx = egui::Context::default();
+
+    app.run_actions(
+        Actions {
+            quick_scan_room: true,
+            ..Actions::default()
+        },
+        &ctx,
+    );
+    assert_eq!(app.panels.workspace, Workspace::Rig);
+    assert!(app
+        .panels
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("Add a projector in Rig")));
+
+    app.panels.workspace = Workspace::Design;
+    app.canvas.view = CanvasView::Stage;
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("lumap-open-camera-card"), true));
+    app.run_actions(Actions::default(), &ctx);
+    assert_eq!(app.panels.workspace, Workspace::Rig);
+    assert_eq!(app.canvas.view, CanvasView::Projector);
+    assert_eq!(
+        ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("lumap-scroll-camera-card"))),
+        Some(true)
+    );
 }

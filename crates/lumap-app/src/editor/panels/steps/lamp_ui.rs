@@ -400,7 +400,6 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
 /// all the time or between shows), also switches to Follow Show holding the shade, in the same
 /// undo step, so the colour is seen at once instead of being overwritten next frame.
 fn pick_shade(editor: &mut Editor, rgb: [u8; 3]) {
-    #[allow(clippy::cast_possible_truncation)]
     let hidden = chip_hidden(&editor.project.game.lightbar, editor.ambient_mix() as f32);
     editor.game_settings(|g| {
         g.lightbar.rgb = rgb;
@@ -432,7 +431,6 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
         ("Red", [239, 68, 68]),
     ];
     let mut rgb = editor.project.game.lightbar.rgb;
-    #[allow(clippy::cast_possible_truncation)]
     let hidden = chip_hidden(&editor.project.game.lightbar, editor.ambient_mix() as f32);
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Shade").weak().small());

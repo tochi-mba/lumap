@@ -1,8 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
+#![allow(clippy::unwrap_used)]
 use super::tests::{
     editor_with, half, run_scan, run_scan_with, scan_through, session, CH, CW, STEADY_ERROR,
 };

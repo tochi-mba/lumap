@@ -175,6 +175,9 @@ pub struct FacePair {
     /// Where the old outline lies in the new picture: where the camera sees it, or, when the
     /// camera or the thing itself moved, the new outline. `None` when that is not known.
     pub lands: Option<[Vec2; 4]>,
+    /// True when `lands` was carried through the camera homography; false when it fell back
+    /// to the new face's upright box.
+    pub lands_followed: bool,
     /// Pairing cost (`0` = identical, higher = worse).
     pub cost: f64,
     /// Runner-up pairing cost (`f64::INFINITY` when no alternative exists).
@@ -470,6 +473,7 @@ fn pair_faces(
                 second_cost,
             }
         };
+        let (lands, lands_followed) = old_outline_now(of, nf, carry);
         pairs.push(FacePair {
             old_index: oi,
             new_index: ni,
@@ -477,7 +481,8 @@ fn pair_faces(
             new_id: nf.id.clone(),
             old_name: of.display_label().to_string(),
             new_name: nf.display_label().to_string(),
-            lands: old_outline_now(of, nf, carry),
+            lands,
+            lands_followed,
             cost,
             second_cost,
             confidence,
@@ -496,7 +501,7 @@ fn old_outline_now(
     of: &FaceDescriptor,
     nf: &FaceDescriptor,
     carry: Option<&Homography>,
-) -> Option<[Vec2; 4]> {
+) -> (Option<[Vec2; 4]>, bool) {
     let whole = !of.is_cut() && !nf.is_cut();
     let followed = || {
         let seen = nf.cam_quad?;
@@ -514,7 +519,10 @@ fn old_outline_now(
         };
         map_quad(&at, &Homography::from_points(seen, nf.proj_norm).ok()?)
     };
-    followed().or(whole.then_some(nf.proj_norm))
+    match followed() {
+        Some(q) => (Some(q), true),
+        None => (whole.then_some(nf.proj_norm), false),
+    }
 }
 
 /// How far it is across `q`, from corner to corner.

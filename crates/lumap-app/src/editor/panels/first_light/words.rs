@@ -26,6 +26,12 @@ pub const EVERY: &str = "They are all projectors";
 pub const KEEP: &str = "Keep this one";
 /// Saves in a folder somebody picks.
 pub const ELSEWHERE: &str = "Save it somewhere else";
+/// Bright button on the Kept page.
+pub const PLAY_NOW: &str = "Play it on the wall now";
+/// Secondary button on the Kept page that opens the editor.
+pub const CHANGE_THINGS: &str = "Change things";
+/// Quiet button on the Kept page to go back to the picker.
+pub const PICK_ANOTHER: &str = "Pick another one";
 
 /// A button: its words and what it asks.
 pub type Way = (&'static str, Asked);
@@ -41,6 +47,8 @@ pub struct Words {
     pub main: Option<Way>,
     /// The quiet way beside it.
     pub other: Option<Way>,
+    /// Optional third choice under the quiet way.
+    pub extra: Option<Way>,
     /// How far something is, 0 to 1.
     pub far: Option<f32>,
 }
@@ -243,12 +251,26 @@ fn kept(run: &Run) -> Words {
     } else {
         "Your wall is alive"
     };
-    let says = first.file().map_or_else(String::new, |file| {
-        format!("Saved as {}, in {}.", name::of(file), name::place(file))
-    });
-    Words::new(title, says)
-        .main("Open my show", Press::Open)
-        .other("Pick another one", Press::Back)
+    let says = first.file().map_or_else(
+        || {
+            "It plays while lumap is open. Save the show to see it again tomorrow under Recent \
+             shows."
+                .into()
+        },
+        |file| {
+            let show = name::of(file);
+            format!(
+                "Saved as {show}, in {}. It plays while lumap is open. To see it again tomorrow: \
+                 open lumap and press {show} under Recent shows.",
+                name::place(file)
+            )
+        },
+    );
+    let mut words = Words::new(title, says)
+        .main(PLAY_NOW, Press::Open)
+        .other(CHANGE_THINGS, Press::Open);
+    words.extra = Some((PICK_ANOTHER, Asked::Press(Press::Back)));
+    words
 }
 
 /// What helps on `page`, one thing a line.
@@ -309,5 +331,39 @@ mod tests {
                 assert!(tip.split_whitespace().count() <= 25, "{tip}");
             }
         }
+    }
+
+    #[test]
+    fn kept_page_says_how_to_see_the_show_again_tomorrow() {
+        let (mut machine, _) =
+            lumap_session::first_light::FirstLight::begin(&["DISPLAY2".to_string()]);
+        let file = std::path::PathBuf::from("home/ada/Documents/lumap/Birthday.lumap.toml");
+        machine.saved(file);
+        let run = Run::new(machine, None, true);
+        let words = kept(&run);
+        assert_eq!(words.title, "Your wall is alive");
+        assert!(words.says.contains("Birthday"), "{}", words.says);
+        assert!(words.says.contains("Documents, lumap"), "{}", words.says);
+        assert!(words.says.contains("while lumap is open"), "{}", words.says);
+        assert!(words.says.contains("tomorrow"), "{}", words.says);
+        assert!(words.says.contains("Recent shows"), "{}", words.says);
+        assert_eq!(words.main, Some((PLAY_NOW, Asked::Press(Press::Open))));
+        assert_eq!(
+            words.other,
+            Some((CHANGE_THINGS, Asked::Press(Press::Open)))
+        );
+        assert_eq!(words.extra, Some((PICK_ANOTHER, Asked::Press(Press::Back))));
+
+        let (mut practice_machine, _) = lumap_session::first_light::FirstLight::begin(&[]);
+        let _ = practice_machine.press(Press::Practice);
+        let unsaved = Run::new(practice_machine, None, true);
+        let practice = kept(&unsaved);
+        assert_eq!(practice.title, "Your show is ready");
+        assert!(
+            practice.says.contains("while lumap is open"),
+            "{}",
+            practice.says
+        );
+        assert!(practice.says.contains("Recent shows"), "{}", practice.says);
     }
 }

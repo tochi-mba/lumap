@@ -148,15 +148,43 @@ impl RoomInput {
     pub const fn fields(self) -> &'static [InputField] {
         use FieldType::{Colour, Number, Outline, Picture, Place, Share};
         match self {
-            Self::Edges => const { &[field("distance", Picture, "Pixels to the nearest edge.")] },
+            Self::Edges => {
+                const {
+                    &[
+                        field("distance", Picture, "Pixels to the nearest edge."),
+                        field(
+                            "outward_normal",
+                            Picture,
+                            "Outward-facing edge direction encoded per pixel, pointing onto open wall.",
+                        ),
+                        field(
+                            "projectable",
+                            Picture,
+                            "Projectable wall mask, 0 to 1, excluding unreached gaps and clutter.",
+                        ),
+                        field(
+                            "anchors",
+                            Picture,
+                            "Calibrated anchor strength per pixel, 0 to 1, along shelves, ledges, and corners.",
+                        ),
+                    ]
+                }
+            }
             Self::Surfaces => const { &[field("outline", Outline, "Where the surface is.")] },
             Self::Depth => {
                 const {
-                    &[field(
-                        "relief",
-                        Picture,
-                        "How far things stand off the wall, 0 to 1.",
-                    )]
+                    &[
+                        field(
+                            "relief",
+                            Picture,
+                            "How far things stand off the wall, 0 to 1.",
+                        ),
+                        field(
+                            "occluders",
+                            Picture,
+                            "Cleaned occluder and obstacle silhouette, 0 to 1.",
+                        ),
+                    ]
                 }
             }
             Self::People => const { &[field("shadow", Picture, "Above 0 where somebody is.")] },

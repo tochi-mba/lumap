@@ -54,6 +54,11 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     ("mappings", "lumap mappings", "List the rooms you saved."),
     (
+        "pack",
+        "lumap pack show.lumap.toml -o portable-show.zip --zip",
+        "Bundle a show and its media into one portable zip with relative paths.",
+    ),
+    (
         "scans",
         "lumap scans --clean show.lumap.toml",
         "List the room scans the show no longer uses, with their sizes; add --yes to move them away.",
@@ -80,8 +85,8 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
     ),
     (
         "mcp-companion",
-        "lumap mcp-companion --remote 127.0.0.1:8080 --profile show",
-        "Let an AI app on this computer use lumap's tools, through a running phone remote.",
+        "lumap mcp-companion --remote 127.0.0.1:8080 --token <key> --profile show",
+        "Let an AI app on this computer use lumap's tools, through a running phone remote. Copy the key from Companion studio > Connect AI; better than --token (which other programs on this computer can read), put the key in the variable LUMAP_REMOTE_TOKEN and leave --token out.",
     ),
     (
         "assistant fix-scan",

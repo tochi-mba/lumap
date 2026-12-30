@@ -5,17 +5,19 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+unsound = "all"
 # Unmaintained crates are an error only when this workspace depends on them directly.
-# Transitive ones (today: ttf-parser via egui's font stack, RUSTSEC-2026-0192) are upstream's
-# call; `cargo deny check advisories` still lists them as warnings so they stay visible.
+# Transitive ones (today: ttf-parser via ab_glyph in lumap-sources, RUSTSEC-2026-0192) are
+# upstream's call; `cargo deny check advisories` still lists them as warnings so they stay visible.
 unmaintained = "workspace"
 ignore = []
 
 [licenses]
 version = 2
-# Permissive licences only. GPL/AGPL/LGPL code must not enter the dependency graph because
-# lumap ships under PolyForm-Noncommercial-1.0.0, which copyleft terms do not allow. (The Windows installer ships an LGPL ffmpeg as
-# separate executables that lumap runs as a child process; nothing here links against it, and
+# Permissive licences plus weak file-level copyleft MPL-2.0 (`option-ext`, unmodified crate).
+# Strong copyleft (GPL/AGPL/LGPL) code must not enter the dependency graph because lumap ships
+# under PolyForm-Noncommercial-1.0.0. (The Windows installer ships an LGPL ffmpeg as separate
+# executables that lumap runs as a child process; nothing here links against it, and
 # installer/fetch-ffmpeg.ps1 keeps its licence and origin beside it.)
 allow = [
   "MIT",

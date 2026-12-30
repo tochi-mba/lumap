@@ -2,6 +2,58 @@
   "about": "The tree of the website's docs. `cargo xtask docs` makes site/docs.html, site/docs/ and site/sitemap.xml from this file and the Markdown it names. See CONTRIBUTING.md, \"The docs\".",
   "sections": [
     {
+      "title": "Make",
+      "description": "Build your own looks, room effects and safety-checked wall apps.",
+      "anchor": "make",
+      "pages": [
+        {
+          "file": "make/index.md",
+          "title": "Make your own",
+          "description": "Choose how to make a look, effect, game, mask, or Wall app."
+        },
+        {
+          "file": "make/01-remix.md",
+          "title": "Change one I like",
+          "description": "Start from a made thing and change its settings."
+        },
+        {
+          "file": "make/02-describe.md",
+          "title": "Say what I want",
+          "description": "Describe the thing you want to make."
+        },
+        {
+          "file": "make/03-sentence.md",
+          "title": "Fill in a sentence",
+          "description": "Choose the inputs and actions for a made thing."
+        },
+        {
+          "file": "make/04-picture.md",
+          "title": "Draw or bring a picture",
+          "description": "Draw a picture or bring one into the show."
+        },
+        {
+          "file": "make/05-blocks.md",
+          "title": "Build from blocks",
+          "description": "Assemble a made thing from blocks."
+        },
+        {
+          "file": "make/06-write.md",
+          "title": "Write the instructions",
+          "description": "Write the instructions for a made thing."
+        },
+        {
+          "file": "make/07-program.md",
+          "title": "Bring another program",
+          "description": "Connect a program you made elsewhere."
+        },
+        {
+          "file": "make/safety.md",
+          "title": "Keeping made things safe",
+          "description": "How lumap caps flashes, large bright areas and slow frame rates on anything you make or import."
+        }
+      ]
+    },
+    {
       "title": "Get started",
       "description": "What lumap is, how to get it, and what is where on the screen.",
       "anchor": "quickstart",
@@ -10,6 +62,11 @@
           "file": "get-started/first-light.md",
           "title": "Light up your wall",
           "description": "From opening lumap for the first time to something beautiful on your wall, one question a page."
+        },
+        {
+          "file": "get-started/first-show.md",
+          "title": "Your first show",
+          "description": "Build one worked show by hand from the welcome screen to GO, with three cues and a saved file."
         },
         {
           "file": "get-started/window.md",
@@ -60,8 +117,8 @@
         },
         {
           "file": "rig/test-patterns.md",
-          "title": "Test patterns",
-          "description": "Put a grid, colour bars or plain white on a projector while you set it up."
+          "title": "Test cards and test patterns",
+          "description": "See from the wall whether a projector's picture is straight, sharp and the right colours, and what to press when it is not."
         },
         {
           "file": "rig/camera.md",
@@ -192,6 +249,11 @@
           "description": "Find something to show and put it on a surface."
         },
         {
+          "file": "design/wall-apps.md",
+          "title": "Wall apps",
+          "description": "Things you use on the wall with your hands, a controller or your phone."
+        },
+        {
           "file": "design/media.md",
           "title": "Images, video and other content",
           "description": "Add your own files, and know every kind of content lumap has."
@@ -205,6 +267,11 @@
           "file": "design/somebodys-in-there.md",
           "title": "Light round a closed door",
           "description": "Make a closed door look as if a bright room is behind it, with somebody in it."
+        },
+        {
+          "file": "design/sing-to-the-door.md",
+          "title": "Sing to the door",
+          "description": "Sing a note and grains of light gather on a door, a table or a poster into its pattern."
         },
         {
           "file": "design/widgets.md",
@@ -230,6 +297,11 @@
           "file": "design/style-packs.md",
           "title": "Style packs",
           "description": "Change the colours of every clock and panel at once."
+        },
+        {
+          "file": "design/story-packs.md",
+          "title": "Story packs",
+          "description": "Fit a multi-layer film or show onto any room using surface roles."
         },
         {
           "file": "design/creatures-and-illusions.md",
@@ -407,6 +479,11 @@
           "description": "Write a game as one sentence, and play it on your wall while you choose the words."
         },
         {
+          "file": "interactive/own-app.md",
+          "title": "Make your own app",
+          "description": "Make a Wall app from one sentence and keep it with your show."
+        },
+        {
           "file": "interactive/companion.md",
           "title": "AI Companion",
           "description": "Put a talking character on the wall.",
@@ -552,6 +629,11 @@
           "anchor": "troubleshooting"
         },
         {
+          "file": "reference/whats-new/0-17.md",
+          "title": "What's new in lumap 0.17",
+          "description": "Stronger camera trust and consent, multi-adapter camera discovery, safer night presence, and real-scan Room FX improvements."
+        },
+        {
           "file": "reference/whats-new/0-16.md",
           "title": "What's new in lumap 0.16",
           "description": "A unified dark Studio refresh across every workspace, hardened phone remote controls, and automatic phone reachability diagnostics."
@@ -587,6 +669,11 @@
           "file": "developers/build-on-lumap.md",
           "title": "Build on lumap",
           "description": "What you can make with lumap, and which page to open for it."
+        },
+        {
+          "file": "developers/build.md",
+          "title": "Building lumap from source",
+          "description": "Prerequisites, build commands, and running the local CI gate."
         },
         {
           "file": "developers/game-kit.md",

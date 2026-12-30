@@ -56,6 +56,9 @@ pub const PAGE_SOUNDBOARD_JS: &str = include_str!("../../assets/remote-soundboar
 /// NFC Stickers & Home-Screen Shortcuts builder script, served at `/remote-shortcuts.js`.
 pub const PAGE_SHORTCUTS_JS: &str = include_str!("../../assets/remote-shortcuts.js");
 
+/// The button on a one-tap link's page (`/go/<id>`), served at `/remote-go.js`.
+pub const PAGE_GO_JS: &str = include_str!("../../assets/remote-go.js");
+
 /// Screen Cover bar, 60 Hz OS Trackpad & Couch Keyboard script, served at `/remote-trackpad.js`.
 pub const PAGE_TRACKPAD_JS: &str = include_str!("../../assets/remote-trackpad.js");
 
@@ -120,6 +123,7 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-pocket.js" => Some(("text/javascript; charset=utf-8", PAGE_POCKET_JS)),
         "/remote-sketchpad.js" => Some(("text/javascript; charset=utf-8", PAGE_SKETCHPAD_JS)),
         "/remote-soundboard.js" => Some(("text/javascript; charset=utf-8", PAGE_SOUNDBOARD_JS)),
+        "/remote-go.js" => Some(("text/javascript; charset=utf-8", PAGE_GO_JS)),
         "/remote-shortcuts.js" => Some(("text/javascript; charset=utf-8", PAGE_SHORTCUTS_JS)),
         "/remote-trackpad.js" => Some(("text/javascript; charset=utf-8", PAGE_TRACKPAD_JS)),
         "/remote-room-walk.js" => Some(("text/javascript; charset=utf-8", PAGE_ROOM_WALK_JS)),
@@ -128,6 +132,59 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/remote-terms.json" => Some(("application/json; charset=utf-8", terms_json())),
         _ => None,
     }
+}
+
+/// Resolves a binary static icon asset by request path (`180x180` & `512x512` PNGs).
+#[must_use]
+pub(super) fn static_binary_asset(path: &str) -> Option<(&'static str, &'static [u8])> {
+    match path {
+        "/apple-touch-icon.png" => Some(("image/png", super::phones::apple_touch_icon_png())),
+        "/icon-512.png" => Some(("image/png", super::phones::manifest_icon_512_png())),
+        _ => None,
+    }
+}
+
+/// Sends a static binary asset response with long-lived icon caching headers.
+pub(super) fn send_binary_asset(
+    request: tiny_http::Request,
+    mime: &str,
+    bytes: &[u8],
+    set_cookie: Option<String>,
+) {
+    let mut response = tiny_http::Response::from_data(bytes.to_vec()).with_status_code(200);
+    for (name, value) in [
+        ("Content-Type", Some(mime.to_string())),
+        ("Cache-Control", Some("public, max-age=86400".to_string())),
+        ("X-Content-Type-Options", Some("nosniff".to_string())),
+        ("Set-Cookie", set_cookie),
+    ] {
+        if let Some(Ok(header)) = value.map(|v| tiny_http::Header::from_bytes(name, v.as_bytes())) {
+            response = response.with_header(header);
+        }
+    }
+    let _ = request.respond(response);
+}
+
+/// Keeps the existing session and removes the offered token from the page URL.
+pub(super) fn redirect_to_kept_role(request: tiny_http::Request, role: super::RemoteRole) {
+    let location = if role == super::RemoteRole::Full {
+        "/?already=1".to_string()
+    } else {
+        format!("/?role={}&already=1", role.slug())
+    };
+    let mut response = tiny_http::Response::empty(303);
+    for (name, value) in [
+        ("Location", location.as_str()),
+        ("Cache-Control", "no-store"),
+        ("Referrer-Policy", "no-referrer"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+    ] {
+        if let Ok(header) = tiny_http::Header::from_bytes(name, value.as_bytes()) {
+            response = response.with_header(header);
+        }
+    }
+    let _ = request.respond(response);
 }
 
 #[cfg(test)]

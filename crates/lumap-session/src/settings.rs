@@ -15,6 +15,10 @@ pub const MAX_RECENT: usize = 10;
 /// How many times a settings file the system refuses is read before lumap gives up for this run.
 const READ_TRIES: u32 = 5;
 
+fn default_true() -> bool {
+    true
+}
+
 /// The pause between those reads (about a second in all).
 const READ_PAUSE: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -76,6 +80,12 @@ pub struct Settings {
     /// A small dot on every projector while lumap uses a camera.
     #[serde(default)]
     pub camera_dot: bool,
+    /// Keeps every camera turned off across restarts until turned on again.
+    #[serde(default)]
+    pub camera_off: bool,
+    /// Keeps a scan's room photo (`camera.png`) in the show's scan folder.
+    #[serde(default = "default_true")]
+    pub keep_scan_photos: bool,
     /// Phones that may always open web pages on the wall, by id (**Always let this phone open
     /// web pages**).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -150,6 +160,12 @@ pub struct Settings {
     /// How late the projector shows a picture, in thousandths of a second.
     #[serde(default)]
     pub projector_delay_ms: u32,
+    /// True once the user has acknowledged that beam dimming is a comfort, not a safety device.
+    #[serde(default)]
+    pub beam_dimming_acknowledged: bool,
+    /// Optional Kinect depth sensor bridge mode, sensor choice, wall distance, and tilt.
+    #[serde(default)]
+    pub kinect: crate::kinect_settings::KinectSettings,
 }
 
 /// Which shows are recorded without anyone pressing *Record now*.
@@ -211,177 +227,25 @@ fn record_policy<'de, D: serde::Deserializer<'de>>(from: D) -> Result<RecordPoli
     })
 }
 
-/// The size the editor's window was last given, in points of the display it was on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WindowSize {
-    /// Width of its inside.
-    pub width: u32,
-    /// Height of its inside.
-    pub height: u32,
-    /// It filled its display; the size is the one it goes back to.
-    #[serde(default)]
-    pub maximised: bool,
-}
-
-/// Host mode for the Offline Simulated Wall Mini-Window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WallSimHost {
-    /// Floating Picture-in-Picture overlay inside the main lumap window.
-    #[default]
-    EmbeddedPip,
-    /// Separate OS viewport window (or embedded fallback in headless UI tests).
-    DetachedViewport,
-}
-
-/// Persisted composite mode for the Offline Simulated Wall Mini-Window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WallSimModeSetting {
-    /// Physical wall albedo + additive light + cast shadows + controller glow.
-    #[default]
-    SimulatedWall,
-    /// Raw black-backed projector output without wall photo simulation.
-    RawProjector,
-    /// Split-screen wipe comparing bare room photo against simulated projection.
-    SplitWipeCompare,
-}
-
-/// How the Offline Simulated Wall Mini-Window chooses room ambient lighting level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AmbientLightMode {
-    /// Use the black-frame room brightness measured during calibration.
-    MeasuredFromScan,
-    /// Use the user's custom Darkness / Daylight slider (`0%` midnight .. `100%` daylight).
-    #[default]
-    CustomSlider,
-}
-
-/// Persisted user preferences for the Offline Simulated Wall Mini-Window.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[allow(clippy::struct_excessive_bools)]
-pub struct WallSimSettings {
-    /// Embedded floating `PiP` inside the editor or detached OS window.
-    pub host: WallSimHost,
-    /// Keep detached OS window above other desktop windows.
-    pub always_on_top: bool,
-    /// Lock resize proportions to the simulated wall or projector aspect ratio.
-    pub aspect_locked: bool,
-    /// Composite preview mode (`SimulatedWall`, `RawProjector`, `SplitWipeCompare`).
-    pub mode: WallSimModeSetting,
-    /// Custom ambient lighting level (`0.0` midnight .. `1.0` daylight).
-    pub room_ambient: f32,
-    /// Measured scan room light vs custom Darkness / Daylight slider.
-    pub ambient_source: AmbientLightMode,
-    /// Apply measured `RoomOptics` focus blur, cast shadows, and ambient washout.
-    pub optics_sim: bool,
-    /// Composite virtual controller lightbar glow on the wall photo.
-    pub show_controller_glow: bool,
-    /// Draw interactive corner handles in Raw Projector mode.
-    pub show_handles: bool,
-    /// Mirror frozen Hold Wall snapshot (`output_scene`) instead of live canvas drafts.
-    pub follow_hold_wall: bool,
-    /// Last detached OS window outer position (`x, y` points).
-    pub detached_pos: Option<[f32; 2]>,
-    /// Last detached OS window size (`width, height` points).
-    pub detached_size: [f32; 2],
-    /// Last Embedded `PiP` normalized position & size (`[x, y, w, h]`).
-    pub pip_rect: Option<[f32; 4]>,
-}
-
-impl Default for WallSimSettings {
-    fn default() -> Self {
-        Self {
-            host: WallSimHost::EmbeddedPip,
-            always_on_top: true,
-            aspect_locked: true,
-            mode: WallSimModeSetting::SimulatedWall,
-            room_ambient: 0.15,
-            ambient_source: AmbientLightMode::CustomSlider,
-            optics_sim: true,
-            show_controller_glow: true,
-            show_handles: false,
-            follow_hold_wall: true,
-            detached_pos: None,
-            detached_size: [560.0, 340.0],
-            pip_rect: None,
-        }
-    }
-}
-
-/// Complexity disclosure mode for the 5-workspace shell (`Starter` vs `Studio`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UiMode {
-    /// Clean starter mode showing essential controls plus expandable inline `Advanced` links.
-    #[default]
-    Starter,
-    /// Full studio mode keeping all advanced calibration and telemetry disclosures expanded.
-    Studio,
-}
-
-impl UiMode {
-    /// Short visible label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Starter => "Starter",
-            Self::Studio => "Studio",
-        }
-    }
-
-    /// True when full Studio disclosures are enabled.
-    #[must_use]
-    pub const fn is_studio(self) -> bool {
-        matches!(self, Self::Studio)
-    }
-}
-
-/// How large the editor's text and controls are. The picture on the wall does not change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TextSize {
-    /// As designed.
-    #[default]
-    Normal,
-    /// A little larger.
-    Large,
-    /// Larger still, for a small or far screen.
-    Larger,
-}
-
-impl TextSize {
-    /// Every size, smallest first.
-    pub const ALL: [Self; 3] = [Self::Normal, Self::Large, Self::Larger];
-
-    /// Short human label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Normal => "Normal",
-            Self::Large => "Large",
-            Self::Larger => "Larger",
-        }
-    }
-
-    /// What everything in the editor's windows is multiplied by.
-    #[must_use]
-    pub const fn zoom(self) -> f32 {
-        match self {
-            Self::Normal => 1.0,
-            Self::Large => 1.15,
-            Self::Larger => 1.3,
-        }
-    }
-}
+#[path = "settings_types.rs"]
+mod types;
+pub use types::{
+    AmbientLightMode, TextSize, UiMode, WallSimHost, WallSimModeSetting, WallSimSettings,
+    WindowSize,
+};
 
 /// Default daily USD spend limit for the companion's small-talk Claude runs.
 pub const DEFAULT_COMPANION_DAY_LIMIT_USD: f64 = 0.25;
 
+/// Default daily USD spend limit for direct Co-Pilot runs.
+pub const DEFAULT_COPILOT_DAY_LIMIT_USD: f64 = 2.00;
+
 fn default_companion_day_limit() -> f64 {
     DEFAULT_COMPANION_DAY_LIMIT_USD
+}
+
+fn default_copilot_day_limit() -> f64 {
+    DEFAULT_COPILOT_DAY_LIMIT_USD
 }
 
 /// User preferences for the Claude room assistant sidecar and scan-review panel.
@@ -407,6 +271,9 @@ pub struct AssistantSettings {
     /// Daily USD spending limit for companion small-talk Claude runs (`0.25` default).
     #[serde(default = "default_companion_day_limit")]
     pub companion_day_limit_usd: f64,
+    /// Daily USD spending limit for direct Co-Pilot runs (`2.00` default).
+    #[serde(default = "default_copilot_day_limit")]
+    pub copilot_day_limit_usd: f64,
     /// Use the full Co-Pilot model instead of the fast Haiku small-talk model for the companion.
     #[serde(default)]
     pub companion_use_full_model: bool,
@@ -416,6 +283,9 @@ pub struct AssistantSettings {
     /// Accumulated USD spent by companion/assistant runs on [`Self::today_day`].
     #[serde(default)]
     pub today_cost_usd: f64,
+    /// Accumulated USD spent by direct Co-Pilot runs on [`Self::today_day`].
+    #[serde(default)]
+    pub copilot_today_cost_usd: f64,
 }
 
 impl Default for AssistantSettings {
@@ -428,9 +298,11 @@ impl Default for AssistantSettings {
             allow_photos: false,
             auto_approve_read_only: true,
             companion_day_limit_usd: DEFAULT_COMPANION_DAY_LIMIT_USD,
+            copilot_day_limit_usd: DEFAULT_COPILOT_DAY_LIMIT_USD,
             companion_use_full_model: false,
             today_day: 0,
             today_cost_usd: 0.0,
+            copilot_today_cost_usd: 0.0,
         }
     }
 }
@@ -690,6 +562,8 @@ impl Default for Settings {
             record_cameras: Vec::new(),
             record_flash: false,
             camera_dot: false,
+            camera_off: false,
+            keep_scan_photos: true,
             window_phones: Vec::new(),
             record_folder: String::new(),
             scan_closeups: true,
@@ -715,6 +589,8 @@ impl Default for Settings {
             last_night: None,
             sound_delays_ms: std::collections::BTreeMap::new(),
             projector_delay_ms: 0,
+            beam_dimming_acknowledged: false,
+            kinect: crate::kinect_settings::KinectSettings::default(),
         }
     }
 }
@@ -778,7 +654,12 @@ impl Settings {
         }
         let mut table = match toml::from_str::<toml::Table>(&text) {
             Ok(table) => table,
-            Err(e) => return Self::start_cautious(path, &e.to_string()),
+            Err(e) => {
+                return Self::start_cautious(
+                    path,
+                    &lumap_core::private_parts::toml_error_words(&text, &e),
+                );
+            }
         };
         let mut dropped = Vec::new();
         // Only bytes that were not text leave the mark: one a person typed stays.
@@ -924,7 +805,7 @@ impl Settings {
     /// Loads from a specific file, as it is (nothing is moved on or written).
     pub fn load_from(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        toml::from_str(&text).map_err(|e| e.to_string())
+        toml::from_str(&text).map_err(|e| lumap_core::private_parts::toml_error_words(&text, &e))
     }
 
     /// Saves to the default location. Errors are logged, never fatal.
@@ -934,6 +815,52 @@ impl Settings {
                 log::warn!("cannot save settings to {}: {e}", p.display());
             }
         }
+    }
+
+    /// Whether a scan should write `camera.png` to disk according to saved computer settings
+    /// (`true` when no settings file exists yet or it cannot be read).
+    #[must_use]
+    pub fn keep_scan_photos_now() -> bool {
+        settings_path()
+            .and_then(|p| Self::load_from(&p).ok())
+            .is_none_or(|s| s.keep_scan_photos)
+    }
+
+    /// Snapshot of persisted camera-off state backed by `lumap_core::camera_off_restart`.
+    #[must_use]
+    pub const fn camera_off_state(&self) -> lumap_core::camera_off_restart::CameraOffState {
+        if self.camera_off {
+            lumap_core::camera_off_restart::CameraOffState::off()
+        } else {
+            lumap_core::camera_off_restart::CameraOffState::allowed()
+        }
+    }
+
+    /// Startup or autostart-room camera open decision governed by [`Self::camera_off`].
+    #[must_use]
+    pub const fn camera_start_decision(
+        &self,
+        autostart_room: bool,
+    ) -> lumap_core::camera_off_restart::CameraStartDecision {
+        self.camera_off_state().start_decision(autostart_room)
+    }
+
+    /// Turns every camera off (permitted for any actor, including emergency or rule stops).
+    pub fn turn_camera_off(&mut self, actor: lumap_core::camera_off_restart::CameraSwitchActor) {
+        let mut state = self.camera_off_state();
+        state.turn_off(actor);
+        self.camera_off = state.is_off();
+    }
+
+    /// Turns cameras back on; permitted only for `CameraSwitchActor::OwnerAtEditor`.
+    pub fn turn_camera_on(
+        &mut self,
+        actor: lumap_core::camera_off_restart::CameraSwitchActor,
+    ) -> Result<(), &'static str> {
+        let mut state = self.camera_off_state();
+        state.turn_on(actor)?;
+        self.camera_off = state.is_off();
+        Ok(())
     }
 
     /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.

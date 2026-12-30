@@ -69,8 +69,11 @@ fn a_scan_moved_away_is_listed_at_once_and_comes_back_whole() {
 fn a_scan_the_show_misses_comes_back_and_loads_at_once() {
     let camera = "camera (put back test)";
     let dir = folder("back-loads");
-    let (mut session, mut e) = scanned(camera, &dir);
+    let (session, mut e) = scanned(camera, &dir);
+    let mut session = session;
     assert_eq!(session.adopt(&mut e), 1);
+    drop(session);
+    settle(&mut e);
     e.save().unwrap();
     let at = named(&e, "p");
     let kept = files(&at);
@@ -78,7 +81,24 @@ fn a_scan_the_show_misses_comes_back_and_loads_at_once() {
     let name = at.file_name().unwrap().to_str().unwrap().to_string();
     let hold = root.join(REMOVED).join(format!("1700000000-{name}"));
     std::fs::create_dir_all(&hold).unwrap();
-    std::fs::rename(&at, hold.join(&name)).unwrap();
+    let dst = hold.join(&name);
+    let mut last_err = None;
+    for _ in 0..40 {
+        match std::fs::rename(&at, &dst) {
+            Ok(()) => {
+                last_err = None;
+                break;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+                last_err = Some(err);
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(err) => panic!("rename failed: {err}"),
+        }
+    }
+    if let Some(err) = last_err {
+        panic!("rename stayed denied: {err}");
+    }
     mark(&hold, &name, 1_700_000_000);
 
     // The show is opened without it: nothing can be removed, and the scan can still come back.

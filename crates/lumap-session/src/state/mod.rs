@@ -1,10 +1,8 @@
 //! Editor state and every edit operation, kept free of egui so it can be tested headless.
 
 use crate::autosave::{self, Autosave};
-use lumap_control::feedback::OscFeedback;
-use lumap_control::midi::MidiListener;
-use lumap_control::web::RemoteServer;
-use lumap_control::OscServer;
+use crate::disk_writer::DiskWriter;
+use lumap_control::{feedback::OscFeedback, midi::MidiListener, web::RemoteServer, OscServer};
 use lumap_core::project::{Crop, Fit, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History};
 use lumap_core::{
@@ -12,6 +10,7 @@ use lumap_core::{
     cues::CueRunner,
     mask::Mask,
     midimap::{MidiEvent, MidiMode},
+    recording_consent::{LegacyMovementNotice, LiveStopGuard},
     warp::WarpKind,
 };
 use lumap_render::scene::MaskCache;
@@ -79,26 +78,34 @@ pub enum Geometry {
     Fit(Fit),
 }
 
-impl Command<Project> for SetGeometry {
-    fn apply(&self, p: &mut Project) {
+impl SetGeometry {
+    fn put(&self, p: &mut Project, geom: &Geometry) {
+        let old = matches!(geom, Geometry::Warp(_) | Geometry::Masks(_))
+            .then(|| {
+                p.surface(&self.surface)
+                    .and_then(crate::scan::map_room::cutouts::visible_outline)
+            })
+            .flatten();
         if let Some(s) = p.surface_mut(&self.surface) {
-            match &self.after {
+            match geom {
                 Geometry::Warp(w) => s.warp.clone_from(w),
                 Geometry::Masks(m) => s.masks.clone_from(m),
                 Geometry::Crop(c) => s.crop = *c,
                 Geometry::Fit(f) => s.fit = *f,
             }
+        }
+        if let Some(old) = old {
+            crate::scan::map_room::cutouts::sync_parent_cutouts(p, &self.surface, &old);
         }
     }
+}
+
+impl Command<Project> for SetGeometry {
+    fn apply(&self, p: &mut Project) {
+        self.put(p, &self.after);
+    }
     fn revert(&self, p: &mut Project) {
-        if let Some(s) = p.surface_mut(&self.surface) {
-            match &self.before {
-                Geometry::Warp(w) => s.warp.clone_from(w),
-                Geometry::Masks(m) => s.masks.clone_from(m),
-                Geometry::Crop(c) => s.crop = *c,
-                Geometry::Fit(f) => s.fit = *f,
-            }
-        }
+        self.put(p, &self.before);
     }
     fn coalesce_key(&self) -> Option<String> {
         Some(format!("geometry:{}:{:?}", self.surface, self.what))
@@ -169,6 +176,10 @@ pub struct Editor {
     pub show_mode: bool,
     /// Autosave timer.
     pub autosave: Autosave,
+    /// Snapshot written by the last completed non-immediate autosave.
+    last_autosaved_project: Option<Project>,
+    /// Snapshot queued for the currently in-flight non-immediate autosave.
+    pending_autosave_project: Option<Project>,
     /// OSC server when enabled.
     pub osc: Option<OscServer>,
     /// Last status line.
@@ -191,17 +202,16 @@ pub struct Editor {
     pub last_patch: Option<String>,
     /// An autosave newer than the project, offered for recovery.
     pub recovery: Option<PathBuf>,
-    /// The autosave file that holds this editor's unsaved edits: the one it wrote, or was
-    /// recovered from. Only this one may be deleted when the edits are saved or given up.
+    /// Autosave file holding this editor's unsaved edits (only this one may be deleted).
     pub autosaved: Option<PathBuf>,
-    /// The id this editor marks its autosaves with (see `autosave::writer_id`).
+    /// Id marking this editor's autosaves (`autosave::writer_id`).
     pub autosave_id: String,
-    /// The autosave this editor brought back, with the mark it had then: its own to delete
-    /// once saved, unless another editor has written over it since.
+    /// Adopted autosave and its original mark (ours to delete unless overwritten).
     pub autosave_adopted: Option<(PathBuf, Option<String>)>,
-    /// True while this editor's autosave waits because another window's is in its place and
-    /// could not be set aside (said once on the status line).
+    /// True while another window's autosave holds our place (said once on the status line).
     pub autosave_held: bool,
+    /// Ordered background writer for autosaves, kept live settings, room and override files.
+    pub disk_writer: DiskWriter,
     /// Last known outer position (points) of each open output window.
     pub window_positions: std::collections::HashMap<String, (f32, f32)>,
     /// Open projector windows that should fill their display and say they do not.
@@ -234,8 +244,14 @@ pub struct Editor {
     pub last_midi: Option<MidiEvent>,
     /// OSC feedback destination.
     pub feedback: Option<OscFeedback>,
-    /// A controller, a key or a button asked to start or stop the recording; the app takes it.
+    /// Recording ask queued for the app's recorder tick.
     pub record_ask: Option<crate::record::Ask>,
+    /// Caller identity for `record_ask`.
+    pub record_asker: Option<lumap_core::recording_consent::RecordingAsker>,
+    /// Two-second live-show stop guard for shortcuts and controllers.
+    pub record_stop_guard: LiveStopGuard,
+    /// One-time notice tracker for legacy movement-to-record ties.
+    pub legacy_movement_record_notice: LegacyMovementNotice,
     /// A recording is under way (the app says so each frame), for the phone remote.
     pub recording: bool,
     /// What this computer agreed to for this show: camera view, microphone, internet.
@@ -308,8 +324,7 @@ pub struct Editor {
     pub ambient_selected: Option<String>,
     /// Room presence from the camera, and the manual override.
     pub presence: ambient_presence::PresenceRoom,
-    /// Where the room's ambient scene is kept between shows and restarts (`ambient-room.toml`);
-    /// `None` keeps it nowhere (tests, the CLI).
+    /// Room ambient file path (`ambient-room.toml`); `None` disables persistence.
     pub room_file: Option<PathBuf>,
     /// Where the show lived before it was where it is now.
     homes: super::scan::home::Homes,
@@ -327,6 +342,8 @@ pub struct Editor {
     pub notices: notify::NoticeGate,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
     pub companion: companion::CompanionRuntime,
+    /// Step-aside runtime for readable ambient pieces.
+    pub step_aside: step_aside::StepAsideRuntime,
     /// Latest power & battery status snapshot evaluated against user settings.
     pub power: crate::settings::PowerStatus,
     /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
@@ -339,12 +356,9 @@ pub struct Editor {
     remote_published_port: Option<u16>,
     /// Marks local edits / control changes so `poll_remote` publishes immediately.
     pub remote_dirty: bool,
-    /// The address the phone remote's links and QR codes point at, when the person picked a
-    /// network. `None` lets lumap pick: the default route's, unless that is a VPN's or a
-    /// virtual switch's.
+    /// Preferred host IP for phone remote links and QR codes (`None` auto-picks default route).
     pub remote_host: Option<std::net::IpAddr>,
-    /// Where each projector's light is off now, by projector: somebody stands in its beam, or
-    /// nobody can say (see [`crate::beam`]). The app works it out each frame.
+    /// Per-projector beam-shadow raster mask computed each frame (`crate::beam`).
     pub beams: std::collections::HashMap<String, Arc<lumap_render::scene::BeamRaster>>,
     /// What the Map inspector says of the wall ([`Editor::wall_advice()`]).
     pub wall_advice: wall_check::WallAdvice,
@@ -376,6 +390,10 @@ pub struct Editor {
     /// When GO (the next cue) was last pressed, on the show clock: what the GO guard measures
     /// a doubled press from.
     pub last_go: Option<f64>,
+    /// Incremented on every change to `project.blackout` so camera blackout holders notice even
+    /// an off-then-on press between two camera reports.
+    pub blackout_epoch: u64,
+    blackout_seen: bool,
     /// The fader range the control being learned gets (`None`: the whole 0 to 1).
     pub midi_learn_range: Option<(f64, f64)>,
     /// Why the MIDI port that was asked for is not open, until one opens or it is switched off.
@@ -466,6 +484,22 @@ fn folder_of(path: Option<&Path>) -> PathBuf {
 }
 
 impl Editor {
+    /// Bumps [`Self::blackout_epoch`] whenever `project.blackout` changed since the last check,
+    /// returning the current epoch.
+    pub fn sync_blackout_epoch(&mut self) -> u64 {
+        if self.project.blackout != self.blackout_seen {
+            self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+            self.blackout_seen = self.project.blackout;
+        }
+        self.blackout_epoch
+    }
+
+    /// Bumps [`Self::blackout_epoch`] even when `project.blackout` is written twice in one frame.
+    pub fn bump_blackout_epoch(&mut self) {
+        self.blackout_epoch = self.blackout_epoch.wrapping_add(1);
+        self.blackout_seen = self.project.blackout;
+    }
+
     /// Says that something could not be done and what to do about it. It stays on the screen
     /// until somebody closes it, where [`Editor::status`] goes by itself after a few seconds
     /// and is for good news.
@@ -525,6 +559,8 @@ impl Editor {
         project.game.controller_location = None;
         crate::scan::beacon::forget_lost(None, &mut project);
         let (sources, status, arriving) = Self::open_content_as(&project, &base, &cameras, content);
+        let initial_hands_off = project.camera.hands_off;
+        let initial_blackout = project.blackout;
         Self {
             project,
             path,
@@ -534,6 +570,8 @@ impl Editor {
             dirty: false,
             show_mode: false,
             autosave: Autosave::new(autosave::DEFAULT_INTERVAL),
+            last_autosaved_project: None,
+            pending_autosave_project: None,
             osc: None,
             status,
             problem: None,
@@ -549,6 +587,7 @@ impl Editor {
             autosave_id: autosave::writer_id(),
             autosave_adopted: None,
             autosave_held: false,
+            disk_writer: DiskWriter::default(),
             window_positions: std::collections::HashMap::new(),
             windows_not_fullscreen: std::collections::HashSet::new(),
             camera_dot: false,
@@ -566,6 +605,9 @@ impl Editor {
             last_midi: None,
             feedback: None,
             record_ask: None,
+            record_asker: None,
+            record_stop_guard: LiveStopGuard::default(),
+            legacy_movement_record_notice: LegacyMovementNotice::default(),
             recording: false,
             consents,
             here,
@@ -579,7 +621,7 @@ impl Editor {
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),
-            hands: hands::Hands::default(),
+            hands: hands::Hands::with_off(initial_hands_off),
             cam_learn: None,
             sources_epoch: 0,
             arriving,
@@ -609,6 +651,7 @@ impl Editor {
             rules: rules::RuleRuntime::default(),
             notices: notify::NoticeGate::default(),
             companion: companion::CompanionRuntime::default(),
+            step_aside: step_aside::StepAsideRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
             reader: lumap_render::gpu_read::SceneReader::default(),
@@ -629,6 +672,8 @@ impl Editor {
             countdown: None,
             setlist_countdown: None,
             last_go: None,
+            blackout_epoch: 0,
+            blackout_seen: initial_blackout,
             midi_learn_range: None,
             midi_error: None,
             osc_error: None,
@@ -772,6 +817,7 @@ mod consent_keep;
 mod editor_ops;
 mod objects_layout;
 mod open_later;
+pub mod step_aside;
 pub use companion_runtime::ReplyNote;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub use open_later::Arriving;
@@ -803,6 +849,7 @@ mod control_room_ext;
 pub mod copilot_card;
 pub mod crowd;
 mod cue_edits;
+mod disk_sync;
 pub mod dropped;
 pub mod edge_glow;
 pub mod game;
@@ -826,6 +873,7 @@ pub mod newer_file;
 pub mod notify;
 mod objects;
 pub(crate) use objects::{starting_content, surface_shaped};
+pub mod osc_queue;
 pub mod own_games;
 mod owner_only;
 pub mod pad_book;
@@ -850,6 +898,7 @@ pub mod roster;
 mod rule_steps;
 pub mod rule_tries;
 pub mod rules;
+mod rules_hands;
 mod rules_watch;
 pub mod screens;
 pub mod screens_back;
@@ -863,6 +912,7 @@ mod source_group;
 pub mod spatial_menu;
 pub mod stage;
 mod steps;
+mod story_pack_load;
 use steps::SetSourceKind;
 pub use steps::Snapshot;
 pub mod stick_rest;
@@ -894,6 +944,9 @@ mod control_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod cue_edits_tests;
+#[cfg(test)]
+#[path = "disk_writer_tests.rs"]
+mod disk_writer_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod keep_tests;
@@ -935,24 +988,7 @@ pub struct ScanShown {
     /// Frames the window has drawn it for, filling its display.
     pub frames: u32,
 }
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod folder_tests {
-    use super::folder_of;
-    use std::path::Path;
-
-    #[test]
-    fn a_show_opened_by_its_bare_name_looks_for_its_content_in_an_absolute_folder() {
-        for path in [Some(Path::new("show.lumap.toml")), None] {
-            let base = folder_of(path);
-            assert!(base.is_absolute(), "{base:?}");
-            assert_eq!(base, std::path::absolute(".").unwrap());
-        }
-        let nested = folder_of(Some(Path::new("shows/a.lumap.toml")));
-        assert!(
-            nested.is_absolute() && nested.ends_with("shows"),
-            "{nested:?}"
-        );
-    }
-}
+#[path = "folder_tests.rs"]
+mod folder_tests;

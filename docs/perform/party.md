@@ -40,16 +40,14 @@ When somebody comes later, press **Show the guests' code** on the line along the
 
 ## End it
 
-1. To have this party's show again, press **Keep this show...** first. It goes into a file of its own.
+1. To have this party's show again, press **Keep this show...** first. If you press it before the show made to your songs exists, lumap keeps that made show as soon as it replaces the first look and says `Kept as Party 22 December` (using today's date).
 2. Press **Party's over: stop and go back** on the line along the top.
 3. Press **End the party**. **Not yet** goes back.
 
 The music stops, guest phones are disconnected, and what you had open is back as it was. A phone remote that was
 started for the party is off again. Printed guest codes stop working.
 
-If you changed the party's show and did not save it, lumap says what would be lost. **Keep it as a show** saves it. When
-the party ended another way, such as from a phone or by closing lumap, the question comes right after, and
-**Drop the party's show** lets it go.
+When the show made to your songs replaces the first look, the party's show is marked unsaved so you are asked before it is dropped. If you changed the party's show and did not save it, lumap says what would be lost: choose **Keep** to save the party's show to a file first, or **Let it go** to drop the unsaved changes. When the party ended another way, such as from a phone or by closing lumap, it asks *Keep tonight's show?* right after. If a room game is paused by a player pad or Blackout, the banner shows *Game paused by* followed by the reason.
 
 ## When something is missing
 
@@ -61,10 +59,10 @@ the party ended another way, such as from a phone or by closing lumap, the quest
 | Nothing is playing | After 20 quiet seconds the look on the wall waits. It goes on when the music does |
 | Songs cannot be picked | They need ffmpeg and ffplay. See [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
 | The computer is on its battery | The question says how full it is. The screen stays awake while the party is on |
-| Your show dims the beam for people | The party's show does not. [Beam dimming](../rig/beam-dimming.md) is off until your own show is back |
+| Your show dims the beam for people | [Beam dimming](../rig/beam-dimming.md) stays on in the party with the same camera and scan map. If no dimming camera is set up, the question warns you before starting |
 | A show is live | **Party now** is grey until you unlock the editor |
 
-**Warning:** a party's show does not look for people through a camera, so nothing dims the light on their faces. Ask your guests not to look into
-the projector.
+A party starts at your open show's Master brightness and music volume. If you do not have a beam dimming camera set up,
+ask your guests not to look into the projector.
 
 If lumap has to start itself again during a party, your own show opens, not the party.

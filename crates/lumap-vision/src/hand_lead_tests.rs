@@ -66,3 +66,104 @@ fn when_the_leading_hand_goes_the_other_leads_with_signs_of_its_own() {
         .all(|s| s.value < 0.5 || s.gesture == Gesture::OpenPalm));
     assert!(lead.read(&mut [], 1.4).iter().all(|s| s.value < 0.01));
 }
+
+#[test]
+fn hand_lead_suppresses_signs_inside_head_zone_and_allows_them_outside() {
+    let wrist_at = |held: Held, wrist: Vec2| {
+        let mut made = hand(held, wrist, 45.0, 1);
+        let shift = wrist - made.landmarks[0];
+        made.landmarks = made.landmarks.map(|p| p + shift);
+        made
+    };
+    let head = HeadZone {
+        center: Vec2::new(300.0, 200.0),
+        radius_px: 60.0,
+    };
+    let mut lead = HandLead::new();
+    for i in 0..24 {
+        let held = if i < 8 { Held::Open } else { Held::Fist };
+        let mut hands = [wrist_at(held, head.center)];
+        let signs = lead.read_with_heads(&mut hands, &[head], f64::from(i) / 30.0);
+        assert!(!on(&signs, Gesture::Fist), "frame {i} inside head zone");
+    }
+    assert_eq!(lead.last_reject(), RejectReason::NearHead);
+
+    let mut outside = HandLead::new();
+    let mut saw_fist = false;
+    for i in 0..24 {
+        let held = if i < 8 { Held::Open } else { Held::Fist };
+        let mut hands = [wrist_at(held, Vec2::new(620.0, 340.0))];
+        let signs = outside.read_with_heads(&mut hands, &[head], f64::from(i) / 30.0);
+        saw_fist |= on(&signs, Gesture::Fist);
+    }
+    assert!(saw_fist);
+    assert_eq!(outside.last_reject(), RejectReason::None);
+}
+
+#[test]
+fn two_hundred_non_signing_people_through_hand_lead_stay_under_two_percent() {
+    use crate::fake_people::{passes, Doing};
+    const PEOPLE: u64 = 200;
+    for doing in [
+        Doing::Sits,
+        Doing::HoldsHead,
+        Doing::Talks,
+        Doing::TakesSomething,
+        Doing::Phones,
+        Doing::WalksPast,
+    ] {
+        let mut counts = [0usize; 7];
+        for person in 0..PEOPLE {
+            let mut lead = HandLead::new();
+            let mut seen = [false; 7];
+            for (t, pose) in passes(doing, person) {
+                let mut frame = [pose];
+                for (i, r) in lead.read(&mut frame, t).into_iter().enumerate() {
+                    let pen = r.gesture == Gesture::Pinch && lead.only_a_pen();
+                    if r.value >= 0.5 && !pen {
+                        seen[i] = true;
+                    }
+                }
+            }
+            for (c, hit) in counts.iter_mut().zip(seen) {
+                *c += usize::from(hit);
+            }
+        }
+        assert!(
+            counts.iter().all(|&n| n <= 4),
+            "{doing:?} through HandLead: {counts:?} of {PEOPLE}"
+        );
+    }
+}
+
+#[test]
+fn two_hundred_meant_signs_through_hand_lead_read_ninety_five_percent() {
+    use crate::fake_people::means;
+    const PEOPLE: u64 = 200;
+    for gesture in [
+        Gesture::OpenPalm,
+        Gesture::Fist,
+        Gesture::ThumbsUp,
+        Gesture::Point,
+        Gesture::SwipeLeft,
+        Gesture::SwipeRight,
+    ] {
+        let mut read = 0usize;
+        for person in 0..PEOPLE {
+            let mut lead = HandLead::new();
+            let mut hit = false;
+            for (t, pose) in means(gesture, person, 1.0) {
+                let mut frame = [pose];
+                if lead
+                    .read(&mut frame, t)
+                    .iter()
+                    .any(|r| r.gesture == gesture && r.value >= 0.5)
+                {
+                    hit = true;
+                }
+            }
+            read += usize::from(hit);
+        }
+        assert!(read >= 190, "{gesture:?} through HandLead: {read}/{PEOPLE}");
+    }
+}

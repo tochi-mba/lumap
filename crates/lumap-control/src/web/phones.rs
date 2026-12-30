@@ -9,11 +9,14 @@ pub mod icons;
 mod invites;
 #[path = "phones/owner.rs"]
 mod owner;
+#[path = "phones/pin_limit.rs"]
+mod pin_limit;
 #[path = "phones/save.rs"]
 mod save;
 pub use http::handle_phones_http;
 pub use icons::*;
 pub use invites::INVITE_ENDED;
+pub use pin_limit::{PinNotice, PinRedeemError};
 
 use super::auth::{ct_eq, PartyCount};
 use super::roles::RemoteRole;
@@ -21,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Persistent cookie lifetime: 180 days in seconds (`15_552_000`).
 pub const COOKIE_MAX_AGE_SECS: u64 = 180 * 24 * 60 * 60;
@@ -34,8 +37,6 @@ pub const PIN_TTL_SECS: u64 = 10 * 60;
 /// Default session cookie name shared with `auth.rs`.
 pub const SESSION_COOKIE_NAME: &str = "lumap_session";
 
-const MAX_PIN_FAILURES: usize = 5;
-const PIN_LOCKOUT_SECS: u64 = 30;
 const LAST_SEEN_TOUCH_SECS: u64 = 60;
 
 /// Most phones remembered at once. A household has a handful of phones and a party a few
@@ -239,7 +240,7 @@ struct StoreInner {
     pending: Vec<PendingEntry>,
     pins: Vec<RolePin>,
     pin_failures: usize,
-    pin_blocked_until: u64,
+    pin_limits: pin_limit::PinLimits,
     revoked_ids: HashSet<String>,
     /// [`Self::revoked_ids`] in the order they went, oldest first, to keep them at
     /// [`MAX_REVOKED_IDS`].
@@ -298,7 +299,7 @@ impl PhoneStore {
             pending: Vec::new(),
             pins: Vec::new(),
             pin_failures: 0,
-            pin_blocked_until: 0,
+            pin_limits: pin_limit::PinLimits::default(),
             revoked_ids: HashSet::new(),
             revoked_order: VecDeque::new(),
             next_id: next_id.max(max_id.saturating_add(1)),
@@ -338,11 +339,25 @@ impl PhoneStore {
     pub fn create_invite(&self, role: RemoteRole, life: InviteLifetime, now: u64) -> IssuedInvite {
         let mut s = self.lock();
         let seq = next_seq(&mut s);
+        let code = match fresh_secret(u128::from(seq)) {
+            Ok(c) => c,
+            Err(e) => {
+                log::error!("{e}");
+                return IssuedInvite {
+                    id: format!("inv-{seq}"),
+                    code: String::new(),
+                    role,
+                    lifetime: life,
+                    created_unix: now,
+                    expires_unix: Some(now),
+                };
+            }
+        };
         let exp =
             (life == InviteLifetime::TenMinutes).then_some(now.saturating_add(INVITE_TTL_SECS));
         let inv = IssuedInvite {
             id: format!("inv-{seq}"),
-            code: fresh_secret(u128::from(seq)),
+            code,
             role,
             lifetime: life,
             created_unix: now,
@@ -402,13 +417,15 @@ impl PhoneStore {
                 return Err(PENDING_FULL);
             }
             let seq = next_seq(&mut s);
-            let claim_secret = fresh_secret(u128::from(seq) ^ 0xA55A);
+            let claim_secret = fresh_secret(u128::from(seq) ^ 0xA55A)
+                .map_err(|_| "Could not generate a pairing secret.")?;
+            let pin_val = random_u32(seq).map_err(|_| "Could not generate a pairing code.")?;
             let claim_hash = hash_token(&claim_secret, s.hmac_key.as_deref());
             let pending = PendingPhoneSummary {
                 pending_id: format!("pend-{seq}"),
                 proposed_name: name,
                 role,
-                code: format!("{:02}", random_u32(seq) % 100),
+                code: format!("{:02}", pin_val % 100),
                 created_unix: now,
                 expires_unix: now.saturating_add(INVITE_TTL_SECS),
             };
@@ -525,9 +542,23 @@ impl PhoneStore {
     pub fn issue_role_pin(&self, role: RemoteRole, now: u64) -> RolePin {
         let mut s = self.lock();
         let seq = next_seq(&mut s);
+        let pin_val = match random_u32(seq.wrapping_mul(31)) {
+            Ok(v) => v,
+            Err(e) => {
+                log::error!("{e}");
+                return RolePin {
+                    id: format!("pin-{seq}"),
+                    pin: String::new(),
+                    role,
+                    created_unix: now,
+                    expires_unix: now,
+                    used: true,
+                };
+            }
+        };
         let rec = RolePin {
             id: format!("pin-{seq}"),
-            pin: format!("{:06}", random_u32(seq.wrapping_mul(31)) % 1_000_000),
+            pin: format!("{:06}", pin_val % 1_000_000),
             role,
             created_unix: now,
             expires_unix: now.saturating_add(PIN_TTL_SECS),
@@ -537,6 +568,8 @@ impl PhoneStore {
         rec
     }
     /// Redeems a single-use 10-minute role-scoped PIN and issues a per-phone token.
+    ///
+    /// Legacy wrapper around [`Self::redeem_pin_from`] with no caller address.
     pub fn redeem_pin(
         &self,
         candidate: &str,
@@ -544,37 +577,8 @@ impl PhoneStore {
         now: u64,
         secure_cookie: bool,
     ) -> Result<(KnownPhoneSummary, String, String), &'static str> {
-        let trimmed = candidate.trim();
-        let mut s = self.lock();
-        if now < s.pin_blocked_until {
-            return Err("Too many PIN attempts. Wait before trying again.");
-        }
-        prune_all(&mut s, now);
-        let mut hit = None;
-        for (i, p) in s.pins.iter().enumerate() {
-            if ct_eq(trimmed.as_bytes(), p.pin.as_bytes()) && !p.used && now < p.expires_unix {
-                hit = Some(i);
-            }
-        }
-        let Some(idx) = hit else {
-            count_pin_failure(&mut s, now);
-            return Err("Invalid or expired PIN.");
-        };
-        let (role, name) = (
-            s.pins[idx].role,
-            resolve_phone_name(&s.phones, proposed_name),
-        );
-        // A right PIN is used up whether or not there is room, and a refusal for want of room
-        // counts toward the lockout like a wrong PIN: a guesser learns nothing it can use.
-        s.pins[idx].used = true;
-        let Ok((phone, token)) = insert_known_phone(&mut s, name, role, now, false) else {
-            count_pin_failure(&mut s, now);
-            return Err(PHONES_FULL);
-        };
-        (s.pin_failures, s.pin_blocked_until) = (0, 0);
-        self.save_after(s, Write::Now);
-        let cookie = session_cookie_header(&token, secure_cookie);
-        Ok((phone, token, cookie))
+        self.redeem_pin_from(None, candidate, proposed_name, now, secure_cookie)
+            .map_err(|e| e.as_static_str())
     }
     /// Verifies a phone's bearer/cookie token at `now`, touching `last_seen_unix` when stale.
     #[must_use]
@@ -695,7 +699,7 @@ impl PhoneStore {
         revoked
     }
     /// The count of **Party's over** that a [`super::RemoteAuth`] follows
-    /// ([`super::RemoteAuth::following`]).
+    /// (`super::RemoteAuth::following`).
     #[must_use]
     pub fn party_count(&self) -> PartyCount {
         self.party.clone()
@@ -786,10 +790,11 @@ pub fn phones_path_in(config_dir: &Path) -> PathBuf {
     config_dir.join("phones.json")
 }
 /// Builds a `Set-Cookie` header value with `Max-Age` persistence (`180` days by default).
+/// `SameSite=Lax` for the reason given at [`super::RemoteAuth::session_cookie_for`].
 #[must_use]
 pub fn persistent_cookie_header(name: &str, token: &str, max_age: u64, secure: bool) -> String {
     let sec = if secure { "; Secure" } else { "" };
-    format!("{name}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{sec}")
+    format!("{name}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{sec}")
 }
 /// Builds the 180-day `lumap_session` cookie header for `token`.
 #[must_use]
@@ -824,12 +829,6 @@ fn next_seq(s: &mut StoreInner) -> u64 {
     let n = s.next_id;
     s.next_id += 1;
     n
-}
-fn count_pin_failure(s: &mut StoreInner, now: u64) {
-    s.pin_failures += 1;
-    if s.pin_failures.is_multiple_of(MAX_PIN_FAILURES) {
-        s.pin_blocked_until = now.saturating_add(PIN_LOCKOUT_SECS);
-    }
 }
 /// How readily a remembered phone gives its place to one the owner allowed: guests and
 /// players first, then Room, then Show, and a Full phone only when every place is Full.
@@ -882,7 +881,8 @@ fn insert_known_phone(
 ) -> Result<(KnownPhoneSummary, String), &'static str> {
     make_room(s, owner_allowed)?;
     let seq = next_seq(s);
-    let token = fresh_secret(u128::from(seq) ^ 0x5EED);
+    let token =
+        fresh_secret(u128::from(seq) ^ 0x5EED).map_err(|_| "Could not generate a phone token.")?;
     let exp = (role == RemoteRole::Guest).then_some(now.saturating_add(GUEST_TTL_SECS));
     let summary = KnownPhoneSummary {
         id: format!("phone-{seq}"),
@@ -944,25 +944,17 @@ fn resolve_phone_name(existing: &[KnownPhoneRecord], proposed: Option<&str>) -> 
         })
         .unwrap_or_else(|| "Phone 1".into())
 }
-fn random_u32(salt: u64) -> u32 {
+fn random_u32(_salt: u64) -> Result<u32, String> {
     let mut b = [0u8; 4];
-    if getrandom::fill(&mut b).is_err() {
-        b = (salt as u32).wrapping_mul(0x9E37_79B9).to_le_bytes();
-    }
-    u32::from_le_bytes(b)
+    getrandom::fill(&mut b)
+        .map_err(|e| format!("OS random source unavailable for pairing code: {e}"))?;
+    Ok(u32::from_le_bytes(b))
 }
-fn fresh_secret(salt: u128) -> String {
+fn fresh_secret(_salt: u128) -> Result<String, String> {
     let mut b = [0u8; 16];
-    if getrandom::fill(&mut b).is_err() {
-        let ns = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(1, |d| d.as_nanos())
-            .wrapping_add(salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        for (i, slot) in b.iter_mut().enumerate() {
-            *slot = ((ns >> ((i % 16) * 8)) ^ (i as u128 * 37)) as u8;
-        }
-    }
-    hex_lower(&b)
+    getrandom::fill(&mut b)
+        .map_err(|e| format!("OS random source unavailable for phone token: {e}"))?;
+    Ok(hex_lower(&b))
 }
 fn hex_lower(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -978,6 +970,10 @@ fn hex_lower(bytes: &[u8]) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 #[path = "phones/owner_tests.rs"]
 mod owner_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "phones/pin_limit_tests.rs"]
+mod pin_limit_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "phones/tests.rs"]

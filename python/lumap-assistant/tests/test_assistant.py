@@ -29,7 +29,12 @@ from lumap_assistant.fit import (
 )
 from lumap_assistant.mcp import handle_rpc, serve_stdio
 from lumap_assistant.ops import OPS, describe_json, dispatch
-from lumap_assistant.transport import HttpTransport, StdioTransport, session_path
+from lumap_assistant.transport import (
+    HttpTransport,
+    LabTransportError,
+    StdioTransport,
+    session_path,
+)
 
 
 class FakeLabServer:
@@ -208,6 +213,54 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(st.request("GET", "/lab/state")["ping"], "pong")
         self.assertIsNotNone(session_path())
         self.assertEqual(handle_rpc({"id": 9, "method": "unknown"}, None)["error"]["code"], -32601)
+
+    def test_http_transport_enforces_loopback_url_without_credentials(self):
+        for bad_url in [
+            "http://example.com:7414",
+            "file:///etc/passwd",
+            "http://user:pass@127.0.0.1:7414",
+        ]:
+            with self.subTest(url=bad_url):
+                with self.assertRaises(LabTransportError) as ctx:
+                    HttpTransport(url=bad_url, token="tok")
+                self.assertEqual(ctx.exception.status, 0)
+
+        for ok_url in ["http://127.0.0.1:7414", "http://localhost:7414"]:
+            with self.subTest(url=ok_url):
+                tr = HttpTransport(url=ok_url + "/", token="tok")
+                self.assertEqual(tr.url, ok_url)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sess = Path(tmp) / "session.json"
+            sess.write_text(
+                json.dumps({"url": "http://example.com:7414", "token": "tok"}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(LabTransportError) as ctx:
+                HttpTransport(session_file=sess)
+            self.assertEqual(ctx.exception.status, 0)
+
+    def test_serve_stdio_handles_malformed_and_non_object_json(self):
+        in_buf = io.StringIO(
+            "\n".join(
+                [
+                    "{not json",
+                    "[1, 2]",
+                    json.dumps({"jsonrpc": "2.0", "id": 7, "method": "initialize"}),
+                ]
+            )
+            + "\n"
+        )
+        out_buf = io.StringIO()
+        serve_stdio(None, stdin=in_buf, stdout=out_buf)
+        replies = [json.loads(line) for line in out_buf.getvalue().splitlines()]
+        self.assertEqual(len(replies), 3)
+        self.assertEqual(replies[0]["error"]["code"], -32700)
+        self.assertEqual(replies[0]["error"]["message"], "Parse error")
+        self.assertEqual(replies[1]["error"]["code"], -32600)
+        self.assertEqual(replies[1]["error"]["message"], "Invalid Request")
+        self.assertEqual(replies[2]["id"], 7)
+        self.assertEqual(replies[2]["result"]["serverInfo"]["name"], "lumap-assistant")
 
 
 if __name__ == "__main__":

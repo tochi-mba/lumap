@@ -112,3 +112,10 @@ it did tonight without losing their own edits made in between.
   `AsksFirst` commands of any other scope keep the earlier rule: a paired phone's yes counts.
   Selecting a surface moved to `Never`: it moves the owner's editor selection, so the owner's
   next edit could land on a surface they did not pick, and nothing the companion does needs it.
+- **A spoken yes answers only an ask raised by voice or in lumap (2026-12-22, decision (b) from
+  D12):** `may_say_yes(answerer, raiser)` checks both who answers and who raised the ask. A spoken
+  yes (`Voice`) approves only asks raised by `Voice` or `Owner`; an ask raised by `GuestPhone`,
+  `OutsideAi`, `Phone`, or `CoPilot` stays waiting and replies with
+  *"I heard yes. This one needs a tap: open lumap or your phone and press Allow."* The owner in
+  lumap or on an owner's paired phone can still approve any waiting ask (subject to the `LocalUi`
+  rule above). Co-Pilot cards require `Owner` or `Phone`, never `Voice`.

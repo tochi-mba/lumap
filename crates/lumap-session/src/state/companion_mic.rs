@@ -9,13 +9,21 @@ use lumap_sources::live_input::gamepad::GamepadButtons;
 use lumap_sources::live_input::os::{host_platform, HostPlatform};
 use serde_json::json;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
+
+#[path = "companion_mic_io.rs"]
+mod companion_mic_io;
+pub use companion_mic_io::SystemMicStt;
+pub use lumap_core::mic_status::{
+    classify_helper_state, looks_like_wrapper_command, report_mic_status, MicHelperState,
+    MicListener, MicStatusKind, MicStatusReport, CLOSING_GRACE_MS, CLOSING_MIC_MESSAGE,
+    LINGERING_HELPER_MESSAGE, LINGER_TIMEOUT_MS, MUTED_MESSAGE, WRAPPER_WARNING_MESSAGE,
+};
 
 /// Platform filename for the separate ear helper executable.
 #[must_use]
@@ -34,158 +42,6 @@ pub fn find_ears_helper() -> Option<PathBuf> {
         .parent()
         .map(|p| p.join(ears_helper_exe_name()))
         .filter(|p| p.is_file())
-}
-
-fn pipe_ear_stream(r: impl Read + Send + 'static, tx: Sender<EarEvent>, is_err: bool) {
-    let name = if is_err {
-        "lumap-ears-stderr"
-    } else {
-        "lumap-ears-stdout"
-    };
-    let _ = std::thread::Builder::new()
-        .name(name.into())
-        .spawn(move || {
-            for line in BufReader::new(r).lines().map_while(Result::ok) {
-                let ev = if is_err {
-                    let m = line.trim().to_string();
-                    (!m.is_empty()).then_some(EarEvent::Error {
-                        message: m,
-                        recoverable: true,
-                    })
-                } else {
-                    parse_ear_line(&line)
-                };
-                if ev.is_some_and(|e| tx.send(e).is_err()) {
-                    break;
-                }
-            }
-        });
-}
-
-/// Privacy-gated background subprocess bridge (`lumap-ears` or `LUMAP_STT_CMD`).
-#[derive(Default)]
-pub struct SystemMicStt {
-    child: Option<Child>,
-    stdin: Option<ChildStdin>,
-    rx: Option<Receiver<EarEvent>>,
-    last_sent_ctrl: Option<EarControl>,
-    retry_after: Option<Instant>,
-    ptt_active: bool,
-}
-
-impl SystemMicStt {
-    fn resolve_command(models_dir: Option<&Path>) -> Option<(String, Vec<String>)> {
-        if let Ok(raw) = std::env::var("LUMAP_STT_CMD") {
-            let parts = split_command_line(&raw);
-            if let Some((prog, args)) = parts.split_first() {
-                return Some((prog.clone(), args.to_vec()));
-            }
-        }
-        let dir = models_dir.map(|d| vec!["--models-dir".into(), d.to_string_lossy().into()]);
-        Some((
-            find_ears_helper()?.to_string_lossy().into(),
-            dir.unwrap_or_default(),
-        ))
-    }
-
-    fn stop_or_reap(&mut self, force: bool) {
-        let dead = self
-            .child
-            .as_mut()
-            .is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
-        if force || dead {
-            (self.stdin, self.last_sent_ctrl) = (None, None);
-            if let Some(mut c) = self.child.take() {
-                if force {
-                    let _ = c.kill();
-                }
-                let _ = c.wait();
-            }
-            if !force && dead {
-                self.retry_after = Some(Instant::now() + Duration::from_secs(3));
-            }
-        }
-    }
-
-    fn spawn_and_sync(&mut self, ctrl: &EarControl) {
-        if self.child.is_none() && self.retry_after.is_none_or(|t| Instant::now() >= t) {
-            if let Some((prog, args)) = Self::resolve_command(ctrl.models_dir.as_deref()) {
-                let mut cmd = background(&prog);
-                cmd.args(&args)
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped());
-                match cmd.spawn() {
-                    Ok(mut ch) => {
-                        let (tx, rx) = channel();
-                        if let Some(o) = ch.stdout.take() {
-                            pipe_ear_stream(o, tx.clone(), false);
-                        }
-                        if let Some(e) = ch.stderr.take() {
-                            pipe_ear_stream(e, tx, true);
-                        }
-                        self.stdin = ch.stdin.take();
-                        self.child = Some(ch);
-                        self.rx = Some(rx);
-                        self.last_sent_ctrl = None;
-                        self.retry_after = None;
-                    }
-                    Err(e) => {
-                        self.retry_after = Some(Instant::now() + Duration::from_secs(3));
-                        let (tx, rx) = channel();
-                        let message = format!("Could not start ear helper {prog:?}: {e}");
-                        let _ = tx.send(EarEvent::Error {
-                            message,
-                            recoverable: false,
-                        });
-                        self.rx = Some(rx);
-                    }
-                }
-            }
-        }
-        if self.last_sent_ctrl.as_ref() != Some(ctrl) {
-            if let Some(stdin) = &mut self.stdin {
-                let line = json!({ "type": "control", "push_to_talk": ctrl.push_to_talk, "ptt_active": ctrl.ptt_active, "deaf": ctrl.deaf, "wake_word": ctrl.wake_word }).to_string();
-                if writeln!(stdin, "{line}").is_ok() && stdin.flush().is_ok() {
-                    self.last_sent_ctrl = Some(ctrl.clone());
-                }
-            }
-        }
-    }
-}
-
-impl Drop for SystemMicStt {
-    fn drop(&mut self) {
-        self.stop_or_reap(true);
-    }
-}
-
-impl MicSttBridge for SystemMicStt {
-    fn poll_events(&mut self) -> Vec<EarEvent> {
-        self.stop_or_reap(false);
-        self.rx
-            .as_ref()
-            .map(|rx| std::iter::from_fn(|| rx.try_recv().ok()).collect())
-            .unwrap_or_default()
-    }
-    fn set_push_to_talk(&mut self, active: bool) {
-        self.ptt_active = active;
-    }
-    fn sync_control(&mut self, ctrl: &EarControl) {
-        self.ptt_active = ctrl.ptt_active;
-        self.stop_or_reap(false);
-        if ctrl.should_run {
-            self.spawn_and_sync(ctrl);
-        } else {
-            self.stop_or_reap(true);
-        }
-    }
-    fn is_running(&self) -> bool {
-        self.child.is_some()
-    }
-    fn is_available(&self) -> bool {
-        Self::resolve_command(None).is_some()
-    }
 }
 
 fn set_dl_progress(sid: u64, step: &str, progress: f32) {
@@ -291,9 +147,23 @@ impl VoiceModelDownloader for CurlVoiceModelDownloader {
             return Err("Download stopped.".into());
         }
         let mut cmd = background("curl");
-        cmd.args(["-fsSL", "--max-time", "1800", "-o"])
-            .arg(dest)
-            .arg(url);
+        cmd.args([
+            "-q",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-redirs",
+            "5",
+            "--connect-timeout",
+            "30",
+            "-fsSL",
+            "--max-time",
+            "1800",
+            "-o",
+        ])
+        .arg(dest)
+        .arg(url);
         let child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -375,13 +245,26 @@ fn verify_and_install_voice_models(
     }
 }
 
-#[derive(Default)]
 struct EarsSessionEntry {
     snapshot: EarsSnapshot,
+    mic_status: MicStatusReport,
     ui_ptt_active: bool,
     models_override: Option<VoiceModelStage>,
     download_cancel: Option<Arc<AtomicBool>>,
     download_done_at: Option<VoiceModelStage>,
+}
+
+impl Default for EarsSessionEntry {
+    fn default() -> Self {
+        Self {
+            snapshot: EarsSnapshot::default(),
+            mic_status: report_mic_status(&[]),
+            ui_ptt_active: false,
+            models_override: None,
+            download_cancel: None,
+            download_done_at: None,
+        }
+    }
 }
 
 fn with_ears<R>(sid: u64, f: impl FnOnce(&mut EarsSessionEntry) -> R) -> R {
@@ -394,12 +277,21 @@ fn with_ears<R>(sid: u64, f: impl FnOnce(&mut EarsSessionEntry) -> R) -> R {
         .or_default())
 }
 
+/// Trusted clock relationship established by an `open` event with `at_s` from the current
+/// ear helper instance. Never carried across `close`, `reset_live`, or a new `open` without
+/// a finite `at_s`.
+#[derive(Debug, Clone, Copy)]
+struct HelperClock {
+    offset_s: f64,
+    opened_at_s: f64,
+}
+
 #[derive(Default)]
 struct HubState {
     action_ptt: bool,
     started: OnceLock<Instant>,
     test_clock_s: Option<f64>,
-    stream_offset_s: f64,
+    helper_clock: Option<HelperClock>,
     ptt_tracker: SoundIntervalTracker,
     deaf_tracker: SoundIntervalTracker,
     follow_up_until_s: Option<f64>,
@@ -412,6 +304,7 @@ struct HubState {
     listening_mood_active: bool,
     last_models_check: Option<Instant>,
     cached_models: Option<VoiceModelStage>,
+    models_probe: Option<Arc<Mutex<Option<VoiceModelStage>>>>,
 }
 
 impl HubState {
@@ -420,9 +313,9 @@ impl HubState {
         self.level = 0.0;
         self.partial = None;
         self.follow_up_until_s = None;
+        self.helper_clock = None;
         if clear_device {
             self.device_name = None;
-            self.stream_offset_s = 0.0;
         }
     }
 
@@ -435,12 +328,14 @@ impl HubState {
         match ev {
             EarEvent::Open { at_s, device } => {
                 (self.mic_open, self.device_name, self.error) = (true, device, None);
-                if let Some(t) = at_s {
-                    self.stream_offset_s = now_s - t;
-                }
+                self.helper_clock = at_s.filter(|t| t.is_finite()).map(|t| HelperClock {
+                    offset_s: now_s - t,
+                    opened_at_s: now_s,
+                });
             }
             EarEvent::Close { .. } => {
                 (self.mic_open, self.level, self.partial) = (false, 0.0, None);
+                self.helper_clock = None;
             }
             EarEvent::Level { rms, .. } => self.level = if allow { rms } else { 0.0 },
             EarEvent::Partial { text, .. } => {
@@ -459,6 +354,32 @@ impl HubState {
         None
     }
 
+    /// Maps helper-reported sound bounds `[s0, s1]` to lumap's clock only when an `open` line
+    /// with a finite `at_s` came from this helper, `start_s` (`s0`) is present and finite, and
+    /// the mapped span lies inside `[opened_at_s, now_s]`. Anything else is untimed (`None`).
+    fn trusted_span(&self, s0: Option<f64>, s1: Option<f64>, now_s: f64) -> Option<(f64, f64)> {
+        let clk = self.helper_clock?;
+        let raw_start = s0.filter(|t| t.is_finite())?;
+        let start = raw_start + clk.offset_s;
+        if !start.is_finite() || start < clk.opened_at_s || start > now_s {
+            return None;
+        }
+        let end = match s1 {
+            Some(raw_end) => {
+                if !raw_end.is_finite() || raw_end < raw_start {
+                    return None;
+                }
+                let mapped = raw_end + clk.offset_s;
+                if !mapped.is_finite() || mapped > now_s {
+                    return None;
+                }
+                mapped
+            }
+            None => now_s.max(start),
+        };
+        Some((start, end))
+    }
+
     fn decide(
         &self,
         text: &str,
@@ -467,15 +388,11 @@ impl HubState {
         now_s: f64,
         ptt: bool,
         wake: &str,
-    ) -> UtteranceDecision {
-        let a = s0.map(|t| t + self.stream_offset_s);
-        let b = s1.map(|t| t + self.stream_offset_s);
-        let span = (
-            a.or(b).unwrap_or(now_s),
-            b.unwrap_or_else(|| a.map_or(now_s, |t| t.max(now_s))),
-        );
+    ) -> (UtteranceDecision, Option<SpeechOrigin>, bool) {
+        let trusted = self.trusted_span(s0, s1, now_s);
+        let span = trusted.unwrap_or((now_s, now_s));
         let follow = self.follow_up_until_s.is_some_and(|u| now_s <= u);
-        decide_utterance(
+        let (decision, origin) = decide_utterance_with_origin(
             text,
             span,
             follow,
@@ -483,7 +400,8 @@ impl HubState {
             wake,
             &self.ptt_tracker,
             &self.deaf_tracker,
-        )
+        );
+        (decision, origin, trusted.is_some())
     }
 }
 
@@ -492,11 +410,13 @@ pub struct CompanionMicHub {
     /// True while push-to-talk key/button/controller is currently held down.
     pub push_to_talk_active: bool,
     bridge: Box<dyn MicSttBridge>,
+    sys_closing: companion_mic_io::ClosingState,
     s: HubState,
 }
 
 impl Default for CompanionMicHub {
     fn default() -> Self {
+        let sys_closing: companion_mic_io::ClosingState = Arc::default();
         let s = HubState {
             ptt_tracker: SoundIntervalTracker::new(PTT_PRE_ROLL_SECS, PTT_POST_ROLL_SECS),
             deaf_tracker: SoundIntervalTracker::new(0.0, SELF_SPEECH_DEAF_TAIL_SECS),
@@ -504,7 +424,8 @@ impl Default for CompanionMicHub {
         };
         Self {
             push_to_talk_active: false,
-            bridge: Box::new(SystemMicStt::default()),
+            bridge: Box::new(SystemMicStt::with_closing(Arc::clone(&sys_closing))),
+            sys_closing,
             s,
         }
     }
@@ -528,6 +449,19 @@ impl CompanionMicHub {
     /// Overrides the hub's monotonic clock in deterministic unit tests.
     pub fn set_clock_for_test(&mut self, secs: f64) {
         self.s.test_clock_s = Some(secs);
+    }
+
+    /// Simulates a terminated microphone helper that has been closing for `elapsed_ms`.
+    #[doc(hidden)]
+    pub fn set_closing_for_test(&mut self, elapsed_ms: Option<u64>) {
+        let mut guard = self
+            .sys_closing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *guard = elapsed_ms.and_then(|ms| {
+            let since = Instant::now().checked_sub(Duration::from_millis(ms))?;
+            Some((since, Arc::new(AtomicBool::new(true))))
+        });
     }
 
     /// Returns the hub's current monotonic seconds.
@@ -558,21 +492,40 @@ impl CompanionMicHub {
         }) {
             return st;
         }
-        if self
-            .s
-            .last_models_check
-            .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
-            || self.s.cached_models.is_none()
-        {
-            (self.s.cached_models, self.s.last_models_check) =
-                (Some(inspect_voice_models_any()), Some(Instant::now()));
+        let mut probe_done = None;
+        if let Some(probe) = &self.s.models_probe {
+            if let Ok(mut ready) = probe.try_lock() {
+                probe_done = ready.take();
+            }
         }
-        self.s
-            .cached_models
-            .clone()
-            .unwrap_or_else(inspect_voice_models_any)
+        if let Some(found) = probe_done {
+            self.s.cached_models = Some(found);
+            self.s.models_probe = None;
+        }
+        if self.s.models_probe.is_none()
+            && self
+                .s
+                .last_models_check
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
+        {
+            self.s.last_models_check = Some(Instant::now());
+            let probe = Arc::new(Mutex::new(None));
+            let bg = Arc::clone(&probe);
+            if std::thread::Builder::new()
+                .name("lumap-voice-models-check".into())
+                .spawn(move || {
+                    let found = inspect_voice_models_any();
+                    *bg.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+                })
+                .is_ok()
+            {
+                self.s.models_probe = Some(probe);
+            }
+        }
+        self.s.cached_models.clone().unwrap_or_default()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn store_snapshot(
         &self,
         sid: u64,
@@ -581,11 +534,26 @@ impl CompanionMicHub {
         listening_now: bool,
         now_s: f64,
         ptt_active: bool,
+        mic_muted: bool,
     ) {
+        let closing_ms = companion_mic_io::closing_elapsed_ms(&self.sys_closing);
+        let helper_running = self.bridge.is_running();
+        let effectively_muted = mic_muted || !gate.allows_helper_process();
+        let helper_state = classify_helper_state(
+            effectively_muted,
+            helper_running || closing_ms.is_some(),
+            closing_ms,
+        );
+        let mic_status = report_mic_status(&[MicListener {
+            name: "AI Companion".to_string(),
+            muted: effectively_muted,
+            state: helper_state,
+            command_is_wrapper: companion_mic_io::env_stt_cmd_is_wrapper(),
+        }]);
         let snap = EarsSnapshot {
             gate,
             helper_available: self.bridge.is_available(),
-            helper_running: self.bridge.is_running(),
+            helper_running,
             mic_open: self.s.mic_open,
             device_name: self.s.device_name.clone(),
             listening_now,
@@ -600,11 +568,45 @@ impl CompanionMicHub {
             models,
             testing_fake: self.bridge.is_fake(),
         };
-        with_ears(sid, |e| e.snapshot = snap);
+        with_ears(sid, |e| {
+            e.snapshot = snap;
+            e.mic_status = mic_status;
+        });
     }
 }
 
 impl Editor {
+    /// Honest microphone mute/closing/lingering status report across the companion ear helper.
+    #[must_use]
+    pub fn ears_mic_status(&self) -> MicStatusReport {
+        with_ears(self.session_id, |e| e.mic_status.clone())
+    }
+
+    /// True while an ended microphone helper has not exited after the brief closing grace window.
+    #[must_use]
+    pub fn ears_mic_closing(&self) -> bool {
+        with_ears(self.session_id, |e| e.mic_status.show_closing_indicator)
+    }
+
+    /// Test helper: sets the closing-helper flag reported by [`Self::ears_mic_closing`].
+    #[doc(hidden)]
+    pub fn set_ears_mic_closing_for_test(&self, closing: bool) {
+        let state = if closing {
+            MicHelperState::Closing {
+                elapsed_ms: CLOSING_GRACE_MS,
+            }
+        } else {
+            MicHelperState::Stopped
+        };
+        let status = report_mic_status(&[MicListener {
+            name: "AI Companion".to_string(),
+            muted: true,
+            state,
+            command_is_wrapper: false,
+        }]);
+        with_ears(self.session_id, |e| e.mic_status = status);
+    }
+
     /// Reads the latest non-blocking ear status snapshot for the UI panel.
     #[must_use]
     pub fn ears_snapshot(&self) -> EarsSnapshot {
@@ -621,8 +623,6 @@ impl Editor {
             }
             if let Some(over) = &e.models_override {
                 snap.models = over.clone();
-            } else if matches!(snap.models, VoiceModelStage::Missing { .. }) {
-                snap.models = inspect_voice_models_any();
             }
             snap
         })
@@ -712,20 +712,16 @@ impl Editor {
         gate: EarsGate,
         listening_now: bool,
     ) {
+        // Only a question lumap asked because of a person's own words opens the 6 s follow-up
+        // window; an alert posted by a program (`CompanionTurn::AskedYou`) waits for the
+        // companion's name or the talk button.
         let q = self
             .companion
             .tell
             .context
             .open_question
             .as_ref()
-            .map(|q| q.message.clone())
-            .or_else(|| {
-                if let CompanionTurn::AskedYou { question, .. } = &self.companion.turn.turn {
-                    Some(question.clone())
-                } else {
-                    None
-                }
-            });
+            .map(|q| q.message.clone());
         if q.is_some() && q != hub.s.last_question_sig && gate.allows_helper_process() {
             hub.open_follow_up_window();
         }
@@ -758,7 +754,14 @@ impl Editor {
         let local = self.game.gamepad_state.connected && self.game.gamepad_state.buttons.has(share);
         let remote_state = self.remote_pad();
         let remote = remote_state.connected && remote_state.buttons.has(share);
-        !self.builtin_game_active() && !self.project.game.enabled && (remote || local)
+        let share_down = remote || local;
+        if self.builtin_game_active() || self.project.game.enabled {
+            return false;
+        }
+        if super::arcade_play::game_pause::consume_share_ptt_block(self.session_id, share_down) {
+            return false;
+        }
+        share_down
     }
 
     fn drain_mic_events(
@@ -775,8 +778,10 @@ impl Editor {
                 continue;
             };
             match hub.s.decide(&text, s0, s1, now_s, ptt_mode, wake) {
-                UtteranceDecision::Emit(utt) => {
+                (UtteranceDecision::Emit(utt), origin, timed) => {
                     hub.s.follow_up_until_s = None;
+                    let may_open_camera = matches!(origin, Some(SpeechOrigin::PushToTalk))
+                        || (matches!(origin, Some(SpeechOrigin::WakeWord)) && timed);
                     let data = json!({ "transcript": utt, "push_to_talk": ptt_mode });
                     self.push_companion_event(
                         CompanionEventKind::UserSpeech,
@@ -785,14 +790,16 @@ impl Editor {
                         Some(data),
                     );
                     self.remote_dirty = true;
-                    let _ = self.tell_companion(&utt, super::companion_tell::TellFrom::Speech);
+                    let _ = self.tell_companion_speech(&utt, may_open_camera);
                     emitted += 1;
                 }
-                UtteranceDecision::OpenFollowUp => hub.open_follow_up_window(),
-                UtteranceDecision::Drop if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) => {
+                (UtteranceDecision::OpenFollowUp, _, _) => hub.open_follow_up_window(),
+                (UtteranceDecision::Drop, _, _)
+                    if hub.s.follow_up_until_s.is_some_and(|u| now_s <= u) =>
+                {
                     hub.s.follow_up_until_s = None;
                 }
-                UtteranceDecision::Drop => {}
+                (UtteranceDecision::Drop, _, _) => {}
             }
         }
         emitted
@@ -859,6 +866,7 @@ impl Editor {
             listening_now,
             now_s,
             ptt_held,
+            cfg.mic.muted,
         );
         emitted
     }

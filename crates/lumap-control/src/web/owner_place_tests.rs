@@ -85,7 +85,7 @@ fn the_owners_go_is_answered_while_guests_hold_every_worker() {
 
     // The owner's GO jumps the queue and is answered by the worker kept for the show.
     let asked = Instant::now();
-    let (status, _, body) = http(addr, "POST", "/api/cue/go", &bearer(server.token()), "{}");
+    let (status, _, body) = http(addr, "POST", "/api/cue/go", &bearer(&server.token()), "{}");
     assert_eq!(status, 200, "{body}");
     assert!(
         asked.elapsed() < Duration::from_secs(2),
@@ -119,7 +119,7 @@ fn a_connection_left_quiet_is_closed() {
     });
     let addr = local(&server);
     server.publish(show("Quiet", 1.0));
-    let token = server.token().to_string();
+    let token = server.token().clone();
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
     // One request on a connection kept alive, then nothing more.

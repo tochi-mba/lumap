@@ -42,6 +42,8 @@ impl Editor {
     ) -> Option<bool> {
         match segs {
             ["game", "enabled"] => Some(self.game_enabled_control(value, false)),
+            ["game", "pause"] => Some(self.game_pause_control(true, value)),
+            ["game", "resume"] => Some(self.game_pause_control(false, value)),
             ["ambient", "path_light"] => {
                 if value.as_bool() == Some(false) {
                     self.cancel_path_light(now);
@@ -62,11 +64,12 @@ impl Editor {
                 }
             }
             ["tool_stage", "button"] => {
-                let back = matches!(
-                    value,
-                    ParamValue::Text(s) if s.trim().eq_ignore_ascii_case("back")
-                );
-                Some(back && self.exit_tool_stage())
+                let pressed = |button: &str| matches!(value, ParamValue::Text(s) if s.trim().eq_ignore_ascii_case(button));
+                Some(if pressed("next") {
+                    self.next_tool()
+                } else {
+                    pressed("back") && self.exit_tool_stage()
+                })
             }
             _ => None,
         }
@@ -263,6 +266,7 @@ impl Editor {
             sunrise_wake_enabled: dock.sunrise_wake_enabled,
             sunrise_wake_time: dock.sunrise_wake_time,
             sunrise_wake_hour: dock.sunrise_wake_hour,
+            sunrise_wake_available: dock.sunrise_wake_available,
         });
 
         self.populate_sketch_remote(state, now);
@@ -410,10 +414,11 @@ impl Editor {
         now_s: f64,
     ) -> Result<(), String> {
         match action {
-            RuleAction::Rumble { spec } => {
-                self.game_rumble_control(&ParamValue::Text(spec.clone()));
-                Ok(())
-            }
+            RuleAction::Rumble { spec } => self.dispatch_menu_param(
+                "/game/rumble".into(),
+                ParamValue::Text(spec.clone()),
+                now_s,
+            ),
             RuleAction::LightbarFlash { rgb, blink, .. } => {
                 let (rgb, blink) = self.lamp_flash_allowed(*rgb, *blink, false);
                 let (on, off) = if blink { (22, 22) } else { (0, 0) };

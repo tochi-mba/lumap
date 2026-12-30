@@ -34,7 +34,7 @@ fn partys_over_ends_qr_guests_and_their_streams_and_keeps_the_owner_and_the_room
     let mut room_events = Events::open(addr, "/api/v1/events", &bearer(&room));
     assert_eq!(room_events.event("state")["role"], "room");
 
-    let owner = bearer(server.token());
+    let owner = bearer(&server.token());
     let (status, _, text) = http(addr, "POST", "/api/phones/party-over", &owner, "{}");
     assert_eq!(status, 200, "{text}");
 
@@ -99,27 +99,32 @@ fn partys_over_ends_qr_guests_and_their_streams_and_keeps_the_owner_and_the_room
 /// (`resolve_caller_at`, then `stream_phone_guard`, then the stream), with the party in between.
 #[test]
 fn a_guest_stream_whose_token_passed_just_before_partys_over_ends_too() {
-    use crate::web::{auth::RemoteAuth, batch7_routes, phones::PhoneStore, stream};
+    use crate::web::{auth::RemoteAuth, caller, phones::PhoneStore, stream};
     let store = Arc::new(PhoneStore::new_in_memory());
     let auth = RemoteAuth::following(store.party_count());
     for role in [RemoteRole::Guest, RemoteRole::Game] {
         let token = auth.token_for(role);
         let headers = [("Authorization".to_string(), format!("Bearer {token}"))];
         let path = "/api/v1/events";
-        let (who, phone, party_at) =
-            batch7_routes::resolve_caller_at(&auth, &store, &headers, path, 0);
+        let (who, phone, party_at) = caller::resolve_caller_at(&auth, &store, &headers, path, 0);
         assert_eq!(who, Some(role));
         assert!(phone.is_none());
         assert_eq!(party_at, store.parties());
 
         store.party_over(0);
         assert_eq!(
-            batch7_routes::resolve_caller(&auth, &store, &headers, path, 0),
+            caller::resolve_caller(&auth, &store, &headers, path, 0),
             (None, None),
             "the token is dead for every other request"
         );
 
-        let guard = batch7_routes::stream_phone_guard(&store, None, party_at);
+        let guard = caller::stream_phone_guard(
+            &Arc::new(RemoteAuth::following(store.party_count())),
+            &store,
+            None,
+            role,
+            party_at,
+        );
         let hub = Hub::new();
         let mut out = Vec::new();
         stream::run_stream_guarded(

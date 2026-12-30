@@ -72,6 +72,19 @@ pub struct Crossing {
     pub off_px: f64,
 }
 
+/// Region label for one pixel of the camera's photo in [`Planes::label_at`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellLabel {
+    /// Pixel lies on flat plane `n` (index into [`Planes::flat`]).
+    Plane(usize),
+    /// Pixel lies on a curved or bent sheet with no flat plane.
+    Curved,
+    /// Pixel has a valid reading, but fits no plane or curved sheet.
+    Mixed,
+    /// Pixel has no valid reading, or lies outside the camera frame.
+    Unread,
+}
+
 /// The flat faces of a room, and which of them each place of the camera's photo is on.
 #[derive(Debug, Clone)]
 pub struct Planes {
@@ -191,9 +204,12 @@ impl Planes {
         };
         out.outline(&filled, flats);
         for n in 0..flats {
-            let piece = number.iter().position(|v| *v == n as u32)?;
-            let plane = out.judge(&filled, n as u32, fitted[piece])?;
-            out.flat.push(plane);
+            let Some(piece) = number.iter().position(|v| *v == n as u32) else {
+                continue;
+            };
+            if let Some(plane) = out.judge(&filled, n as u32, fitted[piece]) {
+                out.flat.push(plane);
+            }
         }
         let on: usize = out.flat.iter().map(|p| p.readings).sum();
         out.share = on as f64 / out.readings.all.len().max(1) as f64;
@@ -221,7 +237,11 @@ impl Planes {
                 plane: patch.label as usize,
                 outline: patch.outline,
                 area,
-                read: read.count() as f64 / area,
+                read: if area > 0.0 {
+                    read.count() as f64 / area
+                } else {
+                    0.0
+                },
             });
         }
     }
@@ -271,7 +291,7 @@ impl Planes {
                 let step = self.readings.eyes.step(spot, plane);
                 step.map_or(f64::INFINITY, |s| 2.0 * doubt_at(doubt, spot) / s)
             })
-            .fold(0.0, f64::max)
+            .fold(0.0_f64, |acc, v| if v.is_nan() { acc } else { acc.max(v) })
     }
 
     /// The lens the photo was straightened with before the planes were fitted.
@@ -319,4 +339,109 @@ impl Planes {
             flat: (p.share / (1.0 + p.error_px * 0.25)).clamp(0.0, 1.0),
         })
     }
+
+    /// Region label for camera pixel `(x, y)`: flat plane index, curved sheet, mixed reading, or
+    /// unread place.
+    #[must_use]
+    pub fn label_at(&self, x: u32, y: u32) -> CellLabel {
+        let (x, y) = (x as usize, y as usize);
+        if x >= self.readings.width || y >= self.readings.height {
+            return CellLabel::Unread;
+        }
+        let i = y * self.readings.width + x;
+        let l = self.read[i];
+        if l == NONE {
+            if self.readings.get(i).is_some() {
+                CellLabel::Mixed
+            } else {
+                CellLabel::Unread
+            }
+        } else if (l as usize) < self.flat.len() {
+            CellLabel::Plane(l as usize)
+        } else {
+            CellLabel::Curved
+        }
+    }
+
+    /// Number of connected unread regions inside the lit picture of at least `LEAST_CELLS` (3)
+    /// cells, ignoring the unlit outer camera margin outside the projector beam.
+    #[must_use]
+    pub fn unread_places(&self) -> usize {
+        let side = self.readings.cell.max(1);
+        let (w, h) = (self.readings.width, self.readings.height);
+        let (across, down) = (w.div_ceil(side), h.div_ceil(side));
+        let mut unread = vec![false; across * down];
+        for (cy, row) in unread.chunks_exact_mut(across).enumerate() {
+            let y0 = cy * side;
+            let y1 = (y0 + side).min(h);
+            for (cx, slot) in row.iter_mut().enumerate() {
+                let x0 = cx * side;
+                let x1 = (x0 + side).min(w);
+                let (mut total, mut missing) = (0usize, 0usize);
+                for y in y0..y1 {
+                    let base = y * w;
+                    for x in x0..x1 {
+                        let i = base + x;
+                        total += 1;
+                        if self.read[i] == NONE && self.readings.get(i).is_none() {
+                            missing += 1;
+                        }
+                    }
+                }
+                *slot = total > 0 && missing * 2 > total;
+            }
+        }
+        count_components(&unread, across, down, LEAST_CELLS)
+    }
+
+    /// Per-plane residual error in projector pixels, paired with its plane index in
+    /// [`Planes::flat`].
+    #[must_use]
+    pub fn face_errors_px(&self) -> Vec<(usize, f64)> {
+        self.flat
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (i, p.error_px))
+            .collect()
+    }
+}
+
+/// Counts interior 4-connected `true` components in an `across x down` grid with at least
+/// `min_cells`, ignoring components that touch the outer camera frame border.
+fn count_components(grid: &[bool], across: usize, down: usize, min_cells: usize) -> usize {
+    let mut seen = vec![false; grid.len()];
+    let mut stack = Vec::new();
+    let mut count = 0usize;
+    for start in 0..grid.len() {
+        if !grid[start] || seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        stack.push(start);
+        let mut size = 0usize;
+        let mut touches_border = false;
+        while let Some(c) = stack.pop() {
+            size += 1;
+            let (cx, cy) = (c % across, c / across);
+            if cx == 0 || cx + 1 == across || cy == 0 || cy + 1 == down {
+                touches_border = true;
+            }
+            let neighbors = [
+                (cx > 0).then(|| c - 1),
+                (cx + 1 < across).then_some(c + 1),
+                (cy > 0).then(|| c - across),
+                (cy + 1 < down).then_some(c + across),
+            ];
+            for n in neighbors.into_iter().flatten() {
+                if grid[n] && !seen[n] {
+                    seen[n] = true;
+                    stack.push(n);
+                }
+            }
+        }
+        if size >= min_cells && !touches_border {
+            count += 1;
+        }
+    }
+    count
 }

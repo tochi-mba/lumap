@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-vision/src/motion.rs, crates/lumap-vision/src/hands.rs, crates/lumap-session/src/state/ambient_presence.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: [camera-ir-night-vision-detection-and-role, night-a-restart-does-not-wake-the-room]
+depends: [camera-ir-night-vision-detection-and-role]
 added: 2026-12-18
 ---
 With a standard RGB webcam, pitch-black projection rooms either show pure dark sensor noise (so presence/hand tracking fails at night) or blow out whenever the projector flashes bright content (triggering false "someone walked in" alerts when a scene changes). An IR Night Vision camera (`ZC_M11_*`, IP cam) lit by 850nm/940nm IR LEDs sees people clearly in total darkness -- especially near-field sleepers getting out of bed or hands waving close to the camera -- if the vision pipeline accounts for IR physics.

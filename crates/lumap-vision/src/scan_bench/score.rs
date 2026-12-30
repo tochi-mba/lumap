@@ -8,7 +8,7 @@
 use super::room::{Eye, Face, Hit, Room};
 use super::Scanned;
 use crate::features::{point_in_polygon, polygon_area};
-use crate::testroom::{add, sub};
+use crate::testroom::{add, dot, sub};
 use lumap_core::geom::Vec2;
 use std::fmt;
 
@@ -183,11 +183,47 @@ fn edges(room: &Room) -> Vec<[Vec2; 2]> {
     out
 }
 
-/// Where the projector's pixel `p` lands on the plane of `face`, as the camera sees it.
-fn carry(room: &Room, face: &Face, p: Vec2) -> Option<Vec2> {
+/// Where the projector's pixel `p` lands on the 3D plane of `face`, in metres.
+#[must_use]
+pub fn carry_3d(room: &Room, face: &Face, p: Vec2) -> Option<[f64; 3]> {
     let (from, dir) = (room.projector.at, room.projector.ray(p));
     let t = face.reach(from, dir)?;
-    room.camera.pixel(add(from, dir, t))
+    Some(add(from, dir, t))
+}
+
+/// Area error (`%`) and max outward spill (`mm`) of `outline` projected onto `face`'s 3D plane.
+fn size_and_spill(room: &Room, face: &Face, outline: &[Vec2]) -> Option<(f64, f64)> {
+    let w = dot(face.across, face.across).sqrt();
+    let h = dot(face.up, face.up).sqrt();
+    if w <= 1e-6 || h <= 1e-6 {
+        return None;
+    }
+    let uvs: Option<Vec<Vec2>> = outline
+        .iter()
+        .map(|&p| {
+            let at = carry_3d(room, face, p)?;
+            let d = sub(at, face.corner);
+            Some(Vec2::new(dot(d, face.across) / w, dot(d, face.up) / h))
+        })
+        .collect();
+    let uvs = uvs?;
+    let true_area = w * h;
+    let found_area = polygon_area(&uvs);
+    let size_err_pct = 100.0 * (found_area - true_area).abs() / true_area.max(1e-9);
+    let spill_m = uvs
+        .iter()
+        .map(|p| {
+            let dx = (-p.x).max(0.0).max(p.x - w);
+            let dy = (-p.y).max(0.0).max(p.y - h);
+            dx.hypot(dy)
+        })
+        .fold(0.0, f64::max);
+    Some((size_err_pct, spill_m * 1000.0))
+}
+
+/// Where the projector's pixel `p` lands on the plane of `face`, as the camera sees it.
+fn carry(room: &Room, face: &Face, p: Vec2) -> Option<Vec2> {
+    room.camera.pixel(carry_3d(room, face, p)?)
 }
 
 fn to_piece(p: Vec2, [a, b]: [Vec2; 2]) -> f64 {
@@ -333,6 +369,10 @@ pub struct Table {
     pub sides: Vec<(Kind, Option<f64>)>,
     /// How far each corner between two such sides is from the nearest one of the outline.
     pub corners: Vec<f64>,
+    /// Absolute area error of each matched outline against its true face, in per cent.
+    pub size_errors_pct: Vec<f64>,
+    /// Maximum outward spill of each matched outline past its true face edge, in millimetres.
+    pub spill_mm: Vec<f64>,
     /// Outlines found.
     pub outlines: usize,
     /// Outlines that stand for no face asked for, or for one that has a better outline.
@@ -376,6 +416,10 @@ impl Table {
                 self.sides.push((side.kind, off));
             }
             let Some(outline) = outline else { continue };
+            if let Some((err_pct, spill)) = size_and_spill(room, &room.faces[want.face], outline) {
+                self.size_errors_pct.push(err_pct);
+                self.spill_mm.push(spill);
+            }
             for side in &want.sides {
                 let before = (side.from + 3) % 4;
                 if !want.sides.iter().any(|s| s.from == before) {
@@ -409,6 +453,8 @@ impl Table {
         self.faces_found += other.faces_found;
         self.sides.extend(other.sides);
         self.corners.extend(other.corners);
+        self.size_errors_pct.extend(other.size_errors_pct);
+        self.spill_mm.extend(other.spill_mm);
         self.outlines += other.outlines;
         self.spare += other.spare;
         self.false_sides += other.false_sides;
@@ -538,6 +584,25 @@ impl fmt::Display for Table {
             self.sides.iter().filter_map(|s| s.1).collect(),
         )?;
         row("corner error, faces found", self.corners.clone())?;
+        if !self.size_errors_pct.is_empty() {
+            let show = |vals: &[f64], part: f64| {
+                through(vals.iter().copied(), part).map_or("-".into(), |v| format!("{v:.1}"))
+            };
+            writeln!(
+                f,
+                "{:<26}{:>8} % in the middle, {} % at the worst tenth",
+                "size error, faces found",
+                show(&self.size_errors_pct, 0.5),
+                show(&self.size_errors_pct, 0.9)
+            )?;
+            writeln!(
+                f,
+                "{:<26}{:>8} mm in the middle, {} mm at the worst tenth",
+                "spill width, faces found",
+                show(&self.spill_mm, 0.5),
+                show(&self.spill_mm, 0.9)
+            )?;
+        }
         for (name, count) in [
             ("outlines a room", self.outlines),
             ("- that stand for no face", self.spare),

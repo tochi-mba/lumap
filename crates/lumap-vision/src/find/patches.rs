@@ -7,7 +7,7 @@ use super::{names, outline, FindSettings, Suggestion, SuggestionKind};
 use crate::{
     facets,
     features::{self, shapes},
-    Gray, Rgba,
+    Rgba,
 };
 use lumap_core::geom::Vec2;
 
@@ -52,8 +52,8 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
     .filter(|f| f.area <= max && (corr.is_none() || f.seen > 0.1))
     .filter_map(|f| candidate(&f.outline, f.area, total, f.flatness))
     .collect();
-    let grey = Gray::from_rgba(photo);
-    let edges = features::canny(&features::blur(&grey, 1.0), 25.0, 65.0);
+    let prep = features::prepared::Prepared::colour_max(photo);
+    let edges = prep.edges_with(25.0, 65.0);
     for closed in features::contours(&edges) {
         let area = features::polygon_area(&closed);
         if area >= min && area <= max {
@@ -62,7 +62,6 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
             }
         }
     }
-    let prep = features::prepared::Prepared::grey(photo);
     out.retain_mut(|item| {
         item.points = shapes::refine_polygon(&prep, &item.points, 4.0);
         if item.kind == SuggestionKind::Polygon && item.points.len() > 12 {

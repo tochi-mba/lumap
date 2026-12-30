@@ -12,9 +12,10 @@
 //! A drift is a depth for every pixel along its ledge, so it is smooth and as wide as the ledge
 //! is. With no ledge there is a snowy ground along the bottom of the picture.
 
-use super::fx_kit::{ease_out, light_edges_near, swell, Afterglow, BigMoments};
+use super::fx_kit::{ease_out, light_edges_near, swell, Afterglow, BigMoments, FadeEnvelope};
 use super::nature::{share, Drive};
 use super::nature_kit::{bit, dot, lamp_tone, mix, shade, vec, Grain, Pulls};
+use super::wonder_kit::cap_out_rgb;
 use super::{Lamp, MAX_LAMPS};
 use crate::image::Rgba;
 use crate::paint::light::{self, Bloom};
@@ -138,15 +139,56 @@ pub struct Snowfall {
     touched: u32,
     glow: Afterglow,
     bloom: Bloom,
+    fade: FadeEnvelope,
+}
+
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
 }
 
 /// The ledges snow lies on, each as its height along whole pixels from its left end: the scan's
-/// level rails, then level runs of its depth steps that are not one of those.
+/// ranked level rails (skipping unreached interiors), then long smoothed depth-step runs.
 fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
     let (w, h) = (fields.width as usize, fields.height as usize);
+    let has_unreached = fields.unreached_mask.data.len() == w * h;
+    let mut rails: Vec<_> = fields.anchors.rails().filter(|r| r.is_level()).collect();
+    rails.sort_by(|a, b| (b.score * b.length()).total_cmp(&(a.score * a.length())));
     let mut out: Vec<(usize, Vec<f32>)> = Vec::new();
-    for rail in fields.anchors.rails().filter(|r| r.is_level()) {
-        if rail.a[1].min(rail.b[1]) < HIGH * unit {
+    for rail in rails {
+        let mid = rail.at(0.5);
+        let deep = has_unreached
+            && fields.unreached_mask.sample(mid[0], mid[1]) > 0.5
+            && fields
+                .unreached_mask
+                .sample(mid[0], (mid[1] - 3.0 * unit).max(0.0))
+                > 0.5
+            && fields
+                .unreached_mask
+                .sample(mid[0], (mid[1] + 3.0 * unit).min(h as f32 - 1.0))
+                > 0.5;
+        if rail.a[1].min(rail.b[1]) < HIGH * unit || deep {
             continue;
         }
         let (a, b) = if rail.a[0] <= rail.b[0] {
@@ -159,27 +201,56 @@ fn ledges_of(fields: &RoomFields, unit: f32) -> Vec<(usize, Vec<f32>)> {
             continue;
         }
         let slope = (b[1] - a[1]) / (b[0] - a[0]).max(1.0);
-        let line = (x0..x1).map(|x| a[1] + slope * (x as f32 + 0.5 - a[0]));
-        out.push((x0, line.collect()));
+        out.push((
+            x0,
+            (x0..x1)
+                .map(|x| a[1] + slope * (x as f32 + 0.5 - a[0]))
+                .collect(),
+        ));
     }
     if fields.steps_proj.data.len() != w * h {
         return out;
     }
-    let least = (9.0 * unit).max(4.0) as usize;
+    let least = (24.0 * unit).max(12.0) as usize;
     for y in (HIGH * unit).ceil() as usize..h {
         let mut x = 0;
         while x < w {
             let from = x;
-            while x < w && fields.steps_proj.data[y * w + x] > 0.5 {
+            while x < w
+                && fields.steps_proj.data[y * w + x] > 0.5
+                && !(has_unreached && fields.unreached_mask.data[y * w + x] > 0.5)
+            {
                 x += 1;
             }
             let close = |(x0, line): &(usize, Vec<f32>)| {
-                let middle = usize::midpoint(from, x);
-                line.get(middle.wrapping_sub(*x0))
-                    .is_some_and(|l| (l - y as f32).abs() < 9.0 * unit)
+                let (lo, hi) = (from.max(*x0), x.min(*x0 + line.len()));
+                (lo..hi).any(|cx| (line[cx - *x0] - y as f32).abs() < 12.0 * unit)
             };
             if x - from >= least && out.len() < LEDGES && !out.iter().any(close) {
-                out.push((from, vec![y as f32; x - from]));
+                let raw: Vec<f32> = (from..x)
+                    .map(|cx| {
+                        let (mut sum, mut wt) = (0.0f32, 0.0f32);
+                        for dy in -2i32..=2 {
+                            let yy = (y as i32 + dy).clamp(0, h as i32 - 1) as usize;
+                            let v = fields.steps_proj.data[yy * w + cx];
+                            if v > 0.5 {
+                                (sum, wt) = (sum + yy as f32 * v, wt + v);
+                            }
+                        }
+                        if wt > 0.0 {
+                            sum / wt
+                        } else {
+                            y as f32
+                        }
+                    })
+                    .collect();
+                let smooth = (0..raw.len())
+                    .map(|i| {
+                        (raw[i.saturating_sub(1)] + raw[i] * 2.0 + raw[(i + 1).min(raw.len() - 1)])
+                            * 0.25
+                    })
+                    .collect();
+                out.push((from, smooth));
             }
             x += 1;
         }
@@ -258,6 +329,7 @@ impl Snowfall {
             touched: 0,
             glow: Afterglow::new(w, h),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
         };
         for (depth, many) in FLAKES.into_iter().enumerate() {
             for _ in 0..many {
@@ -312,6 +384,16 @@ impl Snowfall {
         ]
     }
 
+    /// Switches the 2 s way-in / way-out envelope without jumping.
+    pub fn set_active(&mut self, active: bool) {
+        self.fade.set_active(active);
+    }
+
+    /// Instant bypass for Blackout: drops the output to dark immediately.
+    pub fn cut_black(&mut self) {
+        self.fade.cut_black();
+    }
+
     /// Moves the snow on by `dt` seconds.
     pub fn step(&mut self, drive: &Drive<'_>, dt: f32) {
         if !dt.is_finite() || dt <= 0.0 {
@@ -319,6 +401,7 @@ impl Snowfall {
         }
         let dt = dt.min(0.1);
         self.time += dt;
+        self.fade.step(dt, self.fade.is_active());
         self.glow.fade(dt, 0.7);
         if self.moments.step(dt, drive.hit()) {
             self.toward = if self.rng.unit() < 0.5 { 1.0 } else { -1.0 };
@@ -483,7 +566,14 @@ impl Snowfall {
                 if g > 0.6 {
                     let lit = [0.75, 0.88, 1.0, 0.7 * g];
                     let (far, fall) = (20.0 * self.unit, 9.0 * self.unit);
-                    light_edges_near(&mut self.glow, drive.fields, [c.x, c.y], lit, far, fall);
+                    light_edges_near(
+                        &mut self.glow,
+                        &super::fx_kit::RoomEdges::new(drive.fields),
+                        [c.x, c.y],
+                        lit,
+                        far,
+                        fall,
+                    );
                 }
             }
         }
@@ -658,6 +748,9 @@ impl Snowfall {
         self.draw_flakes(out, rgb, alpha, drive, 1);
         self.draw_motes(out, rgb, alpha);
         self.bloom.finish(out, 0.9);
+        mask_unreached(out, drive.fields);
+        cap_out_rgb(out);
+        self.fade.apply(out);
     }
 
     /// One column of a drift, `deep` pixels deep over the line at `y`: a bright crest over a
@@ -807,7 +900,14 @@ impl Snowfall {
             let breath = 0.85 + 0.15 * (self.time * 1.7 + f32::from(lamp.number) * 2.1).sin();
             let [r, g, b] = tone;
             let lit = [r, g, b, alpha * 0.75 * breath];
-            light_edges_near(out, drive.fields, lamp.pos, lit, 95.0 * u, 42.0 * u);
+            light_edges_near(
+                out,
+                &super::fx_kit::RoomEdges::new(drive.fields),
+                lamp.pos,
+                lit,
+                95.0 * u,
+                42.0 * u,
+            );
             let reach = f64::from(60.0 * u);
             light::radial_add(out, vec(lamp.pos), reach, |d, _| {
                 let k = light::glow(d, reach * 0.3) * (1.0 - (d / reach) as f32);
@@ -878,49 +978,9 @@ impl Snowfall {
     }
 }
 
-/// The colour of the lamp nearest `p` and how much of it shows there, within `reach` of one.
-fn lit_by(lamps: &super::Lamps, p: [f32; 2], reach: f32) -> Option<([f32; 3], f32)> {
-    let lamp: &Lamp = lamps.nearest(p)?;
-    let r = (p[0] - lamp.pos[0]).hypot(p[1] - lamp.pos[1]);
-    let k = share(1.0 - r / reach);
-    (k > 0.0).then(|| (lamp_tone(lamp), k.sqrt()))
-}
-
-/// Hangs icicles under a ledge, unevenly, mostly short ones and a few long.
-fn hang(icicles: &mut Vec<Icicle>, ledge: &[Cell], unit: f32, rng: &mut Rng) {
-    let mut x = 4.0 * unit;
-    while (x as usize) < ledge.len() && icicles.len() < ICICLES {
-        let c = ledge[x as usize];
-        let u = rng.unit() as f32;
-        let most = (4.0 + 22.0 * u * u * u) * unit;
-        icicles.push(Icicle {
-            p: [c.x, c.y],
-            most,
-            len: most * 0.55,
-            wide: (0.7 + 1.1 * u) * unit,
-            rang: f32::NEG_INFINITY,
-        });
-        x += (6.0 + 20.0 * rng.unit() as f32) * unit;
-    }
-}
-
-/// The cells of each column of a frame `w` wide, top down.
-fn by_column(cells: &[Cell], w: usize) -> (Vec<u32>, Vec<u32>) {
-    let of = |c: &Cell| (c.x as usize).min(w - 1);
-    let mut column: Vec<u32> = (0..cells.len() as u32).collect();
-    column.sort_by(|a, b| {
-        let (a, b) = (&cells[*a as usize], &cells[*b as usize]);
-        of(a).cmp(&of(b)).then(a.y.total_cmp(&b.y))
-    });
-    let mut starts = vec![0u32; w + 1];
-    for c in cells {
-        starts[of(c) + 1] += 1;
-    }
-    for x in 0..w {
-        starts[x + 1] += starts[x];
-    }
-    (starts, column)
-}
+#[path = "snow_placement.rs"]
+mod placement;
+use placement::{by_column, hang, lit_by};
 
 #[cfg(test)]
 #[path = "snow_tests.rs"]

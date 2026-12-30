@@ -88,7 +88,6 @@ fn the_chip_holds_the_apps_name_at_sixty_percent() {
     let s = lay_out(&fonts, &look(), &said("Mail", "Hello", "there"));
     let app = columns(&s, Role::App);
     assert_eq!(app.first(), Some(&0));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let end = chip_w.ceil() as usize;
     assert_eq!(app.last(), Some(&(end - 1)), "the chip is {chip_w} wide");
     assert!(
@@ -97,7 +96,6 @@ fn the_chip_holds_the_apps_name_at_sixty_percent() {
     );
     // The title starts after the chip and its gap.
     let title = columns(&s, Role::Title);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let from = (chip_w + layout::CHIP_GAP * px).floor() as usize;
     assert_eq!(title.first(), Some(&from));
     // The chip's letters are smaller than the title's: 60 % of the size.
@@ -109,13 +107,11 @@ fn the_chip_holds_the_apps_name_at_sixty_percent() {
         rows.last().unwrap() - rows.first().unwrap() + 1
     };
     let pill = layout::CAP * cpx + 2.0 * layout::CHIP_PAD_Y * cpx + layout::CHIP_STROKE;
-    #[allow(clippy::cast_precision_loss)]
     let chip_tall = tall(&app) as f32;
     assert!((chip_tall - pill).abs() < 4.0, "{chip_tall} against {pill}");
     // Without a name there is no chip, and the line is as much narrower.
     let nameless = lay_out(&fonts, &look(), &said("", "Hello", "there"));
     assert!(columns(&nameless, Role::App).is_empty());
-    #[allow(clippy::cast_precision_loss)]
     let narrower = (s.text_w - nameless.text_w) as f32;
     assert!((narrower - (chip_w + layout::CHIP_GAP * px)).abs() <= 1.0);
     // The body follows the title and a dot, in its own (regular) weight.
@@ -330,7 +326,6 @@ fn the_crossing_is_exactly_the_drawn_strip() {
             .rgba
             .chunks(4)
             .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0));
-        #[allow(clippy::cast_precision_loss)]
         let still = paint(&s, l.width(), &Moment::still(-(last as f64), 0.0), &l);
         assert!(still.rgba.chunks(4).any(|p| p[0] > 0));
     }
@@ -347,7 +342,6 @@ fn plain_is_the_first_look_with_a_dot_for_the_dash() {
         + px * 0.9
         + layout::advance(&fonts.bold, px, 0.0, "Hello  \u{b7}  there")
         + px;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let old = old.ceil() as u32;
     assert_eq!(s.width, old);
     assert_eq!(s.head, 0);

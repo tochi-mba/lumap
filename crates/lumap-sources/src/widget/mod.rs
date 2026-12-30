@@ -22,7 +22,8 @@ pub mod age;
 pub mod agenda;
 mod ctx;
 mod draw;
-mod files;
+pub mod endings;
+pub mod files;
 pub mod forecasts;
 pub mod habit;
 mod kinds;
@@ -66,7 +67,7 @@ pub use memory_pin::{
 pub use quiet::{advice, letters_left_out};
 pub use samples::preview_frame;
 pub use source::WidgetSource;
-pub use words::{todo_items, weather, Weather};
+pub use words::{todo_items, todo_ordered, weather, TodoList, Weather, MAX_TODO_SHOWN};
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);
@@ -183,8 +184,8 @@ impl Look {
                 cfg.color[1].clamp(0.0, 1.0),
                 cfg.color[2].clamp(0.0, 1.0),
             ],
-            text: [0.88, 0.90, 0.94],
-            soft: [0.74, 0.78, 0.84],
+            text: [0.96, 0.97, 1.0],
+            soft: [0.80, 0.84, 0.90],
             stroke: light.stroke_scale.clamp(1.0, 2.0),
             fine: !light.drop_fine_detail,
         }
@@ -252,9 +253,12 @@ fn draw_style(canvas: &mut Scene, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
                 canvas.line((cx, cy), (cx, cy + dy * arm), hair, ink);
             }
         }
-        WidgetStyle::Editorial if cfg.title.trim().is_empty() => {}
         WidgetStyle::Editorial => {
-            let y = b.body[1] - b.title_size * 0.45;
+            let y = if cfg.title.trim().is_empty() {
+                b.pad * 0.55
+            } else {
+                b.body[1] - b.title_size * 0.45
+            };
             canvas.line(
                 (b.pad, y),
                 (b.w - b.pad, y),
@@ -348,14 +352,19 @@ pub(crate) fn compose(
     scene
 }
 
-/// The brightest light `cfg` is drawn with: `0.88` of its `peak`.
+/// The brightest light `cfg` is drawn with: `0.96` of its `peak`, scaled by its colour alpha.
 pub(crate) fn peak_of(cfg: &WidgetConfig) -> f32 {
     let peak = if cfg.peak.is_finite() {
         cfg.peak.clamp(0.05, 1.0)
     } else {
         1.0
     };
-    0.88 * peak
+    let alpha = if cfg.color[3].is_finite() {
+        cfg.color[3].clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    0.96 * peak * alpha
 }
 
 /// Renders one widget frame at `width x height`, as it is at `time`, in a room `light` adapts

@@ -186,7 +186,8 @@ impl LumapApp {
             ),
             (self.canvas.hands_map, User::Corners),
             (
-                editor.camera_plays_game() || (game.enabled && game.stream_vision),
+                editor.camera_plays_game()
+                    || (game.enabled && game.stream_vision && editor.game_messages_may_go()),
                 User::Game,
             ),
             (
@@ -220,7 +221,9 @@ impl LumapApp {
                 "The companion may look through the camera: you allowed it.",
             ),
             (
-                project.game.enabled && project.game.stream_vision,
+                project.game.enabled
+                    && project.game.stream_vision
+                    && self.editor.game_messages_may_go(),
                 "Where a hand or a light is goes to your game, as numbers and not as a picture.",
             ),
             (

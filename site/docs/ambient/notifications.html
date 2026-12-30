@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -244,8 +262,12 @@ test button. If its name is on the list, your pick for it counts here too.</li>
 what is up comes down.</p>
 <p>It is at the top of <strong><a class="term" data-term="ambient" href="room-switch.html">Ambient</a></strong>, in Perform under <strong><a class="term" data-term="room-ambient" href="room-switch.html">Room ambient</a></strong>, and on the phone. It ends by itself at 6:00 the
 next morning, or after twelve hours when lumap does not know the time, and stays on through a restart. Use it when you
-have set Windows not to disturb you, because lumap cannot see that. A rule or a controller can turn it on, but only a person can turn it
-off. Words you type on the phone still go up, and so do safety alerts.</p>
+have set Windows not to disturb you, because lumap cannot see that. A rule, a controller, or a
+one-tap phone link can turn it on, but only this computer or a paired <em>Full</em> or <em>Room</em> phone can
+turn it off. A one-tap link or program that tries to end it is refused with &quot;Ask at the computer
+to end this.&quot; (or told that a program cannot end it). Words you type on a paired phone still go
+up, and so do safety alerts; a message sent by a program or an unpaired link with <code>written: true</code>
+is treated like any other program notification and shows only its app's name.</p>
 <h2 id="what-you-missed">What you missed <a class="heading-link" href="#what-you-missed" aria-label="Link to: What you missed"><span aria-hidden="true">#</span></a></h2>
 <p>What comes while a show runs or the wall is blacked out does not go up. In the
 <a href="room-switch.html#quiet-hours">quiet hours</a> it is held to a glow. Afterwards a line under the room's switch says how
@@ -270,14 +292,15 @@ flashes twice, and then glows and breathes for as long as the banner takes to ru
 <em>Glow colour</em> in its settings.</p>
 <h2 id="safety-alerts-and-private-notifications">Safety alerts and private notifications <a class="heading-link" href="#safety-alerts-and-private-notifications" aria-label="Link to: Safety alerts and private notifications"><span aria-hidden="true">#</span></a></h2>
 <p>With <strong><a class="term" data-term="focus--do-not-disturb" href="room-switch.html#room-behaviors">Focus / Do Not Disturb</a></strong> on, a notification stays off the wall and becomes a small dot in the corner. With
-<em>Keep personal messages here</em> on in the phone remote, it goes to your phone instead. Only a safety alert still
-reaches the wall.</p>
+<em><a class="term" data-term="private-second-screen" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Keep personal messages here</a></em> on in the phone remote, whole messages and codes go only to a paired
+<em>Full</em> or <em>Room</em> phone (an unpaired link receives a redacted notice instead). Only a safety alert
+still reaches the wall.</p>
 <p>lumap knows a safety alert by who sent it, never by what it says. A message with the word &quot;urgent&quot; or &quot;fire&quot; in it is
 still private. To list your smoke alarm or doorbell:</p>
 <ol>
 <li>Find the <strong>Focus / Do Not Disturb</strong> card under <strong>Room behaviors</strong>. You do not have to turn it on.</li>
-<li>In <em>Safety alert sources</em>, type the names they send under, with commas between them, for example
-<code>Smoke alarm, Doorbell</code>.</li>
+<li>Under <em>Safety alert sources</em>, tick any name lumap has already heard, or type names separated
+by commas, for example <code>Smoke alarm, Doorbell</code>. Nothing is ticked by itself.</li>
 </ol>
 <p>Nothing is on the list at first, so nothing breaks through. The list belongs to this computer, for every
 show, and is never in a show you send. A show saved by an older lumap may hold a list: lumap asks once, and none of its
@@ -311,7 +334,7 @@ off. Then press <em>Send test notification</em>.</li>
             <a class="prev" rel="prev" href="sound.html"><span>Previous</span>Ambient sound</a>
             <a class="next" rel="next" href="notice-banner.html"><span>Next</span>Every banner and glow setting</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/notifications.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Notifications%20on%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fnotifications.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/ambient/notifications.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Notifications%20on%20the%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fambient%2Fnotifications.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

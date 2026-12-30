@@ -251,8 +251,8 @@ test('explicit Paste & Send Clipboard never polls on load, detects URL cast pill
   assert.equal(LumapTrackpad.extractFirstSafeUrl('javascript:alert(1)'), null);
 });
 
-test('Guest role can Cover all screens but cannot Uncover or open OS Trackpad/Keyboard', async () => {
-  const { h, host, posts } = mountPanel({
+test('Guest role cannot Cover or Uncover screens or open OS Trackpad/Keyboard', async () => {
+  const { host } = mountPanel({
     initialState: {
       role: 'guest',
       allow_phone_pointer: true,
@@ -261,13 +261,8 @@ test('Guest role can Cover all screens but cannot Uncover or open OS Trackpad/Ke
     },
   });
 
-  assert.equal(findById(host, 'screens-cover-all').hidden, false);
+  assert.equal(findById(host, 'screens-cover-all').hidden, true);
   assert.equal(findById(host, 'screens-uncover-all').hidden, true);
   assert.equal(findById(host, 'trackpad-pointer-section').hidden, true);
   assert.equal(findById(host, 'keyboard-drawer-toggle').hidden, true);
-
-  h.tap(findById(host, 'screens-cover-all'));
-  await settle();
-  assert.equal(posts[0][0], '/api/screens/cover');
-  assert.equal(posts[0][1].cover, true);
 });

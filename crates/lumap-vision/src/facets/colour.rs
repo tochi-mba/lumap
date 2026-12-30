@@ -2,13 +2,13 @@
 use super::PlaneFit;
 use crate::{
     correspondence::Correspondence,
-    features::{centres, label_regions, simplify, trace},
+    features::{blur, centres, label_regions, simplify, trace},
     find::Suggestion,
     homography::{self, RansacSettings},
     room_features::RoomFeature,
     room_model::RoomModel,
     screen::Wall,
-    Rgba,
+    Gray, Rgba,
 };
 use lumap_core::geom::Vec2;
 
@@ -76,13 +76,18 @@ pub fn segment_with_planes(
     let w = photo.width as usize;
     let h = photo.height as usize;
     let step = s.color_tolerance.max(2.0);
-    let keys: Vec<u32> = photo
-        .data
-        .chunks_exact(4)
-        .map(|p| {
-            let r = (f64::from(p[0]) / step) as u32;
-            let g = (f64::from(p[1]) / step) as u32;
-            let b = (f64::from(p[2]) / step) as u32;
+    let [r_ch, g_ch, b_ch] = [0, 1, 2].map(|c| {
+        let mut ch = Gray::new(photo.width, photo.height);
+        for (dst, px) in ch.data.iter_mut().zip(photo.data.chunks_exact(4)) {
+            *dst = px[c];
+        }
+        blur(&ch, 1.0)
+    });
+    let keys: Vec<u32> = (0..(w * h))
+        .map(|i| {
+            let r = (f64::from(r_ch.data[i]) / step) as u32;
+            let g = (f64::from(g_ch.data[i]) / step) as u32;
+            let b = (f64::from(b_ch.data[i]) / step) as u32;
             1 + r + g * 32 + b * 1024
         })
         .collect();

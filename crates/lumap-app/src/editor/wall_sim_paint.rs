@@ -2,11 +2,11 @@
 //! for the Offline Simulated Wall Mini-Window.
 
 use super::focus_view::FocusView;
-use super::outputs_paint::{draw_countdown, draw_wall_calm_dot, draw_wall_toast, paint_reveal};
+use super::outputs_paint::{draw_countdown, draw_wall_calm_dot, draw_wall_toast};
 use super::panels::steps::map_views::{
     camera_view_for, projector_norm_to_view_norm_with, view_norm_to_projector_norm_with, SeenFrom,
 };
-use super::scan::ScanData;
+use super::scan::{reveal, ScanData};
 use super::wall_sim::{WallSimState, WallSimView};
 use super::{canvas::CanvasState, lamp_marks, light_bridge, scene_for, Editor};
 use crate::settings::{AmbientLightMode, WallSimModeSetting, WallSimSettings};
@@ -269,24 +269,10 @@ fn paint_overlays(
     now: Instant,
 ) {
     let clock = editor.sources.time();
-    if let Some((proj, scan)) =
-        cached.and_then(|c| c.primary_projector.as_ref().zip(c.primary_scan.as_ref()))
-    {
-        if let Some(moment) = editor
-            .reveal
-            .as_ref()
-            .filter(|r| r.covers(proj))
-            .and_then(|r| r.at(now))
-        {
-            paint_reveal(
-                ui,
-                view_rect,
-                proj,
-                moment,
-                scan,
-                &[],
-                &mut state.reveal_tex,
-            );
+    if let Some(proj) = cached.and_then(|c| c.primary_projector.as_ref()) {
+        let playing = editor.reveal.as_ref().filter(|r| r.at(now).is_some());
+        if let Some(picture) = playing.and_then(|r| r.picture(proj)) {
+            reveal::paint(painter, view_rect, "sim", &picture, &mut state.reveal_tex);
         }
         if cfg.show_controller_glow {
             for (lb, mix) in light_bridge::active_for_output(editor, proj) {
@@ -535,7 +521,9 @@ fn build_all_projectors_cache(editor: &Editor, seen: &SeenFrom) -> CachedStaticS
                 &first.black.data,
                 first.white.width,
                 first.white.height,
-                Some(&first.unreached.mask.data[..]),
+                Some(lumap_vision::room_fields::clean_mask::clean_unreached_mask(
+                    &first.unreached.mask,
+                )),
             )
         } else if let Some((corr, _, w, b)) = cam {
             let gray_photo: Vec<u8> = w.data.iter().flat_map(|&v| [v, v, v, 255]).collect();
@@ -557,7 +545,9 @@ fn build_all_projectors_cache(editor: &Editor, seen: &SeenFrom) -> CachedStaticS
                 &first.black.data,
                 first.white.width,
                 first.white.height,
-                Some(&first.unreached.mask.data[..]),
+                Some(lumap_vision::room_fields::clean_mask::clean_unreached_mask(
+                    &first.unreached.mask,
+                )),
             )
         };
     let room_wb = build_room_wb_bytes(
@@ -567,7 +557,7 @@ fn build_all_projectors_cache(editor: &Editor, seen: &SeenFrom) -> CachedStaticS
         black_bytes,
         sw,
         sh,
-        unreached,
+        unreached.as_ref().map(|m| m.data.as_slice()),
     );
     let corr_uvs = scans
         .iter()

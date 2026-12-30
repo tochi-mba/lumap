@@ -27,7 +27,7 @@ When you open a show that had windows on the wall, one line under the top bar sa
 
 lumap looks for the windows for two minutes and then rests. **Look again** starts it again. The line is not there in show mode, also when a show starts live with the computer: nothing is shared then, and the line comes when you leave show mode.
 
-To know its windows again, lumap keeps the program's name (such as `vlc.exe`) for each window you share, in `this-computer.toml` in the settings folder. It keeps no window titles and no web addresses, and none of this is in the show's file. A window you shared with an older lumap has to be chosen once more. The lab gets no picture of the editor while a title is on this line, and no title in its list of buttons and texts.
+To know its windows again, lumap keeps the program's name (such as `vlc.exe`) for each window you share, in `this-computer.toml` in the settings folder. It keeps no window titles and no web addresses, and none of this is in the show's file. A window you shared with an older lumap has to be chosen once more. The lab gets no picture of the editor while a title is on this line or the window picker is open, and no title from either in its list of buttons and texts (`(the title of a window)` stands in for it, including inside longer labels and values, while the screen reader still reads the real title).
 
 ## Put a web page on a surface
 

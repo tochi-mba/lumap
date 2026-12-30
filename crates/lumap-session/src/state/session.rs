@@ -2,15 +2,23 @@
 
 use super::{Editor, Pending, Selection};
 use crate::autosave::{self};
-use crate::displays::{placed_on, MonitorInfo};
 use crate::scan::home;
-use lumap_core::project::{Output, Project};
+use lumap_core::project::Project;
 use lumap_core::words::count;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[path = "blackout_kept.rs"]
+mod blackout_kept;
+#[path = "session_save.rs"]
+mod session_save;
+#[path = "session_windows.rs"]
+mod session_windows;
 #[path = "versions.rs"]
 mod versions;
+pub(super) use session_save::note_live_controller_patch;
+use session_save::SAVED_LIVE_NOTICE;
+use session_windows::{stays_off_for_the_show, windows_at_go_live};
 pub use versions::{no_scan_words, Versions, NOT_LIVE, PUT_BACK_STEP};
 
 /// What the status line says when the autosave on offer is the unsaved work of the show a file
@@ -50,6 +58,17 @@ impl GivenUp {
             autosave::remove(file);
         }
     }
+
+    /// Queues deletion of them on `writer`, keeping FIFO order against earlier writes.
+    pub fn remove_unless_on_offer_with(
+        self,
+        on_offer: Option<&PathBuf>,
+        writer: &crate::disk_writer::DiskWriter,
+    ) {
+        for file in self.files.into_iter().filter(|f| Some(f) != on_offer) {
+            writer.remove(file);
+        }
+    }
 }
 
 impl Editor {
@@ -75,11 +94,16 @@ impl Editor {
         }
     }
 
-    /// Saves to the current path.
+    /// Saves to the current path. Refuses to overwrite an opened safety copy so it stays intact.
     pub fn save(&mut self) -> Result<(), String> {
         let Some(path) = self.path.clone() else {
             return Err("no file name; use Save As".into());
         };
+        if autosave::is_in_fallback_dir(&path) {
+            return Err(
+                "This is a safety copy. Use Save As to save your show somewhere else.".into(),
+            );
+        }
         self.save_as(&path)
     }
 
@@ -106,6 +130,9 @@ impl Editor {
 
     /// [`Editor::save_as`] without looking at what the file at `path` holds.
     pub(super) fn write_and_adopt(&mut self, path: &Path) -> Result<(), String> {
+        lumap_core::project::register_sharing_violation_check(
+            lumap_control::platform::is_sharing_violation,
+        );
         if self.waits_behind_the_party(path) {
             return Err(NOT_OVER_MINE.into());
         }
@@ -118,6 +145,9 @@ impl Editor {
         if !settled.safe {
             return Err(super::private_here::NOT_SAFE_YET.into());
         }
+        // Finish any queued background autosave before writing the real show file, so nothing
+        // older races with the save or the autosave cleanup that follows.
+        self.flush_disk_writer();
         let mut project = self.project.clone();
         let left_behind = home::bring_home(&mut project, self.path.as_deref(), path);
         // Another file's autosave is not this window's to delete: it is checked against that
@@ -126,8 +156,10 @@ impl Editor {
             && autosave::autosave_path(path).is_file())
         .then(|| Project::load(path).ok());
         // The file keeps the consents its author gave; only this computer's book decides
-        // what is on here. What it held before is kept as an earlier version.
-        self.write_show(path, &project)?;
+        // what is on here. Blackout is never written, and while live only the design is written.
+        let mut to_write = project.clone();
+        session_save::sanitize_for_save(self, &mut to_write);
+        self.write_show(path, &to_write)?;
         // Copies of this editor's work set aside beside the file it had are saved here now.
         if let Some(old) = self.path.as_deref().filter(|old| *old != path) {
             self.drop_own_asides(old);
@@ -137,49 +169,36 @@ impl Editor {
         // After the file is written: a save that fails leaves the photos where they were.
         let folder = super::folder_of(Some(path));
         let photos_stay = crate::scan::tape::follow_save(&self.project, &before, &project, &folder);
-        if moved {
-            if self.path.is_some() {
-                self.homes.before.push(self.base_dir());
-            }
-            self.path = Some(path.to_path_buf());
-        }
-        if moved || project != self.project {
-            let base = self.base_dir();
-            for output in &project.outputs {
-                if let Some(scan) = &output.scan {
-                    let folder = lumap_sources::resolve(scan, &base);
-                    self.scans.relocate(&output.id, &folder);
-                }
-            }
-            // What is opened again stops for a moment, on the wall and in the speakers: only
-            // when a file is named otherwise, or from another folder.
-            let names = home::media_names(&project);
-            let relative = |name: &String| !name.is_empty() && Path::new(name).is_relative();
-            let again = names != home::media_names(&self.project)
-                || (base != before && names.iter().any(relative));
-            self.project = project;
-            if again {
-                self.reload_sources();
-            }
-        }
+        self.adopt_saved_project(path, project, moved, &before);
         let beside = autosave::autosave_path(path);
         let ours = self.recovery.as_ref() == Some(&beside) || self.wrote_autosave(&beside);
         match replaced {
-            // Saved over another show: its unsaved work is kept aside and offered at its next
-            // open, said as from before this file was replaced.
             Some(before) if !ours => {
                 autosave::set_aside(path, before.as_ref());
             }
-            // One on offer is still somebody's to decide about; this window's own goes below.
             _ if self.recovery.as_ref() == Some(&beside) => {}
-            // Only what this editor wrote goes: another window's stays, aside.
             _ => self.settle_autosaves(path),
         }
-        // A draft that is not this show's may be the only copy of another: it stays.
         self.drop_autosave();
         self.dirty = false;
-        self.autosave.mark_saved(Instant::now());
-        self.status = format!("saved {}", path.display());
+        self.last_autosaved_project = None;
+        self.pending_autosave_project = None;
+        let old_fb = self.autosave.fallback_path().map(Path::to_path_buf);
+        let recovered = self.autosave.mark_recovered(Instant::now());
+        if let Some(fb) = old_fb.filter(|p| p.is_file() && self.wrote_autosave(p)) {
+            self.disk_writer.remove(fb);
+        }
+        // Ensure autosave removals finish before announcing "saved" so disk matches the status.
+        self.flush_disk_writer();
+        self.kept.mark_folder_alive(path);
+        self.status = if self.show_mode {
+            SAVED_LIVE_NOTICE.into()
+        } else if recovered {
+            log::info!(event = lumap_core::flight::AUTOSAVE_SAVED; "autosave recovered");
+            autosave::SAVED_STATUS.into()
+        } else {
+            format!("saved {}", path.display())
+        };
         let here_kept = self.here_saved_as(path) && settled.kept;
         if !left_behind.is_empty() {
             let what = left_behind.join(", ");
@@ -207,6 +226,36 @@ impl Editor {
         self.keep_consents();
         self.say_versions();
         Ok(())
+    }
+
+    /// Updates path, scan folders, and loaded sources after writing a show to `path`.
+    fn adopt_saved_project(&mut self, path: &Path, project: Project, moved: bool, before: &Path) {
+        if moved {
+            if self.path.is_some() {
+                self.homes.before.push(self.base_dir());
+            }
+            self.path = Some(path.to_path_buf());
+        }
+        if moved || project != self.project {
+            let base = self.base_dir();
+            for output in &project.outputs {
+                if let Some(scan) = &output.scan {
+                    let folder = lumap_sources::resolve(scan, &base);
+                    self.scans.relocate(&output.id, &folder);
+                }
+            }
+            // What is opened again stops for a moment: only when a file is named otherwise or moved.
+            let names = home::media_names(&project);
+            let again = names != home::media_names(&self.project)
+                || (base.as_path() != before
+                    && names
+                        .iter()
+                        .any(|n| !n.is_empty() && Path::new(n).is_relative()));
+            self.project = project;
+            if again {
+                self.reload_sources();
+            }
+        }
     }
 
     /// True when the autosave `auto` is this editor's: marked with its id, or the one it brought
@@ -250,21 +299,35 @@ impl Editor {
     /// next autosave does not write over it, and offered at the next open.
     fn settle_autosaves(&self, path: &Path) {
         let beside = autosave::autosave_path(path);
-        for auto in std::iter::once(beside.clone()).chain(autosave::other_paths(path)) {
+        let beside_ours = beside.is_file() && self.wrote_autosave(&beside);
+        for auto in std::iter::once(beside.clone())
+            .chain(autosave::fallback_autosave_path(path))
+            .chain(autosave::fallback_session_paths(path))
+            .chain(autosave::other_paths(path))
+        {
             if auto.is_file() && self.wrote_autosave(&auto) {
-                autosave::remove(&auto);
+                self.disk_writer.remove(auto);
             }
         }
-        if beside.is_file() {
+        if beside.is_file() && !beside_ours {
             autosave::keep_aside(path);
         }
     }
 
-    /// Removes the copies of this editor's work set aside by another editor's save of `path`:
-    /// the autosave it has just written holds all of it, so only one is ever offered.
+    /// Removes the copies of this editor's work set aside by another editor's save of `path`,
+    /// and any fallback safety copy this editor wrote for `path` in lumap's own folder: the
+    /// autosave or save it has just written holds all of it, so only one is ever offered.
     fn drop_own_asides(&self, path: &Path) {
         for aside in self.own_asides(path) {
-            autosave::remove(&aside);
+            self.disk_writer.remove(aside);
+        }
+        for fb in autosave::fallback_autosave_path(path)
+            .into_iter()
+            .chain(autosave::fallback_session_paths(path))
+        {
+            if fb.is_file() && self.wrote_autosave(&fb) {
+                self.disk_writer.remove(fb);
+            }
         }
     }
 
@@ -295,83 +358,192 @@ impl Editor {
         self.autosave.due_in(now)
     }
 
-    /// Writes the autosave file if one is due. Returns true when it wrote.
+    /// Notice card state for a failing autosave (`None` during show mode so no card covers the
+    /// lock bar).
+    #[must_use]
+    pub fn autosave_notice(&self) -> Option<&autosave::AutosaveFailure> {
+        self.autosave.notice(self.show_mode)
+    }
+
+    /// Small status-line mark shown during a live show while the show's folder cannot be written.
+    #[must_use]
+    pub fn autosave_status_mark(&self) -> Option<&'static str> {
+        self.autosave.status_mark()
+    }
+
+    /// Retries autosave immediately (called when the person presses *Try again*).
+    pub fn retry_autosave_now(&mut self, now: Instant) -> bool {
+        self.autosave.retry_now();
+        self.maybe_autosave(now)
+    }
+
+    /// Computes the fallback safety-copy path inside lumap's settings folder without overwriting
+    /// another editor's safety copy.
+    fn fallback_target(&self) -> Option<PathBuf> {
+        let path = self.path.as_deref()?;
+        let mut fb = autosave::fallback_autosave_path(path)?;
+        if fb.is_file() && !self.wrote_autosave(&fb) {
+            let name = fb
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            fb = fb.with_file_name(format!("{name}.session-{}.autosave", self.autosave_id));
+        }
+        Some(fb)
+    }
+
+    /// Queues an autosave write if one is due, and drains finished writer outcomes every frame.
+    /// Never blocks the draw thread or retries every frame: a failing folder backs off from 5 s
+    /// doubling to 5 min and falls back to lumap's own settings folder.
+    /// Returns true when an autosave write was queued.
     pub fn maybe_autosave(&mut self, now: Instant) -> bool {
+        self.poll_disk_writer(now);
         self.say_versions();
         // Nor while a rule is tried: what is only tried is not brought back as the show.
         let tried = self.rules.tried.is_some();
-        if self.show_mode || self.trying().is_some() || tried || !self.autosave.due(self.dirty, now)
+        if self.show_mode
+            || self.trying().is_some()
+            || tried
+            || self.disk_writer.busy()
+            || !self.autosave.due(self.dirty, now)
         {
             return false;
         }
+        if !self.autosave.is_failing()
+            && self.last_autosaved_project.as_ref() == Some(&self.project)
+        {
+            self.autosave.mark_queued(now);
+            return false;
+        }
         match self.write_autosave(now) {
-            Ok(wrote) => wrote,
+            Ok(queued) => queued,
             Err(e) => {
-                log::warn!(
-                    event = lumap_core::flight::AUTOSAVE_FAILED,
-                    why = e.as_str();
-                    "autosave failed: {e}"
-                );
-                self.problem(format!("autosave failed: {e}"));
+                let notice = autosave::BOTH_FAILED_NOTICE;
+                if matches!(
+                    self.autosave
+                        .record_failure(now, notice.into(), false, None),
+                    autosave::FailureEvent::Started
+                ) {
+                    log::warn!(
+                        event = lumap_core::flight::AUTOSAVE_FAILED,
+                        why = e.as_str();
+                        "autosave failed before queueing: {e}"
+                    );
+                    self.problem(notice);
+                }
+                self.status = crate::disk_writer::safety_copy_failed_status(&e);
                 false
             }
         }
     }
 
-    /// Puts edits nobody saved into the autosave before this show is replaced without a
-    /// question, as a playlist does between its shows. They are offered when it is opened again.
+    /// Puts edits nobody saved and any pending live rig changes into the show's file or
+    /// fallback safety copy before this show is replaced by a playlist, without retrying a dead
+    /// folder.
     pub fn keep_unsaved(&mut self) {
-        if self.dirty {
-            if let Err(e) = self.write_autosave(Instant::now()) {
-                log::warn!("autosave before the next show: {e}");
-            }
-        }
+        self.keep_for_playlist_switch();
     }
 
     /// Writes the autosave now. `Ok(false)` when there is nowhere to write it, or the file is
     /// one still on offer.
+    #[allow(clippy::too_many_lines)]
     pub(super) fn write_autosave(&mut self, now: Instant) -> Result<bool, String> {
+        lumap_core::project::register_sharing_violation_check(
+            lumap_control::platform::is_sharing_violation,
+        );
         // A party's show is no draft: the person's own unsaved show keeps that file.
         if self.path.is_none() && self.party_on() {
             return Ok(false);
         }
-        let auto = if let Some(path) = &self.path {
-            autosave::autosave_path(path)
-        } else {
-            let Some(draft) = autosave::draft_autosave_path() else {
-                return Ok(false);
+        let in_fallback = self
+            .path
+            .as_deref()
+            .is_some_and(autosave::is_in_fallback_dir);
+        let auto =
+            if let Some(path) = &self.path {
+                if in_fallback {
+                    // Keep reusing our own new session copy if we already created one for this
+                    // opened safety copy; otherwise pick a brand-new file beside it, never over the
+                    // opened copy or any older copy.
+                    if let Some(existing) = self.autosaved.as_ref().filter(|p| {
+                        p.parent() == path.parent() && *p != path && self.wrote_autosave(p)
+                    }) {
+                        existing.clone()
+                    } else {
+                        let first = autosave::session_copy_path(path, &self.autosave_id);
+                        if !first.exists() || self.wrote_autosave(&first) {
+                            first
+                        } else {
+                            (2..=1000)
+                                .map(|n| {
+                                    autosave::session_copy_path(
+                                        path,
+                                        &format!("{}-{n}", self.autosave_id),
+                                    )
+                                })
+                                .find(|p| !p.exists())
+                                .unwrap_or(first)
+                        }
+                    }
+                } else {
+                    autosave::autosave_path(path)
+                }
+            } else {
+                let Some(draft) = autosave::draft_autosave_path() else {
+                    return Ok(false);
+                };
+                draft
             };
-            draft
-        };
         // One still on offer is somebody's unsaved work until they have said what to do with it.
-        if self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto) {
+        if !in_fallback
+            && (self.recovery.as_ref() == Some(&auto) || !self.make_way_for_autosave(&auto))
+        {
             return Ok(false);
         }
         if !self.settle_private().safe {
             return Err(super::private_here::NOT_SAFE_YET.into());
         }
-        autosave::write(&self.for_the_file(&self.project), &auto, &self.autosave_id)
-            .map_err(|e| e.to_string())?;
-        if let Some(path) = &self.path {
-            self.drop_own_asides(path);
-        }
-        log::info!(
-            event = lumap_core::flight::AUTOSAVE_SAVED,
-            draft = self.path.is_none();
-            "the show was saved by itself"
-        );
-        // A set-aside autosave that was brought back lives on in this one now.
-        if let Some(before) = self.autosaved.replace(auto) {
-            let aside = self.path.as_deref().is_some_and(|p| {
-                autosave::is_replaced(p, &before) || autosave::is_other(p, &before)
-            });
-            if aside && self.autosaved.as_ref() != Some(&before) && self.wrote_autosave(&before) {
-                autosave::remove(&before);
+        let mut to_write = self.project.clone();
+        session_save::sanitize_for_save(self, &mut to_write);
+        let file = self.for_the_file(&to_write);
+        let cleanup = if in_fallback {
+            Vec::new()
+        } else if let Some(path) = self.path.as_deref() {
+            let mut old = self.own_asides(path);
+            for fb in autosave::fallback_autosave_path(path)
+                .into_iter()
+                .chain(autosave::fallback_session_paths(path))
+            {
+                if fb.is_file() && self.wrote_autosave(&fb) {
+                    old.push(fb);
+                }
             }
+            old
+        } else {
+            Vec::new()
+        };
+        let fallback = (!in_fallback).then(|| self.fallback_target()).flatten();
+        // Record the target immediately so a subsequent `drop_autosave` before the writer finishes
+        // queues an ordered `RemoveOwned` behind this write instead of missing it.
+        if self.autosaved.is_none() {
+            self.autosaved = Some(auto.clone());
         }
-        self.autosave.mark_saved(now);
-        // The draft may be brought back: the scans it names are never removed.
-        crate::scan::takes::written(self);
+        self.pending_autosave_project = Some(self.project.clone());
+        self.autosave.mark_queued(now);
+        self.disk_writer
+            .enqueue(crate::disk_writer::WriteJob::Autosave(
+                crate::disk_writer::AutosaveJob {
+                    project: Box::new(file),
+                    target: auto,
+                    writer_id: self.autosave_id.clone(),
+                    show_path: self.path.clone(),
+                    in_fallback,
+                    fallback,
+                    cleanup,
+                    queued_at: now,
+                    immediate: false,
+                },
+            ));
         Ok(true)
     }
 
@@ -396,10 +568,13 @@ impl Editor {
             None
         };
         if !self.show_mode {
+            session_save::capture_design_baseline(self.session_id, &self.project);
             self.keep_played();
         }
         self.show_mode = true;
         let placing = self.stop_placing();
+        // The reveal after a scan is over at once; windows opened for it are the show's now.
+        self.reveal = None;
         // A test pattern left up (a Set up tool, the lab's ShowPattern) would cover the show on
         // its projector: the show takes the wall back. A real scan stops itself on show mode.
         self.exit_tool_stage();
@@ -438,10 +613,17 @@ impl Editor {
     pub fn exit_show_mode(&mut self) {
         // A switch of Game Mode during the show ends with it.
         self.end_live_game_mode();
+        session_save::clear_design_baseline(self.session_id);
         self.write_kept(f64::INFINITY);
         self.show_mode = false;
         self.forget_companion_ask();
         self.escape_armed = None;
+        // Surface any deferred autosave failure or unwritten playlist changes now that the show ended.
+        if let Some(warn) = self.unwritten_left_warning() {
+            self.problem(warn);
+        } else if let Some(fail) = self.autosave.failure() {
+            self.problem(fail.notice.clone());
+        }
         // An untick that could not be kept is still said.
         self.status = super::consent_keep::said_at_closing(&self.status)
             .map_or_else(|| "editing".into(), |said| format!("editing. {said}"));
@@ -520,6 +702,7 @@ impl Editor {
                 return false;
             }
             self.selection = Selection::None;
+            self.extra_selected.clear();
             return false;
         }
         match self.escape_armed {
@@ -583,6 +766,8 @@ impl Editor {
                 // What named the scans made before is gone with the history: all are kept.
                 self.scans.forget_created();
                 self.dirty = true;
+                self.last_autosaved_project = None;
+                self.pending_autosave_project = None;
                 self.reconcile_after_project_change(&prev);
                 self.reload_sources();
                 // Still the only copy until it is saved, and this editor's from now on.
@@ -601,13 +786,14 @@ impl Editor {
         }
     }
 
-    /// Declines the autosave on offer and deletes it.
+    /// Declines the autosave on offer and queues its deletion on the writer thread.
     pub fn discard_recovery(&mut self) {
         // The file itself, not the one beside the open show: a show never saved has its draft
         // in the settings folder.
         if let Some(auto) = self.recovery.take() {
-            autosave::remove(&auto);
-            if autosave::draft_autosave_path().as_ref() == Some(&auto) {
+            let is_draft = autosave::draft_autosave_path().as_ref() == Some(&auto);
+            self.disk_writer.remove(auto);
+            if is_draft {
                 self.here_draft_gone();
             }
         }
@@ -615,11 +801,19 @@ impl Editor {
 
     /// Deletes the autosave holding this editor's edits, now that they are saved or were given
     /// up on purpose. One that is on offer again stays, and so does one another window or lumap
-    /// has written over since (see [`Self::wrote_autosave`]).
+    /// has written over since (see [`Self::wrote_autosave`]). Queued on the FIFO writer so a
+    /// delete never overtakes a write before it.
     pub fn drop_autosave(&mut self) {
+        self.last_autosaved_project = None;
+        self.pending_autosave_project = None;
         if let Some(auto) = self.autosaved.take() {
-            if self.recovery.as_ref() != Some(&auto) && self.wrote_autosave(&auto) {
-                autosave::remove(&auto);
+            if self.recovery.as_ref() != Some(&auto) {
+                let expected = self
+                    .autosave_adopted
+                    .as_ref()
+                    .filter(|(adopted, _)| *adopted == auto)
+                    .map_or_else(|| Some(self.autosave_id.clone()), |(_, m)| m.clone());
+                self.disk_writer.remove_owned(auto, expected);
                 if self.path.is_none() {
                     self.here_draft_gone();
                 }
@@ -627,6 +821,14 @@ impl Editor {
         }
         if let Some(path) = self.path.clone() {
             self.drop_own_asides(&path);
+            for fb in autosave::fallback_autosave_path(&path)
+                .into_iter()
+                .chain(autosave::fallback_session_paths(&path))
+            {
+                if fb.is_file() && self.wrote_autosave(&fb) {
+                    self.disk_writer.remove(fb);
+                }
+            }
         }
         self.autosave_adopted = None;
     }
@@ -648,127 +850,5 @@ impl Editor {
             .and_then(Path::file_name)
             .map_or_else(|| "untitled".into(), |n| n.to_string_lossy().into_owned());
         format!("{}{name} - lumap", if self.dirty { "*" } else { "" })
-    }
-}
-
-/// The projector windows a show opens as it goes live: every output that is on, and every one
-/// that is off but has a display to itself, so a cue, a controller or the menu that switches it
-/// on during the show lights the wall. Until then the off one's window paints black (see
-/// `dark_in_show` in the app). Its window is opened now, with the others and before the
-/// audience is watching, rather than in the middle of the show when it is switched on.
-///
-/// An off output gets that black full-screen window only on a display nothing else needs: not
-/// one an output that is on is placed on (two outputs may be placed on one display), not the
-/// editor's own (`editor_monitor`; when it is not known, the first display, as
-/// `free_displays_excluding` does), and not one an earlier off output already took. Otherwise
-/// the black window could open over the live picture or the operator's screen, so it stays
-/// closed, and `stays_off_for_the_show` says so.
-fn windows_at_go_live(
-    project: &Project,
-    monitors: &[MonitorInfo],
-    editor_monitor: Option<&str>,
-) -> Vec<String> {
-    let dark = dark_windows(project, monitors, editor_monitor);
-    project
-        .outputs
-        .iter()
-        .filter(|o| o.enabled || dark.contains(&o.id.as_str()))
-        .map(|o| o.id.clone())
-        .collect()
-}
-
-/// The display `output` is placed on, by name with no leading backslashes: the connected one
-/// it matches (see `placed_on`), else the name it was placed with; `None` when it is placed on
-/// no named display that can be told.
-fn display_of(output: &Output, monitors: &[MonitorInfo]) -> Option<String> {
-    let name = match placed_on(output, monitors) {
-        Some(m) => m.name.as_str(),
-        None => output.placement.as_ref()?.monitor.as_str(),
-    };
-    let name = name.trim_start_matches('\\');
-    (!name.is_empty()).then(|| name.to_string())
-}
-
-/// The switched-off outputs that get a black window at go-live (see [`windows_at_go_live`]).
-fn dark_windows<'p>(
-    project: &'p Project,
-    monitors: &[MonitorInfo],
-    editor_monitor: Option<&str>,
-) -> Vec<&'p str> {
-    let editor = editor_monitor
-        .or_else(|| monitors.first().map(|m| m.name.as_str()))
-        .map(|name| name.trim_start_matches('\\').to_string());
-    let mut taken: Vec<String> = project
-        .outputs
-        .iter()
-        .filter(|o| o.enabled)
-        .filter_map(|o| display_of(o, monitors))
-        .chain(editor)
-        .collect();
-    let mut dark = Vec::new();
-    for o in project.outputs.iter().filter(|o| !o.enabled) {
-        if let Some(display) = display_of(o, monitors) {
-            if !taken.contains(&display) {
-                taken.push(display);
-                dark.push(o.id.as_str());
-            }
-        }
-    }
-    dark
-}
-
-/// The sentence that tells the person going live which switched-off projectors have no window
-/// in this show, because they are on no display or their display is needed by something else;
-/// `None` when there are none.
-fn stays_off_for_the_show(
-    project: &Project,
-    monitors: &[MonitorInfo],
-    editor_monitor: Option<&str>,
-) -> Option<String> {
-    let dark = dark_windows(project, monitors, editor_monitor);
-    let closed = |o: &&Output| !o.enabled && !dark.contains(&o.id.as_str());
-    let (nowhere, shared): (Vec<&Output>, Vec<&Output>) = project
-        .outputs
-        .iter()
-        .filter(closed)
-        .partition(|o| display_of(o, monitors).is_none());
-    let said: Vec<String> = [
-        say_closed(
-            &ids(&nowhere),
-            ["is off and on no display", "are off and on no display"],
-        ),
-        say_closed(
-            &ids(&shared),
-            [
-                "is off and shares its display with another projector or this window",
-                "are off and share their display with another projector or this window",
-            ],
-        ),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    (!said.is_empty()).then(|| said.join(" "))
-}
-
-/// The ids of `list`.
-fn ids<'p>(list: &[&'p Output]) -> Vec<&'p str> {
-    list.iter().map(|o| o.id.as_str()).collect()
-}
-
-/// "Projector a `why`, so it stays dark for the whole show.", for one (`why[0]`) or more
-/// (`why[1]`).
-fn say_closed(ids: &[&str], why: [&str; 2]) -> Option<String> {
-    match ids {
-        [] => None,
-        [one] => Some(format!(
-            "Projector {one} {}, so it stays dark for the whole show.",
-            why[0]
-        )),
-        many => Some(format!(
-            "Projectors {} {}, so they stay dark for the whole show.",
-            many.join(", "),
-            why[1]
-        )),
     }
 }

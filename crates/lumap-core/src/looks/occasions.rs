@@ -18,38 +18,43 @@ struct Occasion {
 const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["halloween", "spooky", "haunted", "scary", "creepy", "ghost", "horror"],
-        looks: &["Somebody's in there", "Nocturnal alley", "Escher stairwell", "Candlelight"],
+        looks: &["Somebody's in there", "Under the wallpaper", "Nocturnal alley", "Escher stairwell", "Candlelight"],
         effects: &["Shadow monsters", "Shadow portals"],
     },
     Occasion {
         words: &["christmas", "xmas", "festive", "advent", "sleigh", "bauble", "icicle"],
-        looks: &["Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight"],
+        looks: &["Winter window", "Christmas tree", "Christmas fireside", "Lantern attic village", "Frost crystal", "Hearth embers", "Candlelight"],
         effects: &["Christmas room", "Snow that settles"],
     },
     Occasion {
         words: &["snow", "snowy", "snowflake"],
-        looks: &["Frost crystal"],
+        looks: &["Winter window", "Frost crystal"],
         effects: &["Snow that settles"],
     },
     Occasion {
         words: &["winter", "ice", "icy", "frozen", "cold"],
-        looks: &["Frost crystal", "Northern lights"],
+        looks: &["Winter window", "Frost crystal", "Northern lights"],
         effects: &["Snow that settles", "Christmas room"],
     },
     Occasion {
         words: &["birthday", "celebration"],
-        looks: &["Disco floor", "Kaleido", "Sky lanterns", "Laser lissajous", "Neon outline"],
-        effects: &["Bouncing light"],
+        looks: &["Disco floor", "Kaleido", "Sky lanterns", "Laser lissajous", "Sing to the door", "Neon outline"],
+        effects: &["A second ago", "Bouncing light"],
     },
     Occasion {
         words: &["party", "club", "rave", "dance", "dancing", "dj"],
-        looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Plasma"],
-        effects: &["Tesla arcs", "Bouncing light"],
+        looks: &["Disco floor", "Laser lissajous", "Kaleido", "Neon outline", "Somebody's in there", "Sing to the door", "Flame organ", "Plasma"],
+        effects: &["A second ago", "Tesla arcs", "Bouncing light"],
     },
     Occasion {
         words: &["concert", "gig", "band", "stage"],
-        looks: &["Laser lissajous", "Scanner", "Neon outline", "Disco floor", "Plasma"],
+        looks: &["Laser lissajous", "Flame organ", "Scanner", "Neon outline", "Disco floor", "Plasma"],
         effects: &["Tesla arcs"],
+    },
+    Occasion {
+        words: &["singing", "karaoke", "voice", "choir", "whistle"],
+        looks: &["Sing to the door"],
+        effects: &[],
     },
     Occasion {
         words: &["wedding", "engagement", "proposal", "marriage"],
@@ -64,7 +69,7 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["calm", "relax", "relaxing", "peaceful", "quiet", "soothing", "zen", "yoga", "meditation", "spa"],
         looks: &["Northern lights", "Water caustics", "Rain on glass", "Window light", "Ink flow", "Topo contours", "Kyoto rain window", "Starfield"],
-        effects: &["Perching fireflies", "Room wave tank"],
+        effects: &["Perching fireflies", "Room wave tank", "Glass Lagoon"],
     },
     Occasion {
         words: &["sleep", "sleepy", "bedtime", "bedroom", "nursery"],
@@ -73,8 +78,8 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["kids", "kid", "children", "child", "playroom"],
-        looks: &["Tetris", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet"],
-        effects: &["Marble run", "Bouncing light", "Letters"],
+        looks: &["Tetris", "Under the wallpaper", "Paper-cut forest", "Lantern attic village", "Floating Saturn", "Kaleido", "Stepping feet", "Sing to the door"],
+        effects: &["Marble run", "A second ago", "Bouncing light", "Letters"],
     },
     Occasion {
         words: &["spring"],
@@ -93,7 +98,7 @@ const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         words: &["cosy", "cozy", "fireplace", "hygge"],
-        looks: &["Hearth embers", "Candlelight", "Campfire", "Lantern attic village", "Clockmaker workshop"],
+        looks: &["Christmas fireside", "Hearth embers", "Candlelight", "Campfire", "Lantern attic village", "Clockmaker workshop"],
         effects: &[],
     },
     Occasion {
@@ -109,7 +114,12 @@ const OCCASIONS: &[Occasion] = &[
     Occasion {
         words: &["ocean", "sea", "underwater", "aquarium"],
         looks: &["Abyssal hallway", "Bioluminescent jelly", "Water caustics", "Ukiyo-e torii storm"],
-        effects: &["Room wave tank"],
+        effects: &["Room wave tank", "Glass Lagoon"],
+    },
+    Occasion {
+        words: &["frutiger", "aero", "2000s", "glossy", "bubbles", "bubble", "aqua", "lagoon"],
+        looks: &["Water caustics"],
+        effects: &["Glass Lagoon"],
     },
     Occasion {
         words: &["retro", "arcade", "gaming", "gamer"],

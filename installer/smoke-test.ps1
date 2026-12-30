@@ -21,8 +21,35 @@ if ($setup.ExitCode -ne 0) {
     throw "The installer exited with $($setup.ExitCode)."
 }
 
-foreach ($needed in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
+foreach ($needed in @("lumap.exe", "lumap-kinect-bridge.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
+}
+
+foreach ($provenanceFile in @("ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\LICENSE-APACHE.txt", "models\NOTICE.txt", "python\LICENSE.txt", "python\VERSION.txt")) {
+    $full = Join-Path $app $provenanceFile
+    if ((Get-Item -LiteralPath $full).Length -le 0) {
+        throw "$provenanceFile is empty."
+    }
+}
+$ffmpegVersionText = Get-Content -LiteralPath (Join-Path $app "ffmpeg\VERSION.txt") -Raw
+foreach ($marker in @("SHA-256 of the archive:", "SHA-256 of LICENSE.txt:", "Source:", "Source commit:", "Build release:", "Downloaded from ")) {
+    if ($ffmpegVersionText -notmatch [regex]::Escape($marker)) {
+        throw "ffmpeg\VERSION.txt is missing provenance line '$marker'."
+    }
+}
+if ($ffmpegVersionText -notmatch 'SHA-256 of LICENSE\.txt:\s*([0-9a-f]{64})') {
+    throw "ffmpeg\VERSION.txt has no valid 64-hex SHA-256 for LICENSE.txt."
+}
+$expectedFfmpegLicHash = $Matches[1]
+$actualFfmpegLicHash = (Get-FileHash -Algorithm SHA256 (Join-Path $app "ffmpeg\LICENSE.txt")).Hash.ToLowerInvariant()
+if ($actualFfmpegLicHash -ne $expectedFfmpegLicHash) {
+    throw "Installed ffmpeg\LICENSE.txt SHA-256 ($actualFfmpegLicHash) does not match ffmpeg\VERSION.txt ($expectedFfmpegLicHash)."
+}
+$pythonVersionText = Get-Content -LiteralPath (Join-Path $app "python\VERSION.txt") -Raw
+foreach ($marker in @("URL:", "SHA-256:", "Licence:")) {
+    if ($pythonVersionText -notmatch [regex]::Escape($marker)) {
+        throw "python\VERSION.txt is missing provenance line '$marker'."
+    }
 }
 
 $installedLicences = Get-Content -LiteralPath (Join-Path $app "THIRD-PARTY-LICENCES.txt") -Raw
@@ -45,11 +72,45 @@ if (-not (Test-Path $Zip)) { throw "Portable zip not found: $Zip" }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $Zip).Path)
 try {
-    foreach ($zipNeeded in @("lumap.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt")) {
-        $entry = $archive.Entries | Where-Object { $_.FullName -eq $zipNeeded } | Select-Object -First 1
+    foreach ($zipNeeded in @(
+        "lumap.exe",
+        "lumap-kinect-bridge.exe",
+        "LICENSE.md",
+        "NOTICE.md",
+        "THIRD-PARTY-LICENCES.txt",
+        "ffmpeg\ffmpeg.exe",
+        "ffmpeg\ffprobe.exe",
+        "ffmpeg\LICENSE.txt",
+        "ffmpeg\VERSION.txt",
+        "models\LICENSE-APACHE.txt",
+        "models\NOTICE.txt",
+        "python\LICENSE.txt",
+        "python\VERSION.txt"
+    )) {
+        $needle = $zipNeeded.Replace('\', '/')
+        $entry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq $needle } | Select-Object -First 1
         if (-not $entry -or $entry.Length -le 0) {
             throw "$zipNeeded is missing or empty in portable zip $Zip."
         }
+    }
+    $zipFfmpegVerEntry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq "ffmpeg/VERSION.txt" } | Select-Object -First 1
+    $zipFfmpegLicEntry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq "ffmpeg/LICENSE.txt" } | Select-Object -First 1
+    $vr = [System.IO.StreamReader]::new($zipFfmpegVerEntry.Open())
+    try { $zipFfmpegVer = $vr.ReadToEnd() } finally { $vr.Dispose() }
+    if ($zipFfmpegVer -notmatch 'SHA-256 of LICENSE\.txt:\s*([0-9a-f]{64})') {
+        throw "Portable zip ffmpeg/VERSION.txt has no valid SHA-256 for LICENSE.txt."
+    }
+    $zipWantLicHash = $Matches[1]
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $licStream = $zipFfmpegLicEntry.Open()
+    try {
+        $zipGotLicHash = [BitConverter]::ToString($sha.ComputeHash($licStream)).Replace("-", "").ToLowerInvariant()
+    } finally {
+        $licStream.Dispose()
+        $sha.Dispose()
+    }
+    if ($zipGotLicHash -ne $zipWantLicHash) {
+        throw "Portable zip ffmpeg/LICENSE.txt SHA-256 ($zipGotLicHash) does not match ffmpeg/VERSION.txt ($zipWantLicHash)."
     }
     $licEntry = $archive.Entries | Where-Object { $_.FullName -eq "THIRD-PARTY-LICENCES.txt" } | Select-Object -First 1
     $reader = [System.IO.StreamReader]::new($licEntry.Open())
@@ -153,6 +214,16 @@ try {
     Write-Host "Installed $asstLine"
 } finally {
     Remove-Item $assistantOut -ErrorAction SilentlyContinue
+}
+
+$bridgeOut = Join-Path $env:TEMP "lumap-smoke-bridge.txt"
+try {
+    $bridge = Start-Process -FilePath (Join-Path $app "lumap-kinect-bridge.exe") -ArgumentList "--self-test" -Wait -PassThru -RedirectStandardOutput $bridgeOut
+    if ($bridge.ExitCode -ne 0) { throw "Installed lumap-kinect-bridge.exe --self-test exited with $($bridge.ExitCode)." }
+    $bridgeLine = Get-Content $bridgeOut -TotalCount 1
+    Write-Host "Installed $bridgeLine"
+} finally {
+    Remove-Item $bridgeOut -ErrorAction SilentlyContinue
 }
 
 Write-Host "Uninstalling"

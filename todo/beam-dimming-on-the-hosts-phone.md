@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: vision
 files: [crates/lumap-control/src/web/wire.rs, crates/lumap-control/assets/remote.js]
-depends: [beam-camera-lost-is-thirty-percent]
+depends: []
 added: 2026-12-22
 ---
 The phone page knows nothing of beam dimming. One line on the host's page only: 'Dimming on people: on' or 'camera lost'. No control. From `beam_notes` or the state beside it.

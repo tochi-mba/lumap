@@ -369,7 +369,6 @@ pub fn synth_clip(sfx: ArcadeSfx, voice: usize) -> PcmClip {
 }
 
 /// As [`synth_wav`], in the voice of a player: `voice` is a place in [`VOICES`].
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn synth_in_voice(sfx: ArcadeSfx, voice: usize) -> Vec<u8> {
     let samples: Vec<i16> = synth_samples(sfx, voice, SAMPLE_RATE)
         .into_iter()
@@ -463,9 +462,7 @@ impl Default for GameSfxPlayer {
         let dir = std::env::temp_dir().join(format!("lumap-game-sfx-{}", std::process::id()));
         if !cfg!(test) {
             let mixed = MixedAudioOut::open_system();
-            if mixed.available() {
-                return Self::new_mixed(Arc::new(mixed), dir).with_device_player(Arc::new(Ffplay));
-            }
+            return Self::new_mixed(Arc::new(mixed), dir).with_device_player(Arc::new(Ffplay));
         }
         Self::new(Arc::new(Ffplay), dir).with_device_player(Arc::new(Ffplay))
     }
@@ -639,7 +636,7 @@ impl GameSfxPlayer {
             (Some((_, pad)), SfxRoute::Controller) => Arc::clone(pad),
             _ => Arc::clone(&self.out),
         };
-        if events.is_empty() || !out.available() {
+        if events.is_empty() || !out.available_now() {
             return;
         }
         for &event in events {

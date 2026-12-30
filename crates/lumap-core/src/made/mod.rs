@@ -13,6 +13,10 @@
 //! lumap says "made with a newer lumap" and not "unknown".
 
 mod inputs;
+pub mod one_door;
+pub mod safety;
+pub mod sandbox;
+pub mod sentence_app;
 #[cfg(test)]
 mod tests;
 
@@ -342,12 +346,11 @@ impl MadeThing {
     }
 }
 
-/// Where and why `text` is not TOML.
+/// Where and why `text` is not TOML, without quoting the line or any value.
 fn unreadable(text: &str, why: &toml::de::Error) -> MadeError {
-    let at = why.span().map_or(0, |span| span.start);
     MadeError::Unreadable {
-        line: text.bytes().take(at).filter(|b| *b == b'\n').count() + 1,
-        why: why.message().to_string(),
+        line: crate::private_parts::toml_place(text, why).map_or(1, |(line, _)| line),
+        why: crate::private_parts::toml_without_value(why.message()),
     }
 }
 

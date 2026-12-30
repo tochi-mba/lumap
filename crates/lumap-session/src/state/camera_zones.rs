@@ -39,12 +39,22 @@ impl Editor {
             value: 1.0,
         };
         let patches = self.project.camera.map.translate(&event);
+        let before_shown = self.legacy_movement_record_notice.was_shown();
         let fired = patches
             .iter()
-            .filter(|patch| self.handle_control(patch, now))
+            .filter(|patch| {
+                self.handle_control_as(
+                    patch,
+                    lumap_core::recording_consent::RecordingAsker::CameraMovement,
+                    now,
+                )
+            })
             .count();
         self.dispatch_camera_rules(std::slice::from_ref(&event), now);
-        self.status = format!("fired camera zone {zone}: {fired} tied");
+        let warned_now = !before_shown && self.legacy_movement_record_notice.was_shown();
+        if !warned_now {
+            self.status = format!("fired camera zone {zone}: {fired} tied");
+        }
         fired
     }
 }
@@ -109,5 +119,41 @@ mod tests {
         assert_eq!(e.test_fire_zone("door", 1.0), 1);
         assert!((e.project.master - 1.0).abs() < 1e-9);
         assert_eq!(e.test_fire_zone("nothing-here", 2.0), 0);
+    }
+
+    #[test]
+    fn a_camera_zone_tied_to_recording_does_nothing_and_explains_once() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.camera.zones.push(Zone {
+            id: "door".into(),
+            points: vec![
+                Vec2::new(0.0, 0.0),
+                Vec2::new(1.0, 0.0),
+                Vec2::new(0.0, 1.0),
+            ],
+            sensitivity: 1.0,
+        });
+        let key = CamKey::Zone {
+            zone: "door".into(),
+        };
+        e.project
+            .camera
+            .map
+            .learn(key, "/record/toggle", MidiMode::Button);
+        assert_eq!(e.test_fire_zone("door", 1.0), 0);
+        assert_eq!(e.record_ask, None);
+        assert_eq!(
+            e.status,
+            lumap_core::recording_consent::MOVEMENT_RECORD_NOTICE
+        );
+        e.status.clear();
+        // Second report leaves the tie in the file and does not repeat the notice.
+        assert_eq!(e.test_fire_zone("door", 2.0), 0);
+        assert_eq!(e.record_ask, None);
+        assert_ne!(
+            e.status,
+            lumap_core::recording_consent::MOVEMENT_RECORD_NOTICE
+        );
+        assert_eq!(e.project.camera.map.mappings.len(), 1);
     }
 }

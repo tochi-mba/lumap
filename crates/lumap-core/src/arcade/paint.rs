@@ -7,6 +7,7 @@
 //! within several brushes' reach goes to the nearest one, and stays as it was when two are as
 //! near.
 
+use super::games::pointing;
 use super::geom;
 use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
@@ -434,8 +435,8 @@ impl PaintTheRoom {
             .collect();
         parts.push((LETTERS, format!("{}:{:02}", secs / 60, secs % 60)));
         let over = match self.winner() {
-            Some(p) => format!("{} WINS - PRESS R", name(p)),
-            None => "TIE - PRESS R".to_string(),
+            Some(p) => format!("{} WINS - PRESS SPACE", name(p)),
+            None => "TIE - PRESS SPACE".to_string(),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
@@ -447,7 +448,39 @@ impl PaintTheRoom {
     }
 }
 
-table_game!(PaintTheRoom, GameKind::PaintTheRoom);
+impl PaintTheRoom {
+    /// To the nearest bare spot of the surface the hand is on, and once that is full to the one
+    /// with the most to gain.
+    fn next_move(&self) -> ArcadeInput {
+        let hand = self.table.hands[0];
+        let aspect = self.table.aspect;
+        let open = |i: usize| {
+            let wall = &self.walls[i];
+            wall.size - wall.painted(0)
+        };
+        let here = self.table.under(hand);
+        let here = here.filter(|&i| open(i) > 0.12 * self.walls[i].size);
+        let worth =
+            |i: usize| open(i) / (0.3 + geom::apart(self.table.zones[i].centre(), hand, aspect));
+        let best = (0..self.walls.len()).max_by(|&a, &b| worth(a).total_cmp(&worth(b)));
+        let far = |c: &&Cell| geom::apart(c.centre, hand, aspect);
+        let spot = here.or(best).and_then(|i| {
+            let bare = self.walls[i].cells.iter().filter(|c| c.owner != Some(0));
+            bare.min_by(|a, b| far(a).total_cmp(&far(b)))
+        });
+        let mut input = pointing(spot.map_or(hand, |c| c.centre));
+        input.launch = self.phase != Phase::Running;
+        input
+    }
+}
+
+table_game!(
+    PaintTheRoom,
+    GameKind::PaintTheRoom;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
+);
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

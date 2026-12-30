@@ -4,6 +4,7 @@
 //! Every so often another surface lights. At that moment, and only then, whoever stands where it
 //! hurts pays for it, so there is always the whole time between two lights to get away.
 
+use super::games::pointing;
 use super::players::{colour, leader, seated, tally, MAX_PLAYERS};
 use super::render::{hud_scale, Canvas};
 use super::table::{table_game, Table, GOLD, WHITE};
@@ -254,17 +255,20 @@ impl OwnGame {
         } else {
             format!(" It is always a {}.", self.role)
         };
+        let lit = if self.goal == Goal::InOrder {
+            String::new()
+        } else {
+            format!(" A new one lights {}.", self.every.label())
+        };
         let cost = if self.hurts == Hurts::Nothing && self.goal != Goal::StayOff {
             String::new()
         } else {
             format!(" It costs {}.", self.cost.label())
         };
         format!(
-            "Everyone must {} {} A new one lights {}.{role} What hurts: {}.{cost} The winner is \
-             {}.",
+            "Everyone must {} {}{lit}{role} What hurts: {}.{cost} The winner is {}.",
             self.goal.label(),
             self.goal.object(),
-            self.every.label(),
             self.hurts.label(),
             self.ends.label(),
         )
@@ -273,6 +277,11 @@ impl OwnGame {
     /// Why nobody could ever win it, if so.
     #[must_use]
     pub fn problem(&self) -> Option<&'static str> {
+        if self.goal == Goal::StayOff && self.ends == Ends::TenPoints {
+            return Some(
+                "Everyone ties by standing still: end by last standing, or choose another goal.",
+            );
+        }
         if self.ends != Ends::LastStanding {
             return None;
         }
@@ -501,7 +510,7 @@ impl OwnPlay {
         self.scores[p] += points;
         self.best = self.best.max(self.scores[p]);
         if let Some(zone) = place.and_then(|i| self.table.zones.get_mut(i)) {
-            zone.flash = 1.0;
+            zone.flash = 0.45;
         }
         self.table.buzz(p, RumblePulse::BRICK);
         let at = self.table.hands[p];
@@ -654,9 +663,9 @@ impl OwnPlay {
         }
         let crowd = self.table.crowd();
         let over = match self.winner() {
-            Some(p) => format!("P{} WINS - PRESS R", p + 1),
-            None if crowd > 1 => "TIE - PRESS R".to_string(),
-            None => format!("{} POINTS - PRESS R", self.scores[0]),
+            Some(p) => format!("P{} WINS - PRESS SPACE", p + 1),
+            None if crowd > 1 => "TIE - PRESS SPACE".to_string(),
+            None => format!("{} POINTS - PRESS SPACE", self.scores[0]),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
@@ -681,7 +690,30 @@ impl OwnPlay {
     }
 }
 
-table_game!(OwnPlay, GameKind::OwnGame);
+impl OwnPlay {
+    /// Where the rules send somebody, whatever they are.
+    fn next_move(&self) -> ArcadeInput {
+        let zones = &self.table.zones;
+        let hand = self.table.hands[0];
+        let place = match self.rules.goal {
+            Goal::InOrder => Some(self.visited[0] % zones.len()),
+            Goal::StayOff => (0..zones.len()).find(|&i| Some(i) != self.lit && !self.red[i]),
+            _ => self.lit,
+        };
+        let there = place.is_some_and(|i| self.table.under(hand) == Some(i));
+        let mut input = pointing(place.map_or(hand, |i| zones[i].centre()));
+        input.launch = self.phase != Phase::Running || (self.rules.goal == Goal::Press && there);
+        input
+    }
+}
+
+table_game!(
+    OwnPlay,
+    GameKind::OwnGame;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
+);
 
 #[cfg(test)]
 #[path = "own_tests.rs"]

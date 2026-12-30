@@ -1,0 +1,18 @@
+# Paths that control CI, releases, packaging, dependencies, and assistant rules.
+# The owner turns on "Require review from Code Owners" in GitHub branch protection for main.
+
+/.github/        @tochi-mba
+/installer/      @tochi-mba
+/deny.toml       @tochi-mba
+/Cargo.*         @tochi-mba
+/CLAUDE.md       @tochi-mba
+/.claude/        @tochi-mba
+/xtask/          @tochi-mba
+/clippy.toml     @tochi-mba
+/scripts/        @tochi-mba
+/CONTRIBUTING.md @tochi-mba
+/SECURITY.md     @tochi-mba
+/LICENSE.md      @tochi-mba
+/NOTICE.md       @tochi-mba
+/tools/          @tochi-mba
+/python/         @tochi-mba

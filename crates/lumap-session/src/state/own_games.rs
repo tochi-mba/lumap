@@ -57,6 +57,15 @@ impl Editor {
     /// Plays the game at `place` on the wall. False, with the reason in the status line, when
     /// there is none or nobody could win it.
     pub fn start_own_game(&mut self, place: usize) -> bool {
+        self.play_own_game(place, false)
+    }
+
+    /// [`Self::start_own_game`] with the question who plays on the wall before it.
+    pub fn open_own_game(&mut self, place: usize) -> bool {
+        self.play_own_game(place, true)
+    }
+
+    fn play_own_game(&mut self, place: usize, asks: bool) -> bool {
         let Some(rules) = self.project.game.own.get(place).cloned() else {
             return false;
         };
@@ -64,19 +73,25 @@ impl Editor {
             self.status = format!("{}: {why}", rules.name);
             return false;
         }
-        self.start_game_with(GameKind::OwnGame, Some(&rules));
+        self.start_game_with(GameKind::OwnGame, Some(&rules), asks);
         self.game.own_running = Some(place);
-        self.status = format!("{} live on stage: {}", rules.name, rules.sentence());
+        if !asks {
+            self.status = format!("{} live on stage: {}", rules.name, rules.sentence());
+        }
         true
     }
 
     /// Plays the game somebody called `name`, any case.
     pub(super) fn start_own_game_named(&mut self, name: &str) -> bool {
+        self.own_game_named(name)
+            .is_some_and(|place| self.start_own_game(place))
+    }
+
+    /// Where among the show's own games the one called `name` is, any case.
+    pub(super) fn own_game_named(&self, name: &str) -> Option<usize> {
         let name = name.trim().to_lowercase();
         let own = &self.project.game.own;
-        own.iter()
-            .position(|g| g.name.to_lowercase() == name)
-            .is_some_and(|place| self.start_own_game(place))
+        own.iter().position(|g| g.name.to_lowercase() == name)
     }
 }
 

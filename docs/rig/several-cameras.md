@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [action-camera.md, beam-dimming.md, scan.md, ../interactive/audience-view.md]
 ---
 # Several cameras
@@ -46,9 +46,9 @@ how far it runs behind the projectors.
 
 | Purpose | What it does |
 | --- | --- |
-| **Main** | Is the show's camera, in place of the one chosen at the top of the card. There is one: the camera that had the job becomes a **Second view** |
+| **Main** | Is the show's camera, in place of the one chosen at the top of the card. There is one: the camera that had the job becomes a **Second view**. Can [turn the light off](beam-dimming.md) once scanned (to the side is better) |
 | **Second view** | Joins every scan and fills blind spots and glare. Can [turn the light off](beam-dimming.md) where somebody stands |
-| **Audience view** | Joins every scan. Room views are drawn through its picture, so what lies over the room looks straight from where it stands |
+| **Audience view** | Joins every scan. Room views are drawn through its picture, so what lies over the room looks straight from where it stands. Can [turn the light off](beam-dimming.md) once scanned |
 | **Drawing** | Follows your hands at a desk, for hand paint |
 | **Film only** | Has no other job. Like every extra camera it can film the show |
 
@@ -98,13 +98,38 @@ Each extra camera's scan is kept in `<show>.scan/<projector>/views/<camera>/`. I
 afterwards, its scan turns along.
 
 Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If the main camera is
-nudged during a live show, a scanned backup camera can take over hand tracking.
+nudged, frozen, or unplugged during a live show, a scanned backup camera that has been positively confirmed still at
+its scan position takes over hand tracking softly:
+
+- The wall pointer fades smoothly from the old place to the new one over **1 second** with no sudden jump.
+- The camera pill and phone remote say in plain words: *"Hands now through \<second camera\>: the main one moved."*
+  (or *froze*, *is unplugged*, *is not proved*, or *cannot be trusted*).
+- Once the main camera is steady again for 2 seconds, **Put it back** returns hands to it softly over 1 second.
+  Scanning again lights the wall, so it is offered only outside a live show.
+- A camera that guards the projector beam is never stolen for hands if doing so would stop it guarding (D1).
+- A second camera moved far (for example 40 px while switched off) or not yet confirmed still is not believed for
+  hands. In a room too dim to confirm its scan patches, lumap keeps it held back and says so in words instead of
+  guessing.
+- A second camera that fails to open or drops is left to rest with doubling pauses (`2 s`, `4 s`, capped at `8 s`)
+  even after the hub releases its stream, so lumap does not retry every second. A network camera that rejects its
+  password rests for `60 s` to avoid locking the account until you change its credentials or retry. Working backup
+  cameras are still chosen immediately, and the handover line is said once per outage.
+- If no trustworthy backup camera is available, hands pause and the wall stays dim (D1).
 
 **One clock for all cameras.** Every camera picture is dated to when it was taken, by taking the camera's delay off
 the time it arrived. Delays come from the scan, from the check that a camera sees the wall, or from the show itself. A
 camera with no known delay may still count people, but never places them on the wall. If a camera sends the same
 picture twice, lumap skips it, so that a stuck camera ages out instead of being believed for ever. When several cameras
 see the same spot, one that is more than 0.5 s behind the quickest never steers: it only confirms and counts.
+
+**One tracked world for hands and people.** Every proven camera that sees a projector's wall feeds one fused list of
+ephemeral tracks (no faces, no pictures kept; each track is only a number for this visit). When one camera loses sight
+of a hand (for example when covered or blocked), another proven camera that still sees it keeps the hand cursor and
+companion tracking going. lumap scores each camera at the hand's spot using merged scan coverage, hand size in pixels
+(hands under 40 px count less), freshness, exposure, and pose proof. If two cameras disagree beyond their combined
+error for more than 1 second, lumap never averages them: it keeps the steering camera and reports the gap on the status
+line. Left and right handedness are read from each camera's scan map instead of assuming a selfie view, and isolated
+mirror patches are flagged. For beam dimming, an unsure (`Guessed` or `Gone`) track never turns dimming off early.
 
 The reasoning behind the design is in [plans/multi-camera.md](../plans/multi-camera.md).
 
@@ -121,7 +146,11 @@ Let the projector show you where the second camera should look.
 3. Press **Done placing**. The patches go off, and a quick check runs with every camera.
 
 **You should see:** a line that says what the new camera adds, such as
-*Sees 18% the wall camera cannot; agrees within 1.2 px*. **Cancel placing** stops without a check.
+*Sees 18% the wall camera cannot. The camera views fit together (1.2 px).* With fewer than 60 shared
+projector pixels, it says that there is too little shared wall to compare and prints no
+agreement number. If under 60% of shared points fit one room (a planar fit for a flat wall or the
+eight-point epipolar fit for a 3D room), the join is refused with *The projector or something large
+moved since the first look. Scan again from the first place.* **Cancel placing** stops without a check.
 
 ## Walkaround
 
@@ -170,7 +199,9 @@ A saved show keeps its spots with its scans, in `<show>.scan/walkaround/<spot>/`
 
 </details>
 
-## Two cameras or a depth sensor
+## Depth sensors (Kinect)
 
 Two ordinary cameras are enough for blind spots, for turning the light off where somebody stands, and for touching the
-wall. A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth feed yet.
+wall in lit rooms. For total darkness, live depth preview, wall touch distance, Kinect v1 tilt control, beam dimming,
+and Game Mode body OSC, lumap supports plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) sensors on Windows.
+See [Depth sensors (Kinect)](camera.md#depth-sensors-kinect) for power, USB 3.0, and SDK requirements.

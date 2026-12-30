@@ -509,6 +509,7 @@ fn handle_click(
         } else {
             for (mi, m) in masks.iter().enumerate() {
                 if pick_mask_edge(map, warp, m, pos, GRAB_RADIUS).is_some() {
+                    editor.extra_selected.clear();
                     editor.selection = Selection::Surface {
                         id: id.clone(),
                         mask: Some(mi),
@@ -709,7 +710,7 @@ fn handle_select_click(
     let hits: Vec<&str> = surfaces
         .iter()
         .rev()
-        .filter(|(_, w, ..)| contains(w, p))
+        .filter(|(_, w, _, locked)| !locked && contains(w, p))
         .map(|(id, ..)| id.as_str())
         .collect();
     let Some(&top) = hits.first() else {

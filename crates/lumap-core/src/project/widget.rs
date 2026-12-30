@@ -370,7 +370,7 @@ fn default_minutes() -> u32 {
 }
 
 fn default_target_date() -> String {
-    "2026-12-31".to_string()
+    NEW_YEAR.to_string()
 }
 
 fn default_break_minutes() -> u32 {
@@ -638,10 +638,10 @@ mod tests {
         assert_eq!(cfg.break_minutes, 5);
         assert!(!cfg.paused && !cfg.wide);
         assert_eq!(cfg.reset, 0);
-        // What it was drawn with stays: its frame, its heading and its date.
+        // What it was drawn with stays: its frame and its heading; its date defaults to New Year.
         assert_eq!(cfg.style, WidgetStyle::Card);
         assert_eq!(cfg.title, WidgetKind::TimerPomodoro.default_title());
-        assert_eq!(cfg.target_date, "2026-12-31");
+        assert_eq!(cfg.target_date, NEW_YEAR);
         assert!((cfg.photo_seconds - 12.0).abs() < 1e-6);
     }
 

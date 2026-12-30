@@ -34,6 +34,11 @@ pub struct LampPad {
     /// Where it stands; `None` until it has been located or placed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<ControllerLocation>,
+    /// Stable 1-based address number (`/game/lamp/<number>/...`). `None` uses `index + 1`
+    /// so shows without forgotten lamps stay byte-identical; pinned automatically when an
+    /// earlier lamp is forgotten so later lamps keep their numbers everywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
 }
 
 const fn full() -> u8 {
@@ -64,6 +69,7 @@ impl LampPad {
             brightness: full(),
             rumble: on(),
             location: None,
+            number: None,
         }
     }
 
@@ -96,7 +102,6 @@ impl LampPad {
     }
 
     /// Writes `/game/lamp/<n>/...`. `None`: unknown address. `Some(false)`: a wrong value.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn apply(&mut self, rest: &[&str], value: &ParamValue, room: [u8; 3]) -> Option<bool> {
         match rest {
             ["follow"] => Some(
@@ -178,16 +183,71 @@ impl GameConfig {
     pub fn lamp_mut(&mut self, id: &str) -> &mut LampPad {
         let at = self.lamps.iter().position(|l| l.id == id);
         let at = at.unwrap_or_else(|| {
-            self.lamps.push(LampPad::new(id));
+            let mut lamp = LampPad::new(id);
+            if self.lamps.iter().any(|l| l.number.is_some()) {
+                let next = self
+                    .lamps
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| {
+                        l.number
+                            .map_or(i + 1, |n| usize::try_from(n).unwrap_or(i + 1))
+                    })
+                    .max()
+                    .unwrap_or(0)
+                    + 1;
+                lamp.number = u32::try_from(next).ok();
+            }
+            self.lamps.push(lamp);
             self.lamps.len() - 1
         });
         &mut self.lamps[at]
     }
 
+    /// Pins every lamp's effective 1-based number so removing an earlier entry never shifts
+    /// the numbers of later lamps across cues, fades, `LiveSet`, rules, or wall buttons.
+    fn pin_lamp_numbers(&mut self) {
+        for (i, lamp) in self.lamps.iter_mut().enumerate() {
+            if lamp.number.is_none() {
+                lamp.number = u32::try_from(i + 1).ok();
+            }
+        }
+    }
+
+    /// Removes `id` from `self.lamps`, pinning later lamps' numbers first if any follow it.
+    fn remove_lamp_keeping_numbers(&mut self, id: &str) {
+        if let Some(pos) = self.lamps.iter().position(|l| l.id == id) {
+            if pos + 1 < self.lamps.len() {
+                self.pin_lamp_numbers();
+            }
+            self.lamps.remove(pos);
+        }
+    }
+
+    /// Index into `self.lamps` for the stable 1-based lamp address `number`.
+    fn lamp_index_by_number(&self, number: &str) -> Option<usize> {
+        let target: usize = number.parse().ok()?;
+        if target == 0 {
+            return None;
+        }
+        self.lamps.iter().enumerate().position(|(i, l)| {
+            l.number
+                .map_or(i + 1, |n| usize::try_from(n).unwrap_or(i + 1))
+                == target
+        })
+    }
+
     /// The number of the lamp `id`, from 1.
     #[must_use]
     pub fn lamp_number(&self, id: &str) -> Option<usize> {
-        self.lamps.iter().position(|l| l.id == id).map(|i| i + 1)
+        self.lamps
+            .iter()
+            .enumerate()
+            .find(|(_, l)| l.id == id)
+            .map(|(i, l)| {
+                l.number
+                    .map_or(i + 1, |n| usize::try_from(n).unwrap_or(i + 1))
+            })
     }
 
     /// Every controller that is a lamp now, with its number from 1.
@@ -196,7 +256,12 @@ impl GameConfig {
             .iter()
             .enumerate()
             .filter(|(_, l)| self.is_lamp(&l.id))
-            .map(|(i, l)| (i + 1, l))
+            .map(|(i, l)| {
+                let num = l
+                    .number
+                    .map_or(i + 1, |n| usize::try_from(n).unwrap_or(i + 1));
+                (num, l)
+            })
     }
 
     /// Gives the controller `id` a role. `room_pad` is the controller feeding the room now: the
@@ -219,10 +284,10 @@ impl GameConfig {
     }
 
     /// Forgets everything the show keeps about the controller `id`: its role, and its place,
-    /// colour and buzz as a lamp.
+    /// colour and buzz as a lamp. Later lamps keep their stable numbers everywhere.
     pub fn forget_pad(&mut self, id: &str) {
         self.controller_roles.retain(|b| b.id != id);
-        self.lamps.retain(|l| l.id != id);
+        self.remove_lamp_keeping_numbers(id);
     }
 
     /// Two controllers turned out to be each other (Windows gave them each other's places):
@@ -249,7 +314,7 @@ impl GameConfig {
             self.forget_pad(old);
             return;
         }
-        self.lamps.retain(|l| l.id != new);
+        self.remove_lamp_keeping_numbers(new);
         self.swap_pads(old, new);
     }
 
@@ -323,7 +388,7 @@ impl GameConfig {
 
     /// Reads `/game/lamp/<n>/...`.
     pub(super) fn lamp_param(&self, number: &str, rest: &[&str]) -> Option<ParamValue> {
-        let at = number.parse::<usize>().ok()?.checked_sub(1)?;
+        let at = self.lamp_index_by_number(number)?;
         self.lamps.get(at)?.param(rest)
     }
 
@@ -334,7 +399,7 @@ impl GameConfig {
         rest: &[&str],
         value: &ParamValue,
     ) -> Option<bool> {
-        let at = number.parse::<usize>().ok()?.checked_sub(1)?;
+        let at = self.lamp_index_by_number(number)?;
         let room = self.lightbar.rgb;
         self.lamps.get_mut(at)?.apply(rest, value, room)
     }

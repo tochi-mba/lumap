@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -236,7 +254,13 @@ send to the number lumap listens on.</p>
 <li>Press <strong>Copy /cue/go</strong>, and paste it into the other program as the address to send.</li>
 <li>Send it.</li>
 </ol>
-<p>You should see the show go to its next <a class="term" data-term="cue" href="cues.html">cue</a>, and the number of messages on the card go up.</p>
+<p>You should see the show go to its next <a class="term" data-term="cue" href="cues.html">cue</a>, and the number of messages on the card go up.
+<a class="term" data-term="blackout" href="cues.html">Blackout</a> and transport messages (<code>/show/blackout</code>, <code>/cue/go</code>, <code>/cue/&lt;id&gt;/go</code>, <code>/cue/back</code>,
+<code>/cue/stop</code>, <code>/cue/pause</code>, <code>/cue/resume</code>) run first and are never dropped behind a fader flood.
+Repeated fader updates to the same address collapse to the newest value.</p>
+<p>If a message is mistyped or refused, the status bar (and the live screen's status line, never the
+projector) shows how many were refused and the last one in words. Click it to open the list (and
+<strong>Clear list</strong> empties it). The sender receives <code>/lumap/error</code> with the same sentence.</p>
 <p>lumap remembers the port. <strong>Stop listening</strong> closes it, and it stays closed until you start it again.</p>
 <div class="callout callout-warning" role="note"><p><strong>Warning:</strong> with that tick, every device on the network can press <a class="term" data-term="go" href="cues.html">GO</a>, black out and start or stop a recording. Use it
 on a network that is yours, not on the guests' Wi-Fi.</p>
@@ -256,7 +280,17 @@ address, with an example, is in <a href="../reference/osc.html">OSC addresses</a
 <li>In <strong>Send changes to (address:port)</strong>, type the other device's address and port, such as <code>192.168.1.20:9001</code>.</li>
 <li>Press <strong>Send changes back</strong>.</li>
 </ol>
+<p>When the cue changes, lumap also sends <code>/cue/active</code> and <code>/cue/next</code> with the cue ids (or empty
+when there is none) so a control surface can follow along.</p>
 <p>To turn it off, empty the box and press the button again.</p>
+<p><strong>A message lumap refuses</strong> is not silent. The status line says how many and why, for example
+<em>1 OSC message refused. Last: /surfce/wall/opacity is not an address lumap knows</em>, after what it
+said already, and the same sentence goes to the <em>Send changes to</em> address as <code>/lumap/error</code>, at
+most once a second. Sending a value that is set already is not refused.</p>
+<p><strong>Blackout comes first.</strong> <code>/show/blackout</code> runs before anything else that is waiting and is
+never thrown away, however many fader values a controller is sending. Of several sent at once
+the last one counts. GO, Back, stop, pause, resume and seek do not wait behind them either, and run
+in the order they were sent.</p>
 <h2 id="midi-learn">MIDI learn <a class="heading-link" href="#midi-learn" aria-label="Link to: MIDI learn"><span aria-hidden="true">#</span></a></h2>
 <p><strong>MIDI</strong> is the language that fader boxes, pads and keyboards speak. <strong>MIDI learn</strong> ties one of their controls to
 something in lumap.</p>
@@ -277,8 +311,9 @@ something in lumap.</p>
 </tbody></table></div>
 <p><strong>Forget</strong> removes one control. <strong>Cancel learn</strong> stops waiting for one. For something that is not in the list, open
 <em>Details: any address</em> and type its <a class="term" data-term="osc-address" href="../reference/osc.html">OSC address</a> in <strong>Learn address</strong>.</p>
-<p>If the controller is pulled out, lumap connects it again by itself when it is back, also during a show. One you
-disconnected yourself stays off.</p>
+<p>If the controller is pulled out, the MIDI card says <strong>Controller unplugged</strong> and lumap connects it
+again by itself (<strong>Controller back</strong>) when it is plugged back in, in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a> and during a
+show. One you disconnected yourself stays off.</p>
 <h2 id="the-quick-way-right-click">The quick way: right-click <a class="heading-link" href="#the-quick-way-right-click" aria-label="Link to: The quick way: right-click"><span aria-hidden="true">#</span></a></h2>
 <p>Right-click a slider or a switch, such as <strong>Master</strong> or a surface's opacity.</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: The quick way: right-click"><table class="api-table">
@@ -321,7 +356,7 @@ it had set goes back too, unless a hand or another cue has moved it since.</p>
             <a class="prev" rel="prev" href="show-maker.html"><span>Previous</span>The show maker</a>
             <a class="next" rel="next" href="go-live.html"><span>Next</span>Go live</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

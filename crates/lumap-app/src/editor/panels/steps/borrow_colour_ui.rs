@@ -14,7 +14,8 @@ use lumap_session::borrow_ring::WITHOUT_CAMERA;
 use lumap_sources::borrow_colour_src::{self, is_borrow_colour_source};
 use std::time::Instant;
 
-const LOCKED: &str = "Locked while the show is live. The ring and its colours still work.";
+/// Shown on the Borrow a Colour card while a show is live.
+pub const LOCKED: &str = "Locked while the show is live. The colours on the wall stay as they are.";
 const NOTHING_IN_IT: &str = "There is nothing in the ring that can be taken.";
 const NOTHING_YET: &str = "Nothing has been borrowed yet.";
 /// The colour the picker starts at.
@@ -75,7 +76,11 @@ pub(super) fn put_on(editor: &mut Editor, surfaces: &[String]) {
 }
 
 /// The card.
-pub(super) fn borrow_colour_controls(ui: &mut egui::Ui, editor: &mut Editor) {
+pub(super) fn borrow_colour_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    panel_state: &mut super::super::PanelState,
+) {
     let project = &editor.project;
     if !project
         .sources
@@ -88,6 +93,12 @@ pub(super) fn borrow_colour_controls(ui: &mut egui::Ui, editor: &mut Editor) {
     crate::theme::card_frame().show(ui, |ui| {
         ui.label(RichText::new("Borrow a Colour settings").small().strong());
         ui.label(editor.borrow.words());
+        let main_key = editor.project.camera.main_camera();
+        let ir_active = super::camera_light::key_ir_active(&editor.project.camera, &main_key);
+        super::camera_light::night_vision_borrow_colour_notice(ui, ir_active);
+        if ir_active && ui.small_button("Choose another camera").clicked() {
+            panel_state.workspace = super::super::shell::Workspace::Rig;
+        }
         ring_buttons(ui, editor, &state);
         picker(ui, editor);
         kept(ui, &state);
@@ -306,5 +317,17 @@ fn settings(ui: &mut egui::Ui, editor: &mut Editor, mut state: BorrowedColourSta
     }
     if done {
         editor.commit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn show_mode_locked_copy_agrees_with_borrow_ring_show_on() {
+        assert!(!LOCKED.contains("still work"));
+        assert!(LOCKED.contains("stay as they are"));
+        assert!(lumap_session::borrow_ring::SHOW_ON.contains("stay as they are"));
     }
 }

@@ -10,6 +10,7 @@ use lumap_core::project::Project;
 use lumap_core::snow_dome::{read_snow_dome, DomeFalls, SnowDomeSettings};
 use lumap_sources::{Frame, FrameSource};
 use lumap_vision::physics::snow_dome::{DomeGeometry, SnowDomeSim};
+use lumap_vision::room_fx::dome_guard::DomeGuard;
 use lumap_vision::Rgba;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -67,6 +68,7 @@ pub struct SnowDomeSource {
     seen_shadow: bool,
     last_bar: f64,
     last_t: Option<f64>,
+    guard: DomeGuard,
     canvas: Rgba,
     frame: Arc<Frame>,
     dark: Arc<Frame>,
@@ -94,6 +96,7 @@ impl SnowDomeSource {
             seen_shadow: false,
             last_bar: f64::NEG_INFINITY,
             last_t: None,
+            guard: DomeGuard::new(),
             canvas: Rgba::default(),
             frame: Arc::clone(&dark),
             dark,
@@ -194,11 +197,15 @@ impl SnowDomeSource {
             .map_or(1.0 / 30.0, |was| (t - was).clamp(0.0, 0.2));
         self.last_t = Some(t);
         let Some((sim, _)) = &mut self.sim else {
+            self.guard.cut_black();
             self.frame = Arc::clone(&self.dark);
             return;
         };
+        self.guard.release_blackout();
         sim.step(dt);
         sim.render(&mut self.canvas);
+        self.guard
+            .apply_straight_alpha_rise_limit(dt as f32, &mut self.canvas);
         self.frame = Arc::new(Frame {
             width: self.canvas.width,
             height: self.canvas.height,

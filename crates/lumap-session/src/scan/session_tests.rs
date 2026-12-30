@@ -541,3 +541,252 @@ fn a_scan_through_a_camera_twelve_seconds_behind_waits_for_it() {
 /// The mean error, in camera pixels, of a scan through a camera that keeps to its lag. A
 /// camera that does not must do no worse.
 pub(super) const STEADY_ERROR: f64 = 1.0;
+
+#[test]
+fn half_lit_settle_lead_in_reports_settling_and_flags_unstable_brightness() {
+    use lumap_sources::live_input::camera::{CameraBackend, CaptureSettings};
+
+    // Case 1: steady camera brightness finishes cleanly within ~1 s.
+    let val = Arc::new(Mutex::new(120u8));
+    let src = Arc::clone(&val);
+    let cam = FakeCamera::stepped(
+        vec![CameraInfo::new("settle-ok", "settle-ok")],
+        Arc::new(move |_| Frame::solid(CW, CH, [*src.lock().unwrap(), 120, 120, 255])),
+    );
+    let stream = cam.open("settle-ok", &CaptureSettings::default()).unwrap();
+    let mut editor = editor_with("p");
+    let t0 = Instant::now();
+    let mut s = session(t0);
+    assert!(s.half_settling(&mut editor, stream.as_ref(), "p", (PW, PH), t0));
+    assert_eq!(s.settle_line(), Some(SETTLING_LINE));
+    assert_eq!(
+        editor.scan_pattern.as_ref().unwrap().1.rgba[..3],
+        [128, 128, 128]
+    );
+    cam.advance();
+    assert!(s.half_settling(
+        &mut editor,
+        stream.as_ref(),
+        "p",
+        (PW, PH),
+        t0 + Duration::from_millis(200)
+    ));
+    assert!(!s.half_settling(
+        &mut editor,
+        stream.as_ref(),
+        "p",
+        (PW, PH),
+        t0 + Duration::from_millis(1300)
+    ));
+    assert_eq!(s.settle_line(), None);
+    assert!(!s.brightness_unstable());
+    assert_eq!(s.settle_note(), None);
+
+    // Case 2: brightness keeps pumping > 2% until timeout -> proceeds with honest note.
+    let mut s2 = session(t0);
+    assert!(s2.half_settling(&mut editor, stream.as_ref(), "p", (PW, PH), t0));
+    let mut settled = true;
+    for step in 1..=25u64 {
+        *val.lock().unwrap() = if step % 2 == 0 { 90 } else { 180 };
+        cam.advance();
+        settled = s2.half_settling(
+            &mut editor,
+            stream.as_ref(),
+            "p",
+            (PW, PH),
+            t0 + Duration::from_millis(step * 200),
+        );
+        if !settled {
+            break;
+        }
+    }
+    assert!(!settled, "settle lead-in must time out instead of hanging");
+    assert!(s2.brightness_unstable());
+    assert_eq!(s2.settle_note(), Some(BRIGHTNESS_UNSTABLE_NOTE));
+
+    // Case 3: blackout stops the scan immediately even while settling.
+    let mut s3 = session(t0);
+    let mut hub = CameraHub::new(Arc::new(cam) as Arc<_>);
+    s3.half_settle_started = Some(t0);
+    editor.project.blackout = true;
+    s3.tick(&mut editor, &mut hub, t0 + Duration::from_millis(50));
+    assert!(matches!(s3.phase(), Phase::Failed(_)));
+}
+
+#[test]
+fn accept_refuses_blind_camera_and_allows_non_blocking_framing() {
+    let t0 = Instant::now();
+    let mut s = session(t0);
+    s.set_blind_for_test();
+    s.accept();
+    assert!(
+        matches!(s.phase(), Phase::Adjust(_)),
+        "blind accept must stay in Adjust: {:?}",
+        s.phase()
+    );
+    assert!(!s.accept_framing);
+
+    // Even if `accept_framing` was forced true externally, `framed()` clears it and keeps Adjust.
+    let mut editor = editor_with("p");
+    s.accept_framing = true;
+    let dark = Gray::new(16, 9);
+    s.white_gray = Some(dark.clone());
+    s.black_gray = Some(dark.clone());
+    let blind_framing = lumap_vision::framing::check(&dark, &dark);
+    assert!(s.framed(&mut editor, "p", blind_framing, t0));
+    assert!(!s.accept_framing);
+    assert!(matches!(s.phase(), Phase::Adjust(_)));
+
+    // Non-blocking framing (e.g. cut-off view) is accepted normally.
+    let mut s2 = session(t0);
+    let w = Gray::from_fn(160, 90, |x, y| {
+        if x < 100 && (20..70).contains(&y) {
+            170
+        } else {
+            20
+        }
+    });
+    let b = Gray::from_fn(160, 90, |_, _| 20);
+    let cut = lumap_vision::framing::check(&w, &b);
+    assert!(!cut.good());
+    s2.set_framing_for_test(cut);
+    s2.accept();
+    assert_eq!(s2.phase(), &Phase::Showing);
+    assert!(s2.accept_framing);
+}
+
+#[test]
+fn tint_tags_accept_jumping_lag_fifty_seeds_and_fall_back_on_coloured_wall() {
+    use crate::scan::tag::{tint_frame, ChromaRatio, TagTracker, TagVerdict, ACCEPT_STREAK};
+    use lumap_vision::graycode::tint::TINT_STATES;
+
+    let white = ChromaRatio { bg: 1.0, rg: 1.0 };
+    let all_lit = Gray::from_fn(32, 18, |_, _| 220);
+    let stripes = Gray::from_fn(32, 18, |x, _| if (x / 4) % 2 == 0 { 220 } else { 20 });
+
+    // 50 seeds with lag jumping between 0.3 s and 3.0 s and dropped frames.
+    for seed in 0..50u64 {
+        let mut tracker = TagTracker::new("Wi-Fi Phone");
+        for state in 0..TINT_STATES {
+            let f = tint_frame(&stripes, state);
+            let r = ChromaRatio::measure(&f, &all_lit)
+                .unwrap()
+                .normalized_by(white)
+                .unwrap();
+            tracker.calibrate(state, r);
+        }
+        assert!(!tracker.is_fallback(), "seed {seed} unexpectedly fell back");
+        let mut rng = 0xdead_beef_u64 ^ seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        for step in 0..24usize {
+            let expected = step % TINT_STATES;
+            let prev = (expected + TINT_STATES - 1) % TINT_STATES;
+            rng = rng.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let lag_frames = 1 + ((rng >> 40) % 9) as usize;
+            let prev_f = tint_frame(&stripes, prev);
+            let prev_r = ChromaRatio::measure(&prev_f, &all_lit)
+                .unwrap()
+                .normalized_by(white)
+                .unwrap();
+            for _ in 0..lag_frames {
+                assert_eq!(tracker.observe(expected, prev_r), TagVerdict::StillPrevious);
+            }
+            let cur_f = tint_frame(&stripes, expected);
+            let cur_r = ChromaRatio::measure(&cur_f, &all_lit)
+                .unwrap()
+                .normalized_by(white)
+                .unwrap();
+            // First distinct frame is Pending; ACCEPT_STREAK confirms Accepted.
+            for k in 1..=ACCEPT_STREAK {
+                let verdict = tracker.observe(expected, cur_r);
+                let want = if k < ACCEPT_STREAK {
+                    TagVerdict::Pending
+                } else {
+                    TagVerdict::Accepted
+                };
+                assert_eq!(verdict, want, "seed {seed} step {step} k {k}");
+            }
+        }
+        assert_eq!(tracker.on_clock_count(), 0);
+    }
+
+    // Strongly coloured / flat monochrome wall forces fallback cleanly with plain copy.
+    let mut bad = TagTracker::new("Red wall cam");
+    for state in 0..TINT_STATES {
+        bad.calibrate(state, ChromaRatio { bg: 1.0, rg: 1.0 });
+    }
+    assert!(bad.is_fallback());
+    assert_eq!(
+        bad.fallback_message(),
+        "Red wall cam could not read the colour marks, so lumap waited a little longer for each photo"
+    );
+    assert_eq!(
+        bad.observe(0, ChromaRatio { bg: 1.0, rg: 1.0 }),
+        TagVerdict::Fallback
+    );
+}
+
+#[test]
+fn steady_beat_sorts_fifty_jumping_lag_runs_and_falls_back_on_uneven_video() {
+    use crate::scan::stream::{
+        choose_beat, pick_clean_runs, should_fall_back, sort_frames, StampedThumb,
+    };
+
+    assert_eq!(
+        choose_beat(30.0, Duration::from_millis(100)),
+        Some(Duration::from_millis(500))
+    );
+    assert_eq!(
+        choose_beat(10.0, Duration::from_millis(100)),
+        Some(Duration::from_millis(600))
+    );
+    assert_eq!(choose_beat(30.0, Duration::from_millis(900)), None);
+
+    let (tw, th) = (THUMB.0 as usize, THUMB.1 as usize);
+    let make_thumb = |p: usize| -> Vec<u8> {
+        (0..tw * th)
+            .map(|i| {
+                let (x, y) = (i % tw, i / tw);
+                let on = match p % 4 {
+                    0 => x < tw / 2,
+                    1 => x >= tw / 2,
+                    2 => y < th / 2,
+                    _ => ((x / 8) + (y / 6)) % 2 == 0,
+                };
+                if (p < 4) == on {
+                    220
+                } else {
+                    20
+                }
+            })
+            .collect()
+    };
+    let predicted: Vec<Vec<u8>> = (0..8).map(make_thumb).collect();
+    for seed in 0..50u64 {
+        let mut rng = 0xcafe_babe_u64 ^ seed.wrapping_mul(0x9e37_79b9);
+        let mut frames = Vec::new();
+        let mut truth = Vec::new();
+        let mut t_ms = 0u64;
+        for (p, pat) in predicted.iter().enumerate() {
+            rng = rng.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let run = 6 + ((rng >> 48) % 5) as usize;
+            for _ in 0..run {
+                frames.push(StampedThumb {
+                    time: Duration::from_millis(t_ms),
+                    thumb: pat.clone(),
+                });
+                truth.push(p);
+                t_ms += 33;
+            }
+        }
+        let labels = sort_frames(&frames, &predicted);
+        assert_eq!(labels, truth, "seed {seed} mislabeled a frame");
+        let clean = pick_clean_runs(&labels, predicted.len());
+        assert!(
+            clean.needs_retake.is_empty(),
+            "seed {seed}: {:?}",
+            clean.needs_retake
+        );
+        assert!(!should_fall_back(clean.needs_retake.len(), predicted.len()));
+    }
+    assert!(should_fall_back(2, 10));
+}

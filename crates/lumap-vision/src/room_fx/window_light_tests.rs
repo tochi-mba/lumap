@@ -20,9 +20,9 @@ fn first(fields: &RoomFields) -> Rgba {
 fn the_box_throws_its_shadow_away_from_the_sun() {
     let fields = room(0);
     let out = first(&fields);
-    // Down and to the right of the box (it stands from x 100 to 129, rows 40 to 69), and up
-    // and to the left of it, both in the window's patch.
-    let shadowed = out.get(135, 66)[3];
+    // Down and to the right of the box (it stands from x 100 to 129, rows 40 to 69), just outside
+    // the 6 px unreached stripe beside it, and up and to the left of it, both in the patch.
+    let shadowed = out.get(138, 66)[3];
     let sunny = out.get(95, 45)[3];
     assert!(
         sunny > 0 && shadowed > 0,
@@ -32,12 +32,17 @@ fn the_box_throws_its_shadow_away_from_the_sun() {
         f32::from(sunny) > 2.0 * f32::from(shadowed),
         "{sunny} then {shadowed}"
     );
+    assert_eq!(
+        out.get(132, 60),
+        [0, 0, 0, 0],
+        "zero bleed inside the unreached shadow stripe"
+    );
     // On a bare wall the same place is in full sun.
     let open = first(&bare());
     assert!(
-        open.get(135, 66)[3] > 2 * shadowed,
+        open.get(138, 66)[3] > 2 * shadowed,
         "{}",
-        open.get(135, 66)[3]
+        open.get(138, 66)[3]
     );
 }
 
@@ -105,4 +110,33 @@ fn somebody_goes_by_outside_by_itself_and_on_a_trigger() {
         empty.render(&mut plain, &fields, &step(0.0));
     }
     assert!(light(&out) < light(&plain));
+}
+
+#[test]
+fn window_light_never_bleeds_inside_solid_unreached_tv_rectangle() {
+    use crate::image::Gray;
+    use crate::room_fx::nature::fixture::fields;
+
+    let tv = Gray::from_fn(160, 90, |x, y| {
+        if (70..115).contains(&x) && (30..65).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let f = fields((160, 90), None, None, Some(&tv), &[]);
+    let out = first(&f);
+    assert!(
+        out.data.chunks_exact(4).filter(|p| p[3] > 0).count() > 200,
+        "sun patch renders outside the TV"
+    );
+    for y in 30..65 {
+        for x in 70..115 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
 }

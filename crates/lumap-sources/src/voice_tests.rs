@@ -140,3 +140,21 @@ fn a_pcm_wav_decodes_to_48k_stereo_and_anything_else_is_refused_without_ffmpeg()
     assert!(decode_wav_file(&not_wav).is_err());
     assert!(decode_wav_file(&dir.path().join("missing.wav")).is_err());
 }
+
+#[test]
+fn stale_wav_outputs_are_removed_inline_and_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let inline = dir.path().join("stale-inline.wav");
+    write_test_wav(&inline, 16_000, &[0; 16]).unwrap();
+    remove_stale_wav(inline.clone(), false);
+    assert!(!inline.exists());
+
+    let aside = dir.path().join("stale-aside.wav");
+    write_test_wav(&aside, 16_000, &[0; 16]).unwrap();
+    remove_stale_wav(aside.clone(), true);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while aside.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!aside.exists());
+}

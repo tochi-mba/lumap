@@ -1,6 +1,10 @@
 //! Next-generation room effects, each drawn from a scan's [`crate::room_fields::RoomFields`]
 //! and what is happening in the room, each in its own file.
 
+pub mod behind_switch;
+pub(crate) mod block_limiter;
+pub mod copycat;
+pub mod eyes_in_gaps;
 pub mod fx_kit;
 mod lamps;
 pub(crate) mod play_kit;
@@ -34,17 +38,30 @@ pub use topography::{Ground, Topography};
 
 // Physics and nature
 pub mod fireflies;
+pub mod generative_five;
+pub mod kit_audit;
 pub mod nature;
 mod nature_kit;
 pub mod ripples;
+pub mod river;
+pub mod room_ears;
+pub mod shove_up;
 pub mod snow;
+pub mod stillness;
+pub mod unseen_moth;
 pub mod vines;
 pub mod waterfall;
+
+// Time
+mod second_ago;
 
 pub use fireflies::Fireflies;
 pub use nature::{apply_clutter_mask, Drive};
 pub use ripples::AcousticRipples;
+pub use river::River;
+pub use second_ago::SecondAgo;
 pub use snow::Snowfall;
+pub use stillness::Stillness;
 pub use vines::ShadowVines;
 pub use waterfall::Waterfall;
 
@@ -71,3 +88,22 @@ pub mod black_hole;
 pub use black_hole::BlackHole;
 pub mod thunderstorm;
 pub use thunderstorm::Thunderstorm;
+pub mod glass_lagoon;
+pub use glass_lagoon::GlassLagoon;
+pub mod adaptive_story;
+pub mod bring_to_life;
+pub mod comes_apart;
+pub mod coral_edge;
+pub mod creature_cover;
+pub mod dome_guard;
+pub mod long_one;
+pub mod room_bends;
+pub mod slime_roads;
+pub mod things_walk;
+pub mod turing_skin;
+pub mod wind_tunnel;
+
+// Shadows that stay
+mod keep_shadow;
+
+pub use keep_shadow::{KeepShadow, Watch as ShadowWatch, APART_LEAST};

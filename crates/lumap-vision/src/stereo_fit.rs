@@ -40,7 +40,7 @@ pub(crate) fn transpose(m: &M3) -> M3 {
     [0, 1, 2].map(|i| [0, 1, 2].map(|j| m[j][i]))
 }
 
-fn mul(a: &M3, b: &M3) -> M3 {
+pub(crate) fn mul(a: &M3, b: &M3) -> M3 {
     let b = transpose(b);
     a.map(|row| [0, 1, 2].map(|j| dot3(row, b[j])))
 }
@@ -63,7 +63,7 @@ pub(crate) fn turn(w: [f64; 3]) -> M3 {
 }
 
 /// Solves `m x = b`. `None` when `m` has no inverse.
-fn solve(m: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
+pub(crate) fn solve(m: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     let n = b.len();
     let mut m: Vec<Vec<f64>> = m.to_vec();
     let mut b = b.to_vec();
@@ -98,7 +98,7 @@ pub(crate) fn ray(p: Vec2, focal: f64, middle: Vec2) -> [f64; 3] {
 }
 
 /// The direction `rows` do least to, of length one, by least squares (inverse iteration).
-fn least<const N: usize>(rows: &[[f64; N]]) -> Option<Vec<f64>> {
+pub(crate) fn least<const N: usize>(rows: &[[f64; N]]) -> Option<Vec<f64>> {
     let mut m = vec![vec![0.0f64; N]; N];
     for row in rows {
         for (line, x) in m.iter_mut().zip(row) {

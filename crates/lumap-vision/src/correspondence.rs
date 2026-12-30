@@ -352,8 +352,10 @@ impl Correspondence {
             },
         })
     }
-    /// Removes isolated decode outliers.
+    /// Removes isolated decode outliers without smoothing across depth steps or box corners.
     pub fn median_filter(&mut self) {
+        const STEP_DIST_SQ: f32 = 16.0;
+        const MIN_SAME_SIDE: usize = 2;
         if self.cam_w < 3 || self.cam_h < 3 {
             return;
         }
@@ -361,12 +363,14 @@ impl Correspondence {
         for y in 1..self.cam_h - 1 {
             for x in 1..self.cam_w - 1 {
                 let i = y as usize * self.cam_w as usize + x as usize;
-                if !old[i][0].is_finite() {
+                let cur = old[i];
+                if !cur[0].is_finite() {
                     continue;
                 }
                 let mut xs = [0.0_f32; 9];
                 let mut ys = [0.0_f32; 9];
                 let mut count = 0usize;
+                let mut same_side = 0usize;
                 for yy in y - 1..=y + 1 {
                     for xx in x - 1..=x + 1 {
                         let p = old[yy as usize * self.cam_w as usize + xx as usize];
@@ -374,10 +378,20 @@ impl Correspondence {
                             xs[count] = p[0];
                             ys[count] = p[1];
                             count += 1;
+                            if (xx != x || yy != y)
+                                && (p[0] - cur[0]).powi(2) + (p[1] - cur[1]).powi(2) <= STEP_DIST_SQ
+                            {
+                                same_side += 1;
+                            }
                         }
                     }
                 }
-                if count < 5 {
+                // Readings supported by neighbours on the same side sit on a real surface,
+                // step edge, or outer projector border and must not be eroded or smeared.
+                if same_side >= MIN_SAME_SIDE {
+                    continue;
+                }
+                if count < 3 {
                     self.proj[i] = [f32::NAN; 2];
                     self.confidence[i] = 0;
                     continue;
@@ -386,9 +400,9 @@ impl Correspondence {
                 let (_, &mut mx, _) = xs[..count].select_nth_unstable_by(mid, f32::total_cmp);
                 let (_, &mut my, _) = ys[..count].select_nth_unstable_by(mid, f32::total_cmp);
                 let m = [mx, my];
-                let dx = old[i][0] - m[0];
-                let dy = old[i][1] - m[1];
-                if dx * dx + dy * dy > 16.0 {
+                let dx = cur[0] - m[0];
+                let dy = cur[1] - m[1];
+                if dx * dx + dy * dy > STEP_DIST_SQ {
                     self.proj[i] = m;
                     self.confidence[i] /= 2;
                 }

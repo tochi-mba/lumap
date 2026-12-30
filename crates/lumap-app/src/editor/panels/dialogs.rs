@@ -30,6 +30,7 @@ pub fn dialogs(
     super::unused_scans::sheet(ctx, &mut state.unused_scans, actions);
     super::versions::sheet(ctx, editor, &mut state.versions, actions);
     super::newer_file::sheet(ctx, &mut state.newer_file, actions);
+    super::sleep_hours::sheet(ctx, editor, &mut state.sleep_hours_ask);
     super::steps::smart_home_calls::ask(ctx, editor, state.golive || state.settings_open);
     if state.live_close_open && editor.pending.is_none() {
         live_close_modal(ctx, state, actions);

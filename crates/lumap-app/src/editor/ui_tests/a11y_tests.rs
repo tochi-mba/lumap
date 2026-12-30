@@ -50,6 +50,7 @@ fn every_control_has_a_name() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
     });
     project.sources.push(lumap_core::project::Source {
@@ -141,7 +142,7 @@ fn every_control_has_a_name() {
 
 /// How many kinds of content there are. A new [`SourceKind`] fails to compile in [`slot`]
 /// until it is given a slot here and a sample in [`one_of_each_kind`].
-const KINDS: usize = 22;
+const KINDS: usize = 23;
 
 /// Each kind's place in [`one_of_each_kind`]: an exhaustive match, so no kind is forgotten.
 fn slot(kind: &SourceKind) -> usize {
@@ -168,6 +169,7 @@ fn slot(kind: &SourceKind) -> usize {
         SourceKind::Widget(_) => 19,
         SourceKind::Screen(_) => 20,
         SourceKind::Turns(_) => 21,
+        SourceKind::BringToLife(_) => 22,
     }
 }
 
@@ -236,6 +238,7 @@ pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         },
         SourceKind::Clock {
             face: ClockFace::default(),
@@ -275,6 +278,7 @@ pub(super) fn one_of_each_kind() -> Vec<SourceKind> {
             8.0,
             0.0,
         )),
+        SourceKind::BringToLife(lumap_core::project::BringToLife::default()),
     ]
 }
 
@@ -382,6 +386,11 @@ fn every_dialog_names_its_controls() {
     h.state_mut().live.moved_alert = None;
     settle(&mut h);
     // Scanning the room, last: it keeps running until the harness is dropped.
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     assert!(h
         .state_mut()
         .start_scan(

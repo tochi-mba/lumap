@@ -2,8 +2,10 @@
 # The Linux test job installs Mesa's lavapipe so the wgpu renderer is compared against the
 # software oracle headlessly; the Windows jobs prove the app and the Spout feature build there.
 # A branch named todos/... is one piece of a bigger pull request: it gets the lint, the site and
-# the Linux tests only, and the pull request it is merged into gets everything. Any other branch
-# is checked through its pull request, once: not a second time for the push.
+# the Linux tests only, and the pull request it is merged into gets everything. Name a branch
+# todos/all/... (or start Build lumap by hand with `systems: all`) to run the Windows and macOS
+# test jobs on that trial branch too. Any other branch is checked through its pull request, once:
+# not a second time for the push.
 name: Build lumap
 
 on:
@@ -18,6 +20,14 @@ on:
         required: false
         default: ""
         type: string
+      systems:
+        description: "Which systems to run the test job on (todos/* branches default to linux; main and PRs always run all three)."
+        required: false
+        default: "linux"
+        type: choice
+        options:
+          - linux
+          - all
 
 permissions:
   contents: read
@@ -31,31 +41,50 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
   RUST_BACKTRACE: 1
   NEXTEST_PROFILE: ci
+  # Single pinned package list shared by Linux GPU test and coverage jobs (apt cache key + install).
+  LINUX_GPU_PACKAGES: "mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg lld"
 
 jobs:
   lint:
     name: Format, clippy, docs
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
           components: rustfmt, clippy
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
-      - run: cargo run -p xtask -- file-lengths
-      - run: cargo run -p xtask -- check-em-dashes
-      - run: cargo run -p xtask -- check-platforms
-      - run: cargo run -p xtask -- check-docs
-      - run: cargo run -p xtask -- check-platforms-isolation
-      - run: cargo run -p xtask -- check-prints
-      - run: cargo run -p xtask -- check-secrets
+        with:
+          shared-key: lint
+          cache-on-failure: true
+      - name: Build xtask once (no system libs required)
+        env:
+          RUSTFLAGS: ""
+        run: cargo build -p xtask --locked
+      - name: Fast xtask checks
+        run: |
+          ./target/debug/xtask file-lengths
+          ./target/debug/xtask check-em-dashes
+          ./target/debug/xtask check-platforms
+          ./target/debug/xtask check-docs
+          ./target/debug/xtask check-shelf
+          ./target/debug/xtask check-platforms-isolation
+          ./target/debug/xtask check-prints
+          ./target/debug/xtask check-secrets
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev lld
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy --workspace --bins --lib --all-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
@@ -69,17 +98,98 @@ jobs:
     if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: default-features
+          cache-on-failure: true
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: nextest
-      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
-      - run: cargo nextest run --workspace --no-fail-fast
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev lld
+      - name: Run default-features tests
+        shell: bash
+        run: |
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit.toml"
+          mkdir -p "$ws/target/nextest-junit"
+          rm -f "$ws/target/nextest-junit/junit.xml"
+          printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
+          # Check the whole workspace without optional features, then run tests only for the
+          # four crates that declare optional features (lumap-sources, lumap-vision, lumap-session,
+          # lumap-app) instead of repeating every crate's test suite.
+          cargo check --workspace --all-targets
+          cargo nextest run -p lumap-sources -p lumap-vision -p lumap-session -p lumap-app --no-fail-fast --tool-config-file "ci-junit:$junit_cfg"
+      - name: Summarise failing, timed-out, and slowest tests from JUnit
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        shell: bash
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          "$py" -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          fails = []
+          timed_out = []
+          durations = []
+          for suite in root.iter("testsuite"):
+              sname = suite.attrib.get("name", "")
+              for case in suite.findall("testcase"):
+                  cname = case.attrib.get("name", "")
+                  label = f"{sname} :: {cname}" if sname else cname
+                  try:
+                      elapsed = float(case.attrib.get("time", "0") or "0")
+                  except ValueError:
+                      elapsed = 0.0
+                  if elapsed > 0:
+                      durations.append((elapsed, label))
+                  bad = case.find("failure")
+                  if bad is None:
+                      bad = case.find("error")
+                  if bad is not None:
+                      btype = (bad.attrib.get("type") or "").strip()
+                      if "timeout" in btype.lower():
+                          timed_out.append((label, btype))
+                      else:
+                          fails.append((label, btype))
+          if timed_out:
+              print("### Timed-out tests (" + sys.argv[2] + ": " + str(len(timed_out)) + ")")
+              print()
+              for label, btype in sorted(timed_out):
+                  print("- `" + label + "` (`" + btype + "`)")
+              print()
+          if fails:
+              print("### Failing tests (" + sys.argv[2] + ": " + str(len(fails)) + ")")
+              print()
+              for label, btype in sorted(fails):
+                  tag = " (`" + btype + "`)" if btype else ""
+                  print("- `" + label + "`" + tag)
+              print()
+          top = sorted(durations, key=lambda item: item[0], reverse=True)[:5]
+          if top:
+              print("### Top 5 slowest tests (" + sys.argv[2] + ")")
+              print()
+              for elapsed, label in top:
+                  print(f"- {elapsed:.2f}s - `" + label + "`")
+          ' target/nextest-junit/junit.xml "default-features" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-default-features
+          path: target/nextest-junit/junit.xml
+          retention-days: 7
 
   site:
     name: Website
@@ -87,10 +197,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: site
       - name: The docs pages are what docs/ makes
         id: pages
         run: cargo run -p xtask -- check-site-docs
@@ -123,6 +237,7 @@ jobs:
       - name: Check the to-do list and its script
         run: |
           python3 scripts/todo.py check
+          python3 scripts/tryout.py check
           python3 -m unittest discover -s tests/todo -p "test_*.py"
       - name: Check the lab CLI and Companion SDK clients
         run: python3 -m unittest discover -s tests/lab -p "test_*.py"
@@ -141,6 +256,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: Cargo.toml
@@ -153,14 +270,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/todos/') && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/heads/todos/') && !startsWith(github.ref, 'refs/heads/todos/all/') && !(github.event_name == 'workflow_dispatch' && inputs.systems == 'all')) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: test-${{ matrix.os }}
           # The built libraries are good whether or not a test then fails. Without this a pull
           # request whose tests fail builds the ones that changed on it again at every push.
           cache-on-failure: true
@@ -175,6 +295,12 @@ jobs:
         run: |
           brew install ffmpeg
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
+      - name: Cache ffmpeg download (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/lumap-ffmpeg
+          key: ffmpeg-win-${{ hashFiles('installer/fetch-ffmpeg.ps1') }}
       - name: ffmpeg for the video tests (Windows, the pinned build the installer ships)
         if: runner.os == 'Windows'
         # The same checksummed LGPL build installer/fetch-ffmpeg.ps1 bundles, so the video
@@ -182,28 +308,92 @@ jobs:
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
-          ./installer/fetch-ffmpeg.ps1 -Destination $dir
+          $cache = Join-Path $env:RUNNER_TEMP "lumap-ffmpeg"
+          ./installer/fetch-ffmpeg.ps1 -Destination $dir -Cache $cache
           & (Join-Path $dir "ffprobe.exe") -version | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "The fetched ffprobe does not run." }
           Add-Content -Path $env:GITHUB_PATH -Value $dir
           Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_FFMPEG=1"
+      - name: Compute apt package cache key (Linux)
+        if: runner.os == 'Linux'
+        id: apt-key
+        shell: bash
+        run: |
+          echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$(lsb_release -cs)-${ImageVersion:-unknown}-$(echo "$LINUX_GPU_PACKAGES" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - name: Restore cached apt packages (Linux)
+        if: runner.os == 'Linux'
+        id: apt-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/apt-deb-cache
+          key: ${{ steps.apt-key.outputs.key }}
       - name: Install a software Vulkan driver (lavapipe) and require the GPU path
         if: runner.os == 'Linux'
+        timeout-minutes: 5
+        shell: bash
         # Linux must prove the GPU path. Windows runners have no GPU driver, so there the GPU
         # tests skip themselves (wgpu may still find a DX12 WARP adapter, in which case they run).
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+          set -euo pipefail
+          cache_dir="$RUNNER_TEMP/apt-deb-cache"
+          mkdir -p "$cache_dir"
+          installed=0
+          if [ "${{ steps.apt-cache.outputs.cache-hit }}" = "true" ] && ls "$cache_dir"/*.deb >/dev/null 2>&1; then
+            echo "Installing cached apt packages from $cache_dir"
+            if sudo dpkg -i "$cache_dir"/*.deb; then
+              sudo ldconfig
+              installed=1
+            else
+              echo "::warning::Cached .deb install needed repair; falling back to apt-get."
+              sudo rm -f "$cache_dir"/*.deb
+            fi
+          fi
+          if [ "$installed" -eq 0 ]; then
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+            install_from_apt() {
+              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 || return 1
+              sudo apt-get install -y --download-only --no-install-recommends \
+                -o Dir::Cache::archives="$cache_dir" \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+                $LINUX_GPU_PACKAGES || return 1
+              sudo rm -f "$cache_dir/lock"
+              sudo rm -rf "$cache_dir/partial"
+              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES || return 1
+              sudo chmod -R a+rX "$cache_dir"
+            }
+            if ! install_from_apt; then
+              echo "::warning::Default apt mirror failed; retrying on an alternate Ubuntu mirror."
+              for src in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+                [ -f "$src" ] || continue
+                if grep -q 'azure\.archive\.ubuntu\.com/ubuntu' "$src"; then
+                  sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' "$src"
+                else
+                  sudo sed -i 's|http://archive.ubuntu.com/ubuntu/|http://us.archive.ubuntu.com/ubuntu/|g' "$src"
+                fi
+              done
+              sudo rm -f "$cache_dir"/*.deb
+              install_from_apt
+            fi
+          fi
           echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
           echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+      - name: Cache hand-tracking models download (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/lumap-models
+          key: models-${{ hashFiles('installer/fetch-models.ps1') }}
       - name: The hand models the installer ships, for the test that runs them
         if: runner.os == 'Linux'
         # Not LUMAP_MODELS: that would switch hand tracking on in every test of the app.
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "models"
+          $cache = Join-Path $env:RUNNER_TEMP "lumap-models"
           foreach ($try in 1..4) {
-            try { ./installer/fetch-models.ps1 -Destination $dir; break }
+            try { ./installer/fetch-models.ps1 -Destination $dir -Cache $cache; break }
             catch { if ($try -eq 4) { throw }; Start-Sleep -Seconds (10 * $try) }
           }
           Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_TEST_MODELS=$dir"
@@ -213,7 +403,76 @@ jobs:
         # Any test may leave a PNG in the folder LUMAP_PICTURES names; without it none is drawn.
         run: echo "LUMAP_PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
       - name: Unit, integration and golden tests
-        run: cargo nextest run --workspace --all-features --no-fail-fast
+        shell: bash
+        run: |
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit.toml"
+          mkdir -p "$ws/target/nextest-junit"
+          rm -f "$ws/target/nextest-junit/junit.xml"
+          printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
+          cargo nextest run --workspace --all-features --no-fail-fast --tool-config-file "ci-junit:$junit_cfg"
+      - name: Summarise failing, timed-out, and slowest tests from JUnit
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        shell: bash
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          "$py" -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          fails = []
+          timed_out = []
+          durations = []
+          for suite in root.iter("testsuite"):
+              sname = suite.attrib.get("name", "")
+              for case in suite.findall("testcase"):
+                  cname = case.attrib.get("name", "")
+                  label = f"{sname} :: {cname}" if sname else cname
+                  try:
+                      elapsed = float(case.attrib.get("time", "0") or "0")
+                  except ValueError:
+                      elapsed = 0.0
+                  if elapsed > 0:
+                      durations.append((elapsed, label))
+                  bad = case.find("failure")
+                  if bad is None:
+                      bad = case.find("error")
+                  if bad is not None:
+                      btype = (bad.attrib.get("type") or "").strip()
+                      if "timeout" in btype.lower():
+                          timed_out.append((label, btype))
+                      else:
+                          fails.append((label, btype))
+          if timed_out:
+              print("### Timed-out tests (" + sys.argv[2] + ": " + str(len(timed_out)) + ")")
+              print()
+              for label, btype in sorted(timed_out):
+                  print("- `" + label + "` (`" + btype + "`)")
+              print()
+          if fails:
+              print("### Failing tests (" + sys.argv[2] + ": " + str(len(fails)) + ")")
+              print()
+              for label, btype in sorted(fails):
+                  tag = " (`" + btype + "`)" if btype else ""
+                  print("- `" + label + "`" + tag)
+              print()
+          top = sorted(durations, key=lambda item: item[0], reverse=True)[:5]
+          if top:
+              print("### Top 5 slowest tests (" + sys.argv[2] + ")")
+              print()
+              for elapsed, label in top:
+                  print(f"- {elapsed:.2f}s - `" + label + "`")
+          ' target/nextest-junit/junit.xml "${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-${{ matrix.os }}
+          path: target/nextest-junit/junit.xml
+          retention-days: 7
       - name: Upload the pictures
         if: ${{ !cancelled() && runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -239,23 +498,154 @@ jobs:
     if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: coverage
+          cache-on-failure: true
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov,nextest
-      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libegl1 libasound2-dev ffmpeg
+      - name: Compute apt package cache key
+        id: apt-key
+        shell: bash
+        run: |
+          echo "key=apt-${{ runner.os }}-${{ runner.arch }}-$(lsb_release -cs)-${ImageVersion:-unknown}-$(echo "$LINUX_GPU_PACKAGES" | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - name: Restore cached apt packages
+        id: apt-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/apt-deb-cache
+          key: ${{ steps.apt-key.outputs.key }}
+      - name: Install a software Vulkan driver (lavapipe) and test packages
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_dir="$RUNNER_TEMP/apt-deb-cache"
+          mkdir -p "$cache_dir"
+          installed=0
+          if [ "${{ steps.apt-cache.outputs.cache-hit }}" = "true" ] && ls "$cache_dir"/*.deb >/dev/null 2>&1; then
+            echo "Installing cached apt packages from $cache_dir"
+            if sudo dpkg -i "$cache_dir"/*.deb; then
+              sudo ldconfig
+              installed=1
+            else
+              echo "::warning::Cached .deb install needed repair; falling back to apt-get."
+              sudo rm -f "$cache_dir"/*.deb
+            fi
+          fi
+          if [ "$installed" -eq 0 ]; then
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+            install_from_apt() {
+              sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 || return 1
+              sudo apt-get install -y --download-only --no-install-recommends \
+                -o Dir::Cache::archives="$cache_dir" \
+                -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+                $LINUX_GPU_PACKAGES || return 1
+              sudo rm -f "$cache_dir/lock"
+              sudo rm -rf "$cache_dir/partial"
+              sudo dpkg -i "$cache_dir"/*.deb || sudo apt-get install -f -y --no-install-recommends $LINUX_GPU_PACKAGES || return 1
+              sudo chmod -R a+rX "$cache_dir"
+            }
+            if ! install_from_apt; then
+              echo "::warning::Default apt mirror failed; retrying on an alternate Ubuntu mirror."
+              for src in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+                [ -f "$src" ] || continue
+                if grep -q 'azure\.archive\.ubuntu\.com/ubuntu' "$src"; then
+                  sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g' "$src"
+                else
+                  sudo sed -i 's|http://archive.ubuntu.com/ubuntu/|http://us.archive.ubuntu.com/ubuntu/|g' "$src"
+                fi
+              done
+              sudo rm -f "$cache_dir"/*.deb
+              install_from_apt
+            fi
+          fi
       - name: Measure
-        run: cargo llvm-cov nextest --workspace --all-features --json --summary-only --output-path coverage.json
+        shell: bash
+        run: |
+          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
+          junit_cfg="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit.toml"
+          mkdir -p "$ws/target/nextest-junit"
+          rm -f "$ws/target/nextest-junit/junit.xml"
+          printf '[profile.ci.junit]\npath = "%s/target/nextest-junit/junit.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg"
+          cargo llvm-cov nextest --workspace --all-features --no-fail-fast --tool-config-file "ci-junit:$junit_cfg" --json --summary-only --output-path coverage.json
         env:
           LUMAP_REQUIRE_GPU: "1"
           LUMAP_REQUIRE_FFMPEG: "1"
           WGPU_BACKEND: vulkan
+      - name: Summarise failing, timed-out, and slowest tests from JUnit
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        shell: bash
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          "$py" -c '
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          fails = []
+          timed_out = []
+          durations = []
+          for suite in root.iter("testsuite"):
+              sname = suite.attrib.get("name", "")
+              for case in suite.findall("testcase"):
+                  cname = case.attrib.get("name", "")
+                  label = f"{sname} :: {cname}" if sname else cname
+                  try:
+                      elapsed = float(case.attrib.get("time", "0") or "0")
+                  except ValueError:
+                      elapsed = 0.0
+                  if elapsed > 0:
+                      durations.append((elapsed, label))
+                  bad = case.find("failure")
+                  if bad is None:
+                      bad = case.find("error")
+                  if bad is not None:
+                      btype = (bad.attrib.get("type") or "").strip()
+                      if "timeout" in btype.lower():
+                          timed_out.append((label, btype))
+                      else:
+                          fails.append((label, btype))
+          if timed_out:
+              print("### Timed-out tests (" + sys.argv[2] + ": " + str(len(timed_out)) + ")")
+              print()
+              for label, btype in sorted(timed_out):
+                  print("- `" + label + "` (`" + btype + "`)")
+              print()
+          if fails:
+              print("### Failing tests (" + sys.argv[2] + ": " + str(len(fails)) + ")")
+              print()
+              for label, btype in sorted(fails):
+                  tag = " (`" + btype + "`)" if btype else ""
+                  print("- `" + label + "`" + tag)
+              print()
+          top = sorted(durations, key=lambda item: item[0], reverse=True)[:5]
+          if top:
+              print("### Top 5 slowest tests (" + sys.argv[2] + ")")
+              print()
+              for elapsed, label in top:
+                  print(f"- {elapsed:.2f}s - `" + label + "`")
+          ' target/nextest-junit/junit.xml "coverage" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JUnit test report
+        if: ${{ !cancelled() && hashFiles('target/nextest-junit/junit.xml') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-coverage
+          path: target/nextest-junit/junit.xml
+          retention-days: 7
       - name: Enforce the coverage floors (workspace lines and regions)
         shell: bash
         run: |
@@ -276,6 +666,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Read rust-version from the workspace manifest
         id: msrv
         run: echo "version=$(grep -m1 '^rust-version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
@@ -283,6 +675,8 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: msrv
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends libasound2-dev
       - run: cargo check --workspace --all-features --locked
         env:
@@ -296,19 +690,62 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: build-windows-${{ github.event_name == 'pull_request' && 'pr' || 'release' }}
+          cache-on-failure: true
+      - name: Compute installer download cache paths
+        id: cache-dirs
+        shell: pwsh
+        run: |
+          $tmp = [IO.Path]::GetTempPath()
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "ffmpeg=$(Join-Path $tmp 'lumap-ffmpeg')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "models=$(Join-Path $tmp 'lumap-models')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "python=$(Join-Path $tmp 'lumap-python')"
+      - name: Cache ffmpeg download
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.cache-dirs.outputs.ffmpeg }}
+          key: ffmpeg-win-${{ hashFiles('installer/fetch-ffmpeg.ps1') }}
+      - name: Cache hand-tracking models download
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.cache-dirs.outputs.models }}
+          key: models-${{ hashFiles('installer/fetch-models.ps1') }}
+      - name: Cache embeddable Python download
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.cache-dirs.outputs.python }}
+          key: python-win-${{ hashFiles('installer/fetch-python.ps1') }}
+      - name: Use fast release LTO settings for pull requests
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=thin" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4" >> "$GITHUB_ENV"
+      - name: Assert full release LTO settings for non-PR builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          if [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
+            echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
+            exit 1
+          fi
       - name: Read the version from the workspace manifest
         id: version
         shell: bash
         run: echo "version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
       - name: Build the installer and the portable zip
         shell: pwsh
-        run: ./installer/build.ps1 -Version "${{ steps.version.outputs.version }}"
+        run: ./installer/build.ps1 -Version "$env:LUMAP_VERSION"
         env:
-          LUMAP_FINISH_TILE: ${{ secrets.LUMAP_FINISH_TILE }}
+          LUMAP_VERSION: ${{ steps.version.outputs.version }}
+          LUMAP_FINISH_TILE: ${{ github.event_name != 'pull_request' && secrets.LUMAP_FINISH_TILE || '' }}
       - name: Install silently, run the installed app, uninstall
         shell: pwsh
         timeout-minutes: 10
@@ -349,13 +786,31 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.97.0
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: macos-${{ matrix.target }}-${{ github.event_name == 'pull_request' && 'pr' || 'release' }}
+          cache-on-failure: true
           key: ${{ matrix.target }}
+      - name: Use fast release LTO settings for pull requests
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=thin" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4" >> "$GITHUB_ENV"
+      - name: Assert full release LTO settings for non-PR builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          if [ -n "${CARGO_PROFILE_RELEASE_LTO:-}" ]; then
+            echo "::error::CARGO_PROFILE_RELEASE_LTO must be unset for release builds (got '$CARGO_PROFILE_RELEASE_LTO')."
+            exit 1
+          fi
       - run: cargo build --release -p lumap-app --target ${{ matrix.target }} --locked
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -372,6 +827,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: slice-*

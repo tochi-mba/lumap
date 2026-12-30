@@ -6,7 +6,7 @@
 //! did. Each is a parameter of the source (`/source/<id>/intensity` and the rest), so OSC,
 //! MIDI, cues and undo reach it like any other.
 
-use super::{ApartTuning, ChristmasLook};
+use super::{ApartTuning, ChristmasLook, FadeTuning};
 use crate::params::ParamValue;
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +42,21 @@ pub struct RoomTuning {
     /// What only The room comes apart has.
     #[serde(flatten)]
     pub apart: ApartTuning,
+    /// What only Fade the Room has.
+    #[serde(flatten)]
+    pub fade: FadeTuning,
+}
+
+impl super::RoomEffect {
+    /// The tuning it starts with when a person adds it. *Hold still* and *Fade the Room* use
+    /// the camera for people by default; every other effect starts as [`RoomTuning::default`].
+    #[must_use]
+    pub fn start_tuning(self) -> RoomTuning {
+        RoomTuning {
+            camera_react: matches!(self, Self::Stillness | Self::FadeTheRoom),
+            ..RoomTuning::default()
+        }
+    }
 }
 
 impl Default for RoomTuning {
@@ -53,6 +68,7 @@ impl Default for RoomTuning {
             camera_react: false,
             christmas: ChristmasLook::default(),
             apart: ApartTuning::default(),
+            fade: FadeTuning::default(),
         }
     }
 }
@@ -112,6 +128,7 @@ impl RoomTuning {
                     .christmas
                     .param(name)
                     .or_else(|| self.apart.param(name))
+                    .or_else(|| self.fade.param(name))
             }
         })
     }
@@ -132,6 +149,7 @@ impl RoomTuning {
                     .christmas
                     .apply(name, v)
                     .or_else(|| self.apart.apply(name, v))
+                    .or_else(|| self.fade.apply(name, v))
             }
         };
         Some(ok.is_some())
@@ -146,6 +164,7 @@ impl RoomTuning {
             audio_react: share(self.audio_react, ROOM_AUDIO_REACT),
             christmas: self.christmas.sane(),
             apart: self.apart.sane(),
+            fade: self.fade.sane(),
             ..self
         }
     }

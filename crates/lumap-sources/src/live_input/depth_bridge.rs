@@ -20,8 +20,14 @@ pub const DEFAULT_BRIDGE_UDP_PORT: u16 = 9471;
 pub const MAX_TCP_FRAME_BYTES: usize = 8 * 1024 * 1024 + 64;
 /// Maximum queued OSC datagrams before oldest messages are dropped.
 pub const MAX_QUEUED_PACKETS: usize = 256;
+/// Maximum accepted non-`LMDP` UDP OSC datagram size in bytes.
+pub const MAX_OSC_PACKET_BYTES: usize = 4096;
 
 const IO_POLL: Duration = Duration::from_millis(15);
+const TCP_READ_TIMEOUT: Duration = Duration::from_millis(50);
+const TCP_FRAME_DEADLINE: Duration = Duration::from_secs(2);
+const TCP_IDLE_DEADLINE: Duration = Duration::from_secs(10);
+const FRAME_MAGIC: [u8; 4] = *b"LMDP";
 
 /// Drained bridge payloads returned by [`DepthBridgeReceiver::poll`].
 #[derive(Debug, Clone, Default)]
@@ -131,6 +137,7 @@ impl DepthBridgeReceiver {
     /// Signals background listener threads to stop.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
+        super::kinect_camera::clear_color_frames();
     }
 }
 
@@ -153,23 +160,59 @@ fn run_tcp(listener: &TcpListener, inbox: &Mutex<Inbox>, stop: &AtomicBool) {
     }
 }
 
+/// Puts an accepted TCP client stream back into blocking mode with a short read timeout.
+/// Windows and macOS inherit non-blocking mode from the listener.
+fn configure_accepted_stream(stream: &TcpStream) -> std::io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(TCP_READ_TIMEOUT))
+}
+
 fn read_tcp_client(mut stream: TcpStream, inbox: &Mutex<Inbox>, stop: &AtomicBool) {
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
+    if let Err(e) = configure_accepted_stream(&stream) {
+        log::debug!("depth TCP client setup failed: {e}");
+        return;
+    }
     let mut len_buf = [0u8; 4];
     while !stop.load(Ordering::Relaxed) {
-        match stream.read_exact(&mut len_buf) {
-            Ok(()) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
-            Err(_) => return,
-        }
+        let Some(deadline) = read_exact_until_stop(&mut stream, &mut len_buf, stop, None, true)
+        else {
+            return;
+        };
         let len = u32::from_le_bytes(len_buf) as usize;
         if len == 0 || len > MAX_TCP_FRAME_BYTES {
             log::debug!("rejecting oversized or empty TCP depth frame ({len} bytes)");
             return;
         }
-        let mut payload = vec![0u8; len];
-        if !read_exact_until_stop(&mut stream, &mut payload, stop) {
-            return;
+        let payload = if len > MAX_OSC_PACKET_BYTES {
+            let mut magic = [0u8; 4];
+            if read_exact_until_stop(&mut stream, &mut magic, stop, Some(deadline), false).is_none()
+            {
+                return;
+            }
+            if magic != FRAME_MAGIC && magic != super::kinect_camera::COLOR_MAGIC {
+                log::debug!("rejecting non-LMDP/LMCF large TCP frame ({len} bytes)");
+                return;
+            }
+            let mut buf = vec![0u8; len];
+            buf[..4].copy_from_slice(&magic);
+            if read_exact_until_stop(&mut stream, &mut buf[4..], stop, Some(deadline), false)
+                .is_none()
+            {
+                return;
+            }
+            buf
+        } else {
+            let mut buf = vec![0u8; len];
+            if read_exact_until_stop(&mut stream, &mut buf, stop, Some(deadline), false).is_none() {
+                return;
+            }
+            buf
+        };
+        if payload.starts_with(&super::kinect_camera::COLOR_MAGIC) {
+            if let Some((model, frame)) = super::kinect_camera::decode_color_frame(&payload) {
+                super::kinect_camera::publish_color_frame(model, frame);
+            }
+            continue;
         }
         inbox
             .lock()
@@ -178,19 +221,66 @@ fn read_tcp_client(mut stream: TcpStream, inbox: &Mutex<Inbox>, stop: &AtomicBoo
     }
 }
 
-fn read_exact_until_stop(stream: &mut TcpStream, mut dst: &mut [u8], stop: &AtomicBool) -> bool {
+fn read_exact_until_stop(
+    stream: &mut TcpStream,
+    dst: &mut [u8],
+    stop: &AtomicBool,
+    deadline: Option<Instant>,
+    wait_for_first_byte: bool,
+) -> Option<Instant> {
+    read_exact_until_stop_with_idle(
+        stream,
+        dst,
+        stop,
+        deadline,
+        wait_for_first_byte,
+        TCP_IDLE_DEADLINE,
+    )
+}
+
+fn read_exact_until_stop_with_idle(
+    stream: &mut TcpStream,
+    mut dst: &mut [u8],
+    stop: &AtomicBool,
+    mut deadline: Option<Instant>,
+    wait_for_first_byte: bool,
+    idle_timeout: Duration,
+) -> Option<Instant> {
+    let mut read_any = !wait_for_first_byte;
+    let idle_limit =
+        (wait_for_first_byte && deadline.is_none()).then(|| Instant::now() + idle_timeout);
     while !dst.is_empty() {
         if stop.load(Ordering::Relaxed) {
-            return false;
+            return None;
+        }
+        if let Some(limit) = deadline {
+            if Instant::now() >= limit {
+                log::debug!("depth TCP frame read exceeded {TCP_FRAME_DEADLINE:?} deadline");
+                return None;
+            }
+        } else if let Some(limit) = idle_limit {
+            if !read_any && Instant::now() >= limit {
+                log::debug!("depth TCP client idle for {idle_timeout:?}; disconnecting");
+                return None;
+            }
         }
         match stream.read(dst) {
-            Ok(0) => return false,
-            Ok(n) => dst = &mut dst[n..],
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            Err(_) => return false,
+            Ok(0) => return None,
+            Ok(n) => {
+                if !read_any {
+                    read_any = true;
+                    if deadline.is_none() {
+                        deadline = Some(Instant::now() + TCP_FRAME_DEADLINE);
+                    }
+                }
+                dst = &mut dst[n..];
+            }
+            Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::TimedOut) => {}
+            Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(IO_POLL),
+            Err(_) => return None,
         }
     }
-    true
+    Some(deadline.unwrap_or_else(|| Instant::now() + TCP_FRAME_DEADLINE))
 }
 
 fn run_udp(socket: &UdpSocket, inbox: &Mutex<Inbox>, stop: &AtomicBool) {
@@ -198,9 +288,15 @@ fn run_udp(socket: &UdpSocket, inbox: &Mutex<Inbox>, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         match socket.recv_from(&mut buf) {
             Ok((n, _)) if n > 0 => {
-                let pkt = buf[..n].to_vec();
+                let slice = &buf[..n];
+                let is_lmdp = slice.starts_with(&FRAME_MAGIC);
+                if !is_lmdp && n > MAX_OSC_PACKET_BYTES {
+                    log::debug!("dropping oversized non-LMDP UDP datagram ({n} bytes)");
+                    continue;
+                }
+                let pkt = slice.to_vec();
                 let mut guard = inbox.lock().unwrap_or_else(PoisonError::into_inner);
-                if pkt.starts_with(b"LMDP") {
+                if is_lmdp {
                     guard.push_frame(pkt);
                 } else {
                     guard.push_osc(pkt);
@@ -270,5 +366,113 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         let poll = rx.poll();
         assert!(poll.latest_frame.is_none());
+    }
+
+    #[test]
+    fn accepted_tcp_stream_is_blocking_with_read_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _client = TcpStream::connect(addr).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut server = loop {
+            match listener.accept() {
+                Ok((s, _)) => break s,
+                Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => panic!("accept failed: {e}"),
+            }
+        };
+        configure_accepted_stream(&server).unwrap();
+        assert!(server.read_timeout().unwrap().is_some());
+        let started = Instant::now();
+        let mut byte = [0u8; 1];
+        let err = server.read(&mut byte).unwrap_err();
+        let elapsed = started.elapsed();
+        assert!(
+            matches!(err.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock),
+            "unexpected error kind: {err:?}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(30),
+            "accepted stream did not block for read timeout (returned in {elapsed:?})"
+        );
+    }
+
+    #[test]
+    fn partial_tcp_header_and_frame_across_pause_stay_aligned() {
+        let rx = DepthBridgeReceiver::start(0, 0).unwrap();
+        let mut stream = TcpStream::connect(rx.tcp_addr()).unwrap();
+        let mut frame = b"LMDP".to_vec();
+        frame.extend((0u8..=200).cycle().take(1024));
+        let len_bytes = (frame.len() as u32).to_le_bytes();
+        let mid = frame.len() / 2;
+
+        // Split header across a 50 ms pause, then split payload across another 50 ms pause.
+        stream.write_all(&len_bytes[..2]).unwrap();
+        stream.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        stream.write_all(&len_bytes[2..]).unwrap();
+        stream.write_all(&frame[..mid]).unwrap();
+        stream.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        stream.write_all(&frame[mid..]).unwrap();
+        stream.flush().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut frames = Vec::new();
+        while Instant::now() < deadline && frames.is_empty() {
+            if let Some(got) = rx.poll().latest_frame {
+                frames.push(got);
+            } else {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0], frame);
+    }
+
+    #[test]
+    fn rejects_large_non_lmdp_tcp_frame_and_oversized_non_lmdp_udp() {
+        let rx = DepthBridgeReceiver::start(0, 0).unwrap();
+        let mut stream = TcpStream::connect(rx.tcp_addr()).unwrap();
+        let big_len = (MAX_OSC_PACKET_BYTES + 128) as u32;
+        stream.write_all(&big_len.to_le_bytes()).unwrap();
+        stream.write_all(b"NOPE").unwrap();
+        stream.flush().unwrap();
+
+        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let junk = vec![b'x'; MAX_OSC_PACKET_BYTES + 1];
+        udp.send_to(&junk, rx.udp_addr()).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        let poll = rx.poll();
+        assert!(poll.latest_frame.is_none());
+        assert!(poll.osc_packets.is_empty());
+    }
+
+    #[test]
+    fn idle_zero_byte_tcp_peer_disconnects_after_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _client = TcpStream::connect(addr).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        configure_accepted_stream(&server).unwrap();
+
+        let stop = AtomicBool::new(false);
+        let mut len_buf = [0u8; 4];
+        let started = Instant::now();
+        let result = read_exact_until_stop_with_idle(
+            &mut server,
+            &mut len_buf,
+            &stop,
+            None,
+            true,
+            Duration::from_millis(80),
+        );
+        let elapsed = started.elapsed();
+        assert!(result.is_none());
+        assert!(elapsed >= Duration::from_millis(60), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
     }
 }

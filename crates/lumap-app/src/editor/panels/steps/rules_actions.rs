@@ -455,16 +455,32 @@ pub(super) fn webhook_guide_body(
     actions: &mut Actions,
 ) {
     let remote = editor.remote_plain_base_url();
-    let token = editor
+    let notify_token = editor
         .remote
         .as_ref()
-        .map(lumap_control::web::RemoteServer::token);
+        .map(lumap_control::web::RemoteServer::notify_token);
     if let Some(url) = &remote {
-        let target = match token {
-            Some(t) => format!("POST {url}/api/notify?token={t}"),
-            None => format!("POST {url}/api/notify"),
-        };
-        ui.label(RichText::new(target).monospace().small());
+        ui.label(
+            RichText::new(format!("POST {url}/api/notify"))
+                .monospace()
+                .small(),
+        );
+        ui.label(
+            RichText::new("Send the notify-only key in Authorization: Bearer or X-Notify-Token:")
+                .weak()
+                .small(),
+        );
+        if let Some(tok) = notify_token {
+            if ui
+                .small_button("Copy notify key")
+                .on_hover_text(
+                    "Copies a key that can only send notifications, not control the room.",
+                )
+                .clicked()
+            {
+                ui.ctx().copy_text(tok);
+            }
+        }
     } else {
         ui.horizontal_wrapped(|ui| {
             ui.label(

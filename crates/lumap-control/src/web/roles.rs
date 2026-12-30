@@ -5,14 +5,19 @@
 use super::types::PhonePointerAction;
 use super::RemoteCommand;
 use lumap_core::command::Command;
-use lumap_core::companion::rights::{
-    command_right, guest_phrase_permitted, CompanionAsker, CompanionRight, GuestCooldown,
-};
+use lumap_core::companion::rights::{command_right, CompanionAsker, CompanionRight};
 use serde::{Deserialize, Serialize};
 
 /// Room Breaker's difficulty: the one game setting a player's link may change, because the
 /// person holding the phone is the one who finds the game too hard or too easy.
 const GAME_DIFFICULTY: &str = "/game/difficulty";
+/// Pausing the running built-in game from a seated player's link (unseated callers are refused
+/// by the routes).
+const GAME_PAUSE: &str = "/game/pause";
+/// Resuming the running built-in game from a seated player's link (never over Blackout).
+const GAME_RESUME: &str = "/game/resume";
+/// Turning camera hand tracking on or off from the owner's or room phone.
+const CAMERA_HANDS: &str = "/camera/hands";
 
 /// What a phone-remote link may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -21,7 +26,7 @@ pub enum RemoteRole {
     /// Everything: the default link, and what the pairing PIN gives.
     #[default]
     Full,
-    /// The show operator: cues, GO, blackout, master, outputs and surfaces, recording.
+    /// The show operator: cues, GO, blackout, master, outputs and surfaces (no recording).
     Show,
     /// The room: ambient scene, room lamp, notices, the companion, and blackout.
     Room,
@@ -34,6 +39,13 @@ pub enum RemoteRole {
 /// Whether `address` asks a room effect on the wall for its big moment.
 fn is_big_moment(address: &str) -> bool {
     address == "/show/moment" || (address.starts_with("/source/") && address.ends_with("/moment"))
+}
+
+/// If `address` is a pet interaction (`/source/<id>/pet/<action>`), returns `<action>`.
+fn pet_interaction(address: &str) -> Option<&str> {
+    let rest = address.strip_prefix("/source/")?;
+    let (id, action) = rest.split_once("/pet/")?;
+    (!id.is_empty() && !id.contains('/') && !action.contains('/')).then_some(action)
 }
 
 impl RemoteRole {
@@ -86,35 +98,64 @@ impl RemoteRole {
         }
     }
 
-    /// Whether this role may set the parameter at `address`.
+    /// Converts this phone link role into [`lumap_core::recording_consent::PhoneLinkRole`].
     #[must_use]
+    pub const fn phone_link_role(self) -> lumap_core::recording_consent::PhoneLinkRole {
+        use lumap_core::recording_consent::PhoneLinkRole;
+        match self {
+            Self::Full => PhoneLinkRole::Full,
+            Self::Show => PhoneLinkRole::Show,
+            Self::Room => PhoneLinkRole::Room,
+            Self::Guest => PhoneLinkRole::Guest,
+            Self::Game => PhoneLinkRole::Game,
+        }
+    }
+
+    /// True only when this link may start, stop, or toggle a recording (and show the button).
+    #[must_use]
+    pub const fn may_record(self) -> bool {
+        self.phone_link_role().may_record()
+    }
+
+    /// Whether this role may set the parameter at `address`.
     /// No link may set a widget's file, folder or place: no parameter change sets those, from
     /// anywhere (see [`lumap_core::project::owner_only_address`]).
+    #[must_use]
     pub fn may_set(self, address: &str) -> bool {
         if lumap_core::project::owner_only_address(address) {
             return false;
         }
+        if lumap_core::recording_consent::is_recording_address(address) {
+            return self.may_record();
+        }
         if address == "/screens/cover" {
-            return true;
+            return self == Self::Full;
+        }
+        if let Some(action) = pet_interaction(address) {
+            return match self {
+                Self::Full | Self::Room => {
+                    matches!(action, "stroke" | "throw_ball" | "feed" | "call")
+                }
+                Self::Guest => action == "stroke",
+                Self::Show | Self::Game => false,
+            };
         }
         let under = |prefixes: &[&str]| prefixes.iter().any(|p| address.starts_with(p));
         match self {
             Self::Full => true,
-            Self::Show => under(&[
-                "/show/",
-                "/output/",
-                "/surface/",
-                "/source/",
-                "/cue/",
-                "/record/",
-            ]),
+            Self::Show => under(&["/show/", "/output/", "/surface/", "/source/", "/cue/"]),
             Self::Room => {
                 address == "/show/blackout"
+                    || address == super::wire::TAKE_OFF_TOOL_PARAM
+                    || address == CAMERA_HANDS
                     || is_big_moment(address)
                     || under(&["/ambient/", "/lightbar/", "/companion/"])
             }
-            Self::Guest => address == GAME_DIFFICULTY || under(&["/lightbar/"]),
-            Self::Game => address == GAME_DIFFICULTY,
+            Self::Guest => {
+                matches!(address, GAME_DIFFICULTY | GAME_PAUSE | GAME_RESUME)
+                    || under(&["/lightbar/"])
+            }
+            Self::Game => matches!(address, GAME_DIFFICULTY | GAME_PAUSE | GAME_RESUME),
         }
     }
 
@@ -154,8 +195,10 @@ impl RemoteRole {
             | RemoteCommand::SetKeepPersonalOnPhone(_)
             | RemoteCommand::ClearPrivateInbox
             | RemoteCommand::RoomWalk(_) => self.runs_the_room(),
-            RemoteCommand::CompanionTell(text) | RemoteCommand::CompanionAnswer { text, .. } => {
-                self.runs_the_room() || (self == Self::Guest && guest_phrase_permitted(text))
+            // Guests may send a question through `/api/companion/tell`; the session enforces
+            // answer-only, no sound, and per-phone / per-link rate limits for every command.
+            RemoteCommand::CompanionTell(_) | RemoteCommand::CompanionAnswer { .. } => {
+                self.runs_the_room() || self == Self::Guest
             }
             RemoteCommand::Sketch(act) => match act {
                 super::sketchpad::SketchRouteAction::SetGuestAccess { .. }
@@ -173,14 +216,7 @@ impl RemoteRole {
             | RemoteCommand::GameInput { .. }
             | RemoteCommand::Crowd(_) => self.plays(),
             RemoteCommand::TrackpadKeyboard(cmd) => match cmd {
-                super::trackpad_keyboard::TrackpadKeyboardCommand::ScreenCover {
-                    cover: true,
-                    ..
-                } => true,
-                super::trackpad_keyboard::TrackpadKeyboardCommand::ScreenCover {
-                    cover: false,
-                    ..
-                }
+                super::trackpad_keyboard::TrackpadKeyboardCommand::ScreenCover { .. }
                 | super::trackpad_keyboard::TrackpadKeyboardCommand::SetRemoteScreenPreview(_)
                 | super::trackpad_keyboard::TrackpadKeyboardCommand::Trackpad(_) => {
                     self == Self::Full
@@ -227,11 +263,34 @@ impl RemoteRole {
             RemoteCommand::Companion(_)
             | RemoteCommand::CompanionTell(_)
             | RemoteCommand::CompanionAnswer { .. }
-            | RemoteCommand::AssistantApprove { .. } => RemoteCommand::Asked {
+            | RemoteCommand::AssistantApprove { .. }
+            | RemoteCommand::Notify { .. } => RemoteCommand::Asked {
                 asker,
                 who: phone,
                 command: Box::new(command),
             },
+            // Ending *Friends are here* requires a paired Full or Room phone (D12).
+            RemoteCommand::Param(ref p) if p.address.to_string() == "/ambient/friends" => {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
+            // Words typed to the companion through the phone's keyboard carry who typed them too.
+            RemoteCommand::TrackpadKeyboard(
+                super::trackpad_keyboard::TrackpadKeyboardCommand::Keyboard { ref input, .. },
+            ) if matches!(
+                input.target,
+                lumap_core::couch_input::KeyboardTarget::CompanionOneBox
+            ) =>
+            {
+                RemoteCommand::Asked {
+                    asker,
+                    who: phone,
+                    command: Box::new(command),
+                }
+            }
             // An ambient change left bare is an outside AI's, so only a phone's is wrapped.
             RemoteCommand::CompanionAmbient(_) if asker != CompanionAsker::OutsideAi => {
                 RemoteCommand::Asked {
@@ -241,6 +300,98 @@ impl RemoteRole {
                 }
             }
             other => other,
+        }
+    }
+
+    /// Enforces D12 for `/ambient/friends`: any Full or Room link may turn it on, while ending
+    /// it requires a paired Full or Room phone. Returns the refusal message when denied.
+    pub fn check_friends_command(
+        self,
+        phone_id: Option<&str>,
+        command: &RemoteCommand,
+    ) -> Result<(), &'static str> {
+        let RemoteCommand::Param(patch) = command else {
+            return Ok(());
+        };
+        if patch.address.to_string() != "/ambient/friends" {
+            return Ok(());
+        }
+        let val = if patch.value.as_bool() == Some(true) {
+            1.0
+        } else {
+            0.0
+        };
+        let proof = if phone_id.is_some() {
+            lumap_core::friends_guard::PhoneProof::PairedPhone
+        } else {
+            lumap_core::friends_guard::PhoneProof::OneTapLink
+        };
+        let caller = lumap_core::friends_guard::CallerContext::phone(self.phone_link_role(), proof);
+        match lumap_core::friends_guard::check_friends_param(
+            val,
+            &caller,
+            lumap_core::friends_guard::HumanCheckPolicy::PairedPhoneOrLocal,
+        ) {
+            lumap_core::friends_guard::GuardDecision::Allow => Ok(()),
+            lumap_core::friends_guard::GuardDecision::Deny { message, .. } => Err(message),
+            lumap_core::friends_guard::GuardDecision::AskAtComputer { prompt } => Err(prompt),
+        }
+    }
+
+    /// Checks D12 and role permissions for a parsed request and wraps sensitive commands with
+    /// [`Self::asked`] so the session knows whether a paired phone sent them.
+    pub(super) fn finish_parsed(
+        self,
+        phone_id: Option<&str>,
+        parsed: super::routes::ParsedWebRequest,
+    ) -> super::routes::ParsedWebRequest {
+        if parsed.status != 200 {
+            return parsed;
+        }
+        for c in &parsed.commands {
+            if let Err(msg) = self.check_friends_command(phone_id, c) {
+                return super::routes::ParsedWebRequest {
+                    status: 403,
+                    mime: "application/json",
+                    body: serde_json::json!({ "error": msg }).to_string(),
+                    commands: Vec::new(),
+                };
+            }
+        }
+        if !parsed.commands.iter().all(|c| self.permits(c)) {
+            let is_record = parsed.commands.iter().any(|c| {
+                matches!(
+                    c,
+                    RemoteCommand::Param(p)
+                        if lumap_core::recording_consent::is_recording_address(
+                            &p.address.to_string(),
+                        )
+                )
+            });
+            let err_body = if is_record {
+                serde_json::json!({
+                    "error": lumap_core::recording_consent::REFUSE_SCOPED_PHONE
+                })
+                .to_string()
+            } else {
+                super::FORBIDDEN.into()
+            };
+            return super::routes::ParsedWebRequest {
+                status: 403,
+                mime: "application/json",
+                body: err_body,
+                commands: Vec::new(),
+            };
+        }
+        // Only a remembered phone names who; a seat code is new in every tab, so it never does.
+        let who = phone_id.map(str::to_string);
+        super::routes::ParsedWebRequest {
+            commands: parsed
+                .commands
+                .into_iter()
+                .map(|c| self.asked(who.clone(), c))
+                .collect(),
+            ..parsed
         }
     }
 
@@ -288,7 +439,28 @@ impl RemoteRole {
         }
     }
 
-    /// Cues, GO and recording.
+    /// How much a role's link is worth when a phone that holds one opens another: the owner's
+    /// above the show's and the room's, those above a visitor's, and a visitor's (who has the
+    /// game pad too) above a player's.
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Full => 3,
+            Self::Show | Self::Room => 2,
+            Self::Guest => 1,
+            Self::Game => 0,
+        }
+    }
+
+    /// True when a phone that already holds this role keeps it on opening a link for `link`:
+    /// the same role, or a lesser one. The wall's guest code never makes the owner a guest.
+    /// The show's and the room's links are worth the same and replace each other, as a person
+    /// who opens the other one means them to.
+    #[must_use]
+    pub const fn kept_over(self, link: Self) -> bool {
+        self as u8 == link as u8 || self.rank() > link.rank()
+    }
+
+    /// Cues and GO (recording stays on the Full owner link only).
     #[must_use]
     pub const fn runs_the_show(self) -> bool {
         matches!(self, Self::Full | Self::Show)
@@ -326,48 +498,56 @@ impl RemoteRole {
         }
     }
 
+    /// What this link role may ask the AI Companion (the single table beside [`RemoteRole`]).
+    #[must_use]
+    pub const fn companion_access(self) -> CompanionLinkAccess {
+        match self {
+            Self::Full | Self::Room => CompanionLinkAccess::AskAndAct,
+            Self::Guest => CompanionLinkAccess::AnswerOnly,
+            Self::Show | Self::Game => CompanionLinkAccess::Refused,
+        }
+    }
+
     /// Whether `self` may ask the companion to execute `cmd` under the shared rights table.
     ///
-    /// Guests may ask for the first group (`DoesIt`) only; `Show` and `Game` may not ask the
-    /// companion at all.
+    /// Only `Full` and `Room` may ask the companion to run a command; `Guest` is answer-only, and
+    /// `Show` and `Game` may not use the companion at all.
     #[must_use]
     pub fn permits_companion_command(self, cmd: &Command) -> bool {
         let right = command_right(cmd);
-        match self {
-            Self::Full | Self::Room => right != CompanionRight::Never,
-            Self::Guest => right.guest_allowed(),
-            Self::Show | Self::Game => false,
+        match self.companion_access() {
+            CompanionLinkAccess::AskAndAct => right != CompanionRight::Never,
+            CompanionLinkAccess::AnswerOnly | CompanionLinkAccess::Refused => false,
         }
     }
 }
 
-/// Enforces guest phone companion rights (first group only, at most one change per 20 s each).
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct GuestChangeGate {
-    cooldown: GuestCooldown,
+/// What a link role may ask the AI Companion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompanionLinkAccess {
+    /// May ask questions and request companion/room commands (subject to the rights table).
+    AskAndAct,
+    /// May ask read-only questions and read written answers; never changes the room or makes sound.
+    AnswerOnly,
+    /// May not use the AI Companion.
+    Refused,
 }
 
+/// Enforces link-level companion command rights (guests are answer-only and never run commands).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuestChangeGate;
+
 impl GuestChangeGate {
-    /// Checks whether `role` (identified by `guest_id`) may perform `cmd` at `now_secs`.
+    /// Checks whether `role` may perform `cmd`.
     pub fn allow_command(
         &mut self,
         role: RemoteRole,
-        guest_id: &str,
+        _guest_id: &str,
         cmd: &Command,
-        now_secs: f64,
+        _now_secs: f64,
     ) -> Result<(), String> {
         if !role.permits_companion_command(cmd) {
-            return Err("This phone link is not allowed to do that.".into());
-        }
-        if role == RemoteRole::Guest {
-            self.cooldown
-                .check_and_record(guest_id, now_secs)
-                .map_err(|wait| {
-                    format!(
-                        "Guests may ask for one change every 20 seconds (wait {:.0} s).",
-                        wait.ceil()
-                    )
-                })?;
+            return Err("This phone link can only ask questions and read written answers.".into());
         }
         Ok(())
     }
@@ -430,414 +610,5 @@ pub fn may_change_round_in(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-
-    fn param(address: &str) -> RemoteCommand {
-        RemoteCommand::Param(ParamPatch {
-            address: ParamAddress::parse(address).unwrap(),
-            value: ParamValue::Number(0.5),
-        })
-    }
-
-    #[test]
-    fn roles_have_words_names_and_summaries() {
-        for role in RemoteRole::ALL {
-            assert_eq!(RemoteRole::parse(role.slug()), Some(role));
-            assert_eq!(
-                RemoteRole::parse(&role.slug().to_ascii_uppercase()),
-                Some(role)
-            );
-            assert!(!role.label().is_empty() && !role.summary().is_empty());
-        }
-        assert_eq!(RemoteRole::parse("admin"), None);
-        assert_eq!(RemoteRole::default(), RemoteRole::Full);
-        assert!(!RemoteRole::SCOPED.contains(&RemoteRole::Full));
-        assert_eq!(
-            serde_json::to_string(&RemoteRole::Guest).unwrap(),
-            "\"guest\""
-        );
-    }
-
-    #[test]
-    fn each_role_sets_only_its_own_parameters() {
-        use RemoteRole::{Full, Game, Guest, Room, Show};
-        let table: [(&str, &[RemoteRole]); 13] = [
-            ("/show/master", &[Full, Show]),
-            ("/show/blackout", &[Full, Show, Room]),
-            ("/surface/wall/opacity", &[Full, Show]),
-            ("/output/left/brightness", &[Full, Show]),
-            ("/record/active", &[Full, Show]),
-            // It changes nothing of the show, so the room's own link has it; a guest's not.
-            ("/source/arcs/moment", &[Full, Show, Room]),
-            ("/show/moment", &[Full, Show, Room]),
-            ("/source/arcs/speed", &[Full, Show]),
-            ("/ambient/level", &[Full, Room]),
-            ("/companion/enabled", &[Full, Room]),
-            ("/lightbar/rgb", &[Full, Room, Guest]),
-            ("/game/vibration", &[Full]),
-            ("/game/difficulty", &[Full, Guest, Game]),
-        ];
-        for (address, allowed) in table {
-            for role in RemoteRole::ALL {
-                assert_eq!(
-                    role.may_set(address),
-                    allowed.contains(&role),
-                    "{role:?} {address}"
-                );
-                assert_eq!(
-                    role.permits(&param(address)),
-                    allowed.contains(&role),
-                    "{role:?} {address}"
-                );
-            }
-        }
-        // Everyone is told about blackout; only some may cause it.
-        assert!(Game.may_see("/show/blackout") && !Game.may_set("/show/blackout"));
-        assert!(!Guest.may_see("/show/master"));
-        // A prefix is a whole segment: `/showcase/x` is not under `/show/`.
-        assert!(!Show.may_set("/showcase/x"));
-        // The difficulty is the whole address, not a prefix.
-        assert!(!Game.may_set("/game/difficulty/x") && !Guest.may_set("/game/vibration"));
-    }
-
-    #[test]
-    fn round_controls_are_the_owners_and_the_hosts_between_rounds() {
-        let (owner, host, guest) = (
-            RoundCaller::of(true, false),
-            RoundCaller::of(false, true),
-            RoundCaller::of(false, false),
-        );
-        assert_eq!(owner, RoundCaller::Owner);
-        // (who, anyone seated, round running)
-        assert!(may_change_round(owner, true, true), "the owner always");
-        assert!(may_change_round(guest, false, true), "nobody seated yet");
-        assert!(
-            may_change_round(host, true, false),
-            "the host between rounds"
-        );
-        assert!(!may_change_round(host, true, true), "not while it runs");
-        assert!(!may_change_round(guest, true, false), "not a guest");
-    }
-
-    #[test]
-    fn each_role_runs_only_its_own_commands() {
-        use RemoteRole::{Full, Game, Guest, Room, Show};
-        let game = RemoteCommand::GameInput {
-            steer: Some(1.0),
-            pointer_x: None,
-            launch: false,
-            restart: false,
-            steer_y: None,
-            pointer_y: None,
-            seat_id: None,
-            seq: None,
-            heartbeat: false,
-            is_full: true,
-        };
-        let notify = RemoteCommand::Notify {
-            topic: "alert".into(),
-            title: "Door".into(),
-            body: String::new(),
-            color: None,
-            written: true,
-        };
-        let table: [(RemoteCommand, &[RemoteRole]); 17] = [
-            (RemoteCommand::CueGo(None), &[Full, Show]),
-            (
-                RemoteCommand::CueExpect {
-                    back: true,
-                    expect: "c1".into(),
-                    skips: false,
-                },
-                &[Full, Show],
-            ),
-            (RemoteCommand::CueStop, &[Full, Show]),
-            (notify, &[Full, Room]),
-            (RemoteCommand::RoomLightLux(300.0), &[Full, Room]),
-            (RemoteCommand::AmbientStylePack(None), &[Full, Room]),
-            (
-                RemoteCommand::MemoryPinAdd {
-                    surface: "wall".into(),
-                    text: "Keys".into(),
-                    zone: None,
-                    timer_minutes: None,
-                },
-                &[Full, Room],
-            ),
-            (
-                RemoteCommand::MemoryPinDismiss { id: "p1".into() },
-                &[Full, Room],
-            ),
-            (
-                RemoteCommand::InboundHook {
-                    hook_id: "arrived".into(),
-                    secret: None,
-                    payload_json: "{}".into(),
-                },
-                &[Full],
-            ),
-            (
-                RemoteCommand::RoomEdge {
-                    projector: "left".into(),
-                    id: "ledge-1".into(),
-                    on: true,
-                },
-                &[Full, Room],
-            ),
-            (
-                RemoteCommand::Companion(lumap_core::companion::CompanionCommand::ClearDeadZones),
-                &[Full, Room],
-            ),
-            (game, &[Full, Guest, Game]),
-            (RemoteCommand::AssistantAsk("hi".into()), &[Full]),
-            (
-                RemoteCommand::AssistantApprove {
-                    id: "a".into(),
-                    allow: true,
-                },
-                &[Full],
-            ),
-            (RemoteCommand::AssistantStop, &[Full]),
-            (RemoteCommand::AssistantUndo, &[Full]),
-            (
-                RemoteCommand::SaveAtmosphere {
-                    name: "Cozy".into(),
-                },
-                &[Full, Room],
-            ),
-        ];
-        for (command, allowed) in &table {
-            for role in RemoteRole::ALL {
-                assert_eq!(
-                    role.permits(command),
-                    allowed.contains(&role),
-                    "{role:?} {command:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn phone_pointer_and_cast_role_permissions_hold() {
-        use RemoteRole::{Full, Game, Guest, Room};
-        let table = [
-            (
-                RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
-                    owner: "seat:a".into(),
-                    client_id: "p1".into(),
-                    seq: 1,
-                    mode: crate::web::wire::PhonePointerMode::Gyro,
-                    dx: Some(0.01),
-                    dy: Some(-0.02),
-                    abs_x: None,
-                    abs_y: None,
-                    active: true,
-                    locked_beam: false,
-                    grab: None,
-                    recenter: false,
-                    sleep: false,
-                    action: None,
-                }),
-                &[Full, Room, Guest, Game][..],
-            ),
-            (
-                RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
-                    owner: "seat:a".into(),
-                    client_id: "p1".into(),
-                    seq: 3,
-                    mode: crate::web::wire::PhonePointerMode::Touchpad,
-                    dx: None,
-                    dy: None,
-                    abs_x: Some(0.3),
-                    abs_y: Some(0.4),
-                    active: true,
-                    locked_beam: false,
-                    grab: None,
-                    recenter: false,
-                    sleep: false,
-                    action: Some(PhonePointerAction::Select),
-                }),
-                &[Full, Room][..],
-            ),
-            (
-                RemoteCommand::PhonePointer(crate::web::wire::PhonePointerInput {
-                    owner: "seat:a".into(),
-                    client_id: "p1".into(),
-                    seq: 2,
-                    mode: crate::web::wire::PhonePointerMode::Touchpad,
-                    dx: None,
-                    dy: None,
-                    abs_x: None,
-                    abs_y: None,
-                    active: true,
-                    locked_beam: false,
-                    grab: Some(true),
-                    recenter: false,
-                    sleep: false,
-                    action: Some(PhonePointerAction::Menu),
-                }),
-                &[Full, Room][..],
-            ),
-            (
-                RemoteCommand::Cast(crate::web::cast::CastRouteAction::UndoCast {
-                    cast_id: "cast-1".into(),
-                }),
-                &[Full, Room][..],
-            ),
-        ];
-        for (command, allowed) in &table {
-            for role in RemoteRole::ALL {
-                assert_eq!(
-                    role.permits(command),
-                    allowed.contains(&role),
-                    "{role:?} {command:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn scoped_roles_read_only_what_is_listed() {
-        for role in RemoteRole::ALL {
-            assert!(role.may_read("/api/state") && role.may_read("/api/v1/events"));
-            assert_eq!(
-                role.may_read("/api/companion/view.png"),
-                role.runs_the_room()
-            );
-            assert_eq!(role.may_read("/api/companion/zones"), role.runs_the_room());
-            assert_eq!(role.may_read("/api/pins"), role.runs_the_room());
-            assert_eq!(role.may_read("/remote/assistant"), role == RemoteRole::Full);
-            assert_eq!(role.may_read("/api/anything-new"), role == RemoteRole::Full);
-        }
-    }
-
-    #[test]
-    fn guest_phones_get_first_group_only_and_wait_twenty_seconds_each() {
-        use lumap_core::companion::CompanionMood;
-        let mood_cmd = Command::CompanionMood {
-            mood: CompanionMood::Happy,
-        };
-        let stop_cmd = Command::StopShow;
-        let scan_cmd = Command::ScanAll;
-
-        assert!(RemoteRole::Guest.permits_companion_command(&mood_cmd));
-        assert!(!RemoteRole::Guest.permits_companion_command(&stop_cmd));
-        assert!(!RemoteRole::Guest.permits_companion_command(&scan_cmd));
-        assert!(RemoteRole::Room.permits_companion_command(&stop_cmd));
-        // Saving writes the show's file, which is never the companion's.
-        assert!(!RemoteRole::Room.permits_companion_command(&Command::Save));
-        assert!(!RemoteRole::Room.permits_companion_command(&scan_cmd));
-        assert!(!RemoteRole::Game.permits_companion_command(&mood_cmd));
-
-        assert!(RemoteRole::Guest.permits(&RemoteCommand::CompanionTell(
-            "put a globe on the shelf".into()
-        )));
-        assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("save the show".into())));
-        assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionTell("scan the room".into())));
-        assert!(!RemoteRole::Guest.permits(&RemoteCommand::CompanionAnswer {
-            question: 3,
-            text: "scan the room".into(),
-        }));
-
-        let tell = RemoteCommand::CompanionTell("dimmer".into());
-        for (role, asker) in [
-            (RemoteRole::Full, CompanionAsker::Phone),
-            (RemoteRole::Room, CompanionAsker::Phone),
-            (RemoteRole::Guest, CompanionAsker::GuestPhone),
-            (RemoteRole::Game, CompanionAsker::GuestPhone),
-        ] {
-            let wrapped = role.asked(Some("phone-1".into()), tell.clone());
-            assert_eq!(
-                wrapped,
-                RemoteCommand::Asked {
-                    asker,
-                    who: Some("phone-1".into()),
-                    command: Box::new(tell.clone()),
-                }
-            );
-            assert_eq!(role.permits(&wrapped), role.permits(&tell), "{role:?}");
-        }
-        assert_eq!(
-            RemoteRole::Full.asked(None, RemoteCommand::CueStop),
-            RemoteCommand::CueStop
-        );
-        // Without a paired phone a full or room token is an outside AI; a guest stays a guest.
-        for (role, asker) in [
-            (RemoteRole::Full, CompanionAsker::OutsideAi),
-            (RemoteRole::Room, CompanionAsker::OutsideAi),
-            (RemoteRole::Guest, CompanionAsker::GuestPhone),
-        ] {
-            assert_eq!(
-                role.asked(None, tell.clone()),
-                RemoteCommand::Asked {
-                    asker,
-                    who: None,
-                    command: Box::new(tell.clone()),
-                },
-                "{role:?}"
-            );
-        }
-
-        let mut gate = GuestChangeGate::default();
-        assert!(gate
-            .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 100.0)
-            .is_ok());
-        assert!(gate
-            .allow_command(RemoteRole::Guest, "guest-b", &mood_cmd, 105.0)
-            .is_ok());
-        assert!(gate
-            .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 115.0)
-            .is_err());
-        assert!(gate
-            .allow_command(RemoteRole::Guest, "guest-a", &mood_cmd, 120.0)
-            .is_ok());
-    }
-
-    #[test]
-    fn a_guest_is_known_by_a_paired_phone_never_by_a_seat_code() {
-        let tell = RemoteCommand::CompanionTell("dimmer".into());
-        // Through the real route: a guest is known by a paired phone, never by a seat code
-        // (a new tab gets a new one), so unpaired guests share one 20 seconds.
-        let state = super::super::RemoteState::default();
-        let body = r#"{"text":"dimmer"}"#;
-        for seat in ["seat-a", "seat-b"] {
-            let got = super::super::routes::parse_request_with_seat(
-                RemoteRole::Guest,
-                Some(seat),
-                None,
-                "POST",
-                "/api/companion/tell",
-                body,
-                &state,
-            );
-            assert_eq!(got.status, 200, "{}", got.body);
-            assert_eq!(
-                got.commands,
-                vec![RemoteCommand::Asked {
-                    asker: CompanionAsker::GuestPhone,
-                    who: None,
-                    command: Box::new(tell.clone()),
-                }],
-                "{seat}"
-            );
-        }
-        let paired = RemoteRole::Guest.parse_request_from(
-            Some("phone-g"),
-            "POST",
-            "/api/companion/tell",
-            body,
-            &state,
-        );
-        assert_eq!(
-            paired.commands,
-            vec![RemoteCommand::Asked {
-                asker: CompanionAsker::GuestPhone,
-                who: Some("phone-g".into()),
-                command: Box::new(tell.clone()),
-            }]
-        );
-    }
-}
+#[path = "roles_tests.rs"]
+mod tests;

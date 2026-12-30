@@ -15,6 +15,16 @@
 //! equally well, and so do two scans made from one spot. Those come back as [`NotKnown`], never
 //! as a pose.
 
+#[path = "stereo_edge_check.rs"]
+pub mod edge_check;
+#[path = "stereo_multi.rs"]
+pub mod multi;
+pub use multi::{
+    solve_many, solve_many_from_tags, view_from_scan_at, MultiPose, MultiRoom, ViewInput,
+    ViewMatch, MAX_MULTI_VIEW_POINTS,
+};
+
+use crate::calib::focal::{self, FocalEstimate, FocalRefused};
 use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::depth::{
     cross3, dot3, len3, norm3, scale3, sub3, triangulate_ray_pair, CameraPose, StereoRoomCloud,
@@ -69,6 +79,8 @@ pub enum NotKnown {
     SameSpot,
     /// A fit was found, and others fit nearly as well.
     Unsure,
+    /// The solved walls did not line up with the straight edges in the photo (over 3 degrees).
+    EdgesDisagree,
 }
 
 impl NotKnown {
@@ -93,6 +105,10 @@ impl NotKnown {
             Self::Unsure => {
                 "the two scans fit several camera places about equally well. Move the cameras \
                  further apart, or have more that stands off the wall in view"
+            }
+            Self::EdgesDisagree => {
+                "the walls did not line up with the edges in the photo. Shapes are kept flat. \
+                 Scan again from another spot for depth"
             }
         }
     }
@@ -321,10 +337,23 @@ pub fn pose(
         .step_by(kept.len().div_ceil(FIRST_POINTS))
         .copied()
         .collect();
+    solve_from_seeds(a, b, beam.b, &few, &kept, seeds)
+}
+
+/// Refines each distinct focal seed across cameras alone, then jointly with the projector,
+/// returning the judged pose with the lowest residual sigma.
+fn solve_from_seeds(
+    a: &Eye,
+    b: &Eye,
+    projector_frame: (f64, Vec2),
+    few: &[Match],
+    kept: &[Match],
+    seeds: Vec<((f64, f64), Step)>,
+) -> Result<StereoPose, NotKnown> {
     let mut found: Vec<(f64, f64)> = Vec::new();
     let mut best: Option<(f64, Result<StereoPose, NotKnown>)> = None;
     for (f, first) in seeds {
-        let alone = Refine::new((*a, *b), beam.b, &few, first);
+        let alone = Refine::new((*a, *b), projector_frame, few, first);
         let mut x = vec![0.0; CAMERAS];
         (x[0], x[1]) = (f.0.ln(), f.1.ln());
         (x[7], x[8]) = (a.lens.k1, b.lens.k1);
@@ -340,7 +369,7 @@ pub fn pose(
         }
         found.push((x[0], x[1]));
         let projector = alone.views(&x).and_then(|v| alone.projector_of(&v));
-        let Some(together) = projector.and_then(|p| alone.with_projector(&kept, &p)) else {
+        let Some(together) = projector.and_then(|p| alone.with_projector(kept, &p)) else {
             continue;
         };
         x.extend([0.0; PROJECTOR]);
@@ -351,7 +380,7 @@ pub fn pose(
             continue;
         }
         if let Some(v) = together.views(&fit.x) {
-            best = Some((fit.sigma, judge(&together, &fit, &v, &kept, (a, b))));
+            best = Some((fit.sigma, judge(&together, &fit, &v, kept, (a, b))));
         }
     }
     best.map_or(Err(NotKnown::Unsure), |b| b.1)
@@ -419,7 +448,7 @@ fn camera(lens: &LensDistortion, focal: f64, eye: &Eye, step: Option<&Step>) -> 
 
 /// Where `corr`'s camera sees projector position `p`, finer than any one reading: the readings
 /// round it are averaged. `None` beside a step in the room, where they are of two things.
-fn seen_at(corr: &Correspondence, map: &ProjectorMap, p: Vec2) -> Option<Vec2> {
+pub(crate) fn seen_at(corr: &Correspondence, map: &ProjectorMap, p: Vec2) -> Option<Vec2> {
     let near = map.sample_reading(p)?;
     // `local_map` counts from a pixel's corner and the maps from its middle.
     let (q, j) = local_map(corr, near + Vec2::new(0.5, 0.5), SMOOTH)?;
@@ -446,11 +475,11 @@ pub struct Seen<'a> {
     pub lens: Option<LensDistortion>,
 }
 
-/// The room two scans of one projector show. Can take seconds: call it on a worker thread.
-pub fn room(a: &Seen<'_>, b: &Seen<'_>) -> Result<StereoRoom, NotKnown> {
+/// Shared projector-grid matches from two scans, plus the grid dimensions.
+fn collect_matches(a: &Seen<'_>, b: &Seen<'_>) -> Option<(u32, u32, Vec<Option<Match>>)> {
     let size = (a.corr.proj_w, a.corr.proj_h);
     if size != (b.corr.proj_w, b.corr.proj_h) || size.0 == 0 || size.1 == 0 {
-        return Err(NotKnown::Disagree);
+        return None;
     }
     let (w, h) = (GRID.0.min(size.0), GRID.1.min(size.1));
     let cells: Vec<Option<Match>> = (0..h)
@@ -467,6 +496,32 @@ pub fn room(a: &Seen<'_>, b: &Seen<'_>) -> Result<StereoRoom, NotKnown> {
             })
         })
         .collect();
+    Some((w, h, cells))
+}
+
+/// Measures the shared focal length from two matched views when the phone turned slightly and
+/// the projector stood still (even when the cameras are too close for room depth, i.e.
+/// [`NotKnown::SameSpot`]).
+pub fn focal_from_pair(a: &Eye, b: &Eye, matches: &[Match]) -> Result<FocalEstimate, FocalRefused> {
+    focal::from_turned_phone(a, b, matches)
+}
+
+/// Measures the shared focal length from two scans of the same projector made with the same
+/// camera turned slightly between them. Refuses if picture sizes differ or the projector moved.
+pub fn focal_from_scans(a: &Seen<'_>, b: &Seen<'_>) -> Result<FocalEstimate, FocalRefused> {
+    let (eye_a, eye_b) = (Eye::of(a.corr, a.lens), Eye::of(b.corr, b.lens));
+    if eye_a.size != eye_b.size {
+        return Err(FocalRefused::DifferentSize);
+    }
+    let (_, _, cells) = collect_matches(a, b).ok_or(FocalRefused::Unsure)?;
+    let seen: Vec<Match> = cells.into_iter().flatten().collect();
+    focal::from_turned_phone(&eye_a, &eye_b, &seen)
+}
+
+/// The room two scans of one projector show. Can take seconds: call it on a worker thread.
+pub fn room(a: &Seen<'_>, b: &Seen<'_>) -> Result<StereoRoom, NotKnown> {
+    let size = (a.corr.proj_w, a.corr.proj_h);
+    let (w, h, cells) = collect_matches(a, b).ok_or(NotKnown::Disagree)?;
     let seen: Vec<Match> = cells.iter().flatten().copied().collect();
     let (eye_a, eye_b) = (Eye::of(a.corr, a.lens), Eye::of(b.corr, b.lens));
     let pose = pose(&eye_a, &eye_b, size, &seen)?;

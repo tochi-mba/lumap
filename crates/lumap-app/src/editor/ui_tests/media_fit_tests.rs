@@ -1,13 +1,15 @@
-//! Picture shape in the surface inspector, through the real UI: the three choices, the point
-//! Fill keeps in view, the one press for every photo, and an undo step for each.
+//! Picture shape in the surface inspector, through the real UI: Automatic and the three manual
+//! choices, the point Fill keeps in view, the one press for every photo, and an undo step for
+//! each.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
-use crate::editor::panels::steps::media_fit::{ALL_LIKE_THIS, POINT, POINT_RESET};
+use crate::editor::panels::steps::media_fit::{ALL_LIKE_THIS, AUTOMATIC, POINT, POINT_RESET};
+use eframe::egui::accesskit::Toggled;
 use egui_kittest::kittest::NodeT;
 use lumap_core::project::fit::FOCUS;
-use lumap_core::project::{Fit, FitMode, Source, SourceKind};
+use lumap_core::project::{Fit, FitMode, GeneratorKind, LookTuning, Source, SourceKind};
 
 /// wall-left's Transform tab. It shows a photo, and so does wall-right.
 fn on_photo() -> Harness<'static, LumapApp> {
@@ -45,6 +47,10 @@ fn undo_len(h: &Harness<'static, LumapApp>) -> usize {
     h.state().editor.history.undo_len()
 }
 
+fn selected(h: &Harness<'static, LumapApp>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().toggled() == Some(Toggled::True)
+}
+
 #[test]
 fn each_choice_is_one_press_and_one_undo_step() {
     let mut h = on_photo();
@@ -53,15 +59,90 @@ fn each_choice_is_one_press_and_one_undo_step() {
         Fit::default(),
         "a saved show keeps its look"
     );
+    assert!(selected(&h, AUTOMATIC));
+    assert!(!selected(&h, "Stretch"));
     let steps = undo_len(&h);
     click(&mut h, "Fill");
     assert_eq!(fit(&h, "wall-left").mode, FitMode::Fill);
+    assert!(fit(&h, "wall-left").chosen);
+    assert!(!selected(&h, AUTOMATIC));
+    assert!(selected(&h, "Fill"));
     click(&mut h, "Whole picture");
     assert_eq!(fit(&h, "wall-left").mode, FitMode::Whole);
+    assert!(fit(&h, "wall-left").chosen);
     assert_eq!(undo_len(&h), steps + 2);
     assert!(h.state_mut().editor.undo());
     settle(&mut h);
     assert_eq!(fit(&h, "wall-left").mode, FitMode::Fill);
+    click(&mut h, AUTOMATIC);
+    let photo = SourceKind::Image {
+        path: "no-such-face.png".into(),
+    };
+    assert_eq!(fit(&h, "wall-left"), Fit::for_content(&photo));
+    assert!(selected(&h, AUTOMATIC));
+}
+
+#[test]
+fn automatic_restores_a_tall_scene_after_a_manual_choice() {
+    let subway = SourceKind::Generator {
+        pattern: GeneratorKind::NeonSubway,
+        speed: 1.0,
+        color: [1.0; 4],
+        audio_reactive: false,
+        beats_per_cycle: None,
+        dial: None,
+        restart_token: 0,
+        own: LookTuning::default(),
+    };
+    let mut project = demo_project();
+    project.sources.push(Source {
+        id: "subway".into(),
+        kind: subway.clone(),
+    });
+    if let Some(s) = project.surface_mut("wall-left") {
+        s.source = "subway".into();
+        s.source_quad = None;
+        s.locked = false;
+    }
+    let mut h = harness(Editor::new(project, None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    click(&mut h, "Transform");
+    assert!(selected(&h, AUTOMATIC));
+    assert_eq!(
+        lumap_sources::chosen_fit(&h.state().editor.project, "subway"),
+        None
+    );
+
+    click(&mut h, "Stretch");
+    assert!(fit(&h, "wall-left").chosen);
+    assert_eq!(
+        lumap_sources::chosen_fit(&h.state().editor.project, "subway"),
+        Some(FitMode::Stretch)
+    );
+    assert!(!selected(&h, AUTOMATIC));
+
+    click(&mut h, "Whole picture");
+    assert_eq!(
+        lumap_sources::chosen_fit(&h.state().editor.project, "subway"),
+        Some(FitMode::Whole)
+    );
+
+    let steps = undo_len(&h);
+    click(&mut h, AUTOMATIC);
+    assert_eq!(fit(&h, "wall-left"), Fit::for_content(&subway));
+    assert!(selected(&h, AUTOMATIC));
+    assert_eq!(
+        lumap_sources::chosen_fit(&h.state().editor.project, "subway"),
+        None
+    );
+    assert_eq!(undo_len(&h), steps + 1);
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(
+        lumap_sources::chosen_fit(&h.state().editor.project, "subway"),
+        Some(FitMode::Whole)
+    );
 }
 
 #[test]

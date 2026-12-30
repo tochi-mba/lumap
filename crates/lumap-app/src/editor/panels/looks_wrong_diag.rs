@@ -73,6 +73,8 @@ pub enum LooksWrongFix {
     Free(CameraFreeFix),
     /// Bring Master to full brightness.
     TurnUpMaster,
+    /// Turn off evening wind-down dimming and warm tint.
+    TurnOffWindDown,
     /// Flash projector names on the walls.
     IdentifyProjectors,
     /// Run the white/black projector position check.
@@ -118,6 +120,7 @@ impl LooksWrongFix {
         match self {
             Self::Free(f) => free_fix_label(f),
             Self::TurnUpMaster => "Turn up Master".into(),
+            Self::TurnOffWindDown => "Turn off wind-down".into(),
             Self::IdentifyProjectors => "Identify projectors".into(),
             Self::CheckPosition => Fix::CheckPosition.label().into(),
             Self::CheckDrift => "Check projector drift".into(),
@@ -536,6 +539,14 @@ fn rank_slid_off(input: &DiagInput<'_>, out: &mut Vec<DiagnosisCandidate>) {
 }
 
 fn rank_too_dark(input: &DiagInput<'_>, out: &mut Vec<DiagnosisCandidate>) {
+    if input.editor.night_status().active {
+        push_unique(
+            out,
+            "wind_down_active",
+            "Evening wind-down is dimming and warming the wall.",
+            LooksWrongFix::TurnOffWindDown,
+        );
+    }
     for issue in input.free_issues {
         if matches!(issue.code, "blackout" | "master_zero" | "ambient_dark") {
             push_unique(

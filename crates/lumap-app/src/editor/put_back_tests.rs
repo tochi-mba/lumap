@@ -429,12 +429,64 @@ fn a_camera_move_that_cannot_be_trusted_changes_nothing_and_says_what_to_do() {
     r.run();
     let said = r.app.live.put_back.said.clone().unwrap();
     assert!(
-        said.contains("so nothing changed. Something big in the room may have moved"),
+        said.contains("Something big in the room may have moved"),
         "{said}"
     );
-    assert!(said.contains("scan again"), "{said}");
+    assert!(said.contains("Nothing was changed."), "{said}");
+    assert!(said.contains("Scan again."), "{said}");
     assert_eq!(r.app.editor.project.surfaces, before);
     assert_eq!(r.app.editor.history.undo_len(), steps);
+}
+
+#[test]
+fn moved_object_sentence_names_the_object_and_its_side() {
+    use lumap_vision::realign::{GuardSpot, MovedSubject, RealignResult, RealignVerdict};
+
+    let spot = |x: f64, face: &str| GuardSpot {
+        proj: Vec2::new(x, 100.0),
+        cam: Vec2::new(x * 0.5, 50.0),
+        face_id: Some(face.into()),
+        quality: 1.0,
+    };
+    let report = crate::editor::follow::BumpedRealignReport {
+        verdict: RealignVerdict::ObjectMoved(RealignResult {
+            subject: MovedSubject::Object {
+                faces: vec!["cabinet".into()],
+            },
+            camera_move: Homography::identity(),
+            projector_move: Homography::identity(),
+            camera_score: 0.9,
+            camera_shift_px: 0.0,
+            projector_shift_px: 0.0,
+            matched_spots: 20,
+            total_spots: 24,
+            inliers: 16,
+            rms_proj_px: 0.0,
+            rms_cam_px: 0.0,
+            rms_before_proj_px: 0.0,
+        }),
+        refitted_surfaces: 0,
+        room_model: None,
+        missing_faces: Vec::new(),
+        backup: None,
+        photo: None,
+        step: None,
+    };
+    let left = super::sentence("Left", &report, &[spot(120.0, "cabinet")], 1000);
+    assert_eq!(
+        left,
+        "The cabinet on the left has moved; the projector has not. Nothing needs putting back."
+    );
+    let right = super::sentence("Left", &report, &[spot(820.0, "cabinet")], 1000);
+    assert_eq!(
+        right,
+        "The cabinet on the right has moved; the projector has not. Nothing needs putting back."
+    );
+    let untagged = super::sentence("Left", &report, &[], 1000);
+    assert_eq!(
+        untagged,
+        "The cabinet has moved; the projector has not. Nothing needs putting back."
+    );
 }
 
 /// A repair saves the show by itself only when nothing else in it was unsaved; otherwise the
@@ -817,6 +869,12 @@ fn only_scan_again_starts_the_scan_after_a_realign_that_could_not_tell() {
     // Named by the show, or the first whole frame would forget it.
     r.app.editor.project.output_mut(&r.out).unwrap().scan =
         Some(folder.to_string_lossy().into_owned());
+    r.app.editor.project.output_mut(&r.out).unwrap().placement =
+        Some(lumap_core::project::Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
     r.person = Some([40, 20, 290, 165]);
     r.app.ask_realign();
     r.run();

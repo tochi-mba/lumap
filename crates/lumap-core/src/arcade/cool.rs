@@ -6,6 +6,7 @@
 //! standing.
 
 use super::crowd::Choice;
+use super::games::pointing;
 use super::geom;
 use super::players::{colour, seated, tally, MAX_PLAYERS};
 use super::render::Canvas;
@@ -382,10 +383,10 @@ impl CoolWall {
         }
         let crowd = self.table.crowd();
         let over = match self.winner() {
-            Some(p) => format!("P{} STANDS - PRESS R", p + 1),
-            None if crowd == 2 => "BOTH MELTED - PRESS R".to_string(),
-            None if crowd > 2 => "ALL MELTED - PRESS R".to_string(),
-            None => format!("{} SURVIVED - PRESS R", self.scores[0]),
+            Some(p) => format!("P{} STANDS - PRESS SPACE", p + 1),
+            None if crowd == 2 => "BOTH MELTED - PRESS SPACE".to_string(),
+            None if crowd > 2 => "ALL MELTED - PRESS SPACE".to_string(),
+            None => format!("{} SURVIVED - PRESS SPACE", self.scores[0]),
         };
         let middle = match self.phase {
             Phase::Ready => Some("SPACE TO START"),
@@ -443,9 +444,25 @@ impl CoolWall {
     }
 }
 
+impl CoolWall {
+    /// To the nearest surface that stays cool.
+    fn next_move(&self) -> ArcadeInput {
+        let hand = self.table.hands[0];
+        let cool = (0..self.table.zones.len()).filter(|&i| self.heats_at[i].is_none());
+        let far = |i: usize| geom::apart(self.table.zones[i].centre(), hand, self.table.aspect);
+        let nearest = cool.min_by(|&a, &b| far(a).total_cmp(&far(b)));
+        let mut input = pointing(nearest.map_or(hand, |i| self.table.zones[i].centre()));
+        input.launch = matches!(self.phase, Phase::Ready | Phase::Over);
+        input
+    }
+}
+
 table_game!(
     CoolWall,
     GameKind::CoolWall;
+    fn would_do(&self) -> ArcadeInput {
+        self.next_move()
+    }
     fn light(&self, player: usize) -> Option<[u8; 3]> {
         self.glow(player)
     }

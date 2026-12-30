@@ -2,7 +2,7 @@
 
 use super::super::super::Editor;
 use super::super::param_menu::{colour_menu, hold, moved, param_menu, plain};
-use super::super::{finish_drag, midi_learn_button, missing};
+use super::super::{finish_drag, midi_learn_button, missing, PanelState};
 pub use super::pet_illusion_ui::pet_or_illusion_controls;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -11,9 +11,26 @@ use lumap_core::project::{
     PICTURE_SCALE_RANGE,
 };
 
+/// Shows a muted note when an Ambient Style Pack tints the item's colours.
+pub fn style_pack_tint_note(ui: &mut egui::Ui, editor: &Editor) {
+    if editor.project.ambient.style_pack.is_some() {
+        ui.label(
+            RichText::new("The Ambient Style Pack tints these colours.")
+                .small()
+                .color(crate::theme::MUTED),
+        );
+    }
+}
+
 /// A clock's settings in the content inspector: its face, seconds, 12 or 24 hours and colour.
 /// The clock on the wall follows at once; nothing is reopened.
-pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+pub fn clock_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    kind: &SourceKind,
+    state: &mut PanelState,
+) {
     let SourceKind::Clock {
         face,
         seconds,
@@ -66,31 +83,7 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     .on_disabled_hover_text(
         "Only Digits, Pulse, Split flap and Bauhaus can spread wide; the other faces stay square.",
     );
-    let mut halo = *glow;
-    let halo_resp = ui
-        .horizontal(|ui| {
-            let label = ui.label("Clock glow");
-            ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id)
-                .on_hover_text(format!("OSC: /source/{id}/glow"))
-        })
-        .inner;
-    param_menu(
-        &halo_resp,
-        editor,
-        &format!("/source/{id}/glow"),
-        Some((0.0, 1.0)),
-        plain,
-    );
-    hold(&halo_resp, &mut halo, *glow);
-    let mut c = *color;
-    let color_resp = ui
-        .horizontal(|ui| {
-            let label = ui.label("Clock colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut c)
-                .labelled_by(label.id)
-        })
-        .inner;
+    let (halo_resp, halo, color_resp, c) = clock_color_and_glow(ui, editor, id, *glow, *color);
     let moved = c
         .iter()
         .zip(color.iter())
@@ -111,8 +104,109 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     finish_drag(editor, &halo_resp);
     finish_drag(editor, &color_resp);
     colour_menu(&color_resp, editor, id);
+    style_pack_tint_note(ui, editor);
     super::text_places_ui::offer(ui, editor, id, 48);
     clock_piece_audio_hook(ui, editor, id);
+    people_policy_controls(ui, editor, id, state);
+}
+
+fn clock_color_and_glow(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    glow: f32,
+    color: [f32; 4],
+) -> (egui::Response, f32, egui::Response, [f32; 4]) {
+    let mut halo = glow;
+    let halo_resp = ui
+        .horizontal(|ui| {
+            let label = ui.label("Clock glow");
+            ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
+                .labelled_by(label.id)
+                .on_hover_text(format!("OSC: /source/{id}/glow"))
+        })
+        .inner;
+    param_menu(
+        &halo_resp,
+        editor,
+        &format!("/source/{id}/glow"),
+        Some((0.0, 1.0)),
+        plain,
+    );
+    hold(&halo_resp, &mut halo, glow);
+    let mut c = color;
+    let color_resp = ui
+        .horizontal(|ui| {
+            let label = ui.label("Clock colour");
+            ui.color_edit_button_rgba_unmultiplied(&mut c)
+                .labelled_by(label.id)
+        })
+        .inner;
+    (halo_resp, halo, color_resp, c)
+}
+
+/// Step-aside controls for an ambient piece (not shown for items mapped only to a show surface).
+pub fn people_policy_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    source_id: &str,
+    state: &mut PanelState,
+) {
+    use lumap_core::project::PeoplePolicy;
+    use lumap_session::state::step_aside::NEEDS_CAMERA_MSG;
+    let found = editor
+        .project
+        .ambient
+        .pieces
+        .iter()
+        .find(|p| p.source == source_id)
+        .zip(editor.project.source(source_id))
+        .map(|(p, s)| (p.id.clone(), p.effective_people_policy(&s.kind)));
+    let Some((piece_id, current)) = found else {
+        return;
+    };
+    let has_camera = editor.camera_sees_wall_for_source(source_id);
+    ui.separator();
+    let mut steps_aside = current == PeoplePolicy::StepAside;
+    let toggle = ui
+        .add_enabled(
+            has_camera,
+            egui::Checkbox::new(&mut steps_aside, PeoplePolicy::StepAside.label()),
+        )
+        .on_disabled_hover_text(NEEDS_CAMERA_MSG);
+    if !has_camera {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(NEEDS_CAMERA_MSG)
+                    .small()
+                    .color(crate::theme::MUTED),
+            );
+            if ui.small_button("Open Rig").clicked() {
+                state.workspace = super::super::shell::Workspace::Rig;
+            }
+        });
+    } else if toggle.changed() {
+        let next = if steps_aside {
+            PeoplePolicy::StepAside
+        } else {
+            PeoplePolicy::Stay
+        };
+        editor.set_piece_people_policy(source_id, next);
+    }
+    if let Some(status) = editor.step_aside.status_text(&piece_id) {
+        ui.label(RichText::new(status).small().color(crate::theme::MUTED));
+    }
+    ui.add_enabled_ui(has_camera, |ui| {
+        for choice in [PeoplePolicy::Stay, PeoplePolicy::ShadowsWelcome] {
+            if ui
+                .radio(current == choice, choice.label())
+                .on_disabled_hover_text(NEEDS_CAMERA_MSG)
+                .clicked()
+            {
+                editor.set_piece_people_policy(source_id, choice);
+            }
+        }
+    });
 }
 
 fn clock_piece_audio_hook(ui: &mut egui::Ui, editor: &mut Editor, source_id: &str) {
@@ -206,6 +300,7 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     finish_drag(editor, &top_resp);
     finish_drag(editor, &color_resp);
     colour_menu(&color_resp, editor, id);
+    style_pack_tint_note(ui, editor);
     test_notification_button(ui);
 }
 
@@ -318,6 +413,7 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         finish_drag(editor, r);
     }
     colour_menu(&col_r, editor, id);
+    style_pack_tint_note(ui, editor);
     if let Some(r) = &top_resp {
         finish_drag(editor, r);
     }

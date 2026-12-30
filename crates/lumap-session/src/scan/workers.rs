@@ -54,6 +54,15 @@ impl ScanSession {
         let id = id.to_string();
         let old = editor.scans.to_be_seen_as(&id, upright.0);
         let multicam = self.multicam.take();
+        let colour_photos = self.colour_probe.take_photos();
+        let metric_depth = self.metric_depth.clone();
+        let walk_ran =
+            self.walk.one_place_only_line().is_some() || !self.walk.finished_views().is_empty();
+        let walk_views = if !spot && kind == Kind::Full && walk_ran {
+            self.walk.finished_views().to_vec()
+        } else {
+            Vec::new()
+        };
         std::thread::spawn(move || {
             // Compared by camera pixel: in the picture this scan was taken in.
             let old = old.and_then(|old| seen_as(&old, upright.0));
@@ -75,10 +84,26 @@ impl ScanSession {
                         // A re-align is for a projector that moved: its old readings are wrong
                         // now.
                         earlier: old.filter(|_| careful && kind == Kind::Full),
+                        colour_photos,
                     });
                     match (scan, taken) {
                         (Ok(mut data), taken) => {
+                            if let Some(depth) = metric_depth {
+                                data.set_metric_depth(Some(depth));
+                            }
                             data.views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
+                            if walk_ran && !spot && kind == Kind::Full {
+                                if walk_views.len() <= 1 {
+                                    data.set_walk_one_place(true);
+                                } else {
+                                    data.set_walk_one_place(false);
+                                    if let Ok(pose) =
+                                        crate::scan::walk_views::solve_with_scan(&data, &walk_views)
+                                    {
+                                        data.set_walk_pose(pose);
+                                    }
+                                }
+                            }
                             // On the disk, or given up, before the folder may be moved.
                             if let Some(taken) = taken {
                                 // One time for the scan and its photos: read again, they give
@@ -133,9 +158,20 @@ impl ScanSession {
         let mut pending = Vec::new();
         for rx in std::mem::take(&mut self.workers) {
             match rx.try_recv() {
-                Ok(Ok(Finished::Scan(d, unknown))) => {
+                Ok(Ok(Finished::Scan(mut d, unknown))) => {
                     if unknown {
                         self.note_of(&d.projector, LIGHT_END.into());
+                    }
+                    if self.attach_scan_troubles(&mut d) {
+                        let path = d.folder.join("scan.toml");
+                        if path.exists() {
+                            if let Ok(text) = toml::to_string_pretty(&d.stats) {
+                                let _ = crate::settings::write_whole(&path, &text);
+                            }
+                        }
+                    }
+                    if let Some(pose) = d.walk_pose().cloned() {
+                        self.walk.set_solved_pose(pose);
                     }
                     self.scans.push(*d);
                 }
@@ -155,7 +191,7 @@ impl ScanSession {
             }
         }
         self.workers = pending;
-        if self.workers.is_empty() {
+        if self.workers.is_empty() && !self.hold_decoding_for_test {
             self.note_lags(editor);
             self.note_lost_photos();
             // One projector the camera cannot see does not cost the others their scans.
@@ -206,6 +242,8 @@ pub(super) struct Reading<'a> {
     pub careful: bool,
     /// The scan a careful one is laid over.
     pub earlier: Option<Arc<ScanData>>,
+    /// Six plain colour photos captured at the end of a full room scan.
+    pub colour_photos: Option<[Rgba; crate::scan::wall_return_io::COLOUR_SHOTS]>,
 }
 
 /// From this spread on, white minus black says little of how bright a place is.
@@ -265,7 +303,20 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         g_b,
         &scan.glow.data,
     );
-    let mut data = ScanData::build(
+    // Direct light decides what the projector reaches: a shadow that only glows with bounced
+    // light is not reached. Errors are forgotten for moved readings before fitting the wall.
+    let clean = scan.clean.map(|c| crate::scan::light::CleanRgb16 {
+        width: c.width,
+        height: c.height,
+        rgb16: c.clean_rgb16,
+    });
+    let light = crate::scan::ScanLight {
+        direct: scan.direct,
+        glow: scan.glow,
+        error: scan.error,
+        clean,
+    };
+    let mut data = ScanData::build_with_light(
         &id,
         job.folder,
         &job.camera,
@@ -274,22 +325,35 @@ pub(super) fn read(job: Reading<'_>) -> Result<ScanData, String> {
         scan.black,
         job.color,
         &scan.stats,
+        &light,
+        &decoded,
     );
     data.taken_through(view, raw_size);
     data.stats.troubles = troubles.iter().map(Into::into).collect();
+    let has_fit = data.stats.lens.is_some() || data.wall.is_some();
+    let quality = lumap_vision::trouble::scan_quality_troubles(
+        &scan.exposure.gains,
+        &scan.raw_black,
+        scan.stats.valid_fraction,
+        has_fit,
+    );
+    data.stats.troubles.extend(quality.iter().map(Into::into));
     data.stats.careful = careful;
     data.stats.merged = merged;
     data.stats.gains = scan.exposure.gains;
+    data.stats.response = scan
+        .response
+        .as_ref()
+        .map(crate::scan::data::ResponseInfo::from);
+    data.stats.steady = scan
+        .steady
+        .as_ref()
+        .map(crate::scan::data::SteadyInfo::from);
     data.set_sharp(scan.sharp);
-    // Direct light decides what the projector reaches: a shadow that only glows with bounced
-    // light is not reached. Saved with the scan. So is how far off each reading may be
-    // (`cam2proj-error.png`).
-    let light = crate::scan::ScanLight {
-        direct: scan.direct,
-        glow: scan.glow,
-        error: scan.error,
-    };
-    data.set_light(light.forget_moved(&decoded, &data.corr.proj));
+    if let Some(photos) = job.colour_photos {
+        data.gives_back =
+            crate::scan::wall_return_io::measure(&photos, &data.white, &data.black, &data.map);
+    }
     for t in &data.stats.troubles {
         log::warn!("{id}'s scan: {}", t.text);
     }

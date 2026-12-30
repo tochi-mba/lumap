@@ -13,6 +13,7 @@ pub mod http_client;
 pub mod lab;
 pub mod mcp;
 pub mod mcp_config;
+pub mod mcp_make;
 pub mod mcp_preview;
 pub mod mcp_tools;
 pub mod midi;
@@ -22,10 +23,10 @@ pub mod webhook;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use rosc::{OscPacket, OscType};
+use std::collections::VecDeque;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -188,13 +189,147 @@ impl InputWake {
     }
 }
 
+/// A valid OSC parameter patch along with the UDP address it came from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OscIncoming {
+    /// Decoded parameter patch.
+    pub patch: ParamPatch,
+    /// Sender's UDP address, used for `/lumap/error` replies.
+    pub from: SocketAddr,
+}
+
+/// One item decoded from an incoming OSC UDP packet.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OscRecv {
+    /// A valid parameter patch.
+    Patch(OscIncoming),
+    /// A message whose address or first argument could not be accepted.
+    Invalid {
+        /// Sender's UDP address.
+        from: SocketAddr,
+        /// Plain-English reason suitable for the status bar and `/lumap/error`.
+        reason: String,
+    },
+}
+
+const MAX_OSC_QUEUE: usize = 8192;
+const MAX_MSGS_PER_DATAGRAM: usize = 256;
+const MAX_INVALID_ADDR_CHARS: usize = 128;
+
+fn is_priority_osc(item: &OscRecv) -> bool {
+    match item {
+        OscRecv::Patch(inc) => inc
+            .patch
+            .address
+            .segments()
+            .first()
+            .is_some_and(|s| s == "show" || s == "cue"),
+        OscRecv::Invalid { .. } => false,
+    }
+}
+
+#[derive(Debug, Default)]
+struct OscInbox {
+    queue: VecDeque<OscRecv>,
+    closed: bool,
+}
+
+fn push_osc_item(inbox: &Mutex<OscInbox>, wake: &Condvar, item: OscRecv) -> bool {
+    let mut guard = inbox.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.closed {
+        return false;
+    }
+    if guard.queue.len() >= MAX_OSC_QUEUE {
+        if let Some(evict_at) = guard.queue.iter().position(|x| !is_priority_osc(x)) {
+            guard.queue.remove(evict_at);
+        } else if is_priority_osc(&item) {
+            guard.queue.pop_front();
+        } else {
+            return true;
+        }
+    }
+    guard.queue.push_back(item);
+    wake.notify_all();
+    true
+}
+
+fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut Vec<OscRecv>) {
+    if depth > MAX_BUNDLE_DEPTH || out.len() >= MAX_MSGS_PER_DATAGRAM {
+        return;
+    }
+    match packet {
+        OscPacket::Bundle(b) => {
+            for p in &b.content {
+                if out.len() >= MAX_MSGS_PER_DATAGRAM {
+                    break;
+                }
+                collect_checked(p, depth + 1, from, out);
+            }
+        }
+        OscPacket::Message(m) => {
+            let Ok(address) = ParamAddress::parse(&m.addr) else {
+                let short_addr: String = m.addr.chars().take(MAX_INVALID_ADDR_CHARS).collect();
+                log::debug!("ignoring OSC message with unusable address {short_addr:?}");
+                out.push(OscRecv::Invalid {
+                    from,
+                    reason: format!("{short_addr} is not an address lumap knows"),
+                });
+                return;
+            };
+            let value = match m.args.first() {
+                None => ParamValue::Bool(true),
+                // Some senders bang a cue with a Nil argument: that is a press, as a bare
+                // message is, never the 0 of a button let go. Elsewhere Nil keeps meaning off.
+                Some(OscType::Nil) if is_cue_command(&address) => ParamValue::Bool(true),
+                Some(arg) => {
+                    let Some(v) = value_from_osc(arg) else {
+                        log::debug!(
+                            "ignoring OSC message {:?} with unsupported argument",
+                            m.addr
+                        );
+                        out.push(OscRecv::Invalid {
+                            from,
+                            reason: format!("{address} received an unsupported OSC value"),
+                        });
+                        return;
+                    };
+                    v
+                }
+            };
+            out.push(OscRecv::Patch(OscIncoming {
+                patch: ParamPatch { address, value },
+                from,
+            }));
+        }
+    }
+}
+
+/// Decodes one received datagram into [`OscRecv`] items, keeping sender addresses and reporting
+/// unusable addresses or arguments.
+///
+/// # Errors
+///
+/// The datagram nests bundles deeper than [`MAX_DATAGRAM_BUNDLE_DEPTH`], or is not valid OSC.
+pub fn recv_from_datagram(bytes: &[u8], from: SocketAddr) -> Result<Vec<OscRecv>, rosc::OscError> {
+    if !bundles_nest_within(bytes, 1) {
+        return Err(rosc::OscError::BadBundle(format!(
+            "bundles nested deeper than {MAX_DATAGRAM_BUNDLE_DEPTH}"
+        )));
+    }
+    let (_, packet) = rosc::decoder::decode_udp(bytes)?;
+    let mut out = Vec::new();
+    collect_checked(&packet, 0, from, &mut out);
+    Ok(out)
+}
+
 /// Receives OSC over UDP on a background thread and hands out patches.
 #[derive(Debug)]
 pub struct OscServer {
     /// Repaint signal for pending input.
     pub wake: InputWake,
     local_addr: SocketAddr,
-    rx: Receiver<ParamPatch>,
+    send_socket: UdpSocket,
+    inbox: Arc<(Mutex<OscInbox>, Condvar)>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -209,8 +344,12 @@ impl OscServer {
             .map_err(|e| ControlError::Bind(shown.clone(), e))?;
         let local_addr = socket
             .local_addr()
+            .map_err(|e| ControlError::Bind(shown.clone(), e))?;
+        let send_socket = socket
+            .try_clone()
             .map_err(|e| ControlError::Bind(shown, e))?;
-        let (tx, rx) = mpsc::channel();
+        let inbox = Arc::new((Mutex::new(OscInbox::default()), Condvar::new()));
+        let rx_inbox = Arc::clone(&inbox);
         let stop = Arc::new(AtomicBool::new(false));
         let wake = InputWake::default();
         let signal = wake.clone();
@@ -221,10 +360,10 @@ impl OscServer {
                 let mut buf = vec![0u8; 65_536];
                 while !stop_flag.load(Ordering::Relaxed) {
                     match socket.recv_from(&mut buf) {
-                        Ok((len, from)) => match patches_from_datagram(&buf[..len]) {
-                            Ok(patches) => {
-                                for patch in patches {
-                                    if tx.send(patch).is_err() {
+                        Ok((len, from)) => match recv_from_datagram(&buf[..len], from) {
+                            Ok(items) => {
+                                for item in items.into_iter().take(MAX_MSGS_PER_DATAGRAM) {
+                                    if !push_osc_item(&rx_inbox.0, &rx_inbox.1, item) {
                                         return;
                                     }
                                     signal.notify();
@@ -249,7 +388,8 @@ impl OscServer {
         Ok(Self {
             wake,
             local_addr,
-            rx,
+            send_socket,
+            inbox,
             stop,
             thread: Some(thread),
         })
@@ -260,26 +400,76 @@ impl OscServer {
         self.local_addr
     }
 
-    /// Takes every patch received since the last call.
-    pub fn drain(&self) -> Vec<ParamPatch> {
-        let mut out = Vec::new();
-        loop {
-            match self.rx.try_recv() {
-                Ok(p) => out.push(p),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return out,
+    /// Sends `/lumap/error <message>` back to `to` over the listening UDP socket.
+    pub fn send_error(&self, to: SocketAddr, message: &str) {
+        let packet = OscPacket::Message(rosc::OscMessage {
+            addr: "/lumap/error".to_string(),
+            args: vec![OscType::String(message.to_string())],
+        });
+        match rosc::encoder::encode(&packet) {
+            Ok(bytes) => {
+                if let Err(e) = self.send_socket.send_to(&bytes, to) {
+                    log::debug!("OSC error reply to {to}: {e}");
+                }
             }
+            Err(e) => log::debug!("OSC error reply encode: {e}"),
         }
     }
 
-    /// Blocks up to `timeout` for the next patch.
+    /// Takes every incoming item (patches and invalid messages) received since the last call.
+    pub fn drain_incoming(&self) -> Vec<OscRecv> {
+        self.inbox
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .queue
+            .drain(..)
+            .collect()
+    }
+
+    /// Takes every valid patch received since the last call.
+    pub fn drain(&self) -> Vec<ParamPatch> {
+        self.drain_incoming()
+            .into_iter()
+            .filter_map(|item| match item {
+                OscRecv::Patch(p) => Some(p.patch),
+                OscRecv::Invalid { .. } => None,
+            })
+            .collect()
+    }
+
+    /// Blocks up to `timeout` for the next valid patch.
     pub fn recv_timeout(&self, timeout: Duration) -> Option<ParamPatch> {
-        self.rx.recv_timeout(timeout).ok()
+        let deadline = std::time::Instant::now() + timeout;
+        let mut guard = self.inbox.0.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            while let Some(item) = guard.queue.pop_front() {
+                if let OscRecv::Patch(p) = item {
+                    return Some(p.patch);
+                }
+            }
+            if guard.closed {
+                return None;
+            }
+            let left = deadline.checked_duration_since(std::time::Instant::now())?;
+            let (next, _) = self
+                .inbox
+                .1
+                .wait_timeout(guard, left)
+                .unwrap_or_else(PoisonError::into_inner);
+            guard = next;
+        }
     }
 }
 
 impl Drop for OscServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        {
+            let mut guard = self.inbox.0.lock().unwrap_or_else(PoisonError::into_inner);
+            guard.closed = true;
+            self.inbox.1.notify_all();
+        }
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: camera
 files: [crates/lumap-core/src/project/camera_slot.rs, crates/lumap-sources/src/camera_hub/health.rs, crates/lumap-app/src/editor/panels/steps/camera_slots.rs, crates/lumap-app/src/editor/panels/steps/camera_light.rs]
-depends: [night-a-restart-does-not-wake-the-room]
+depends: []
 added: 2026-12-18
 ---
 Many modern Wi-Fi body cameras (`ZC_M11_*`) and IP cameras have built-in 850nm/940nm infrared (IR) Night Vision LEDs that turn pitch-black bedrooms into clear monochrome frames while projectors are running. In projection mapping, IR Night Vision is a huge superpower -- a camera can see people, hands, bedside movement, and beam intrusions in total darkness without room lights or flashlights -- EXCEPT it switches the picture to monochrome and changes how visible scans/colour tools behave.

@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-session/src/beam.rs, crates/lumap-app/src/editor/beams.rs]
-depends: [beam-patch-as-wide-as-the-camera-is-late, shadow-body-or-only-dark]
+depends: [shadow-body-or-only-dark]
 added: 2026-12-22
 ---
 The last piece, for costumes and shadow games: a tick on a surface that leaves the light on people there, except the top quarter of each shape plus 10 cm.

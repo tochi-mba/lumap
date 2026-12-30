@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="focus-map.html">Focus map and room realism</a></li>
             <li><a href="library.html" aria-current="page">The content library</a></li>
+            <li><a href="wall-apps.html">Wall apps</a></li>
             <li><a href="media.html">Images, video and other content</a></li>
             <li><a href="looks.html">Looks</a></li>
             <li><a href="somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="widgets.html">Widgets</a></li>
             <li><a href="room-widgets.html">Room and studio widgets</a></li>
             <li><a href="clocks.html">Clocks</a></li>
             <li><a href="status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="style-packs.html">Style packs</a></li>
+            <li><a href="story-packs.html">Story packs</a></li>
             <li><a href="creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="room-effects.html">Room effects</a></li>
             <li><a href="design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -195,6 +213,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#light-and-set-up">Light and Set up</a></li>
           <li class="level-3"><a href="#borrow-a-colour">Borrow a Colour</a></li>
+          <li class="level-3"><a href="#a-tiles-menu">A tile's menu</a></li>
           <li class="level-2"><a href="#a-lights-settings">A light's settings</a></li>
           <li class="level-2"><a href="#a-looks-own-settings">A look's own settings</a></li>
         </ul>
@@ -204,12 +223,15 @@
 <h1 id="the-content-library">The content library</h1>
 <p>Find something to show and put it on a surface.</p>
 <p>A press puts a tile on; the next press of the same tile takes it off and brings back what was there.
-The tile that is on has a bright edge. After any other change, a press puts it on again.</p>
+The tile that is on shows an <strong>On</strong> badge. After any other change, a press puts it on again.</p>
 <p>In a show without a projector, <strong>Add a projector</strong> stands at the top. A tile you pressed before
 that is offered again afterwards, as <strong>Put it on the wall</strong>.</p>
 <p>The <em>All</em> view opens on the best dozen looks; <em>Show every look</em> unfolds the rest. The search box
 takes a name, or what the evening is for: <em>party</em>, <em>calm</em>, <em>christmas</em>, <em>kids</em>
 (<a href="looks.html#find-a-look-for-an-occasion">Find a look for an occasion</a>).</p>
+<p>Things you use on the wall with your hands, a controller or your phone (the three ways to paint
+and <em><a class="term" data-term="borrow-a-colour" href="#borrow-a-colour">Borrow a Colour</a></em>) live under their own <strong>Wall apps</strong> pill right after <em>Room FX</em>
+(<a class="term" data-term="wall-app" href="wall-apps.html">Wall apps</a>).</p>
 <h2 id="light-and-set-up">Light and Set up <a class="heading-link" href="#light-and-set-up" aria-label="Link to: Light and Set up"><span aria-hidden="true">#</span></a></h2>
 <p>Solid light tiles and alignment patterns live in two clear sections, with a <code>one surface</code> or
 <code>whole projector</code> tag on each tile:</p>
@@ -221,8 +243,8 @@ Each is bright where the lamp would be, redder as it fades, and black before the
 Press a tile to put it on the selected surface and press it again to take it off; a light keeps
 its settings (<a href="#a-lights-settings">A light's settings</a>). <strong><a class="term" data-term="last-light" href="../ambient/day-parts.html#last-light-and-bedside-path-light">Last
 Light</a></strong> is a sunset to fall asleep by, which stays dark until morning or until the time you ask
-(<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>), and <strong>Borrow a
-Colour</strong> takes the colour of a thing you hold up to the wall (see below).
+(<a href="../ambient/day-parts.html#last-light-and-bedside-path-light">Parts of the day</a>). <em><a class="term" data-term="borrow-a-colour" href="#borrow-a-colour">Borrow a
+Colour</a></em> now sits on the <a class="term" data-term="wall-app" href="wall-apps.html">Wall apps</a> shelf (see below for how it works).
 <strong><a class="term" data-term="hidden-strip-lights" href="room-effects.html#hidden-strip-lights">Hidden Strip Lights</a></strong> spills a soft glow out from behind one mapped shelf or picture while
 the object itself stays dark (<a class="term" data-term="room-effect" href="room-effects.html#hidden-strip-lights">Room effects</a>).
 The look <em>Window light</em> (in <em>Looks</em>, <em>Facade</em>, and in <em>Light</em>) lays light from a window that is not there
@@ -237,14 +259,36 @@ The look <em><a class="term" data-term="somebodys-in-there" href="somebodys-in-t
 black and warm light leaks out all round it onto the wall, with feet going past under it and a
 party when music plays. It adds a surface behind the door for the light
 (<a href="somebodys-in-there.html">Light round a closed door</a>).</li>
-<li><strong>Set up:</strong> <em>Grid</em>, <em>Colour bars</em>, <em>Checker</em>, and <em>Grey ramp</em> go up on one projector, pixel for
-pixel, over your show (the <strong>Tool stage</strong>). Nothing in the show changes and there is nothing to
-undo. If the projector's window was closed it opens for the pattern and closes again after.</li>
+<li><strong>Set up:</strong> four cards, each named by the question it answers: <em>Is it straight?</em>, <em>Is it sharp?</em>,
+<em>Dark and bright?</em> and <em>Are the colours right?</em> A card goes up on one projector over your show
+(the Tool stage) and says what good looks like and what to press when it is not. Nothing in
+the show changes and there is nothing to undo. If the projector's window was closed it opens for
+the card and closes again after. <a href="../rig/test-patterns.html">Test cards and test patterns</a> says
+how to use them.<ul>
+<li><strong>Put it on one surface:</strong> drag the card onto the surface, or right-click the card and pick
+<em>Put it on the selected surface only</em>. What the surface shows stays its own.</li>
+<li><strong>The next question:</strong> <em>Next card</em> is beside the line about the wall while a card is up, with a
+button that puts the card on the selected surface only.</li>
+<li><strong>Take it off:</strong> press <kbd>Esc</kbd> in lumap or in the projector's window, press the tile again, or
+press <em>Take it off</em> beside the line about the wall, which says which card is up and where.
+That line is above the canvas in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, and on the start page while a card is up.</li>
+<li>It comes off by itself when something else needs the projector: a scan, a check with the
+camera, a test pattern chosen in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or going live. A card cannot be put up while a scan
+or a check runs, or during a live show.</li>
+<li>It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
+the keys, a controller and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody; the camera and other programs
+do not.</li>
+<li>With <strong><a class="term" data-term="blackout" href="../perform/cues.html">Blackout</a></strong> on, the wall stays black: press <em>End blackout</em> beside the line to see it.</li>
+</ul>
+</li>
+<li><strong>Creatures &amp; 3D:</strong> <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em>, <em>Dome over Your Mug</em> (a glass snow dome around one mapped
+surface that swirls when you shake the controller), and perspective-warped 3D illusions (<em>3D
+Globe</em>, <em>Recessed Box Hole</em>, <em>Floating 3D Sprite</em>).</li>
 </ul>
 <h3 id="borrow-a-colour">Borrow a Colour <a class="heading-link" href="#borrow-a-colour" aria-label="Link to: Borrow a Colour"><span aria-hidden="true">#</span></a></h3>
 <ol>
 <li>Press the tile. It goes on the selected surface, or on the largest one, and a ring of white
-light comes up on it. Keep the ring empty for a few seconds: lumap looks at the bare wall in it.</li>
+light comes up on it. <a class="term" data-term="keep" href="../perform/party.html">Keep</a> the ring empty for a few seconds: lumap looks at the bare wall in it.</li>
 <li>Hold something with a colour in the ring, flat against the wall and still: a scarf, an apple,
 a book. The rim fills in its colour.</li>
 <li>When the rim is full, the colour runs out of the ring over the surface and settles into a soft
@@ -263,38 +307,28 @@ little, to a bare spot.</li>
 <p>Without a camera the ring does not stay up. Use <em><a class="term" data-term="match-object" href="../interactive/phone-remote.html#match-object-sketchpad-pocket--shortcuts">Match object</a></em> on the phone, or choose a colour
 beside <em>Pick a colour</em> and press <em>Use this colour</em>. While a show runs nothing is borrowed, and the
 colours on the wall stay as they are. The ring goes away by itself when nobody uses it for a minute
-and a half, and when a scan or a <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a> needs the wall.</p>
+and a half, and when a scan or a blackout needs the wall.</p>
 <p>The colour is measured against the bare wall in the same white light, which takes out most of the
 room's light and of the camera's own tint. In a very bright room, or with a camera that changes its
 colours by itself, it can still be a little off.</p>
-<ul>
-<li><strong>Take it off:</strong> press <kbd>Esc</kbd> in lumap or in the projector's window, press the tile again, or
-press <em>Take it off</em> beside the line about the wall (<em>On the wall: Grid, on projector left.</em>).
-That line is above the canvas in every <a class="term" data-term="workspace" href="../get-started/window.html#the-workspaces">workspace</a>, and on the start page while a pattern is up.</li>
-<li>It comes off by itself when something else needs the projector: a scan, a check with the
-camera, a test pattern chosen in <a class="term" data-term="rig" href="../get-started/window.html#rig">Rig</a>, or going live. A pattern cannot be put up while a scan
-or a check runs, or during a live show.</li>
-<li>It also comes off after 20 minutes with nobody at the controls, and lumap says so. The mouse,
-the keys, a controller and the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> count as somebody; the camera and other programs
-do not.</li>
-<li>With <strong>Blackout</strong> on, the wall stays black: press <em>End blackout</em> beside the line to see it.</li>
-<li><strong>Creatures &amp; 3D:</strong> <em><a class="term" data-term="mote" href="creatures-and-illusions.html#mote-the-pet">Mote Pet</a></em>, <em>Dome over Your Mug</em> (a glass snow dome around one mapped
-surface that swirls when you shake the controller), and perspective-warped 3D illusions (<em>3D
-Globe</em>, <em>Recessed Box Hole</em>, <em>Floating 3D Sprite</em>).</li>
-</ul>
-<p><strong>A tile's menu</strong> (the <em>...</em> on the tile under the pointer or the keyboard, or a right-click): every tile (a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a room effect, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D
-illusion</a>, a pattern, the camera, content in the show) offers <em>Apply to selected surfaces</em>,
+<h3 id="a-tiles-menu">A tile's menu <a class="heading-link" href="#a-tiles-menu" aria-label="Link to: A tile's menu"><span aria-hidden="true">#</span></a></h3>
+<p>The menu is the <em>...</em> on the tile under the pointer or the keyboard, or a right-click. Every tile
+(a look, a <a class="term" data-term="widget" href="widgets.html">widget</a>, a room effect, a <a class="term" data-term="creature" href="creatures-and-illusions.html">creature</a> or <a class="term" data-term="3d-illusion" href="creatures-and-illusions.html#3d-illusions">3D illusion</a>, the camera, content in the show)
+offers <em>Apply to selected surfaces</em>,
 <em>Apply to all on this projector</em>, <em>Add to Ambient scene</em> (room effects and paint: <em>Apply
 across the whole room</em>) and <em>Inspect settings...</em>; content from a file adds <em>Make unique</em> (a
 copy with its own settings for the selected surfaces), <em>Relink file...</em> and <em>Open containing
-folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.</p>
+folder</em>, and content nothing shows can be taken out with <em>Remove from show</em>.
+A Set up card is not content: its menu has
+<em>Put it on the whole projector</em> and <em>Put it on the selected surface only</em>.</p>
 <h2 id="a-lights-settings">A light's settings <a class="heading-link" href="#a-lights-settings" aria-label="Link to: A light's settings"><span aria-hidden="true">#</span></a></h2>
 <p>Select a surface with a light on it. The panel on the right has its settings, and each drag is one
-Undo step. With several surfaces selected, all their lights change together.</p>
+Undo step. With several surfaces selected, all their lights change together. With no surface
+selected, the same card appears in the Library.</p>
 <ul>
-<li><strong>Brightness</strong>: how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.</li>
-<li><strong><a class="term" data-term="warmth" href="#light-and-set-up">Warmth</a></strong>: lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.</li>
-<li><strong>Softness</strong>: how gently it fades.</li>
+<li><strong>Brightness</strong> (0 to 100 %): how bright it looks. A light burns warmer as it dims, as a lamp on a dimmer does.</li>
+<li><strong><a class="term" data-term="warmth" href="#light-and-set-up">Warmth</a></strong> (1800 to 6500 K): lower is redder. 1900 K is a candle, 2700 K a lamp and 6500 K daylight.</li>
+<li><strong>Softness</strong> (0 to 100 %): how gently it fades. It is black before the surface's edge at any setting.</li>
 <li><strong>Controllers match this light</strong>: a controller in the hand glows in the light's colour and at its
 brightness, and flickers with the candle. It goes back to its own light when the light leaves the
 wall, and when a <a class="term" data-term="cue" href="../perform/cues.html">cue</a> or a person sets the lamp to something else. <em>Match this light again</em> gives
@@ -337,13 +371,14 @@ morning, unless its <em>Time of day</em> holds another hour).</li>
           <ul>
             <li><a href="looks.html">Looks</a><span>Ready-made moving pictures you put on a surface with one click.</span></li>
             <li><a href="widgets.html">Widgets</a><span>Timers, a calendar, the weather and other live panels for the wall.</span></li>
+            <li><a href="wall-apps.html">Wall apps</a><span>Things you use on the wall with your hands, a controller or your phone.</span></li>
             <li><a href="media.html">Images, video and other content</a><span>Add your own files, and know every kind of content lumap has.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
             <a class="prev" rel="prev" href="focus-map.html"><span>Previous</span>Focus map and room realism</a>
-            <a class="next" rel="next" href="media.html"><span>Next</span>Images, video and other content</a>
+            <a class="next" rel="next" href="wall-apps.html"><span>Next</span>Wall apps</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-27">27 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/library.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20content%20library&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Flibrary.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

@@ -9,12 +9,15 @@ use lumap_core::geom::Vec2;
 use lumap_session::scan::ScanData;
 use lumap_vision::correspondence::{pixel_near, Correspondence};
 use lumap_vision::depth::JUMP as STEP_JUMP;
+use lumap_vision::next_look::{
+    FLAT_ENOUGH_MSG, FLAT_EXPLAINED_MIN, MAX_CONFIDENT_CORNER_PX, SURE_ENOUGH_MSG,
+};
 use lumap_vision::next_place::{next_place, stood_at, Next, Place, Thing};
 
 /// From this share of the readings lying on one plane, the room is one flat wall.
-const FLAT: f64 = 0.95;
+const FLAT: f64 = FLAT_EXPLAINED_MIN;
 /// A corner known to within this many camera pixels is sure.
-const SURE_PX: f64 = 1.0;
+const SURE_PX: f64 = MAX_CONFIDENT_CORNER_PX;
 /// The doubt of a corner with no reading near it, in camera pixels.
 const NO_READING_PX: f64 = 4.0;
 /// How far from a corner a reading still tells where it is, as a share of the picture's width.
@@ -38,8 +41,8 @@ impl Advice {
     /// The advice as a person would say it.
     pub(super) fn says(&self) -> String {
         match self {
-            Self::Enough { flat: true } => "One look was enough: this wall is flat.".into(),
-            Self::Enough { flat: false } => "One look was enough.".into(),
+            Self::Enough { flat: true } => FLAT_ENOUGH_MSG.into(),
+            Self::Enough { flat: false } => SURE_ENOUGH_MSG.into(),
             Self::Go(place) => place.say(),
             Self::ByHand(why) => why.clone(),
         }
@@ -116,8 +119,19 @@ fn doubt_px(scan: &ScanData, corners: &[Vec2]) -> f64 {
         };
         let x = (at.x.max(0.0) as u32).min(corr.cam_w.saturating_sub(1));
         let y = (at.y.max(0.0) as u32).min(corr.cam_h.saturating_sub(1));
-        let band = corr.band((y * corr.cam_w + x) as usize);
-        let coarse = Correspondence::band_sigma(band) * to_camera * 0.25;
+        let idx = (y * corr.cam_w + x) as usize;
+        let band = corr.band(idx);
+        let sigma = scan
+            .light
+            .has_errors((corr.cam_w, corr.cam_h))
+            .then(|| scan.light.error_at(corr, idx))
+            .flatten()
+            .filter(|e| e.kind() != lumap_vision::reading_error::KIND_OLD)
+            .map_or_else(
+                || Correspondence::band_sigma(band),
+                |e| e.sigma[0].max(e.sigma[1]),
+            );
+        let coarse = sigma * to_camera * 0.25;
         let step = (scan.steps.at(at).map(f64::from))
             .filter(|jump| *jump >= STEP_JUMP)
             .map_or(0.0, |jump| (jump * to_camera * 0.15).min(4.0));

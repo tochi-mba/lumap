@@ -309,6 +309,25 @@ struct CardInfo<'a> {
     selected: bool,
     locked: bool,
     now: f64,
+    lamps: usize,
+}
+
+fn cue_lamp_count(cue: &Cue) -> usize {
+    let mut lamps = std::collections::BTreeSet::new();
+    for key in cue.values.keys() {
+        if let Some(rest) = key.strip_prefix("/game/lamp/") {
+            if let Some((num, param)) = rest.split_once('/') {
+                if matches!(param, "follow" | "rgb" | "brightness") {
+                    if let Ok(n) = num.parse::<usize>() {
+                        if n >= 1 {
+                            lamps.insert(n);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    lamps.len()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -339,6 +358,7 @@ fn moment_card(
         selected,
         locked,
         now,
+        lamps: cue_lamp_count(&cue),
     };
     let fill = if current {
         crate::theme::SELECTED
@@ -455,7 +475,21 @@ fn card_pills_row(ui: &mut egui::Ui, editor: &mut Editor, c: &CardInfo<'_>) {
         timing_pill(ui, editor, c);
         transition_pill(ui, editor, c);
         beat_flashes_badge(ui, editor, c);
+        lamps_badge(ui, c.lamps);
     });
+}
+
+fn lamps_badge(ui: &mut egui::Ui, count: usize) {
+    if count == 0 {
+        return;
+    }
+    let text = if count == 1 {
+        "Also keeps 1 lamp".to_string()
+    } else {
+        format!("Also keeps {count} lamps")
+    };
+    pill_tone(ui, &text, PillTone::Neutral)
+        .on_hover_text("Each lamp's colour, brightness, and whether it follows the room");
 }
 
 fn timing_pill(ui: &mut egui::Ui, editor: &mut Editor, c: &CardInfo<'_>) {
@@ -798,7 +832,6 @@ fn surface_quad_points(slice: Rect, warp: &WarpKind) -> Vec<Pos2> {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn to_color32(rgb: [f64; 3]) -> Color32 {
     Color32::from_rgb(
         (rgb[0].clamp(0.0, 1.0) * 255.0).round() as u8,

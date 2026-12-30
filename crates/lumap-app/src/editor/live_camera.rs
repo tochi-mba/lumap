@@ -6,12 +6,15 @@ use super::{panels, LumapApp};
 
 #[path = "live_camera_osc.rs"]
 mod live_camera_osc;
+#[path = "live_camera_safety.rs"]
+mod live_camera_safety;
 use eframe::egui;
 use live_camera_osc::floats_text;
-use lumap_core::cammap::{CamEvent, CamKey, PRESS_AT};
+use lumap_core::cammap::{CamKey, PRESS_AT};
 use lumap_core::geom::Vec2;
 use lumap_core::warp::WarpKind;
 use lumap_session::state::game_dev::OscDir;
+use lumap_session::state::hands::{BLACKOUT_KEPT_NOTE, HANDS_OFF_STATUS};
 use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -193,7 +196,10 @@ impl LumapApp {
         let (game, comp) = (&self.editor.project.game, &self.editor.project.companion);
         let comp_on =
             comp.enabled && comp.follow_camera != lumap_core::companion::FollowCameraMode::Off;
-        if self.editor.camera_plays_game() || (game.enabled && game.stream_vision) || comp_on {
+        if self.editor.camera_plays_game()
+            || (game.enabled && game.stream_vision && self.editor.game_messages_may_go())
+            || comp_on
+        {
             projectors.extend(
                 self.editor
                     .scans
@@ -255,67 +261,41 @@ impl LumapApp {
         out
     }
 
-    /// Zones and gestures: while one is taught it is only counted, otherwise what changed is sent.
+    /// Zones and gestures: while one is taught it is only counted (except releasing a camera-held
+    /// Blackout), otherwise what changed is sent through the blackout/hand-sign safety rules.
     pub(super) fn camera_events(&mut self, seen: &vision::Seen) {
-        let mut events: Vec<CamEvent> = seen
-            .zones
-            .iter()
-            .map(|(id, v)| CamEvent {
-                key: CamKey::Zone { zone: id.clone() },
-                value: *v,
-            })
-            .collect();
-        events.extend(self.signs(seen, Instant::now()));
-        // Heard while something is taught too: a sign still held at its end is not pressed anew.
-        let pressed = self.live.presses.tick(&events, &seen.staying);
-        if self.editor.show_mode {
-            // A live show answers people; the card that ends the teaching is not on the screen.
-            self.editor.cam_learn = None;
-        }
-        if let Some(learn) = &mut self.editor.cam_learn {
-            let picture = self.live.hands.picture(seen, Instant::now());
-            if learn.hear(&pressed, picture) {
-                self.editor.status = panels::steps::camera_learn::ASKS.into();
-            }
-            self.live.previous = events;
-            return;
-        }
-        let clock = self.editor.sources.time();
-        // The automations hear of every press, tied to something with Camera learn or not.
-        self.editor.dispatch_camera_rules(&pressed, clock);
-        self.editor.note_room_levels(&events, clock);
-        self.send_camera_patches(&events, &pressed, clock);
-        self.live.previous = events;
+        self.camera_events_now(seen);
     }
 
-    /// Sends what Camera learn has tied to the zones and gestures that changed.
-    fn send_camera_patches(&mut self, events: &[CamEvent], pressed: &[CamEvent], clock: f64) {
-        let map = &self.editor.project.camera.map;
-        for patch in map.patches(&self.live.previous, events, pressed) {
-            self.editor.handle_control(&patch, clock);
-        }
-    }
-
-    /// The camera stopped, froze or is not watched any more: whatever a zone or a hand held (a
-    /// blackout, a fader, a corner of the map) is let go, as if they had gone. `seen` is the
-    /// last report, emptied here.
+    /// The camera stopped, froze or is not watched any more: whatever a zone or a hand held is
+    /// let go, except a Blackout pressed by a person or kept when hands go off. Master also stays
+    /// where it is. `seen` is the last report, emptied here.
     pub(super) fn let_go(&mut self, seen: &mut vision::Seen) {
         seen.let_go();
         self.live.hands.camera_gone(&seen.camera);
         let held = self.live.previous.iter().any(|e| e.value >= PRESS_AT);
-        let nothing: Vec<CamEvent> = (self.live.previous.iter())
-            .map(|e| CamEvent {
-                key: e.key.clone(),
-                value: 0.0,
-            })
-            .collect();
+        let zone_held = self
+            .live
+            .previous
+            .iter()
+            .any(|e| matches!(e.key, CamKey::Zone { .. }) && e.value >= PRESS_AT);
+        let hands_just_off = self.editor.hands.just_turned_off;
         let clock = self.editor.sources.time();
         self.live.presses.let_go();
-        self.send_camera_patches(&nothing, &[], clock);
-        self.live.previous = nothing;
-        if held {
-            self.editor.status =
-                "The camera stopped, so what a hand or a zone was holding is let go.".into();
+        let blackout_kept = self.let_go_safe(seen, clock);
+        if hands_just_off || (!self.editor.hands_enabled() && !zone_held) {
+            let mut msg = HANDS_OFF_STATUS.to_string();
+            if blackout_kept {
+                msg.push_str(BLACKOUT_KEPT_NOTE);
+            }
+            self.editor.status = msg;
+        } else if held {
+            let mut msg =
+                "The camera stopped, so what a hand or a zone was holding is let go.".to_string();
+            if blackout_kept {
+                msg.push_str(BLACKOUT_KEPT_NOTE);
+            }
+            self.editor.status = msg;
         }
     }
 
@@ -591,13 +571,9 @@ pub(super) fn surface_projector_box(
         x1 = x1.max(px);
         y1 = y1.max(py);
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let left = (x0.floor() as u32).min(out.width.saturating_sub(16));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let top = (y0.floor() as u32).min(out.height.saturating_sub(16));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let right = x1.ceil() as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let bottom = y1.ceil() as u32;
     Some((
         s.output.clone(),
@@ -734,23 +710,15 @@ mod tests {
         app.panels.scan_sheet = true;
         assert_eq!(app.resolve_lighting(t0).0, Lighting::Dark);
 
-        // 3. Active reveal overrides dark hold & sweeps SIGNAL colour + dims cleanly.
-        app.editor.reveal = Some(scan::reveal::Reveal::new(
-            vec!["left".into()],
-            Vec::new(),
-            t0,
-        ));
-        let before_hit = shown(&mut app, t0 + Duration::from_millis(200));
-        assert_eq!(before_hit, [0, 0, 0]);
-        let at_hit = shown(&mut app, t0 + Duration::from_millis(1210));
-        assert!(at_hit[0] > 150 && at_hit[1] > 180, "got {at_hit:?}");
+        // 3. A reveal lights it (`reveal_play_tests.rs` says how), and ends the hold.
+        app.editor.reveal = Some(crate::editor::reveal_play::tests::with_lamps(&app, t0));
+        let flash = t0 + Duration::from_secs_f32(lumap_vision::reveal::FLASH + 0.02);
+        let lit = shown(&mut app, flash);
+        assert!(lit.iter().all(|v| *v > 200), "got {lit:?}");
         assert_eq!(app.editor.game.lamp_owner, "Scan reveal");
-        let fading = shown(&mut app, t0 + Duration::from_millis(3200));
-        assert!(fading[1] < at_hit[1] && fading[1] > 0);
         app.editor.reveal = None;
 
-        // 4. With the scan sheet closed the configured lamp comes back.
-        app.panels.scan_sheet = false;
+        // 4. The configured lamp is back at once, with the scan sheet still up.
         let resumed = shown(&mut app, t0 + Duration::from_secs(4));
         assert_eq!(resumed, [10, 20, 30]);
         assert!(!app.live.beacon_dark_hold);
@@ -890,4 +858,70 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn foreign_show_local_game_port_blocks_spot_inputs_and_osc_until_consent() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        sock.set_read_timeout(Some(Duration::from_millis(120)))
+            .unwrap();
+        let port = sock.local_addr().unwrap().port();
+
+        let mut p = demo_project();
+        p.game.enabled = true;
+        p.game.stream_vision = true;
+        p.game.osc_host = "127.0.0.1".into();
+        p.game.osc_port = port;
+        let show_path = dir.path().join("foreign-game.lumap.toml");
+        p.save(&show_path).unwrap();
+
+        let cameras: Arc<dyn lumap_sources::live_input::camera::CameraBackend> = Arc::new(
+            lumap_sources::live_input::camera::FakeCamera::solid("Test camera", 64, 36, [0; 4]),
+        );
+        let editor =
+            Editor::open_in(&show_path, cameras, Some(dir.path().join("computer"))).unwrap();
+        let mut app = crate::editor::ui_tests::app(editor);
+        app.editor
+            .scans
+            .put(crate::editor::wall::tests::leaning_scan("left"));
+
+        let hand = lumap_vision::gestures::HandPose {
+            landmarks: [Vec2::new(80.0, 45.0); 21],
+            handedness: 1.0,
+            score: 1.0,
+            track: 1,
+            carried: false,
+        };
+        let seen = vision::Seen {
+            hands: vec![hand],
+            size: (160, 90),
+            ..vision::Seen::default()
+        };
+        let t0 = Instant::now();
+        let mut buf = [0_u8; 2048];
+
+        // Before consent: no spot inputs, no OSC packets sent to 127.0.0.1:<port>.
+        assert!(!app.editor.game_messages_may_go());
+        assert!(app.spot_inputs(t0).is_empty());
+        app.stream_game_vision(&seen);
+        assert!(
+            sock.recv_from(&mut buf).is_err(),
+            "foreign show sent OSC before consent"
+        );
+
+        // After consent: spot inputs are active and OSC packets arrive on the local port.
+        let asked = app.editor.asked_game().unwrap();
+        app.editor.allow_address(&asked);
+        assert!(app.editor.game_messages_may_go());
+        let inputs = app.spot_inputs(t0);
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].projector, "left");
+        app.stream_game_vision(&seen);
+        let (n, _) = sock.recv_from(&mut buf).unwrap();
+        assert!(n > 0);
+    }
 }
+
+#[cfg(test)]
+#[path = "live_camera_tests.rs"]
+mod extra_tests;

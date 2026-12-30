@@ -109,6 +109,24 @@ impl Stage {
     pub fn room(&self) -> &ScanData {
         &self.room
     }
+
+    /// The room of [`Scene::Silent`] scanned again, with no surface found in it.
+    #[must_use]
+    pub fn nothing_found() -> ScanData {
+        let mut scan = drawn_scan(PROJECTOR, DrawnRoom::shelves(1.5).scan());
+        scan.found.clear();
+        scan
+    }
+
+    /// The scan `scene` plays in.
+    #[must_use]
+    pub fn scan(&self, scene: Scene) -> &Arc<ScanData> {
+        if scene == Scene::BlankWall {
+            &self.blank
+        } else {
+            &self.room
+        }
+    }
 }
 
 impl Default for Stage {
@@ -177,11 +195,7 @@ impl Run {
     /// `effect` from its first frame in `scene`, tinted `color`, or its own when `None`.
     #[must_use]
     pub fn new(stage: &Stage, effect: RoomEffect, scene: Scene, color: Option<[f32; 4]>) -> Self {
-        let scan = if scene == Scene::BlankWall {
-            &stage.blank
-        } else {
-            &stage.room
-        };
+        let scan = stage.scan(scene);
         let (w, h) = room::source_size(Some(scan));
         Self {
             kind: SourceKind::Room {
@@ -220,8 +234,20 @@ impl Run {
         self.pressed = true;
     }
 
+    /// Draws against an empty room instead of the example scan.
+    #[must_use]
+    pub fn without_scan(mut self) -> Self {
+        self.inputs.scan = None;
+        self
+    }
+
     /// Draws the next frame, a thirtieth of a second on.
     pub fn next_frame(&mut self) -> Frame {
+        self.next_with(|_, _| {})
+    }
+
+    /// Draws the next frame with the provided change to the room signals.
+    pub fn next_with(&mut self, change: impl FnOnce(&mut LiveSignals, f64)) -> Frame {
         let t = f64::from(self.frame) / f64::from(FPS);
         self.frame += 1;
         self.inputs.signals = signals(self.scene, t);
@@ -229,6 +255,7 @@ impl Run {
             watch(scan, t, seen);
         }
         self.inputs.signals.called = std::mem::take(&mut self.pressed);
+        change(&mut self.inputs.signals, t);
         // A slow figure of eight across the whole picture.
         self.inputs.sim_pointer = (self.scene == Scene::People).then(|| {
             let (u, v) = (0.5 + 0.4 * (t * 0.5).sin(), 0.5 + 0.3 * t.sin());

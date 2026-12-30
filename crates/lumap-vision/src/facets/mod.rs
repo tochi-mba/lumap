@@ -10,6 +10,7 @@ mod cells;
 mod colour;
 mod crossing;
 mod grow;
+pub mod joins;
 mod moments;
 mod planes;
 #[cfg(test)]
@@ -22,7 +23,7 @@ pub use carry::{Borrowed, Carried};
 pub use colour::{
     fit_plane_pairs, segment, segment_with_planes, to_room_model, Facet, FacetPlane, FacetSettings,
 };
-pub use planes::{BentPart, Crossing, FlatFace, FlatPlane, Planes};
+pub use planes::{BentPart, CellLabel, Crossing, FlatFace, FlatPlane, Planes};
 
 /// Planar homography fit measured from valid correspondences inside a facet.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -71,7 +71,12 @@ fn quick_scan_idle(
 ) {
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
     let device = preflight::in_use(editor, &names);
-    let why = super::super::steps::camera::why_not(editor.show_mode, &device, hub.looking());
+    let why = super::super::steps::camera::why_not(
+        editor.show_mode,
+        editor.project.blackout,
+        &device,
+        hub.looking(),
+    );
     ui.horizontal_wrapped(|ui| {
         let words = why.unwrap_or_default();
         if crate::theme::primary_button_enabled(ui, why.is_none(), "Start Quick Scan", words)
@@ -350,6 +355,25 @@ pub fn cut_words(id: Option<&str>) -> String {
     }
 }
 
+fn diagnostic_troubles(ui: &mut egui::Ui, scan: &crate::editor::scan::ScanData) {
+    for trouble in &scan.stats.troubles {
+        let what = match trouble.kind.as_str() {
+            "clipped" => "Too bright to read (box shown)",
+            "washed" => "Washed out by room light (box shown)",
+            "frozen" => "Frozen camera stream",
+            "exposure_swing" | "brightness_unstable" => "Exposure changed mid-scan",
+            "ambient_floor" => "Bright room floor",
+            "collapsed_decode" => "Collapsed scan decode",
+            _ => "Blurred area (box shown)",
+        };
+        ui.label(
+            RichText::new(format!("{what}: {}", trouble.text))
+                .weak()
+                .small(),
+        );
+    }
+}
+
 /// Helpers for finished scan session diagnostics when toggled inside `done::facts`.
 pub(super) fn collapsible_diagnostics(
     ui: &mut egui::Ui,
@@ -357,6 +381,7 @@ pub(super) fn collapsible_diagnostics(
     scan: &crate::editor::scan::ScanData,
     focus_stats: Option<(f64, f64, f64)>,
     took: Option<f64>,
+    planes: Option<&lumap_session::scan::planes_job::Summary>,
 ) {
     let (cw, ch, pw, ph) = done::diagnostic_sizes(scan);
     ui.collapsing("Scan details", |ui| {
@@ -369,39 +394,156 @@ pub(super) fn collapsible_diagnostics(
                 .small(),
             );
         }
-        for trouble in &scan.stats.troubles {
-            let what = match trouble.kind.as_str() {
-                "clipped" => "Too bright to read (box shown)",
-                "washed" => "Washed out by room light (box shown)",
-                _ => "Blurred area (box shown)",
-            };
+        plane_diagnostics(ui, planes);
+        diagnostic_troubles(ui, scan);
+        ui.label(
+            RichText::new(format!(
+                "Decoded: {:.0} % of camera pixels ({:.0} % of projector)",
+                scan.stats.valid_fraction * 100.0,
+                scan.stats.coverage * 100.0
+            ))
+            .weak()
+            .small(),
+        )
+        .on_hover_text("70 % or more of the projector is good; under 15 % means scan again.");
+        ui.label(
+            RichText::new(format!("Contrast: {:.1} levels", scan.stats.mean_contrast))
+                .weak()
+                .small(),
+        )
+        .on_hover_text("12 levels or more is usable; higher gives cleaner edges.");
+        if let Some(lens) = &scan.stats.lens {
             ui.label(
-                RichText::new(format!("{what}: {}", trouble.text))
+                RichText::new(format!("Lens residual: {:.2} px", lens.rms_after))
                     .weak()
                     .small(),
-            );
+            )
+            .on_hover_text("Under 1 px is sharp; higher means lens fit or focus was soft.");
+        }
+        if let Some((across, down)) = session
+            .preview()
+            .and_then(lumap_session::scan::preview::Preview::precision)
+        {
+            ui.label(
+                RichText::new(format!(
+                    "Precision: +/-{across:.1} px across, +/-{down:.1} px down"
+                ))
+                .weak()
+                .small(),
+            )
+            .on_hover_text("Smaller is finer; under 2 px places edges accurately.");
+        }
+        if let Some(reason) = session.closing_check() {
+            ui.label(
+                RichText::new(format!("Closing check failed ({})", reason.words()))
+                    .color(LIVE)
+                    .small(),
+            )
+            .on_hover_text("Closing white and black photos differed from the opening pair.");
+        }
+        let suspect = session.suspect_pairs().len();
+        if suspect > 0 {
+            ui.label(
+                RichText::new(format!("Suspect stripe pairs: {}", count(suspect, "pair")))
+                    .weak()
+                    .small(),
+            )
+            .on_hover_text("Pairs that still looked spoiled after their allowed retakes.");
         }
         ui.label(
             RichText::new(format!("{pw} x {ph} projector, {cw} x {ch} camera"))
                 .weak()
                 .small(),
         );
-        if let Some(took) = took {
-            ui.label(
-                RichText::new(format!("Scanned in {}", super::spoken(took)))
-                    .weak()
-                    .small(),
-            );
-        }
-        if let Some(lag) = session.lag().filter(|l| l.as_millis() >= 250) {
-            ui.label(
+        extra_scan_diagnostics(ui, session, scan, took);
+    });
+}
+
+fn extra_scan_diagnostics(
+    ui: &mut egui::Ui,
+    session: &ScanSession,
+    scan: &crate::editor::scan::ScanData,
+    took: Option<f64>,
+) {
+    if let Some(line) = super::relief_view::unsure_summary(scan) {
+        ui.add(
+            egui::Label::new(
                 RichText::new(format!(
-                    "The camera ran {:.1} s behind; lumap waited for it.",
-                    lag.as_secs_f64()
+                    "Error map: {line} Toggle \"Show where the scan is unsure\" above to see \
+                     diagonal hatching on the picture."
                 ))
                 .weak()
                 .small(),
-            );
+            )
+            .wrap(),
+        );
+    }
+    if let Some(took) = took {
+        ui.label(
+            RichText::new(format!("Scanned in {}", super::spoken(took)))
+                .weak()
+                .small(),
+        );
+    }
+    if let Some(lag) = session.lag().filter(|l| l.as_millis() >= 250) {
+        ui.label(
+            RichText::new(format!(
+                "The camera ran {:.1} s behind; lumap waited for it.",
+                lag.as_secs_f64()
+            ))
+            .weak()
+            .small(),
+        );
+    }
+}
+
+fn plane_diagnostics(ui: &mut egui::Ui, planes: Option<&lumap_session::scan::planes_job::Summary>) {
+    let Some(p) = planes else {
+        return;
+    };
+    ui.label(
+        RichText::new(format!(
+            "Flat faces: {} ({:.0}% of readings)",
+            p.flat_faces,
+            p.share * 100.0
+        ))
+        .weak()
+        .small(),
+    );
+    if p.bent_parts > 0 || p.unread_places > 0 {
+        ui.label(
+            RichText::new(format!(
+                "Curved things: {}, unread places: {}",
+                p.bent_parts, p.unread_places
+            ))
+            .weak()
+            .small(),
+        );
+    }
+    if let Some(err) = p.median_error_px {
+        ui.label(
+            RichText::new(format!("Median face error: {err:.2} px"))
+                .weak()
+                .small(),
+        );
+    }
+    if !p.face_errors_px.is_empty() {
+        let mut shown: Vec<String> = p
+            .face_errors_px
+            .iter()
+            .take(12)
+            .map(|e| format!("{e:.2}"))
+            .collect();
+        if p.face_errors_px.len() > 12 {
+            shown.push("...".to_string());
         }
-    });
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("Per-face miss: {} px", shown.join(", ")))
+                    .weak()
+                    .small(),
+            )
+            .wrap(),
+        );
+    }
 }

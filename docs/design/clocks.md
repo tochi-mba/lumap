@@ -42,7 +42,7 @@ A setting is grey where the table says no.
 
 | Setting | What it does | Address |
 |---|---|---|
-| *Clock face* | Which face | `/source/<id>/face`: a name such as `split_flip`, or the place in the menu from 0 |
+| *Clock face* | Which face | `/source/<id>/face`: a name such as `split_flip`, or the place in the menu from 0 (`digital` still loads as a *Pulse* style) |
 | *Show seconds* | Seconds, on the faces that have them | `/source/<id>/seconds` |
 | *24 hours* | 24 hours or 12 | `/source/<id>/hours24` |
 | *Wide digits* | Digits three times as wide as tall, to fill a shelf or the dark space under a counter | `/source/<id>/wide` |
@@ -69,6 +69,32 @@ On a surface a clock always takes that surface's shape and is never stretched. A
 the middle, digits stand in a row on a wall or a shelf and one above another on a door, the word clock
 is one line on a strip, and the sun horizon runs along it with the time beside it. *Wide digits* only
 matters while no surface shows the clock. One clock on several surfaces is drawn for the largest.
+
+*Digits* is kept as a saved style inside *Pulse*, so older shows that saved `face = "digital"` still
+open and render the same way, and searching for `Digits` in the Library or Ctrl+K still finds it.
+
+## Hour moments
+
+Each clock face has its own calm visual moment at the top of the hour:
+
+- *Hands*: a soft warm sweep moving around the dial.
+- *Orbit*: a quiet wave rolling around the rim dots.
+- *Pulse* (and legacy *Digits*): a soft pulse across the countdown dot row.
+- *Words*: a warm glow drifting across the lit words.
+- *Split flap*: a gentle left-to-right ripple across the tiles.
+- *Sun horizon*: a slow shimmer across the daylight arc.
+- *Bauhaus*: a soft angular swell around the quarter-circle wedge.
+
+The hour moment is built for a bedroom wall: it lasts at most 6 seconds (4.5 seconds by default),
+never flashes full white, changes brightness slowly (well under 3 times a second), stays silent
+unless the room's sound for clocks is turned on, and returns the face byte-for-byte to its resting
+look when it ends. It skips night hours unless *Also at night* is turned on, and never runs while a
+show cue holds the clock.
+
+In the core clock model, *Mark the hour* starts on by default, *Also at night* starts off, and
+faces with a choice offer `"a sweep"` or `"a chime of light"`. Only the clock's lit pixels are
+touched, so blank wall space stays dark and the clock's unstretched shape is kept on tall (`1:3`)
+doors and wide (`3:1`) shelves.
 
 In a bright room every face drops its faint marks and draws the rest thicker. *Hands*, *Digits* and
 *Bauhaus* then drop their seconds too.

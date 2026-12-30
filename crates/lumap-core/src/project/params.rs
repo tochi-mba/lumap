@@ -27,6 +27,7 @@ impl Project {
         let segs = &buf[..raw.len()];
         match segs {
             ["show", "blackout"] => Some(Bool(self.blackout)),
+            ["camera", "hands"] => Some(Bool(!self.camera.hands_off)),
             ["show", "master"] => Some(Number(self.master)),
             ["show", "go_guard"] => Some(Number(self.go_guard)),
             ["music", "volume"] => Some(Number(self.music_volume)),
@@ -91,6 +92,11 @@ impl Project {
                 }
                 if let Some(dome) = crate::snow_dome::read_snow_dome(self, id) {
                     if let Some(val) = dome.param(rest) {
+                        return Some(val);
+                    }
+                }
+                if let Some(ball) = crate::glass_ball::read_glass_ball(self, id) {
+                    if let Some(val) = ball.param(rest) {
                         return Some(val);
                     }
                 }
@@ -234,6 +240,7 @@ impl Project {
         let segs = &buf[..raw.len()];
         match segs {
             ["show", "blackout"] => self.blackout = boolean()?,
+            ["camera", "hands"] => self.camera.hands_off = !boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
             ["show", "go_guard"] => self.go_guard = num()?.clamp(0.0, super::MAX_GO_GUARD),
             ["music", "volume"] => self.music_volume = num()?.clamp(0.0, 1.0),
@@ -309,6 +316,15 @@ impl Project {
                     if let Some(ok) = dome.apply(rest, &patch.value) {
                         if ok {
                             crate::snow_dome::write_snow_dome(self, id, dome);
+                            return Ok(());
+                        }
+                        return Err(bad());
+                    }
+                }
+                if let Some(mut ball) = crate::glass_ball::read_glass_ball(self, id) {
+                    if let Some(ok) = ball.apply(rest, &patch.value) {
+                        if ok {
+                            crate::glass_ball::write_glass_ball(self, id, ball);
                             return Ok(());
                         }
                         return Err(bad());

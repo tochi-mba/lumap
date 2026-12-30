@@ -27,9 +27,20 @@ fn a_film_that_stops_in_the_middle_is_said_and_holds_its_last_picture() {
     once.looping = false;
     for (length, stopped) in [("5.0", true), ("0.3", false)] {
         let dir = tempfile::tempdir().unwrap();
-        let tools = fake_tools(dir.path(), 3);
-        let script = std::fs::read_to_string(&tools.ffmpeg).unwrap();
-        std::fs::write(&tools.ffmpeg, script + "exit 1\n").unwrap();
+        let tools = Tools {
+            ffmpeg: dir.path().join("ffmpeg"),
+            ffprobe: dir.path().join("ffprobe"),
+        };
+        let script = r#"#!/bin/sh
+if [ "$1" = "-version" ]; then echo fake; exit 0; fi
+for i in 0 1 2; do
+  for pixel in 1 2 3 4 5 6 7 8; do
+    printf "\\$(printf '%03o' "$i")\\000\\000\\377"
+  done
+done
+exit 1
+"#;
+        std::fs::write(&tools.ffmpeg, script).unwrap();
         std::fs::write(
             &tools.ffprobe,
             format!("#!/bin/sh\necho '4,2,10/1'\necho '{length}'\n"),
@@ -39,8 +50,17 @@ fn a_film_that_stops_in_the_middle_is_said_and_holds_its_last_picture() {
             std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         let mut v = VideoSource::open(tools, Path::new("clip.mp4"), once).unwrap();
-        assert_eq!(picture_at(&mut v, 0.0, 0), 0);
-        assert_eq!(picture_at(&mut v, 0.25, 2), 2);
+        for (time, wanted) in [(0.0, 0), (0.25, 2)] {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                let pixel = v.frame(time).map(|f| f.pixel(0, 0)[0]);
+                if pixel == Some(wanted) {
+                    break;
+                }
+                assert!(std::time::Instant::now() < deadline, "{pixel:?}");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while v.buffer_error().is_none() && std::time::Instant::now() < deadline {
             v.frame(2.0);

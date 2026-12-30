@@ -23,8 +23,43 @@ fn require_gpu() -> bool {
     std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty())
 }
 
+/// Parses `UPDATE_GOLDENS`: only unset, empty, or `"1"` are accepted so typos fail loudly.
+fn parse_update_goldens(val: Option<&std::ffi::OsStr>) -> Result<bool, String> {
+    let Some(val) = val else {
+        return Ok(false);
+    };
+    match val.to_str() {
+        Some("") => Ok(false),
+        Some("1") => Ok(true),
+        _ => Err(format!(
+            "UPDATE_GOLDENS must be unset, empty, or \"1\" (got {})",
+            val.display()
+        )),
+    }
+}
+
+fn update_goldens() -> bool {
+    parse_update_goldens(std::env::var_os("UPDATE_GOLDENS").as_deref())
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn update_goldens_only_accepts_unset_empty_or_1() {
+    use std::ffi::OsStr;
+    assert_eq!(parse_update_goldens(None), Ok(false));
+    assert_eq!(parse_update_goldens(Some(OsStr::new(""))), Ok(false));
+    assert_eq!(parse_update_goldens(Some(OsStr::new("1"))), Ok(true));
+    for bad in ["0", "false", "true"] {
+        let err = parse_update_goldens(Some(OsStr::new(bad))).unwrap_err();
+        assert!(err.contains("UPDATE_GOLDENS"), "{bad}: {err}");
+    }
+}
+
 const GOLDEN_W: u32 = 256;
 const GOLDEN_H: u32 = 144;
+const FULL_HD_W: u32 = 1920;
+const FULL_HD_H: u32 = 1080;
+const FULL_HD_CASE: &str = "post";
 
 fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
@@ -117,7 +152,7 @@ fn the_graphics_adapter_is_of_the_kind_lumap_asks_for() {
 
 #[test]
 fn software_matches_goldens() {
-    let update = std::env::var_os("UPDATE_GOLDENS").is_some();
+    let update = update_goldens();
     let mut failures = Vec::new();
     for (name, project) in cases() {
         if lumap_render::room::wanted(&project) {
@@ -188,6 +223,63 @@ fn gpu_matches_software_oracle() {
         "GPU/software mismatches:\n{}",
         failures.join("\n")
     );
+}
+
+/// One case (`post`) rendered at 1920x1080 against its committed golden and on the GPU.
+/// Existing 256x144 goldens are untouched; this full-HD check catches patches and
+/// resolution-only bugs.
+#[test]
+fn full_hd_post_matches_golden_and_gpu() {
+    let update = update_goldens();
+    let path = golden_dir().join(format!("cases/{FULL_HD_CASE}.lumap.toml"));
+    let project = Project::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    assert!(
+        project.is_valid(),
+        "{FULL_HD_CASE}: {:?}",
+        project.validate()
+    );
+    let scene = scenes(&project).remove(0);
+    assert_eq!((scene.width, scene.height), (FULL_HD_W, FULL_HD_H));
+    let oracle = software::render_at(&scene, FULL_HD_W, FULL_HD_H);
+    let stem = format!("{FULL_HD_CASE}.{}.{FULL_HD_W}x{FULL_HD_H}", scene.output_id);
+    let golden = golden_dir().join(format!("{stem}.png"));
+    if update {
+        oracle.save(&golden).unwrap();
+        eprintln!("wrote {}", golden.display());
+    } else {
+        assert_matches_exact_golden(&golden, &oracle);
+    }
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(&scene, FULL_HD_W, FULL_HD_H).unwrap();
+    let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+    eprintln!("{stem}: gpu vs software {d:?}");
+    if !Thresholds::GPU.accepts(&d) {
+        actual
+            .save(golden_dir().join(format!("{stem}.gpu.actual.png")))
+            .unwrap();
+        diff_image(&oracle, &actual, Thresholds::GPU.tolerance)
+            .unwrap()
+            .save(golden_dir().join(format!("{stem}.gpu.diff.png")))
+            .unwrap();
+        panic!("{stem}: GPU/software mismatch: {d:?}");
+    }
+}
+
+fn assert_matches_exact_golden(golden: &Path, actual: &image::RgbaImage) {
+    if !golden.exists() {
+        actual.save(golden.with_extension("actual.png")).unwrap();
+        panic!("missing golden PNG: {}", golden.display());
+    }
+    let expected = image::open(golden).unwrap().to_rgba8();
+    let d = diff(&expected, actual, Thresholds::EXACT.tolerance).expect("golden size matches");
+    if !Thresholds::EXACT.accepts(&d) {
+        actual.save(golden.with_extension("actual.png")).unwrap();
+        diff_image(&expected, actual, Thresholds::EXACT.tolerance)
+            .unwrap()
+            .save(golden.with_extension("diff.png"))
+            .unwrap();
+        panic!("{}: {d:?}", golden.display());
+    }
 }
 
 #[test]

@@ -91,7 +91,12 @@ fn the_one_thing_let_through_is_picked_from_what_the_room_hears() {
     let _settings = settings_guard();
     let mut h = ambient_at(3.0);
     click(&mut h, "Let through");
-    click(&mut h, "doorbell");
+    // Focus also lists known safety sources as checkboxes; pick the Let through menu item.
+    h.query_all_by_label("doorbell")
+        .find(|n| n.accesskit_node().role() != Role::CheckBox)
+        .unwrap()
+        .click();
+    settle(&mut h);
     assert_eq!(h.state().editor.quiet_hours().let_through, "doorbell");
     let e = &mut h.state_mut().editor;
     let now = e.sources.time();

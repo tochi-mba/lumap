@@ -20,8 +20,12 @@ Let the camera find the wall, the doors and the boxes your projectors light.
 4. Step out of the light, and leave the camera and the projectors alone until it is done.
 5. Read what it found, and press **Use these** to make a surface on every place.
 
-**You should see:** each projector in turn go white, black and striped while the others stay black. Then the room's
-edges glow on the real wall for a few seconds.
+**You should see:** each projector in turn pause briefly on black, then a steady mid-grey picture
+while the sheet says **Letting the camera settle**, then go white, black and striped while the
+others stay black. Then the room's edges glow on the real wall for a few seconds. The widest stripe
+pair is balanced to light about half the wall so the camera's auto-exposure stays steady; if a
+camera keeps changing its brightness, the scan continues and says: *"The camera kept changing its
+brightness. Edges may be less exact."*
 
 | How long | Time |
 | --- | --- |
@@ -29,7 +33,8 @@ edges glow on the real wall for a few seconds.
 | One projector, with a phone | About a minute and a half |
 | Setting the camera first | Up to about a minute with each projector |
 | A careful scan | Two or three times as long |
-| Close-up checks at the end | Four minutes at most |
+| Second pass at the end | 40 to 50 s (at most 20 photos) |
+| Close-up checks by hand | Four minutes at most |
 
 The scan sheet shows how long is left. **Stop scanning** ends the scan and changes nothing. So does a blackout.
 
@@ -58,14 +63,27 @@ stays white, and its outline follows the camera as you move it.
 3. Hold the camera still. After a second and a half the scan looks again by itself. If it does not, press
    **Check again**.
 
-**Scan anyway** scans with the view as it is. What the camera cannot see is then missing.
+**Scan anyway** scans with the view as it is. What the camera cannot see is then missing. When the camera cannot see
+any of the projector's light, **Scan anyway** is not offered: turn the camera towards the lit wall or switch cameras.
 
-- **The wall comes out pure white.** lumap turns its own light down first. If it still asks: for the projector's light,
-  put a lamp on, or lower the exposure in the camera's own app. For the room's light, close the curtain or switch the
-  lamp off.
+- **The wall comes out pure white.** lumap checks for burnt light before cut-off edges and turns its own light down
+  first. If it still asks: for the projector's light, put a lamp on, or lower the exposure in the camera's own app. For
+  the room's light, close the curtain or switch the lamp off.
 - **The camera is far off.** lumap says to come closer when the light fills less than 30 % of the picture, because edges
   come out coarse. It never stops a scan for this.
-- **A phone stands upright.** Turn it on its side: black bars take up much of its picture.
+- **A phone stands upright.** "The camera's picture is upright. Turn the phone on its side." is shown first, and dark
+  gaps explained by the black bars are not reported as something blocking the light. You can still choose **Scan anyway**.
+
+### Carry the camera in
+
+During aiming, the projector shows a calm, still black-and-white grid of square tags below full brightness with the
+line *"Carry your camera to its place. lumap is learning the room."* (repeated on screen as accessible text). As you
+walk, lumap reads up to four pictures a second on a background worker and keeps a handful of sharp, widely spaced
+views, switching automatically to larger tags when fewer than twelve small ones read. Once the camera stands still for
+two seconds, the wall and aiming screen say *"Hold still... starting"* with a filling ring and the scan begins by
+itself; press **Scan** to start sooner or **Stop scanning** to cancel. If the camera never moves or the walk is
+blurred, the scan continues normally and the finish sheet says honestly: *"Sizes are a guess: lumap saw the room from
+one place only. Carry the camera in next time, or move it a step and scan again."*
 
 <details>
 <summary>How it works</summary>
@@ -119,14 +137,28 @@ When the camera is not ready, the scan waits for it: twenty seconds for a camera
 
 ## What it found
 
+Above the results, one line says how much the scan could measure before trusting any depth or size (for example, *One flat wall: no depth here.* when there is only a bare wall, or **Scan again** if the scan disagrees with itself). If two-scan depth does not line up with straight edges in the photo (over 3 degrees off), the results say *"Depth not sure: the walls did not line up with the edges in the photo. Shapes are kept flat. Scan again from another spot for depth."* Open **Room measurement details** under it for the measured numbers. See [What a scan can know](scan-details.md#what-a-scan-can-know).
+
 The scan sheet shows the wall as the projector sees it, with the room's edges and the found surfaces on it. Beside it
-stand how much of the projector's picture the camera saw, how many surfaces it found and how long the scan took. Point at
-a name to find it on the picture.
+stand how much of the projector's picture the camera saw, how many flat faces lumap found from the scan readings (for
+example, *Found 9 flat faces, 2 curved things and 1 place lumap could not read*), how many surfaces it offers and how
+long the scan took. Point at a name to find it on the picture. Each face carries a plain name (*Door, left*, *Panel,
+middle*) on hover and in the list, never a raw plane number, and every list row can be reached by keyboard. If under
+60 % of readings lie on flat planes, the result says *lumap could not find the flat faces in this scan, so it shows what
+it found by colour. A scan with less daylight usually helps.* and offers **Scan again**.
 
 The switches over the picture show more: **How deep** shades the relief (what stands off the wall), **Grey by depth** gives each face
 a grey of its own, **How sharp** shows blur, **Where no light reaches** shows shadows, **What went wrong** shows the
 trouble spots, and **Edges and corners** shows ledges and clutter. A switch is there only when the scan has something for
 it.
+
+Each scan also keeps the learned camera brightness curve (and remaining edge pull) inside `scan.toml`, plus an optional
+16-bit linear-light `clean.png` built from the stripe pairs when scan photos are kept. Older scans without `clean.png`
+keep working from `camera.png` silently. If a room has too few clear edges to measure the curve, the scan details say:
+*"This room has few clear edges, so lumap guessed how your camera sees brightness. Edges may be up to a pixel off."* Open **Scan details** to see the reading share, curved and unread counts, median face error, and per-face miss in
+projector pixels.
+
+One solver fits planes, creases and shared edges together so neighbouring surfaces meet on the exact same line with no dark or double-bright seam. Beside a surface it says what it kept in plain words (such as *Square to the wall* or *Stands open by 4 degrees*: an open door stays open). Where two edges are too close to merge safely it says *Check this side: two edges are close together here*, and a face with fewer than three good lines says *A guess: drag the corners if it is off*.
 
 ### Map the room in one press
 
@@ -149,12 +181,17 @@ while mapping was the last thing you did.
 
 ### The reveal
 
-When a scan is done, the projectors play it **on the real wall** for a few seconds. This is the **reveal**: a line of
-light crosses the wall and leaves the room's edges glowing on the real edges, then the found outlines draw on, and the
-show comes back.
+When a scan is done, the projectors play it **on the real wall** for nine seconds. This is the
+**reveal**: the wall starts dark and wakes from a located controller (or the middle of the light),
+a pulse spreads through the room bending over what stands in it and lighting the real edges, each
+found surface locks on in order with corner brackets and its name, one breath and flash run across
+the room with the lamps firing in time, and the picture melts back into the show.
 
-It is an honest check. Outlines that sit beside the real edges mean that the camera or the projector moved, so scan
-again. **Play the room on the wall** plays it again, and **Stop playing the room** ends it. It never plays during a show.
+It is an honest check. Outlines that sit beside the real edges mean that the camera or the
+projector moved, so scan again. **Play the room on the wall** (**Play it again** after it has
+played) runs it again, and **Stop playing the room**, any key, a click, **Go live**, or blackout
+ends it at once. With reduced motion on, the pulse, flash, lamp flicker, and controller rumble are
+skipped for a gentle fade. It never plays during a show.
 
 ### Try an effect
 
@@ -172,7 +209,7 @@ The result says where it could not read the wall, as numbered spots. Point at on
 |---|---|---|
 | "Too-bright" | The camera saw pure white | Lower the exposure in the camera's own app if it has one, then scan again. For one glossy thing, press **Sharpen unsure spots** |
 | "Washed-out" | The room's light was stronger than the projector | Close the curtains or dim the lights, then scan again |
-| "Blurry" | The finest stripes were too soft to read | Focus the projector or the camera, or press **Sharpen unsure spots**. If pointing at the spot says "lit by bounced light", aim the projector more straight on or cover the wall that throws the light back |
+| "Blurry" | The finest stripes were too soft to read | Focus the projector or the camera, or press **Sharpen unsure spots**. If pointing at the spot says "light reaches here off a mirror or a shiny thing", aim the projector more straight on or cover the shiny surface that throws the light back |
 
 **Fix it with Claude** asks the [Co-Pilot](../interactive/co-pilot.md) to look at the scan, say what went wrong and propose
 changes. It needs an API key, and nothing changes before you say yes.
@@ -184,11 +221,15 @@ At the end of a scan lumap says whether a photo from another place is worth taki
 | It says | What to do |
 | --- | --- |
 | *One look was enough.* | Nothing |
-| Where to stand, and what that brings into view | Press **Take that look**. It opens [the walk around the room](several-cameras.md#walkaround) with this scan as its first look |
+| Where to stand, and what that brings into view | Press **Take one more look**. It opens [the walk around the room](several-cameras.md#walkaround) with this scan as its first look. If ignored for 20 seconds, the offer goes away and the scan stays kept |
 | That the camera only has to be turned | Turn it, then press **Scan once more** |
 | That corners are not sure, and no photo would help | Press **Set the corners by hand** |
 
 **Good enough** puts the advice away. The scan is kept whatever you choose.
+
+To let lumap learn your phone camera's lens (tightening sizes and shapes to about 3 %), nudge the phone slightly and scan
+again while the projector stays still. See
+[How lumap learns your phone's lens](scan-details.md#how-lumap-learns-your-phones-lens).
 
 <details>
 <summary>How it works</summary>
@@ -266,6 +307,22 @@ If the disk is full or too slow, lumap gives the photos up and says so in the re
 
 More in [How a scan works](scan-details.md#photos-kept-with-a-scan).
 
+## What the scan verdict means
+
+When a scan finishes, the top of its card gives one of three words (with a short mark so it does not rely on colour alone) and one sentence with the main fix:
+
+- **Good** (`OK`): lumap read at least 70 % of the lit wall with clean contrast and no movement.
+- **Usable** (`!`): the scan works, but part of the wall was missed, soft, washed out, or needed extra tries. Surfaces there may sit slightly off.
+- **Scan again** (`X`): under 15 % of the lit wall was read, contrast was too low (under 12 levels), or the closing check saw the camera or light change during the scan.
+
+Open **Scan details** under the verdict for the decoded share, contrast, lens residual, precision, suspect stripe pairs, closing check, and error-map summary. Before a scan, if the checked camera sees fewer than 70,000 pixels on the lit wall, lumap warns that the scan will be coarse and offers **Scan anyway** or **I moved it, look again**; cameras running 2 s or more behind add *(longer than usual: this camera is slow)* to the time estimate.
+
+## Automatic wall cut-outs
+
+When you map a room from a scan, lumap cuts holes in a parent wall for confident child surfaces inside it (such as a door panel, a picture frame, or a TV) and for sharp dark interior obstacles on a bright wall.
+
+Hiding a flat panel fills the wall back in by default, while hiding an object in front keeps its cut-out dark. You can change that on the child's **Masks & Pins** tab (the options for what happens when the child is hidden), remove a cut on the wall's tab, or delete the child to fill the wall back in. One Undo brings it back.
+
 ## It looks wrong
 
 When the wall does not look right and you do not know what the fault is called, press **It looks wrong**, on the line above
@@ -278,6 +335,12 @@ the canvas or in [the Calibration Studio](calibration-studio.md).
 3. Press the button it offers. If the wall is still wrong, press **That did not help** for the next likely cause.
 
 **Pick what you see** goes straight to the drawings.
+
+- *Play the room on the wall* plays the reveal (*Play it again* once it has played).
+- *Try an effect on the wall* starts snow, a light that traces the room, or a bouncing light.
+- *Fix the scan with Claude* is the same as the button.
+- *Shade the relief* and *Show the trouble spots* switch the shading and the numbered spots on the
+  picture.
 
 ## The scan's folder
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 related: [room-games.md, players.md, ../rig/controllers.md, ../developers/game-kit.md]
 ---
 # Game Mode and Room Breaker
@@ -10,10 +10,26 @@ Play a built-in game on your wall.
 
 What each game is and how to move and press in it: [the built-in room games](room-games.md).
 
-**Interactive -> Game Mode** opens with the Arcade launcher: a tile for each game (*Play Room
-Breaker*, *Play Light Chase* and so on, and *Connect your own game* for a Unity or other engine
-over Spout), and *Game sound volume* for the game's sound effects. While a game has the wall a
-banner sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute game sounds*
+Choosing a game puts a question on the wall first: [who plays?](room-games.md#who-plays). While it
+stands there, the button on the card is *Start now*, and *Start the game* in the bar over the
+canvas: both start with those who are in.
+
+**Interactive -> Game Mode** opens with the people: a chip for each controller with its player's
+shape, colour and name, and *low battery* when it is. With nobody there it says how to join. Below
+stands a tile for each game, your show's own among them. The picture on a tile is that game on your
+own surfaces, playing by itself. The pictures stand still during a show, while the battery is saved,
+and when you ask for less movement in the settings. A game that cannot be played says why on its
+tile.
+
+Click a tile to choose it, then press *Play Light Chase*, or whichever it is; a double click does
+both. *Connect your own game* is for a Unity or other engine over Spout. *Difficulty and sound* holds
+*Game difficulty*, *Game sound volume* and where the sounds play. *Camera and room* holds *Steer with
+the camera* and *Use only my surfaces*.
+
+While a game plays, the chips have everybody's score, and somebody whose controller went away has a
+hollow one that says so. *Pause* holds the game still. *Next game* opens the next one in the list
+that has a place for everybody, with everybody in it already. While a game has the wall a banner
+sits over the canvas: its score and what else it counts, *Launch*, *Pause game* / *Resume game*, *Restart*, *Mute game sounds*
 (its own mute, apart from the show's sound; a blackout mutes it too) and *Exit to wall*, which
 ends the game and gives the wall back to your surfaces through the stage's one owner.
 
@@ -35,6 +51,12 @@ ends the game and gives the wall back to your surfaces through the stage's one o
   back when it ends.
 - A *Game surface* that no longer exists, or sits on a projector that is switched off, plays
   the game across the whole stage instead of on nothing.
+- Going live while a built-in game runs asks **End the game and start the show?** before taking
+  the wall. **End game and start show** confirms and stops the game; **Keep playing** or `Escape` keeps the game
+  running. Starting a built-in game while a live show runs uses the matching confirmation
+  (**End the show and start the game?**), with **End show and start game** and **Keep show live**, and remote or API commands still refuse to replace a
+  running show. Blackout (`B`) works immediately while either question is open, and `Space` does
+  not dismiss the question or launch a ball.
 
 ## Sound and steering
 
@@ -72,6 +94,8 @@ there, is skipped instead of holding up the picture.
 
 ### Vision OSC payloads
 
+The first time a show asks to send Game Mode messages or stream vision to a host and port (including `127.0.0.1`, `localhost` or `[::1]` on this computer), lumap asks a person at this computer before following hands or lights for the game or sending OSC there.
+
 While Game Mode streams vision over UDP (port `9001` by default), lumap sends every tracked hand,
 light spot and zone, and a touch for somebody staying in a zone, in one steady format:
 
@@ -85,3 +109,6 @@ light spot and zone, and a touch for somebody staying in a zone, in one steady f
 | `/lumap/stage/point/0` | `[x, y, strength, seen]` | Brightest moving spot on the stage. |
 | `/lumap/point/0` | `[x, y, strength]` | Brightest moving spot in the camera's picture. |
 | `/lumap/zone/<id>` | `[value]` | Movement or presence in a camera zone (`0..1`). |
+
+When the game asks to send hand movement to its game port, choose **Allow for this show** to
+share it for this session or **Keep off** to leave it disabled.

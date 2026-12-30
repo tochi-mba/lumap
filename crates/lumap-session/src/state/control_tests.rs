@@ -222,7 +222,7 @@ fn feedback_and_remote() {
     // A command posted over HTTP reaches the editor on the next poll.
     let addr =
         std::net::SocketAddr::from(([127, 0, 0, 1], e.remote.as_ref().unwrap().addr().port()));
-    let tok = e.remote.as_ref().unwrap().token().to_string();
+    let tok = e.remote.as_ref().unwrap().token().clone();
     let mut s = std::net::TcpStream::connect(addr).unwrap();
     let body = r#"{"address":"/show/blackout","value":true}"#;
     write!(s, "POST /api/param HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {tok}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
@@ -281,7 +281,7 @@ fn phone_remote_lamp_round_trips_color_effect_and_respects_blackout() {
 
     let mut e = editor();
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert_eq!(e.poll_remote(0.0), 0);
@@ -413,7 +413,7 @@ fn the_phone_is_told_which_cue_go_and_back_fade_to_and_whether_anything_runs() {
     e.edit(|p| p.cues[1].role = Some(lumap_core::cues::CueRole::Hit));
     e.cues.current = None;
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     let go = |e: &mut Editor, now: f64| {
@@ -453,7 +453,7 @@ impl GoRig {
         }
         e.cues.current = None;
         let server = RemoteServer::bind(0).unwrap();
-        let tok = server.token().to_string();
+        let tok = server.token().clone();
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
         e.remote = Some(server);
         Self { e, addr, tok }
@@ -570,7 +570,7 @@ fn the_go_guard_still_holds_a_go_that_names_its_cue() {
 fn the_phone_sees_blackout_and_master_and_sets_the_lamp_colour_in_one() {
     let mut e = editor();
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert!(e.set_param("/show/master", ParamValue::Number(0.4)));
@@ -622,7 +622,7 @@ fn the_phone_sees_and_changes_what_a_message_board_says() {
         kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
     });
     let server = RemoteServer::bind(0).unwrap();
-    let tok = server.token().to_string();
+    let tok = server.token().clone();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert_eq!(e.poll_remote(0.0), 0);
@@ -827,4 +827,138 @@ fn a_taken_secure_port_moves_over_and_a_failed_door_leaves_the_plain_link() {
         e.remote_plain_role_url(lumap_control::web::RemoteRole::Full),
         None
     );
+}
+
+fn send_osc_float(port: u16, addr: &str, val: f32) {
+    let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let mut msg = addr.as_bytes().to_vec();
+    msg.push(0);
+    while !msg.len().is_multiple_of(4) {
+        msg.push(0);
+    }
+    msg.extend_from_slice(b",f\0\0");
+    msg.extend_from_slice(&val.to_be_bytes());
+    sender.send_to(&msg, ("127.0.0.1", port)).unwrap();
+    std::thread::sleep(Duration::from_millis(40));
+}
+
+#[test]
+fn cue_stop_ignores_off_from_control_midi_and_osc() {
+    let mut e = editor();
+    e.store_cue("A", 2.0);
+    e.project.cues[0]
+        .values
+        .insert("/surface/logo/opacity".into(), ParamValue::Number(0.0));
+    e.store_cue("B", 2.0);
+    e.project.cues[1]
+        .values
+        .insert("/surface/logo/opacity".into(), ParamValue::Number(1.0));
+    assert!(e.handle_control(&patch("/cue/go", ParamValue::Bool(true)), 10.0));
+    assert!(e.cues.is_fading());
+
+    // Off values (Bool(false), Number(0.0), Text("off")) are heard and leave the fade running.
+    for off in [
+        ParamValue::Bool(false),
+        ParamValue::Number(0.0),
+        ParamValue::Text("off".into()),
+    ] {
+        assert!(e.handle_control(&patch("/cue/stop", off), 10.5));
+        assert!(e.cues.is_fading());
+    }
+    // MIDI switch release on /cue/stop leaves the fade running; press stops it.
+    let key = MidiKey::Note {
+        channel: 0,
+        note: 40,
+    };
+    e.project.midi.learn(key, "/cue/stop", MidiMode::Switch);
+    assert_eq!(e.handle_midi_event(MidiEvent { key, value: 0 }, 10.6), 1);
+    assert!(e.cues.is_fading());
+    assert_eq!(e.handle_midi_event(MidiEvent { key, value: 127 }, 10.7), 1);
+    assert!(!e.cues.is_fading());
+
+    // OSC float 0.0 on /cue/stop leaves a new fade running; 1.0 stops it.
+    let port = e.start_ephemeral_osc();
+    assert!(e.handle_control(&patch("/cue/go", ParamValue::Bool(true)), 20.0));
+    assert!(e.cues.is_fading());
+    send_osc_float(port, "/cue/stop", 0.0);
+    assert_eq!(e.poll_osc(), 1);
+    assert!(e.cues.is_fading());
+    send_osc_float(port, "/cue/stop", 1.0);
+    assert_eq!(e.poll_osc(), 1);
+    assert!(!e.cues.is_fading());
+}
+
+#[test]
+fn paint_clear_ignores_off_from_control_midi_and_osc() {
+    use lumap_core::project::{Brush, PaintInput, Source, SourceKind};
+    let mut e = editor();
+    let id = "paint-release-ignored";
+    e.project.sources.push(Source {
+        id: id.into(),
+        kind: SourceKind::Paint {
+            projector: "left".into(),
+            input: PaintInput::Hand,
+            brush: Brush::default(),
+            color: [1.0; 4],
+            size: 8.0,
+            fade_seconds: 0.0,
+        },
+    });
+    crate::room::bring_paint_back(id);
+    crate::room::note_strokes(id, 3);
+    let undo_before = e.history.undo_len();
+    let clear_addr = format!("/paint/{id}/clear");
+    for off in [
+        ParamValue::Bool(false),
+        ParamValue::Number(0.0),
+        ParamValue::Text("off".into()),
+    ] {
+        assert!(e.handle_control(&patch(&clear_addr, off), 21.0));
+        assert!(!e.can_bring_paint_back());
+        assert_eq!(e.history.undo_len(), undo_before);
+    }
+    let paint_key = MidiKey::Note {
+        channel: 0,
+        note: 41,
+    };
+    e.project
+        .midi
+        .learn(paint_key, &clear_addr, MidiMode::Switch);
+    assert_eq!(
+        e.handle_midi_event(
+            MidiEvent {
+                key: paint_key,
+                value: 0
+            },
+            21.1
+        ),
+        1
+    );
+    assert!(!e.can_bring_paint_back());
+    let port = e.start_ephemeral_osc();
+    send_osc_float(port, &clear_addr, 0.0);
+    assert_eq!(e.poll_osc(), 1);
+    assert!(!e.can_bring_paint_back());
+    send_osc_float(port, &clear_addr, 1.0);
+    assert_eq!(e.poll_osc(), 1);
+    assert!(e.can_bring_paint_back());
+}
+
+#[test]
+fn hand_sign_and_zone_cannot_start_or_stop_recording_via_record_active() {
+    use lumap_core::recording_consent::RecordingAsker;
+    let mut e = editor();
+    for asker in [RecordingAsker::HandSign, RecordingAsker::CameraMovement] {
+        e.recording = false;
+        e.record_ask = None;
+        assert!(!e.handle_control_as(&patch("/record/active", ParamValue::Bool(true)), asker, 1.0));
+        assert_eq!(e.record_ask, None);
+        e.recording = true;
+        assert!(!e.handle_control_as(
+            &patch("/record/active", ParamValue::Bool(false)),
+            asker,
+            2.0
+        ));
+        assert_eq!(e.record_ask, None);
+    }
 }

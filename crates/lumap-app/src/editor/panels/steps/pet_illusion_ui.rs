@@ -31,8 +31,9 @@ fn pet_controls(
     use lumap_core::pet::{PetMood, PetPose};
     ui.separator();
     let mut next = cfg.clone();
-    let mut changed = false;
-    let mut discrete = false;
+    let look = super::pet_look_ui::look_controls(ui, editor, &mut next);
+    let ch = super::pet_character_ui::controls(ui, editor, id, &mut next);
+    let (mut changed, mut discrete) = (look.changed || ch.changed, look.discrete);
     egui::ComboBox::from_label("Pose")
         .selected_text(next.pose.label())
         .show_ui(ui, |ui| {
@@ -105,7 +106,17 @@ fn pet_controls(
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
     }
-    finish_drag(editor, &patrol_r);
+    if look.named || ch.named {
+        editor.commit();
+    }
+    for r in look
+        .dragged
+        .iter()
+        .chain(ch.dragged.iter())
+        .chain([&patrol_r])
+    {
+        finish_drag(editor, r);
+    }
     finish_drag(editor, &pos_r);
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);
@@ -243,18 +254,7 @@ fn illusion_controls(
             "Under 1 the object floats in front of the wall and looks bigger; over 1 it sits \
              behind the wall. For the box hole: how deep the hole goes.",
         );
-    let sp_r = ui
-        .horizontal(|ui| {
-            let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));
-            midi_learn_button(
-                ui,
-                editor,
-                &format!("/source/{id}/spin_speed"),
-                MidiMode::Fader,
-            );
-            r
-        })
-        .inner;
+    let sp_r = illusion_spin_slider(ui, editor, id, &mut next);
     let col_r = ui
         .horizontal(|ui| {
             let lbl = ui.label("Illusion colour");
@@ -284,4 +284,29 @@ fn illusion_controls(
         finish_drag(editor, r);
     }
     colour_menu(&col_r, editor, id);
+}
+
+fn illusion_spin_slider(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    next: &mut lumap_core::illusion::IllusionConfig,
+) -> egui::Response {
+    let is_box_hole = next.shape == lumap_core::illusion::IllusionShape::BoxHole;
+    ui.horizontal(|ui| {
+        let r = ui
+            .add_enabled(
+                !is_box_hole,
+                egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"),
+            )
+            .on_disabled_hover_text("Box hole stays still.");
+        midi_learn_button(
+            ui,
+            editor,
+            &format!("/source/{id}/spin_speed"),
+            MidiMode::Fader,
+        );
+        r
+    })
+    .inner
 }

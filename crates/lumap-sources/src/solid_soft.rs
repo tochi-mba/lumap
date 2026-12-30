@@ -192,6 +192,7 @@ impl FrameSource for SoftSolidSource {
                 .borrow_colour
                 .as_ref()
                 .is_some_and(FrameSource::is_live)
+            || self.shaped.as_ref().is_some_and(|s| s.a_second() > 0.0)
     }
 
     fn rests(&self) -> bool {
@@ -219,13 +220,21 @@ impl FrameSource for SoftSolidSource {
     }
 
     fn configure_project(&mut self, project: &Project) {
+        let _ = self.configure_project_changed(project);
+    }
+
+    fn configure_project_changed(&mut self, project: &Project) -> bool {
+        let was_ll = self.last_light.is_some();
+        let was_bc = self.borrow_colour.is_some();
+        let was_has_light = self.has_light;
+        let was_settings = self.settings;
         if is_last_light_source(project, &self.source_id) {
             self.borrow_colour = None;
             let ll = self.last_light.get_or_insert_with(LastLightSource::new);
             ll.take_room(&self.room, &self.source_id);
             ll.configure_project(project);
             let _ = ll.set_shown_aspect(self.aspect);
-            return;
+            return !was_ll || was_bc;
         }
         self.last_light = None;
         if is_borrow_colour_source(project, &self.source_id) {
@@ -235,18 +244,26 @@ impl FrameSource for SoftSolidSource {
                 .get_or_insert_with(|| BorrowColourSource::new(id.clone(), aspect));
             bc.take_room(&self.room);
             bc.configure_project(project);
-            return;
+            return was_ll || !was_bc;
         }
         self.borrow_colour = None;
         self.take_light(LightSettings::read(project, &self.source_id));
+        let mut shaped_changed = false;
         if let Some(shaped) = &mut self.shaped {
+            let was_stale = shaped.is_stale();
             shaped.set_outline(outline_of(project, &self.source_id));
             shaped.set_project_night(project_night(project));
             // A surface says its shape itself; an ambient piece's is read here.
             if self.aspect.is_none() {
                 shaped.set_aspect(crate::shape::piece_aspect(project, &self.source_id));
             }
+            shaped_changed = shaped.is_stale() && !was_stale;
         }
+        was_ll
+            || was_bc
+            || self.has_light != was_has_light
+            || self.settings != was_settings
+            || shaped_changed
     }
 
     fn set_light_room(&mut self, room: LightRoom) {
@@ -429,18 +446,28 @@ mod tests {
         mark_last_light_source(&mut p, "last-light");
         LightSettings::default().write(&mut p, "soft");
         let (mut set, _) = SourceSet::open(&p, std::path::Path::new("."));
-        set.sync(&p);
-        set.poll_now();
         set.enable_content_thread();
 
         let drawn = ["borrow", "last-light", "soft"];
         let none_is_flat = |set: &SourceSet, when: &str| {
             for id in drawn {
-                let f = set.frame(id).unwrap();
-                assert!(f.width > 16, "{id} is {} wide {when}", f.width);
+                if let Some(f) = set.frame(id) {
+                    assert!(f.width > 16, "{id} is {} wide {when}", f.width);
+                }
             }
         };
-        none_is_flat(&set, "before");
+        // Wait for the initial pictures to arrive, checking every frame along the way.
+        let mut ready = false;
+        for _ in 0..200 {
+            set.poll();
+            none_is_flat(&set, "while starting");
+            if drawn.iter().all(|id| set.frame(id).is_some()) {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(ready, "initial drawn solids never arrived");
         let soft_before = Arc::clone(set.frame("soft").unwrap());
 
         // As a borrow does it: the colour kept beside the sources, and their own with it.
@@ -464,6 +491,132 @@ mod tests {
             assert!(px[2] > px[0], "{id} has the new colour: {px:?}");
         }
         assert!(!Arc::ptr_eq(&soft_before, set.frame("soft").unwrap()));
+    }
+
+    /// Adding a soft light while the content thread is already running never flashes a flat
+    /// frame, and dragging Warmth or Soft edge reaches the wall with no other edit.
+    #[test]
+    fn a_soft_tile_added_with_the_content_thread_running_comes_up_soft_and_sliders_reach_it() {
+        use crate::live_input::camera;
+        use crate::SourceSet;
+
+        let cameras = camera::backend();
+        let mut p = Project::default();
+        let (mut set, _) = SourceSet::open_with(&p, std::path::Path::new("."), &cameras);
+        set.enable_content_thread();
+
+        p.sources.push(Source {
+            id: "soft".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+        LightSettings {
+            warmth_k: 6500.0,
+            soft_edge_pct: 10.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "soft");
+        set.reload_diff(&p, std::path::Path::new("."), &cameras);
+
+        let mut first = None;
+        for _ in 0..200 {
+            set.poll();
+            if let Some(f) = set.frame("soft") {
+                assert!(
+                    f.width > 16,
+                    "first frame was flat ({}x{})",
+                    f.width,
+                    f.height
+                );
+                assert_eq!(f.pixel(0, 0), [0, 0, 0, 255], "first frame had hard border");
+                first = Some(Arc::clone(f));
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(first.is_some(), "soft tile never produced a frame");
+        let first = first.unwrap();
+        let first_mid = first.pixel(i64::from(first.width / 2), i64::from(first.height / 2));
+
+        // Drag Warmth from 6500 K to 1800 K with no other edit.
+        LightSettings {
+            warmth_k: 1800.0,
+            soft_edge_pct: 10.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "soft");
+        set.sync(&p);
+        let mut warmed = None;
+        for _ in 0..200 {
+            set.poll();
+            if let Some(f) = set.frame("soft") {
+                let mid = f.pixel(i64::from(f.width / 2), i64::from(f.height / 2));
+                if mid[2] < first_mid[2] {
+                    warmed = Some(Arc::clone(f));
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(warmed.is_some(), "warmth slider did not reach the wall");
+        let warmed = warmed.unwrap();
+
+        // Drag Soft edge from 10% to 45% with no other edit.
+        LightSettings {
+            warmth_k: 1800.0,
+            soft_edge_pct: 45.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "soft");
+        set.sync(&p);
+        let probe_y = i64::from(warmed.height / 2);
+        let before_near = warmed.pixel(20, probe_y)[0];
+        let mut softened = false;
+        for _ in 0..200 {
+            set.poll();
+            if let Some(f) = set.frame("soft") {
+                if f.pixel(20, probe_y)[0] < before_near {
+                    softened = true;
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(softened, "soft edge slider did not reach the wall");
+    }
+
+    /// When one sync brings both a new colour and a first light setting, the project is
+    /// configured before anything is drawn or cached so no flat frame is ever stored.
+    #[test]
+    fn one_sync_bringing_a_new_colour_and_first_soft_settings_never_caches_flat() {
+        use crate::SourceSet;
+
+        let mut p = Project::default();
+        p.sources.push(Source {
+            id: "lamp".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+        let (mut set, _) = SourceSet::open(&p, std::path::Path::new("."));
+        set.poll_now();
+        assert_eq!(set.frame("lamp").unwrap().width, 16);
+
+        p.sources[0].kind = SourceKind::Solid {
+            color: [0.16, 0.40, 0.88, 1.0],
+        };
+        LightSettings {
+            warmth_k: 3000.0,
+            soft_edge_pct: 25.0,
+            ..LightSettings::default()
+        }
+        .write(&mut p, "lamp");
+        set.sync(&p);
+        let f = set.frame("lamp").unwrap();
+        assert!(
+            f.width > 16,
+            "sync cached a flat {}x{} frame",
+            f.width,
+            f.height
+        );
+        assert_eq!(f.pixel(0, 0), [0, 0, 0, 255]);
     }
 
     #[test]
@@ -507,5 +660,40 @@ mod tests {
         assert!(!wide_square && !still_square);
         assert!(expected[2] > expected[0], "{expected:?}");
         assert_eq!(expected, after, "a dragged corner took the colour away");
+    }
+
+    #[test]
+    fn legacy_warm_amber_show_loads_from_toml_and_keeps_its_look() {
+        let toml = r#"
+schema_version = 1
+name = "Old Warm Amber"
+
+[[sources]]
+id = "warm-amber"
+kind = "solid"
+color = [1.0, 0.78, 0.5, 1.0]
+
+[solid_light.warm-amber]
+warmth_k = 2400.0
+soft_edge_pct = 15.0
+"#;
+        let project = Project::from_toml(toml).unwrap();
+        assert!(!is_flat(&project, "warm-amber"));
+        let settings = LightSettings::read(&project, "warm-amber").unwrap();
+        assert_eq!(settings.shape, LightShape::Flat);
+        assert_eq!(settings.warmth_k, 2400.0);
+        assert_eq!(settings.soft_edge_pct, 15.0);
+
+        let mut src = SoftSolidSource::new("warm-amber".into(), [1.0, 0.78, 0.5, 1.0]);
+        src.configure_project(&project);
+        let f = src.frame(0.0).unwrap();
+        assert_eq!((f.width, f.height), (256, 256));
+        assert_eq!(f.pixel(0, 0), [0, 0, 0, 255]);
+        let warm = kelvin_to_rgb(2400.0);
+        let mid = f.pixel(128, 128);
+        assert_eq!(mid[0], (1.0 * warm[0] * 255.0_f32).round() as u8);
+        assert_eq!(mid[1], (0.78 * warm[1] * 255.0_f32).round() as u8);
+        assert_eq!(mid[2], (0.5 * warm[2] * 255.0_f32).round() as u8);
+        assert_eq!(mid[3], 255);
     }
 }

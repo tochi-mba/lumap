@@ -9,7 +9,8 @@ Who plays with which controller, and what happens when one goes away.
 ## Seats and colours
 
 A controller takes the first free player seat by itself and stays in it. Choose another seat under
-*More* on its card. Each player has a colour, the same on the wall and on the light of their
+*More* on its card. When a game [asks who plays](room-games.md#who-plays), whoever presses first is
+Player 1, unless you chose the seats. Each player has a colour, the same on the wall and on the light of their
 controller: orange, blue, green, pink, and others after that. What a game shows on the light bar (a
 hit, a win) shows on Player 1's controller too, also while the room has lamps.
 
@@ -43,7 +44,7 @@ and the controller is listed under *Not here now* until then. *Give its seat awa
 
 Up to **eight players** can also join straight from their phones by scanning the Game QR code in the
 [Phone remote](phone-remote.md) (`Game` or `Guest` link). Opening the page only watches: **Play** takes the next
-free seat and colour (using Seat 1 as host when no PC controller holds host rights) and gives a tailored
+free seat and colour that no controller is played with (using Seat 1 as host when no PC controller holds host rights) and gives a tailored
 touch pad for the running game with haptic taps, and keeps the seat until **Leave game**. When a
 phone goes quiet for three seconds (it slept, or lost the Wi-Fi), the game waits for it. A phone
 quiet for 20 seconds gives its seat back and the game goes on without it: the phone that has
@@ -53,8 +54,11 @@ and the quiet phone, when it comes back, joins again as a new player in the next
 keeps its seat. When
 you pause the game yourself, no phone is timed out while it stays paused, since people put their
 phones down on a break; only *Resume game* starts it again, and every phone's three and 20
-seconds count from then. Only the host seat (or *Full remote*) can change
-round difficulty or restart an active round. Secret hands, a card or prompt shown only on one
+seconds count from then. Every seated phone also has **Pause game** / **Resume game** on the Game
+tab (showing who paused the round on both the wall and the phones, by player name such as "Sam's
+phone"); a phone can never resume over Blackout, and after Blackout lifts the round stays paused
+until a seated phone or the computer resumes it. Only the host seat (or *Full remote*) can change
+round difficulty or restart an active round (always a hold on the phone, never a single tap). Secret hands, a card or prompt shown only on one
 player's phone, are planned: no game deals one yet.
 
 ## The crowd has a say

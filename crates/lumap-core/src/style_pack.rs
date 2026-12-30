@@ -307,39 +307,63 @@ impl PackStyle {
         let Some(room) = room else {
             return base;
         };
-        let harmonise = |rgba: [f32; 4], shift_rad: f32, pull: f32, min_l_gap: f32| -> [f32; 4] {
-            let [mut l, a, b] = srgb_to_oklab([rgba[0], rgba[1], rgba[2]]);
-            let c = a.hypot(b);
-            let h = b.atan2(a);
-            let target_h = room.hue_rad + shift_rad;
-            let dh = (target_h - h + std::f32::consts::PI).rem_euclid(2.0 * std::f32::consts::PI)
-                - std::f32::consts::PI;
-            let new_h = h + dh * pull * room.chroma.clamp(0.0, 0.18) / 0.18;
-            // Guarantee perceptual lightness separation from the wall colour.
-            if (l - room.l).abs() < min_l_gap {
+        let harmonise =
+            |rgba: [f32; 4], shift_rad: f32, pull: f32, min_l: f32, min_l_gap: f32| -> [f32; 4] {
+                let [mut l, a, b] = srgb_to_oklab([rgba[0], rgba[1], rgba[2]]);
+                let c = a.hypot(b);
+                let h = b.atan2(a);
+                let target_h = room.hue_rad + shift_rad;
+                let dh = (target_h - h + std::f32::consts::PI)
+                    .rem_euclid(2.0 * std::f32::consts::PI)
+                    - std::f32::consts::PI;
+                let mut new_h = h + dh * pull * room.chroma.clamp(0.0, 0.18) / 0.18;
                 if room.l > 0.55 {
-                    l = (room.l - min_l_gap).clamp(0.18, 0.98);
-                } else {
+                    // Additive projectors cannot project black: never darken foreground on pale
+                    // walls. Keep lightness bright and only nudge hue away from coloured-wall clash.
+                    if l < min_l {
+                        l = min_l.clamp(0.18, 0.98);
+                    }
+                    if room.chroma > 0.06 {
+                        let clash = (new_h - room.hue_rad + std::f32::consts::PI)
+                            .rem_euclid(2.0 * std::f32::consts::PI)
+                            - std::f32::consts::PI;
+                        if clash.abs() < 0.45 {
+                            let sign = if clash >= 0.0 { 1.0 } else { -1.0 };
+                            new_h = room.hue_rad + sign * 0.45;
+                        }
+                    }
+                    let mut cur_c = c;
+                    let mut out_rgb = oklab_to_srgb([l, cur_c * new_h.cos(), cur_c * new_h.sin()]);
+                    for _ in 0..8 {
+                        if srgb_to_oklab(out_rgb)[0] >= min_l - 0.01 {
+                            break;
+                        }
+                        cur_c *= 0.72;
+                        out_rgb = oklab_to_srgb([l, cur_c * new_h.cos(), cur_c * new_h.sin()]);
+                    }
+                    return [out_rgb[0], out_rgb[1], out_rgb[2], rgba[3]];
+                }
+                // Guarantee perceptual lightness separation from dark walls.
+                if (l - room.l).abs() < min_l_gap {
                     l = (room.l + min_l_gap).clamp(0.18, 0.98);
                 }
-            }
-            // Soft gamut-fit in OKLab so sRGB clamping never pushes lightness back into the wall.
-            let mut cur_c = c;
-            let mut out_rgb = oklab_to_srgb([l, cur_c * new_h.cos(), cur_c * new_h.sin()]);
-            for _ in 0..8 {
-                let actual_l = srgb_to_oklab(out_rgb)[0];
-                if (actual_l - room.l).abs() >= min_l_gap {
-                    break;
+                // Soft gamut-fit in OKLab so sRGB clamping never pushes lightness back into the wall.
+                let mut cur_c = c;
+                let mut out_rgb = oklab_to_srgb([l, cur_c * new_h.cos(), cur_c * new_h.sin()]);
+                for _ in 0..8 {
+                    let actual_l = srgb_to_oklab(out_rgb)[0];
+                    if (actual_l - room.l).abs() >= min_l_gap {
+                        break;
+                    }
+                    cur_c *= 0.72;
+                    out_rgb = oklab_to_srgb([l, cur_c * new_h.cos(), cur_c * new_h.sin()]);
                 }
-                cur_c *= 0.72;
-                out_rgb = oklab_to_srgb([l, cur_c * new_h.cos(), cur_c * new_h.sin()]);
-            }
-            [out_rgb[0], out_rgb[1], out_rgb[2], rgba[3]]
-        };
+                [out_rgb[0], out_rgb[1], out_rgb[2], rgba[3]]
+            };
         Self {
-            primary: harmonise(base.primary, 0.0, 0.25, 0.40),
-            accent: harmonise(base.accent, 0.65, 0.45, 0.28),
-            muted: harmonise(base.muted, 0.25, 0.30, 0.20),
+            primary: harmonise(base.primary, 0.0, 0.25, 0.80, 0.40),
+            accent: harmonise(base.accent, 0.65, 0.45, 0.65, 0.28),
+            muted: harmonise(base.muted, 0.25, 0.30, 0.50, 0.20),
             ..base
         }
     }
@@ -437,15 +461,19 @@ mod tests {
             let p = PackStyle::resolve(pack, Some(pale_room));
             let dl = srgb_to_oklab([d.primary[0], d.primary[1], d.primary[2]])[0];
             let pl = srgb_to_oklab([p.primary[0], p.primary[1], p.primary[2]])[0];
+            let pa_l = srgb_to_oklab([p.accent[0], p.accent[1], p.accent[2]])[0];
             assert!(
                 (dl - dark_room.l).abs() >= 0.38,
                 "{pack:?} dark contrast too low: {dl} vs {}",
                 dark_room.l
             );
             assert!(
-                (pl - pale_room.l).abs() >= 0.38,
-                "{pack:?} pale contrast too low: {pl} vs {}",
-                pale_room.l
+                pl >= 0.79,
+                "{pack:?} pale wall must keep primary bright, got {pl}"
+            );
+            assert!(
+                pa_l >= 0.64,
+                "{pack:?} pale wall must keep accent bright, got {pa_l}"
             );
             primaries.push((pack, d.primary, d.stroke_scale, d.glow));
         }
@@ -492,16 +520,15 @@ mod tests {
             horology.primary[0] > horology.primary[2],
             "champagne leans warm"
         );
-        // A pale wall in a lit room: every new pack still stands off it in lightness.
+        // A pale wall in a lit room: every new pack stays bright for additive projection.
         let pale = RoomColour::from_rgb([0.92, 0.90, 0.86]);
         for pack in [StylePack::Horology, StylePack::Cinema, StylePack::Synthwave] {
             let s = PackStyle::resolve(pack, Some(pale));
-            for (c, gap) in [(s.primary, 0.38), (s.accent, 0.26), (s.muted, 0.18)] {
+            for (c, min_l) in [(s.primary, 0.79), (s.accent, 0.64), (s.muted, 0.49)] {
                 let l = srgb_to_oklab([c[0], c[1], c[2]])[0];
                 assert!(
-                    (l - pale.l).abs() >= gap,
-                    "{pack:?} {c:?}: {l} vs {}",
-                    pale.l
+                    l >= min_l,
+                    "{pack:?} {c:?}: lightness {l} dropped below {min_l}"
                 );
             }
         }

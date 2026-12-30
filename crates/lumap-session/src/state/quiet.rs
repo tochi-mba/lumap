@@ -157,6 +157,35 @@ impl Editor {
         found
     }
 
+    /// Names a person can tick as safety alert sources on this computer: apps that have sent
+    /// notifications (`notice_apps`) and names from [`Self::quiet_exceptions`], deduplicated
+    /// case-insensitively and sorted. Nothing is ticked by itself.
+    #[must_use]
+    pub fn known_safety_source_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        let mut add = |raw: &str| {
+            let name = raw.trim();
+            if name.is_empty() || name == "*" {
+                return;
+            }
+            if !names.iter().any(|have| have.eq_ignore_ascii_case(name)) {
+                names.push(name.to_string());
+            }
+        };
+        for app in self.notice_apps() {
+            add(&app.name);
+        }
+        for (id, label) in self.quiet_exceptions() {
+            if label.trim().is_empty() {
+                add(&id);
+            } else {
+                add(&label);
+            }
+        }
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+        names
+    }
+
     /// A show, a game or a scene turned on now has the room, so nothing is held.
     fn a_show_lifts_the_quiet(&self) -> bool {
         self.show_has_the_room()
@@ -512,9 +541,39 @@ impl Editor {
         false
     }
 
-    /// Whether a rule's buzz may come now. Says in `notes` when not.
-    pub(super) fn rule_buzz_allowed(&mut self, fired: &FiredRule, notes: &mut Vec<String>) -> bool {
-        self.rule_comes_through(RoomKind::Sound, fired, notes) || !self.is_silent(RoomKind::Sound)
+    /// Temporarily sets whether the current rule action is let through quiet hours, returning
+    /// the closure's value after restoring the previous flag.
+    pub(super) fn with_let_through_rule<R>(
+        &mut self,
+        through: bool,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let prev = std::mem::replace(&mut self.rules.quiet.through, through);
+        let out = f(self);
+        self.rules.quiet.through = prev;
+        out
+    }
+
+    /// Refuses a rule's `/game/rumble` command during quiet hours (unless let through), counting
+    /// it in the quiet summary and returning the reason to record on the command bus.
+    pub(super) fn quiet_refuses_rule_command(
+        &mut self,
+        command: &lumap_core::command::Command,
+    ) -> Option<String> {
+        if self.rules.quiet.through {
+            return None;
+        }
+        let lumap_core::command::Command::SetParam { address, .. } = command else {
+            return None;
+        };
+        if address.trim() != "/game/rumble" || !self.is_silent(RoomKind::Sound) {
+            return None;
+        }
+        let line = self
+            .held_words(RoomKind::Sound)
+            .unwrap_or_else(|| "kept silent: quiet hours".into());
+        self.note_held("/game/rumble");
+        Some(line)
     }
 
     /// `rgb` and its blink as a lamp may show them now: dimmed, and steady, in the quiet.

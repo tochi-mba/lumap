@@ -17,7 +17,8 @@ happened. Such a call is a **webhook**.
 
 1. Press **+ Add inbound webhook**. lumap makes one with its own secret.
 2. Press **Copy webhook URL** and paste it into the other service, as an address to POST to.
-3. Press **Copy secret** and give that to the service too, in the header `X-Webhook-Secret`.
+3. Press **Copy secret** and give that to the service too, in the header `X-Webhook-Secret` (for
+   `/api/notify`, use **Copy notify key** instead; both keys stay in this computer's settings).
 4. In **Ambient**, make a rule whose WHEN is *Inbound webhook*. See [Automations](automations.md).
 
 When the service calls, the rule runs, and its live trace says so.

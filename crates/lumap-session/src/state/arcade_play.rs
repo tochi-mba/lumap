@@ -7,6 +7,9 @@ use super::Editor;
 use lumap_core::arcade::ArcadeInput;
 use std::time::Instant;
 
+#[path = "game_pause.rs"]
+pub mod game_pause;
+
 impl Editor {
     /// Whether the running built-in game is held still.
     #[must_use]
@@ -15,13 +18,33 @@ impl Editor {
     }
 
     /// Holds the running built-in game still, or lets it go on. With no game running it does
-    /// nothing.
+    /// nothing. A blackout holds the game still and refuses to resume until blackout lifts.
+    /// Resuming while waiting for a quiet phone gives that phone's seat back at once so the
+    /// resume sticks.
     pub fn pause_builtin_game(&mut self, paused: bool) {
-        let waited = paused && self.stop_waiting();
-        let took_over = paused && self.builtin_game_active() && self.owner_takes_phone_pause();
-        if !self.builtin_game_active() || (self.game.paused == paused && !waited && !took_over) {
+        if !self.builtin_game_active() {
             return;
         }
+        if !paused && self.project.blackout {
+            self.game.paused = true;
+            self.status = format!("{} stays paused during blackout", self.builtin_game_title());
+            return;
+        }
+        if !paused
+            && self
+                .waiting_for_players()
+                .is_some_and(super::game_players::AwayPlayers::is_phone)
+        {
+            self.clear_game_pause_actor();
+            self.play_on_without();
+            return;
+        }
+        let waited = paused && self.stop_waiting();
+        let took_over = paused && self.owner_takes_phone_pause();
+        if self.game.paused == paused && !waited && !took_over {
+            return;
+        }
+        self.clear_game_pause_actor();
         self.game.paused = paused;
         if paused {
             self.status = format!(

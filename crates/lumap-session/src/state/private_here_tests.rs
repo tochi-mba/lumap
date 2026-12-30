@@ -244,6 +244,7 @@ fn a_kept_token_is_this_computers_and_never_comes_back_into_a_file() {
     // Every way the show is written after an edit, an undo and a redo.
     assert!(e.edit(|p| p.name = "mine".into()));
     e.autosave_now();
+    e.flush_disk_writer();
     let auto = crate::autosave::autosave_path(&place.show());
     assert!(!std::fs::read_to_string(&auto).unwrap().contains(TOKEN));
     assert!(e.undo());
@@ -695,9 +696,11 @@ fn the_room_files_safety_sources_outlive_the_room_file_being_rewritten() {
     let mut e = place.open();
     e.use_room_file(room.clone());
     e.keep_room_ambient();
+    e.flush_disk_writer();
     assert_eq!(std::fs::read_to_string(&room).unwrap(), old);
     drop(held);
     e.keep_room_ambient();
+    e.flush_disk_writer();
     assert!(!std::fs::read_to_string(&room).unwrap().contains("Smoke"));
     drop(e);
     // Another start, with nothing left in the room file.

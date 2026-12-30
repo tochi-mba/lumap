@@ -7,6 +7,7 @@
 use crate::editor::Editor;
 use crate::theme::{self, PillTone};
 use eframe::egui::{self, RichText};
+use lumap_core::focus_duration::{format_morning_hour, FocusChoice};
 
 /// Live Focus / Do Not Disturb status pill text and whether it is lit.
 #[must_use]
@@ -73,6 +74,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
         }
 
         ui.add_space(4.0);
+        focus_duration_row(ui, editor, &cfg);
+        ui.add_space(4.0);
         focus_options_row(ui, editor, &cfg);
 
         if let Some(dot) = soft_dot {
@@ -113,6 +116,19 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             });
         }
     });
+}
+
+/// Adds or removes `name` (case-insensitively) from the safety alert source list.
+fn toggle_safety_source(list: &[String], name: &str, on: bool) -> Vec<String> {
+    let mut next: Vec<String> = list
+        .iter()
+        .filter(|have| !have.eq_ignore_ascii_case(name))
+        .cloned()
+        .collect();
+    if on {
+        next.push(name.to_string());
+    }
+    next
 }
 
 /// Where safety alerts come from: the only notifications that break through Focus and *Keep
@@ -162,6 +178,75 @@ fn safety_sources_row(
             ui.data_mut(|d| d.remove::<String>(id));
         }
     });
+    let known = editor.known_safety_source_names();
+    if !known.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            for name in known {
+                let mut ticked = cfg.is_safety_source(&name);
+                let box_resp = ui.checkbox(&mut ticked, &name).on_hover_text(
+                    "Allow notifications from this source through Focus and Keep personal on phone. \
+                     Saved on this computer only.",
+                );
+                if box_resp.changed()
+                    && !crate::editor::web_page_ui::refuse_all_but_a_person(ui.ctx())
+                {
+                    let next = toggle_safety_source(&cfg.safety_sources, &name, ticked);
+                    let _ = editor.set_safety_sources(&next);
+                    ui.data_mut(|d| d.remove::<String>(id));
+                }
+            }
+        });
+        ui.label(
+            RichText::new(
+                "Tick a name lumap has already heard, or type one above. Nothing is ticked by itself.",
+            )
+            .weak()
+            .small(),
+        );
+    }
+}
+
+fn focus_duration_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    cfg: &lumap_core::focus::FocusConfig,
+) {
+    let quiet = editor.quiet_hours();
+    let morning = format_morning_hour(quiet);
+    let current = cfg
+        .effective_choice()
+        .unwrap_or(FocusChoice::UntilTurnedOff);
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("How long");
+        for choice in FocusChoice::ALL {
+            let hint = match choice {
+                FocusChoice::ForAnHour => "Turn Focus off by itself after one hour.".to_string(),
+                FocusChoice::UntilMorning => {
+                    format!("Turn Focus off by itself at {morning} (end of quiet hours).")
+                }
+                FocusChoice::UntilTurnedOff => {
+                    "Keep Focus active until you switch it off yourself.".to_string()
+                }
+            };
+            if theme::choice(ui, current == choice, choice.label())
+                .on_hover_text(hint)
+                .clicked()
+            {
+                picked = Some(choice);
+            }
+        }
+    });
+    let status = editor.focus_status_line();
+    let line = if current == FocusChoice::UntilMorning {
+        status
+    } else {
+        format!("{status}. Until morning ends at {morning}.")
+    };
+    ui.label(RichText::new(line).weak().small());
+    if let Some(choice) = picked {
+        let _ = editor.turn_on_focus_for(choice);
+    }
 }
 
 fn focus_options_row(ui: &mut egui::Ui, editor: &mut Editor, cfg: &lumap_core::focus::FocusConfig) {
@@ -327,5 +412,107 @@ mod tests {
             .type_text("Bell");
         h.run_steps(3);
         assert_eq!(h.state().focus_config().safety_sources, ["Bell"]);
+    }
+
+    #[test]
+    fn focus_card_picks_all_three_duration_choices_by_label() {
+        let mut ed = Editor::new(demo_project(), None);
+        ed.fixed_clock_secs = Some(22.0 * 3600.0);
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 320.0))
+            .build_ui_state(|ui, editor: &mut Editor| card(ui, editor), ed);
+        theme::apply(&h.ctx);
+        h.run_steps(3);
+
+        h.get_by_label("Focus / Do Not Disturb").click();
+        h.run_steps(3);
+        assert!(h.state().is_focus_active());
+
+        // Verify all three exact labels exist and picking each updates FocusConfig properly.
+        h.get_by_label("For an hour").click();
+        h.run_steps(3);
+        assert_eq!(h.state().focus_choice(), Some(FocusChoice::ForAnHour));
+        assert!(h.state().focus_config().ends_at_epoch_secs.is_some());
+
+        h.get_by_label("Until morning").click();
+        h.run_steps(3);
+        assert_eq!(h.state().focus_choice(), Some(FocusChoice::UntilMorning));
+        assert!(h.state().focus_config().ends_at_epoch_secs.is_some());
+        assert!(h.query_by_label("Focus active until 7:00").is_some());
+
+        h.get_by_label("Until I turn it off").click();
+        h.run_steps(3);
+        assert_eq!(h.state().focus_choice(), Some(FocusChoice::UntilTurnedOff));
+        assert_eq!(h.state().focus_config().ends_at_epoch_secs, None);
+    }
+
+    #[test]
+    fn safety_sources_tick_box_lets_heard_app_break_through_and_refuses_lab() {
+        use crate::editor::lab::plugin;
+        use lumap_core::rules::Notification;
+        use lumap_session::state::notify::NoticeOrigin;
+
+        let computer = tempfile::tempdir().unwrap();
+        let mut ed = Editor::new(demo_project(), None);
+        ed.use_this_computer_in(computer.path());
+        assert!(ed.edit_focus("On", |c| c.enabled = true));
+        // An app speaks: it joins the list of names, unticked, and Focus softens it.
+        let note = Notification::new("Smoke alarm", "Kitchen", "Check battery");
+        let _ = ed.receive_notice(NoticeOrigin::System, note, None, 1.0);
+        assert!(ed.focus_config().safety_sources.is_empty());
+        assert_eq!(
+            ed.dispatch_wall_toast(
+                "Smoke alarm",
+                "Kitchen",
+                [255, 80, 80],
+                2000,
+                Instant::now()
+            ),
+            WallToastOutcome::CornerDot
+        );
+
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(520.0, 420.0))
+            .build_ui_state(|ui, editor: &mut Editor| card(ui, editor), ed);
+        theme::apply(&h.ctx);
+        let lab = std::sync::Arc::new(std::sync::Mutex::new(plugin::Shared::default()));
+        h.ctx
+            .add_plugin(plugin::LabPlugin::new(std::sync::Arc::clone(&lab)));
+        h.run_steps(3);
+
+        // The lab cannot tick a safety source.
+        let box_node = h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Smoke alarm");
+        lab.lock()
+            .unwrap()
+            .queue
+            .extend(plugin::click(box_node.rect().center()));
+        h.run_steps(6);
+        assert!(plugin::was_refused(&h.ctx));
+        assert!(h.state().focus_config().safety_sources.is_empty());
+
+        // A person ticks it by its label; its next alert breaks through Focus.
+        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Smoke alarm")
+            .click();
+        h.run_steps(3);
+        assert!(h.state().focus_config().is_safety_source("Smoke alarm"));
+        assert_eq!(
+            h.state_mut().dispatch_wall_toast(
+                "Smoke alarm",
+                "Kitchen",
+                [255, 80, 80],
+                2000,
+                Instant::now(),
+            ),
+            WallToastOutcome::Banner
+        );
+        let kept = lumap_session::this_computer::ThisComputer::load(computer.path()).0;
+        assert_eq!(kept.safety_sources, ["Smoke alarm"]);
+        assert!(!h.state().project.to_toml().unwrap().contains("Smoke alarm"));
+
+        // Unticking removes it again.
+        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Smoke alarm")
+            .click();
+        h.run_steps(3);
+        assert!(h.state().focus_config().safety_sources.is_empty());
     }
 }

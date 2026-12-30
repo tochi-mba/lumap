@@ -221,6 +221,16 @@ pub fn draw_wireframe(
             edge(&|t| b.evaluate(1.0, t));
         }
     }
+    draw_masks(painter, map, warp, masks, selected_mask);
+}
+
+fn draw_masks(
+    painter: &egui::Painter,
+    map: &Mapping,
+    warp: &WarpKind,
+    masks: &[Mask],
+    selected_mask: Option<usize>,
+) {
     for (i, m) in masks.iter().enumerate() {
         let c = if selected_mask == Some(i) {
             crate::theme::WARNING
@@ -267,8 +277,31 @@ pub fn draw_wireframe(
     }
 }
 
-/// Draws interactive warp/mask handles, distinguishing Bezier anchors (square) from tangents
-/// (diamond) and numbering Quad corners `1–4`.
+/// Whether a Bezier tangent or interior point at `(col, row)` should be drawn as a full
+/// diamond handle for `active`. Only the selected point and its owning anchor's direct
+/// tangent arms show full handles; all others render as small dots so dense meshes stay
+/// readable.
+fn tangent_shown_for_active(col: u32, row: u32, w: u32, active: Option<Handle>) -> bool {
+    let Some(Handle::Warp(aidx)) = active else {
+        return false;
+    };
+    let acol = aidx as u32 % w;
+    let arow = aidx as u32 / w;
+    if acol == col && arow == row {
+        return true;
+    }
+    if !(acol.is_multiple_of(3) || arow.is_multiple_of(3)) {
+        return false;
+    }
+    let anchor_col = ((acol + 1) / 3) * 3;
+    let anchor_row = ((arow + 1) / 3) * 3;
+    let dx = col.abs_diff(anchor_col);
+    let dy = row.abs_diff(anchor_row);
+    (dx == 1 && dy == 0) || (dx == 0 && dy == 1)
+}
+
+/// Draws interactive warp/mask handles, distinguishing Bezier anchors (square) from active
+/// tangents (diamond), drawing inactive tangents as small dots, and numbering Quad corners `1-4`.
 pub fn draw_handles(
     painter: &egui::Painter,
     map: &Mapping,
@@ -289,15 +322,15 @@ pub fn draw_handles(
             Color32::WHITE
         };
         let outline = Stroke::new(1.2, Color32::from_black_alpha(180));
-        if let (Handle::Warp(_), Some(w)) = (*h, bez_width) {
-            let col = idx as u32 % w;
-            let row = idx as u32 / w;
+        if let (Handle::Warp(warp_idx), Some(w)) = (*h, bez_width) {
+            let col = warp_idx as u32 % w;
+            let row = warp_idx as u32 / w;
             let is_anchor = col.is_multiple_of(3) && row.is_multiple_of(3);
             if is_anchor {
                 let r = Rect::from_center_size(pos, vec2(9.0, 9.0));
                 painter.rect_filled(r, 1.0, fill);
                 painter.rect_stroke(r, 1.0, outline, egui::StrokeKind::Outside);
-            } else {
+            } else if tangent_shown_for_active(col, row, w, active) {
                 let rad = if is_active { 5.5 } else { 4.2 };
                 let diamond = vec![
                     pos + vec2(0.0, -rad),
@@ -306,6 +339,8 @@ pub fn draw_handles(
                     pos + vec2(-rad, 0.0),
                 ];
                 painter.add(egui::Shape::convex_polygon(diamond, fill, outline));
+            } else {
+                painter.circle_filled(pos, 2.0, Color32::from_white_alpha(120));
             }
         } else {
             painter.circle_filled(pos, if is_active { 6.0 } else { 4.5 }, fill);
@@ -375,7 +410,6 @@ pub fn draw_identify(
 
 /// The size of the identify name: a sixth of the window's height, made smaller so a long name
 /// still fits inside the coloured frame (a proportional letter is about 0.6 of an em wide).
-#[allow(clippy::cast_precision_loss)]
 fn identify_text_size(rect: Rect, id: &str) -> f32 {
     let letters = id.chars().count().max(1) as f32;
     let by_width = (rect.width() - 48.0).max(0.0) / (letters * 0.6);
@@ -427,5 +461,29 @@ mod identify_tests {
         assert!(long * 0.6 * 29.0 <= 1872.5, "{long}");
         let tiny = Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(60.0, 40.0));
         assert!((identify_text_size(tiny, "a-very-long-name") - 12.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn only_selected_point_and_its_anchors_tangent_arms_show_full_handles() {
+        // 4 x 4 Bezier mesh has 13 x 13 = 169 control points.
+        let w = 13u32;
+        let count_shown = |active: Option<Handle>| {
+            (0..w * w)
+                .filter(|&idx| {
+                    let (col, row) = (idx % w, idx / w);
+                    let is_anchor = col.is_multiple_of(3) && row.is_multiple_of(3);
+                    !is_anchor && tangent_shown_for_active(col, row, w, active)
+                })
+                .count()
+        };
+        assert_eq!(count_shown(None), 0);
+        // Interior anchor (3, 3) shows its 4 adjacent tangent arms only.
+        assert_eq!(count_shown(Some(Handle::Warp((3 * w + 3) as usize))), 4);
+        // Tangent arm (4, 3) belongs to anchor (3, 3) and shows that anchor's 4 arms.
+        assert_eq!(count_shown(Some(Handle::Warp((3 * w + 4) as usize))), 4);
+        // Corner anchor (0, 0) shows only its 2 tangent arms.
+        assert_eq!(count_shown(Some(Handle::Warp(0))), 2);
+        // Interior twist point (1, 1) shows only itself.
+        assert_eq!(count_shown(Some(Handle::Warp((w + 1) as usize))), 1);
     }
 }

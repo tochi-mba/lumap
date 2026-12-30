@@ -237,6 +237,11 @@ fn active_modal_blocks_shortcuts_behind_help_scan_and_moved_wizard() {
         .is_some_and(|a| a.wizard_open));
 
     // 3. ScanSheet blocks underlying shortcuts.
+    h.state_mut().editor.project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
     h.state_mut()
         .start_scan(
             crate::editor::scan::Kind::Full,

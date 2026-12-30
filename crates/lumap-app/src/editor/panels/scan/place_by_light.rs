@@ -170,6 +170,11 @@ fn watch(
     slot: &CameraSlot,
 ) {
     ui.strong(format!("Point {} at the lit patches", slot.name));
+    ui.label(
+        RichText::new("Put it at least 1 m to the side so it sees behind people and shadows.")
+            .weak()
+            .small(),
+    );
     let key = slot.hub_key();
     let latest = hub.ensure(&key, Instant::now()).and_then(|s| s.latest());
     let seen = latest.as_ref().map(|f| placement::signal_share(f));

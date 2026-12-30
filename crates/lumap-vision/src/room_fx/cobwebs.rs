@@ -13,9 +13,10 @@
 //! light bar's colour. The spiders do not like it: one that a controller comes near hurries
 //! off along its edge, away from it. In a room with no corner and no shelf there is no web.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    bar_colour, between, ease, finish, finish_glowing, hash01, hot_line, noise, v2, Due, Hot,
+    bar_colour, between, ease, finish, finish_glowing_faded, hash01, hot_line, noise, v2, Due, Hot,
     Moments, Pulls, Wonder,
 };
 use super::Lamps;
@@ -97,17 +98,48 @@ pub struct Cobwebs {
     moments: Moments,
     pulls: Pulls,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
-/// Feels out from `from` toward `dir` until it meets a real edge, at most `most` pixels; how
-/// far that is.
+/// Distance to the nearest real edge, geometric crease, or unreached-patch rim at `(x, y)`.
+fn edge_or_rim_dist(fields: &RoomFields, x: f32, y: f32) -> f32 {
+    let mut e = if fields.edge_dt.data.is_empty() {
+        (fields.width + fields.height) as f32
+    } else {
+        fields.edge_dt.sample(x, y)
+    };
+    if !fields.crease_dt.data.is_empty() {
+        e = e.min(fields.crease_dt.sample(x, y));
+    }
+    if fields.unreached_edges.data.is_empty() || fields.unreached_dt.data.is_empty() {
+        e
+    } else {
+        e.min(fields.unreached_dt.sample(x, y))
+    }
+}
+
+/// Whether `(x, y)` lies on a pixel the effect must leave dark (unreached patch or clutter).
+fn is_blocked_px(fields: &RoomFields, x: f32, y: f32) -> bool {
+    (!fields.unreached_mask.data.is_empty() && fields.unreached_mask.sample(x, y) > 0.5)
+        || (!fields.clutter_keep.data.is_empty() && fields.clutter_keep.sample(x, y) < 0.5)
+        || (!fields.reach.fade.data.is_empty() && fields.reach.fade.sample(x, y) <= 0.25)
+}
+
+/// Feels out from `from` toward `dir` until it meets a real edge, unreached patch, or clutter
+/// zone, at most `most` pixels; how far that is.
 fn feel(fields: &RoomFields, from: [f32; 2], dir: [f32; 2], most: f32) -> Option<f32> {
     let mut gone = 0.0;
     while gone < most {
-        let d = fields
-            .edge_dt
-            .sample(from[0] + dir[0] * gone, from[1] + dir[1] * gone);
+        let px = from[0] + dir[0] * gone;
+        let py = from[1] + dir[1] * gone;
+        if px < 0.0 || py < 0.0 || px >= fields.width as f32 || py >= fields.height as f32 {
+            return Some(gone);
+        }
+        if is_blocked_px(fields, px, py) {
+            return Some(gone);
+        }
+        let d = fields.edge_dt.sample(px, py);
         if d < 1.0 {
             return Some(gone);
         }
@@ -116,9 +148,9 @@ fn feel(fields: &RoomFields, from: [f32; 2], dir: [f32; 2], most: f32) -> Option
     None
 }
 
-/// How far a real edge runs on from `from` toward `dir`, at most `most` pixels.
+/// How far a real edge or unreached rim runs on from `from` toward `dir`, at most `most` pixels.
 fn runs(fields: &RoomFields, from: [f32; 2], dir: [f32; 2], most: f32) -> f32 {
-    let near = 1.3 + fields.width.min(fields.height) as f32 * 0.002;
+    let near = 1.4 + fields.width.min(fields.height) as f32 * 0.002;
     let (mut k, mut last) = (1.0, 0.0);
     // Over a gap of a few pixels, no more.
     while k < most && k - last < 5.0 {
@@ -128,7 +160,7 @@ fn runs(fields: &RoomFields, from: [f32; 2], dir: [f32; 2], most: f32) -> f32 {
         if !inside {
             break;
         }
-        if fields.edge_dt.sample(p[0], p[1]) <= near {
+        if edge_or_rim_dist(fields, p[0], p[1]) <= near {
             last = k;
         }
         k += 1.0;
@@ -145,21 +177,21 @@ fn round_from(a: f32, b: f32) -> f32 {
     (b - a).rem_euclid(TAU)
 }
 
-/// The real edges that run out of `corner`: which way and how far, the longest of any that
-/// lie close together.
+/// The real edges or unreached rims that run out of `corner`: which way and how far, the
+/// longest of any that lie close together.
 fn edges_from(fields: &RoomFields, corner: [f32; 2]) -> Vec<(f32, f32)> {
     let short = fields.width.min(fields.height) as f32;
     let mut all: Vec<(f32, f32)> = (0..120u8)
         .map(|k| f32::from(k) / 120.0 * TAU)
         .map(|a| (a, runs(fields, corner, toward(a), short * 0.36)))
-        .filter(|(_, len)| *len > short * 0.09)
+        .filter(|(_, len)| *len > short * 0.06)
         .collect();
     all.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut kept: Vec<(f32, f32)> = Vec::new();
     for (a, len) in all {
         let close = |(b, _): &(f32, f32)| {
             let d = round_from(*b, a);
-            d.min(TAU - d) < 0.5
+            d.min(TAU - d) < 0.45
         };
         if !kept.iter().any(close) {
             kept.push((a, len));
@@ -196,13 +228,16 @@ fn in_corner(fields: &RoomFields, at: [f32; 2], out: [f32; 2]) -> Option<Web> {
     for (i, a) in edges.iter().enumerate() {
         for (j, b) in edges.iter().enumerate() {
             let turn = round_from(a.0, b.0);
-            if i == j || !(0.8..2.4).contains(&turn) {
+            if i == j || !(0.7..2.45).contains(&turn) {
                 continue;
             }
             let mid = toward(a.0 + turn * 0.5);
             let start = [at[0] + mid[0] * 4.0, at[1] + mid[1] * 4.0];
-            let open = feel(fields, start, mid, short * 0.3).unwrap_or(short * 0.3);
-            if open < short * 0.07 {
+            if is_blocked_px(fields, start[0], start[1]) {
+                continue;
+            }
+            let open = feel(fields, start, mid, short * 0.32).unwrap_or(short * 0.32);
+            if open < short * 0.05 {
                 continue;
             }
             // Never larger than the open room it hangs in.
@@ -216,6 +251,176 @@ fn in_corner(fields: &RoomFields, at: [f32; 2], out: [f32; 2]) -> Option<Web> {
         }
     }
     best.map(|(_, web)| web)
+}
+
+/// The web hung on the open exterior side of a convex corner `at` (for example the outer rim
+/// corner of a TV or valance), anchored along one real edge/rim arm and fanning into reached
+/// wall space without entering the unreached cutout.
+fn around_convex_corner(fields: &RoomFields, at: [f32; 2], out: [f32; 2]) -> Option<Web> {
+    let short = fields.width.min(fields.height) as f32;
+    let edges = edges_from(fields, at);
+    if edges.len() < 2 {
+        return None;
+    }
+    let mut best: Option<(f32, Web)> = None;
+    for (i, a) in edges.iter().enumerate() {
+        for (j, b) in edges.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            // Reflex exterior sector between `a` and `b`.
+            let open_turn = round_from(a.0, b.0);
+            if !(3.4..5.5).contains(&open_turn) {
+                continue;
+            }
+            let mid = toward(a.0 + open_turn * 0.5);
+            let probe = [at[0] + mid[0] * 4.0, at[1] + mid[1] * 4.0];
+            if is_blocked_px(fields, probe[0], probe[1]) {
+                continue;
+            }
+            let fan = 1.35_f32.min(open_turn * 0.45);
+            let side_dir = toward(a.0 + fan);
+            let side_start = [at[0] + side_dir[0] * 4.0, at[1] + side_dir[1] * 4.0];
+            if is_blocked_px(fields, side_start[0], side_start[1]) {
+                continue;
+            }
+            let open = feel(fields, side_start, side_dir, short * 0.28).unwrap_or(short * 0.28);
+            let mid_dir = toward(a.0 + fan * 0.5);
+            let mid_start = [at[0] + mid_dir[0] * 4.0, at[1] + mid_dir[1] * 4.0];
+            let mid_open = feel(fields, mid_start, mid_dir, short * 0.28).unwrap_or(short * 0.28);
+            if open < short * 0.06
+                || mid_open < short * 0.06
+                || is_blocked_px(fields, mid_start[0], mid_start[1])
+            {
+                continue;
+            }
+            let l0 = a.1.min(short * 0.28).min(mid_open * 1.45 + 4.0);
+            let l1 = (open * 0.85 + 3.0).min(short * 0.24);
+            let facing = mid[0] * out[0] + mid[1] * out[1];
+            let score = l0.min(l1) + short * 0.04 * facing;
+            if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                best = Some((score, hang(at, a.0, fan, [l0, l1], false)));
+            }
+        }
+    }
+    best.map(|(_, web)| web)
+}
+
+/// Candidate corner points from rail intersections and rail endpoints.
+fn rail_corners(fields: &RoomFields) -> Vec<([f32; 2], [f32; 2])> {
+    let (w, h) = (fields.width, fields.height);
+    let short = w.min(h) as f32;
+    let rails: Vec<_> = fields.anchors.rails().copied().collect();
+    let mut pts: Vec<([f32; 2], [f32; 2])> = Vec::new();
+    for i in 0..rails.len() {
+        let ra = rails[i];
+        for r in rails.iter().skip(i + 1) {
+            let da = [ra.b[0] - ra.a[0], ra.b[1] - ra.a[1]];
+            let db = [r.b[0] - r.a[0], r.b[1] - r.a[1]];
+            let la = da[0].hypot(da[1]).max(1e-3);
+            let lb = db[0].hypot(db[1]).max(1e-3);
+            let dot = ((da[0] * db[0] + da[1] * db[1]) / (la * lb)).clamp(-1.0, 1.0);
+            if dot.abs() > 0.82 {
+                continue;
+            }
+            for pa in [ra.a, ra.b] {
+                for pb in [r.a, r.b] {
+                    if (pa[0] - pb[0]).hypot(pa[1] - pb[1]) <= short * 0.08 {
+                        let mid = between(pa, pb, 0.5);
+                        let n = [ra.normal[0] + r.normal[0], ra.normal[1] + r.normal[1]];
+                        pts.push((mid, way_out(n, mid, w, h)));
+                    }
+                }
+            }
+            let denom = da[0] * db[1] - da[1] * db[0];
+            if denom.abs() > 1e-3 {
+                let s = ((r.a[0] - ra.a[0]) * db[1] - (r.a[1] - ra.a[1]) * db[0]) / denom;
+                let t = ((r.a[0] - ra.a[0]) * da[1] - (r.a[1] - ra.a[1]) * da[0]) / denom;
+                if (-0.1..=1.1).contains(&s) && (-0.1..=1.1).contains(&t) {
+                    let hit = [ra.a[0] + da[0] * s, ra.a[1] + da[1] * s];
+                    let n = [ra.normal[0] + r.normal[0], ra.normal[1] + r.normal[1]];
+                    pts.push((hit, way_out(n, hit, w, h)));
+                }
+            }
+        }
+    }
+    for r in &rails {
+        pts.push((r.a, way_out(r.normal, r.a, w, h)));
+        pts.push((r.b, way_out(r.normal, r.b, w, h)));
+    }
+    pts
+}
+
+/// Discovers strong concave and convex corners along `unreached_edges` using the unreached
+/// mask and outward rim direction.
+fn unreached_corners(fields: &RoomFields) -> Vec<(f32, [f32; 2], [f32; 2])> {
+    let (w, h) = (fields.width, fields.height);
+    let (wu, hu) = (w as usize, h as usize);
+    if w < 12
+        || h < 12
+        || fields.unreached_edges.data.len() != wu * hu
+        || fields.unreached_mask.data.len() != wu * hu
+    {
+        return Vec::new();
+    }
+    let short = w.min(h) as f32;
+    let step = if short <= 240.0 {
+        1
+    } else {
+        ((short * 0.012).round() as usize).clamp(2, 4)
+    };
+    let r = (short * 0.045).clamp(4.0, 14.0);
+    let margin = (short * 0.04).clamp(3.0, 12.0) as usize;
+    let mut found: Vec<(f32, [f32; 2], [f32; 2])> = Vec::new();
+    for y in (margin..hu.saturating_sub(margin)).step_by(step) {
+        for x in (margin..wu.saturating_sub(margin)).step_by(step) {
+            if fields.unreached_edges.data[y * wu + x] <= 0.5 {
+                continue;
+            }
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let mut open_hits = 0u32;
+            let mut arm_angles: Vec<f32> = Vec::new();
+            for k in 0..24u8 {
+                let a = f32::from(k) / 24.0 * TAU;
+                let dir = toward(a);
+                let sx = fx + dir[0] * r;
+                let sy = fy + dir[1] * r;
+                if fields.unreached_mask.sample(sx, sy) < 0.5 {
+                    open_hits += 1;
+                }
+                if fields.unreached_edges.sample(sx, sy) > 0.35
+                    || fields.unreached_dt.sample(sx, sy) <= 1.2
+                {
+                    let close = arm_angles.iter().any(|&b| {
+                        let d = round_from(b, a);
+                        d.min(TAU - d) < 0.5
+                    });
+                    if !close {
+                        arm_angles.push(a);
+                    }
+                }
+            }
+            // Corners have ~25% open (concave) or ~75% open (convex), away from straight 50% rims.
+            let frac = open_hits as f32 / 24.0;
+            let cornerness = (frac - 0.5).abs();
+            if cornerness < 0.14 || arm_angles.len() < 2 {
+                continue;
+            }
+            let out = fields
+                .unreached_outward(fx, fy)
+                .or_else(|| {
+                    (!fields.unreached_grad.data.is_empty()).then(|| {
+                        let g = fields.unreached_grad.sample(fx, fy);
+                        way_out(g, [fx, fy], w, h)
+                    })
+                })
+                .unwrap_or_else(|| way_out([0.0, 0.0], [fx, fy], w, h));
+            let score = cornerness + (arm_angles.len() as f32 * 0.05);
+            found.push((score, [fx, fy], out));
+        }
+    }
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found
 }
 
 /// The web under the end `at` of a shelf that runs from there toward `along`: from the shelf
@@ -251,7 +456,8 @@ fn way_out(v: [f32; 2], p: [f32; 2], w: u32, h: u32) -> [f32; 2] {
     }
 }
 
-/// Every web the room has a place for, the ones in corners first.
+/// Every web the room has a place for, the ones in real corners first, then rail corners,
+/// shelf ends, and concave/convex corners along unreached rims.
 fn spin(fields: &RoomFields) -> Vec<Web> {
     let (w, h) = (fields.width, fields.height);
     let short = w.min(h) as f32;
@@ -260,6 +466,9 @@ fn spin(fields: &RoomFields) -> Vec<Web> {
         .corners
         .iter()
         .map(|c| in_corner(fields, c.at, way_out(c.normal, c.at, w, h)));
+    let rails = rail_corners(fields).into_iter().map(|(at, out)| {
+        in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out))
+    });
     let shelves = fields.anchors.rails().filter(|r| r.is_level());
     let ends = shelves.flat_map(|r| {
         let len = r.length().max(1e-3);
@@ -269,8 +478,32 @@ fn spin(fields: &RoomFields) -> Vec<Web> {
             under_shelf(fields, r.b, [-along[0], -along[1]]),
         ]
     });
+    let creases = fields.anchors.creases.iter().flat_map(|c| {
+        let out = way_out(c.normal, c.a, w, h);
+        let out_b = way_out(c.normal, c.b, w, h);
+        [
+            in_corner(fields, c.a, out).or_else(|| around_convex_corner(fields, c.a, out)),
+            in_corner(fields, c.b, out_b).or_else(|| around_convex_corner(fields, c.b, out_b)),
+        ]
+    });
+    let occ_webs = fields
+        .occluder_anchors(short * 0.05, MOST * 2)
+        .into_iter()
+        .map(|a| {
+            in_corner(fields, a.at, a.out).or_else(|| around_convex_corner(fields, a.at, a.out))
+        });
+    let rim_webs = unreached_corners(fields).into_iter().map(|(_, at, out)| {
+        in_corner(fields, at, out).or_else(|| around_convex_corner(fields, at, out))
+    });
     let mut webs: Vec<Web> = Vec::new();
-    for mut web in corners.chain(ends).flatten() {
+    for mut web in corners
+        .chain(creases)
+        .chain(rails)
+        .chain(ends)
+        .chain(occ_webs)
+        .chain(rim_webs)
+        .flatten()
+    {
         let apart = |other: &Web| {
             (other.hub[0] - web.hub[0]).hypot(other.hub[1] - web.hub[1]) > short * 0.12
         };
@@ -284,6 +517,29 @@ fn spin(fields: &RoomFields) -> Vec<Web> {
         }
     }
     webs
+}
+
+/// Clears rendered silk/dew/spider pixels on unreached patches and fades cleanly inside reach.
+fn mask_unreached_and_reach(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if out.width == fields.width
+        && out.height == fields.height
+        && fields.unreached_mask.data.len() == n
+        && out.data.len() == n * 4
+    {
+        for (px, &u) in out
+            .data
+            .chunks_exact_mut(4)
+            .zip(&fields.unreached_mask.data)
+        {
+            if u >= 0.5 {
+                px.copy_from_slice(&[0, 0, 0, 0]);
+            }
+        }
+    }
+    if out.width == fields.reach.width && out.height == fields.reach.height {
+        fields.reach.fade_rgba(&mut out.data);
+    }
 }
 
 impl Cobwebs {
@@ -317,6 +573,7 @@ impl Cobwebs {
             moments: Moments::default(),
             pulls: Pulls::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         }
     }
@@ -462,7 +719,7 @@ impl Cobwebs {
         if spun <= 0.0 {
             return;
         }
-        let px = (self.width.min(self.height) as f32 / 360.0).max(0.45);
+        let px = (self.width.min(self.height) as f32 / 300.0).max(0.65);
         let rgb = tinted(SILK, drive.rgb(), 0.5);
         let a0 = drive.strength();
         let t = self.clock;
@@ -479,7 +736,7 @@ impl Cobwebs {
             let (colour, light) = self.lit_silk(lamps, mid, rgb, base + 0.7 * shine);
             let hot = Hot {
                 core: core * px,
-                halo: (1.6 + 2.0 * shine) * px,
+                halo: (1.4 + 1.8 * shine) * px,
                 light: light * a0,
             };
             hot_line(out, p, q, colour, hot);
@@ -490,7 +747,7 @@ impl Cobwebs {
             let i = i as f32;
             for part in 0..4u8 {
                 let f = |n: u8| f32::from(n) / 4.0 * threads;
-                silk(out, (i, f(part)), (i, f(part + 1)), 0.42, 0.75);
+                silk(out, (i, f(part)), (i, f(part + 1)), 0.58, 0.9);
             }
         }
         let laid = (spun * 1.5 - 0.5) * RINGS as f32;
@@ -504,7 +761,7 @@ impl Cobwebs {
                 let arc = |u: f32| (i as f32 + u, f * (1.0 - 0.36 * u * (1.0 - u)));
                 for part in 0..3u8 {
                     let u = |n: u8| f32::from(n) / 3.0;
-                    silk(out, arc(u(part)), arc(u(part + 1)), 0.36, 0.6);
+                    silk(out, arc(u(part)), arc(u(part + 1)), 0.48, 0.72);
                 }
             }
         }
@@ -666,6 +923,7 @@ impl Wonder for Cobwebs {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         let now = self.moments.read(drive);
         if now.beat {
             let px = w.min(h) as f32 / 360.0;
@@ -694,7 +952,8 @@ impl Wonder for Cobwebs {
         for k in 0..self.spiders.len() {
             self.draw_spider(out, drive, &lamps, k);
         }
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.9);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.7, &self.fade);
+        mask_unreached_and_reach(out, fields);
     }
 }
 

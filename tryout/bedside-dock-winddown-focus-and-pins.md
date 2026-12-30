@@ -81,8 +81,9 @@ your network: skip it without one. Do not look into the projector's lens.
 - Not built yet on the bedside screen: choosing which floor or doorway surfaces the Path Light
   lights (the guide says *planned*). To-do:
   `night-path-light-where-you-walk`.
-- A wall note with a timer rings a bowl once when it is due, in the quiet hours too (read from
-  the code, not yet heard on the rig). The tick box *Memory-pin countdown chime* does not turn
-  it off and is being removed (to-do `sound-the-dead-pin-chime-box-goes`).
+- A wall note with a timer rings a bowl once when it is due, and waits until morning during
+  quiet hours or while the room is asleep (`crates/lumap-session/src/state/room_audio.rs`). The
+  tick box *Memory-pin countdown chime* still sits in `piece_audio.rs` and does not turn it off
+  (to-do `sound-the-dead-pin-chime-box-goes`).
 - The six to-dos this sheet named when it was written are not in `todo/` now; the features are
   in the app. Open: `night-defaults-dim-and-wind-down-ends`.

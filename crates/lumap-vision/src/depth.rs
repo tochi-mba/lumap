@@ -12,10 +12,14 @@
 //! wide and jump by that much on a flat wall. Planes fitted to the readings around two
 //! spots a little apart can: on one surface each plane says the same about the other's
 //! place, and across a step they disagree by the parallax.
+//!
+//! Pixel coordinates place integer index `(x, y)` at its center `(x + 0.5, y + 0.5)`, so the
+//! middle of a `W x H` picture is `(W / 2.0, H / 2.0)`.
 
 use crate::correspondence::Correspondence;
-use crate::outline::local_map_precleaned;
-use crate::Gray;
+use crate::outline::local_map_precleaned_with_errors;
+use crate::reading_error;
+use crate::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 
 /// The spacing of the spots the map is looked at, in camera pixels.
@@ -88,9 +92,90 @@ impl Steps {
     }
 }
 
+/// Ownership metadata for a depth-step edge derived from [`crate::facets::joins::SharedEdge`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JoinStep {
+    /// First shared endpoint in camera coordinates.
+    pub p0: Vec2,
+    /// Second shared endpoint in camera coordinates.
+    pub p1: Vec2,
+    /// True when face `a` stands nearer the projector than face `b`.
+    pub nearer_is_a: bool,
+    /// 1-sigma perpendicular uncertainty of the step line (pixels).
+    pub uncertainty_px: f64,
+}
+
+/// Extracts depth-step ownership entries from solved [`crate::facets::joins::SharedEdge`]s,
+/// keeping only [`crate::facets::joins::JoinKind::Step`] borders.
+#[must_use]
+pub fn from_joins(edges: &[crate::facets::joins::SharedEdge]) -> Vec<JoinStep> {
+    edges
+        .iter()
+        .filter_map(|e| match e.kind {
+            crate::facets::joins::JoinKind::Step { nearer_is_a }
+                if e.p0.is_finite() && e.p1.is_finite() && e.p0.distance(e.p1) >= 1e-6 =>
+            {
+                Some(JoinStep {
+                    p0: e.p0,
+                    p1: e.p1,
+                    nearer_is_a,
+                    uncertainty_px: e.uncertainty_px.max(0.0),
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Returns whether a camera-space side `(a, b)` matches a join-derived step edge, returning
+/// `Some(nearer_is_a)` when at least half of the sampled side lies within `tol_px` of a
+/// [`JoinStep`]. Callers without join metadata should keep falling back to [`Steps::along`].
+#[must_use]
+pub fn step_owner_for_segment(joins: &[JoinStep], a: Vec2, b: Vec2, tol_px: f64) -> Option<bool> {
+    if joins.is_empty() || !a.is_finite() || !b.is_finite() || tol_px <= 0.0 {
+        return None;
+    }
+    let samples = crate::outline::densify(&[a, b], f64::from(SPACING.max(1)));
+    if samples.is_empty() {
+        return None;
+    }
+    let mut best: Option<(usize, bool)> = None;
+    for j in joins {
+        let tol = tol_px.max(j.uncertainty_px);
+        let near = samples
+            .iter()
+            .filter(|&&p| point_segment_distance(p, j.p0, j.p1) <= tol)
+            .count();
+        if near * 2 >= samples.len() && best.is_none_or(|(prev, _)| near > prev) {
+            best = Some((near, j.nearer_is_a));
+        }
+    }
+    best.map(|(_, nearer_is_a)| nearer_is_a)
+}
+
+fn point_segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+    let ab = b - a;
+    let len2 = ab.dot(ab);
+    if !len2.is_finite() || len2 < 1e-12 {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
 /// Finds the steps of a scan.
 pub fn steps(corr: &Correspondence) -> Steps {
+    steps_with_errors(corr, None)
+}
+
+/// Finds the steps of a scan, weighing local planes by each reading's own error in `errors`
+/// (forgetting any reading replaced by `corr.clean()`). Passing `None` matches [`steps`]
+/// bit-for-bit.
+pub fn steps_with_errors(corr: &Correspondence, errors: Option<&Rgba>) -> Steps {
     let clean = corr.clean();
+    let clean_err = errors
+        .filter(|e| (e.width, e.height) == (corr.cam_w, corr.cam_h))
+        .map(|layer| reading_error::forget_moved(layer, &corr.proj, &clean.proj));
     let spacing = SPACING;
     let (w, h) = (
         clean.cam_w.div_ceil(spacing) as usize,
@@ -101,7 +186,14 @@ pub fn steps(corr: &Correspondence) -> Steps {
         Vec2::new((x as f64 + 0.5) * s, (y as f64 + 0.5) * s)
     };
     let planes: Vec<Option<(Vec2, [[f64; 2]; 2])>> = (0..w * h)
-        .map(|i| local_map_precleaned(&clean, centre(i % w, i / w), RADIUS))
+        .map(|i| {
+            local_map_precleaned_with_errors(
+                &clean,
+                centre(i % w, i / w),
+                RADIUS,
+                clean_err.as_ref(),
+            )
+        })
         .collect();
     // What a spot's plane says about a place `d` camera pixels from it.
     let says = |plane: &(Vec2, [[f64; 2]; 2]), d: Vec2| {
@@ -129,38 +221,6 @@ pub fn steps(corr: &Correspondence) -> Steps {
     let s = f64::from(spacing) * f64::from(APART);
     let k = APART as usize;
     let thresh = JUMP as f32;
-    let mark_peaks_1d = |scores: &[Option<f32>],
-                         step_indices: &mut dyn FnMut(usize) -> usize,
-                         jump: &mut [Option<f32>]| {
-        let mut x = 0usize;
-        while x < scores.len() {
-            if scores[x].is_none_or(|v| v < thresh) {
-                x += 1;
-                continue;
-            }
-            let start = x;
-            while x < scores.len() && scores[x].is_some_and(|v| v >= thresh) {
-                x += 1;
-            }
-            // Pick the maximum score inside this contiguous run, breaking ties near the run centre.
-            let mid = (start + x - 1) as f32 * 0.5;
-            let best = (start..x)
-                .max_by(|&a, &b| {
-                    let va = scores[a].unwrap_or(0.0);
-                    let vb = scores[b].unwrap_or(0.0);
-                    va.total_cmp(&vb).then_with(|| {
-                        let da = (a as f32 - mid).abs();
-                        let db = (b as f32 - mid).abs();
-                        db.total_cmp(&da)
-                    })
-                })
-                .unwrap_or(start);
-            let target = step_indices(best);
-            if let Some(val) = scores[best] {
-                jump[target] = Some(jump[target].map_or(val, |j| j.max(val)));
-            }
-        }
-    };
 
     if w > k {
         let mut row_scores = vec![None; w - k];
@@ -171,6 +231,7 @@ pub fn steps(corr: &Correspondence) -> Steps {
             }
             mark_peaks_1d(
                 &row_scores,
+                thresh,
                 &mut |px| y * w + (px + k.div_ceil(2)),
                 &mut jump,
             );
@@ -185,6 +246,7 @@ pub fn steps(corr: &Correspondence) -> Steps {
             }
             mark_peaks_1d(
                 &col_scores,
+                thresh,
                 &mut |py| (py + k.div_ceil(2)) * w + x,
                 &mut jump,
             );
@@ -194,6 +256,42 @@ pub fn steps(corr: &Correspondence) -> Steps {
         spacing,
         size: (w, h),
         jump,
+    }
+}
+
+/// Picks the maximum score inside each contiguous run above `thresh`, breaking ties near center.
+fn mark_peaks_1d(
+    scores: &[Option<f32>],
+    thresh: f32,
+    step_indices: &mut dyn FnMut(usize) -> usize,
+    jump: &mut [Option<f32>],
+) {
+    let mut x = 0usize;
+    while x < scores.len() {
+        if scores[x].is_none_or(|v| v < thresh) {
+            x += 1;
+            continue;
+        }
+        let start = x;
+        while x < scores.len() && scores[x].is_some_and(|v| v >= thresh) {
+            x += 1;
+        }
+        let mid = (start + x - 1) as f32 * 0.5;
+        let best = (start..x)
+            .max_by(|&a, &b| {
+                let va = scores[a].unwrap_or(0.0);
+                let vb = scores[b].unwrap_or(0.0);
+                va.total_cmp(&vb).then_with(|| {
+                    let da = (a as f32 - mid).abs();
+                    let db = (b as f32 - mid).abs();
+                    db.total_cmp(&da)
+                })
+            })
+            .unwrap_or(start);
+        let target = step_indices(best);
+        if let Some(val) = scores[best] {
+            jump[target] = Some(jump[target].map_or(val, |j| j.max(val)));
+        }
     }
 }
 
@@ -378,6 +476,147 @@ mod tests {
         assert!(water.get(20, 26) == 255 || water.data.contains(&255));
         assert_eq!(water.get(20, 2), 0);
     }
+
+    #[test]
+    fn from_joins_filters_steps_and_matches_segment_ownership() {
+        use crate::facets::joins::{JoinKind, SharedEdge};
+
+        let edges = [
+            SharedEdge {
+                a_face: 0,
+                b_face: 1,
+                p0: Vec2::new(100.0, 40.0),
+                p1: Vec2::new(100.0, 140.0),
+                kind: JoinKind::Step { nearer_is_a: true },
+                uncertainty_px: 0.5,
+                note: None,
+            },
+            SharedEdge {
+                a_face: 1,
+                b_face: 2,
+                p0: Vec2::new(20.0, 40.0),
+                p1: Vec2::new(20.0, 140.0),
+                kind: JoinKind::Crease,
+                uncertainty_px: 0.5,
+                note: None,
+            },
+        ];
+        let joins = from_joins(&edges);
+        assert_eq!(joins.len(), 1);
+        assert_eq!(
+            step_owner_for_segment(&joins, Vec2::new(101.0, 45.0), Vec2::new(99.5, 135.0), 4.0),
+            Some(true)
+        );
+        assert_eq!(
+            step_owner_for_segment(&joins, Vec2::new(20.0, 45.0), Vec2::new(20.0, 135.0), 4.0),
+            None
+        );
+    }
+
+    fn pinhole_wall_corr(
+        pose: &CameraPose,
+        proj: &crate::testroom::Pinhole,
+        cam_size: (u32, u32),
+        proj_size: (u32, u32),
+    ) -> Correspondence {
+        let n = (cam_size.0 * cam_size.1) as usize;
+        let mut pbuf = vec![[f32::NAN, f32::NAN]; n];
+        for cy in 0..cam_size.1 {
+            for cx in 0..cam_size.0 {
+                let dir = pose.ray(Vec2::new(f64::from(cx) + 0.5, f64::from(cy) + 0.5));
+                if dir[2] >= -1e-6 {
+                    continue;
+                }
+                let hit = add3(pose.origin, scale3(dir, -pose.origin[2] / dir[2]));
+                if let Some(p) = proj.pixel(hit) {
+                    if p.x >= 0.0
+                        && p.y >= 0.0
+                        && p.x < f64::from(proj_size.0)
+                        && p.y < f64::from(proj_size.1)
+                    {
+                        pbuf[cy as usize * cam_size.0 as usize + cx as usize] =
+                            [p.x as f32, p.y as f32];
+                    }
+                }
+            }
+        }
+        Correspondence {
+            cam_w: cam_size.0,
+            cam_h: cam_size.1,
+            proj_w: proj_size.0,
+            proj_h: proj_size.1,
+            proj: pbuf,
+            confidence: vec![200; n],
+            band: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn two_known_cameras_recover_wall_distance_without_bias_or_lean() {
+        use crate::testroom::Pinhole;
+
+        let cam_size = (80u32, 60u32);
+        let proj_size = (40u32, 30u32);
+        let target = [0.0, 1.3, 0.0];
+        let proj = Pinhole::new([0.0, 1.3, 2.5], target, 2.0, proj_size, 0.0);
+        let pose_at = |origin: [f64; 3]| {
+            let forward = norm3(sub3(target, origin));
+            let right = norm3(cross3(forward, [0.0, 1.0, 0.0]));
+            let up = cross3(right, forward);
+            let focal = f64::from(cam_size.0) * len3(sub3(target, origin)) / 2.4;
+            CameraPose {
+                origin,
+                right,
+                down: scale3(up, -1.0),
+                forward,
+                fx: focal,
+                fy: focal,
+                cx: f64::from(cam_size.0) / 2.0,
+                cy: f64::from(cam_size.1) / 2.0,
+                lens: None,
+            }
+        };
+        let cam_a = pose_at([-0.4, 1.3, 2.5]);
+        let cam_b = pose_at([0.4, 1.3, 2.5]);
+        let corr_a = pinhole_wall_corr(&cam_a, &proj, cam_size, proj_size);
+        let corr_b = pinhole_wall_corr(&cam_b, &proj, cam_size, proj_size);
+        let cloud = triangulate_two_camera_room(&cam_a, &corr_a, &cam_b, &corr_b, 0.15);
+        let (mut sum_dx, mut sum_dy, mut sum_z, mut count) = (0.0, 0.0, 0.0, 0usize);
+        let (mut left_z, mut left_n, mut right_z, mut right_n) = (0.0, 0usize, 0.0, 0usize);
+        let px_step = 2.0 / f64::from(proj_size.0);
+        for py in 4..proj_size.1 - 4 {
+            for px in 4..proj_size.0 - 4 {
+                let Some(pt) = cloud.at(px, py) else {
+                    continue;
+                };
+                let true_x = (f64::from(px) + 0.5 - f64::from(proj_size.0) / 2.0) * px_step;
+                let true_y = 1.3 - (f64::from(py) + 0.5 - f64::from(proj_size.1) / 2.0) * px_step;
+                sum_dx += pt[0] - true_x;
+                sum_dy += pt[1] - true_y;
+                sum_z += pt[2];
+                count += 1;
+                if px < proj_size.0 / 2 {
+                    left_z += pt[2];
+                    left_n += 1;
+                } else {
+                    right_z += pt[2];
+                    right_n += 1;
+                }
+            }
+        }
+        assert!(count > 400, "expected dense wall interior, got {count}");
+        let mean_dx = sum_dx / count as f64;
+        let mean_dy = sum_dy / count as f64;
+        let mean_z = sum_z / count as f64;
+        let lean = left_z / left_n as f64 - right_z / right_n as f64;
+        assert!(mean_z.abs() < 0.005, "wall z bias: {mean_z:.5} m");
+        assert!(
+            lean.abs() < 0.005,
+            "wall z lean (left - right): {lean:.5} m"
+        );
+        assert!(mean_dx.abs() < 0.005, "wall x bias: {mean_dx:.5} m");
+        assert!(mean_dy.abs() < 0.005, "wall y bias: {mean_dy:.5} m");
+    }
 }
 
 /// Calibrated pinhole camera extrinsics & intrinsics in room meters (`+Y` up, `+Z` into the room).
@@ -552,8 +791,8 @@ fn invert_corr_to_projector(corr: &Correspondence) -> Vec<Option<Vec2>> {
             let ci = cy as usize * corr.cam_w as usize + cx as usize;
             let w = f64::from(corr.confidence.get(ci).copied().unwrap_or(1).max(1));
             let pi = py as usize * corr.proj_w as usize + px as usize;
-            sum_x[pi] += f64::from(cx) * w;
-            sum_y[pi] += f64::from(cy) * w;
+            sum_x[pi] += (f64::from(cx) + 0.5) * w;
+            sum_y[pi] += (f64::from(cy) + 0.5) * w;
             weight_sum[pi] += w;
         }
     }

@@ -125,12 +125,17 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
     for p in ["r", "g", "b", "brightness"] {
         out.push(format!("/lightbar/{p}"));
     }
+    for (number, _) in project.game.active_lamps() {
+        for p in ["follow", "rgb", "brightness"] {
+            out.push(format!("/game/lamp/{number}/{p}"));
+        }
+    }
     out
 }
 
 /// Snapshot of every live parameter built directly without parsing temporary addresses.
 pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
-    use ParamValue::{Bool, Number};
+    use ParamValue::{Bool, Number, Text};
     let mut out = BTreeMap::new();
     for s in &project.surfaces {
         out.insert(format!("/surface/{}/opacity", s.id), Number(s.opacity));
@@ -170,6 +175,23 @@ pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
         "/lightbar/brightness".into(),
         Number(f64::from(lb.brightness) / 100.0),
     );
+    for (number, lamp) in project.game.active_lamps() {
+        out.insert(
+            format!("/game/lamp/{number}/follow"),
+            Bool(lamp.rgb.is_none()),
+        );
+        out.insert(
+            format!("/game/lamp/{number}/rgb"),
+            Text(lamp.rgb.map_or_else(
+                || "room".into(),
+                |[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"),
+            )),
+        );
+        out.insert(
+            format!("/game/lamp/{number}/brightness"),
+            Number(f64::from(lamp.brightness) / 100.0),
+        );
+    }
     out
 }
 
@@ -184,14 +206,41 @@ pub fn owner_only_values(cue: &Cue) -> Vec<&str> {
         .collect()
 }
 
+/// Parses an ASCII `#rrggbb` hex colour string into RGB bytes.
+fn parse_hex_rgb(s: &str) -> Option<[u8; 3]> {
+    let hex = s.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+    Some([r, g, b])
+}
+
 /// Interpolates between two values at `t ∈ [0,1]`.
+///
+/// Numbers interpolate linearly, booleans switch at the midpoint, and `#rrggbb` hex colour
+/// strings interpolate smoothly in RGB. `"room"` or non-hex strings fall back cleanly to `to`.
 pub fn blend_value(from: &ParamValue, to: &ParamValue, t: f64) -> ParamValue {
+    let t = t.clamp(0.0, 1.0);
     match (from, to) {
-        (ParamValue::Number(a), ParamValue::Number(b)) => {
-            ParamValue::Number(a + (b - a) * t.clamp(0.0, 1.0))
-        }
+        (ParamValue::Number(a), ParamValue::Number(b)) => ParamValue::Number(a + (b - a) * t),
         (ParamValue::Bool(a), ParamValue::Bool(b)) => {
             ParamValue::Bool(if t >= 0.5 { *b } else { *a })
+        }
+        (ParamValue::Text(a), ParamValue::Text(b)) => {
+            if let (Some(c0), Some(c1)) = (parse_hex_rgb(a), parse_hex_rgb(b)) {
+                let lerp = |x: u8, y: u8| {
+                    let x = f64::from(x);
+                    let y = f64::from(y);
+                    (x + (y - x) * t).round().clamp(0.0, 255.0) as u8
+                };
+                let [r, g, b] = [lerp(c0[0], c1[0]), lerp(c0[1], c1[1]), lerp(c0[2], c1[2])];
+                ParamValue::Text(format!("#{r:02x}{g:02x}{b:02x}"))
+            } else {
+                to.clone()
+            }
         }
         (_, other) => other.clone(),
     }

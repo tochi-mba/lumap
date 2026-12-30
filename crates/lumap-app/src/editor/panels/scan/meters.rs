@@ -55,6 +55,9 @@ fn headline_text(session: &ScanSession) -> String {
     if let Some(setting) = session.camera_setting() {
         return setting.into();
     }
+    if let Some(line) = session.settle_line() {
+        return line.into();
+    }
     match session
         .preview()
         .and_then(lumap_session::scan::preview::Preview::precision)
@@ -314,6 +317,7 @@ fn camera_strip(ui: &mut egui::Ui, session: &ScanSession) {
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(lag) = session.lag() {
+                delays(ui, session.lags());
                 let uneven = if session.jitter().as_millis() >= 200 {
                     ", uneven"
                 } else {
@@ -321,10 +325,10 @@ fn camera_strip(ui: &mut egui::Ui, session: &ScanSession) {
                 };
                 ui.label(
                     RichText::new(format!("camera {:.1} s behind{uneven}", lag.as_secs_f64()))
+                        .monospace()
                         .small()
                         .weak(),
                 );
-                delays(ui, session.lags());
             }
         });
     });
@@ -442,6 +446,11 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
             "lumap finds the focus and exposure that suit this wall. The camera gets its own \
              settings back after the scan."
                 .into(),
+        );
+    }
+    if session.settling_camera() {
+        return Some(
+            "Showing a steady half-lit wall until the camera's brightness stops drifting.".into(),
         );
     }
     if session.camera_starting() {

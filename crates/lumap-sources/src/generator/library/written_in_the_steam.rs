@@ -7,6 +7,10 @@
 //! under a tenth of full light as the eye counts it, so nothing the finger wipes or the mist
 //! takes back is ever a flash, at any speed. The only brighter things are the small beads.
 
+#[path = "steam_alphabet.rs"]
+#[cfg(test)]
+pub(super) mod alphabet;
+
 use super::super::canvas::{off_line, smoothstep, Canvas};
 use super::super::helpers::{Timed, TimedLayer};
 use super::super::{hash, scratch, value_noise};
@@ -51,7 +55,7 @@ const SIZES: usize = 8;
 static STILL: [TimedLayer; SIZES] = [const { TimedLayer::new() }; SIZES];
 
 /// One stroke of the finger, in the canvas's square measure.
-struct Stroke {
+pub(super) struct Stroke {
     /// Where the finger goes.
     path: Vec<Point>,
     /// When it touches the glass, in seconds from plain mist, and for how long.
@@ -282,6 +286,64 @@ fn mist(c: &Canvas, u: f64, v: f64) -> f64 {
     MIST.0 + (MIST.1 - MIST.0) * (0.7 * cloud + 0.3 * grain)
 }
 
+#[cfg(test)]
+type TextPlan = (Vec<Stroke>, f64, Vec<char>);
+
+/// Every stroke for a custom message on `c`, in writing order, along with its stroke half-width
+/// and any skipped characters. Returns `Ok(None)` when `text` is blank (caller uses [`plan`]).
+///
+/// # Errors
+/// Returns [`alphabet::TOO_LONG_MESSAGE`] if strokes would fall below 4 projector pixels.
+#[cfg(test)]
+pub(super) fn plan_text(text: &str, c: &Canvas) -> Result<Option<TextPlan>, &'static str> {
+    let Some(layout) = alphabet::layout_words(text, c)? else {
+        return Ok(None);
+    };
+    let mut strokes = Vec::with_capacity(layout.strokes.len());
+    let mut begins = START;
+    let mut prev_char: Option<usize> = None;
+    for ws in layout.strokes {
+        if let Some(prev) = prev_char {
+            if ws.char_index != prev {
+                begins += REST * 0.25;
+            }
+        }
+        prev_char = Some(ws.char_index);
+        let lasts = (length(&ws.path) / (HAND * layout.glyph_height.max(0.08))).max(LEAST * 0.55);
+        strokes.push(Stroke {
+            path: ws.path,
+            begins,
+            lasts,
+            drips: ws.drips,
+        });
+        begins += lasts + LIFT * 0.45;
+    }
+    Ok(Some((strokes, layout.stroke_half, layout.skipped)))
+}
+
+/// Renders the steam look with optional custom `text`. Blank text draws the default heart, smile,
+/// and flower; text that is too long to stay readable returns [`alphabet::TOO_LONG_MESSAGE`].
+///
+/// # Errors
+/// Returns [`alphabet::TOO_LONG_MESSAGE`] if `text` would produce strokes thinner than 4 px.
+#[cfg(test)]
+pub(super) fn draw_text(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+    text: &str,
+) -> Result<(Frame, Vec<char>), &'static str> {
+    let Some((strokes, half, skipped)) = plan_text(text, &c)? else {
+        return Ok((draw(t, c, color, pulse, dial), Vec::new()));
+    };
+    Ok((
+        render_strokes(t, c, color, pulse, dial, &strokes, half),
+        skipped,
+    ))
+}
+
 /// Draws the look, its dial (how many minutes the mist takes to come back) at `dial`. The slow
 /// swell of the music fills the bead at the fingertip a little; a beat alone changes nothing,
 /// so no song can make it flicker.
@@ -292,18 +354,31 @@ pub(super) fn draw(
     pulse: AudioPulse,
     dial: Option<f32>,
 ) -> Frame {
+    let half = HALF.max(c.px);
+    let strokes = plan(&c);
+    render_strokes(t, c, color, pulse, dial, &strokes, half)
+}
+
+fn render_strokes(
+    t: f64,
+    c: Canvas,
+    color: [f32; 4],
+    pulse: AudioPulse,
+    dial: Option<f32>,
+    strokes: &[Stroke],
+    half: f64,
+) -> Frame {
     let minutes = GeneratorKind::WrittenInTheSteam
         .dial()
         .map_or(MINUTES, |d| d.value(dial));
     let cycle = 60.0 * minutes;
     let clock = t.rem_euclid(cycle);
-    let half = HALF.max(c.px);
     let mut pane = Pane {
         c,
         half,
         marks: c.dots(),
     };
-    for (k, stroke) in (1_i64..).zip(plan(&c)) {
+    for (k, stroke) in (1_i64..).zip(strokes) {
         let gone = clock - stroke.begins;
         if gone <= 0.0 {
             break;
@@ -316,7 +391,7 @@ pub(super) fn draw(
             let r = 1.5 * half * (1.0 + 0.25 * f64::from(pulse.bass));
             pane.bead(tip, r, touch);
         }
-        let Some(drop) = drop_from(&stroke, k, &c) else {
+        let Some(drop) = drop_from(stroke, k, &c) else {
             continue;
         };
         let run = clock - drop.begins;
@@ -387,6 +462,7 @@ mod tests {
             beats_per_cycle: None,
             dial: Some(dial),
             restart_token: 0,
+            own: lumap_core::project::LookTuning::default(),
         }
     }
 
@@ -647,5 +723,38 @@ mod tests {
                     .all(|p| p.0.abs() < 0.5 * c.ax && p.1.abs() < 0.5 * c.ay));
             }
         }
+    }
+
+    #[test]
+    fn custom_words_appear_in_writing_order_and_blank_falls_back() {
+        let (w, h) = (640, 360);
+        let c = Canvas::new(w, h);
+        // Blank text matches default heart, smile, and flower bit-for-bit.
+        let (blank, skipped) = draw_text(5.0, c, WHITE, AudioPulse::QUIET, None, "   ").unwrap();
+        assert!(skipped.is_empty());
+        assert_eq!(blank, at(5.0, w, h));
+
+        let (strokes, half, skipped) = plan_text("Sam + Alex", &c).unwrap().unwrap();
+        assert!(skipped.is_empty());
+        assert!(half * 2.0 >= c.px * alphabet::MIN_STROKE_PX);
+        let first = &strokes[0];
+        let last = strokes.last().unwrap();
+        assert!(last.begins > first.begins);
+        let p_first = along(&first.path, 0.5);
+        let p_last = along(&last.path, 0.5);
+        // Before writing starts: mist everywhere.
+        let (f0, _) = draw_text(0.0, c, WHITE, AudioPulse::QUIET, None, "Sam + Alex").unwrap();
+        assert!(seen(&f0, &c, p_first) > 50);
+        assert!(seen(&f0, &c, p_last) > 50);
+        // Right after first stroke finishes: first letter is clear, last letter is still mist.
+        let t_mid = first.begins + first.lasts + 0.05;
+        let (fm, _) = draw_text(t_mid, c, WHITE, AudioPulse::QUIET, None, "Sam + Alex").unwrap();
+        assert!(seen(&fm, &c, p_first) < 15);
+        assert!(seen(&fm, &c, p_last) > 50);
+        // After last stroke finishes: both are clear.
+        let t_end = last.begins + last.lasts + 0.05;
+        let (fe, _) = draw_text(t_end, c, WHITE, AudioPulse::QUIET, None, "Sam + Alex").unwrap();
+        assert!(seen(&fe, &c, p_first) < 15);
+        assert!(seen(&fe, &c, p_last) < 15);
     }
 }

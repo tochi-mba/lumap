@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-29
 related: [phone-camera.md, camera-check.md, scan.md, several-cameras.md, ../interactive/hands.md]
 ---
 # The camera
@@ -19,8 +19,11 @@ With a camera lumap can scan the room, find surfaces and react to people.
 1. In Rig, find the **Camera** card on the left, under the projectors.
 2. Choose the camera in the picker. If yours is not in the list, plug it in and press **Refresh**.
 3. Press **Look through it**.
-4. Press **Aim it**. The wall turns into an aiming screen: follow its arrow and its words until the camera sees
-   everything. `Esc` or **Stop aiming** ends it.
+4. Press **Aim it**. The wall turns into an aiming screen: a steady dot marks each square the camera sees, an empty
+   ring marks one it does not, and an arrow with a few words guides the turn until the border lights up and says
+   **Got it**. It ends 3 seconds after **Got it**, after 3 minutes, when a show starts, or on `Esc` or
+   **Stop aiming**. **Aiming tick sound** plays a soft tick each time the answer changes, and a connected
+   controller buzzes once on **Got it**.
 5. If the picture is on its side, press **Rotate left** or **Rotate right**.
 6. Press **Check now** to see whether the camera sees the projectors' light.
 
@@ -99,6 +102,7 @@ Camera card:
   corner say how long is left. **Let it go** ends it sooner.
 - **Camera busy** gives the camera to another app while the projectors carry on. Untick it, or press **Release** on the
   note in the corner, to take it back.
+- A camera row shows a **Night vision** badge when lumap detects monochrome infrared night-vision frames, so colour sampling, visible scans, and dark-room notices adjust automatically.
 
 ## Who sets the camera
 
@@ -162,10 +166,14 @@ The camera runs only while something uses it: its picture where you can see it, 
 gesture that drives something. While it does, the top bar says "Camera on", or how many are on, in every workspace and
 over a live show.
 
-1. Click it to see what the camera is used for, whether a film is being made, and what may be sent on.
+1. Click it to see what the camera is used for, whether a film or scan photo is kept, and what may be sent on.
 2. Press **Turn the camera off** to make everything let go of every camera. A camera's picture on the wall goes black,
-   and a film under way ends.
-3. Press **Turn the camera on again** when you want them back.
+   a film under way ends, every live camera preview (including the companion's camera preview and published
+   `/api/companion/view.png`) is cleared immediately, any active 30-second companion camera-view ask window ends so
+   turning the camera back on does not resume sending old frames, and **The camera is off** is shown with
+   **Turn the camera on**. This choice is saved in your computer's settings, stays off after a restart, fails closed if
+   the settings file or `camera_off` cannot be read, and appears on the **Before you go live** check.
+3. Press **Turn the camera on** when you want them back.
 
 **Show a small dot on the wall while it is on** puts a dot in the corner of every projector, for guests.
 
@@ -174,8 +182,8 @@ over a live show.
 
 A camera that was still starting when you turned it off is closed the moment it answers, and nothing sees its picture,
 even after you turn the cameras on again. While the cameras are off, looking for a Wi-Fi camera tries nothing and says
-that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search or
-**Re-test stream** showed is taken off the screen.
+that the cameras are turned off, a search under way stops asking the camera anything, and a picture that a search,
+**Re-test stream**, or the companion's preview showed is taken off the screen and removed from memory.
 
 An action camera keeps sending, because it would not start again, but nothing looks at its picture, and a picture it
 sent before is not kept.
@@ -185,7 +193,13 @@ sent before is not kept.
 ## Where the pictures go
 
 Camera pictures, scans and recordings stay on this computer: scans in `<show>.scan/`, films in `recordings` beside the
-show file. Three things can send a picture further, and each is off until you turn it on:
+show file. While a scan runs or has a kept room photo (`camera.png`), the camera mark says so instead of saying
+"Nothing is recorded": **"The scan keeps one photo of your room, in this show's folder. Nothing leaves this
+computer."** When **Do not keep photos** is on during a scan, it says **"Do not keep photos is on, so this scan keeps no
+room photo. Nothing leaves this computer."** From there you can press **Show the photo**, toggle **Do not keep photos**
+(which stops future scans from writing `camera.png`, though Wall Sim cannot show your room and edges cannot be found
+again without it), or press **Delete kept photos** with a one-step confirmation. Screen readers hear the scan start and
+end once. Three things can send a picture further, and each is off until you turn it on:
 
 - **The Co-Pilot** sends a room photo to Claude only with **Allow sending room photos to Claude** ticked. A step that
   needs a photo asks first, with **Allow photos & approve**.
@@ -203,9 +217,12 @@ show file. Three things can send a picture further, and each is off until you tu
 <summary>How it works</summary>
 
 With the companion's view on the live camera and the phone remote on, a program that asks the remote for the
-companion's view (`/api/companion/view.png`) gets the camera's picture up to twice a second, whether or not anyone is
-talking to the companion. Unticking it (or the permission going off any other way), turning the companion off, or
-opening another show takes that picture down at once. The remote then answers with no picture until a new one is
+companion's view (`/api/companion/view.png`) gets the camera's picture (up to twice a second) only during the 30-second
+window opened when a person asks that program something: by voice, in lumap, or on a paired phone. A program that only
+asks for the picture gets none, and neither a guest's phone nor lumap's own automatic actions open that window. Turning
+the camera off, unticking the permission (or the permission going off any other way), turning the companion off, or
+opening another show takes that picture down at once. The remote then answers with no picture (canonical refusal reason:
+*"no one has asked in the last 30 s"* when outside an ask window) until a new one is
 allowed.
 
 </details>
@@ -339,15 +356,37 @@ and **Stop allowing**. A webcam plugged into this computer has no address, so lu
 
 </details>
 
-## Cameras for a dark room
+## Depth sensors (Kinect)
 
-Any standard webcam works, on Windows, macOS and Linux, with nothing extra to install. In a dark room lumap sees only
-what a webcam can see.
+Any standard webcam works on Windows, macOS and Linux with nothing extra to install. For pitch-black rooms, beam dimming,
+and 3D body tracking, lumap supports plug-and-play Kinect depth sensors on Windows through the bundled helper
+(`lumap-kinect-bridge.exe` beside `lumap.exe`):
 
-A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth or body feed yet.
+- **Kinect v1 (Xbox 360 / Microsoft 1414):** needs its 12V power adapter and the full **Kinect for Windows SDK v1.8** (not the Runtime-only installer, which rejects Xbox 360 sensors with `DeviceNotSupported`).
+  Includes control for the **tilt motor**.
+- **Kinect v2 (Xbox One):** needs a USB 3.0 controller/adapter and the **Kinect for Windows SDK v2.0**.
+
+lumap detects a connected Kinect and starts the helper automatically. If something is missing, the **Camera** card shows
+direct guidance for missing drivers, 12V power, or restarting the sensor, along with a **Check again** button. If the
+helper stops or refuses to start, lumap keeps the helper's last error line, retries up to five times with four growing
+waits between tries (2, 4, 8, and 16 seconds), and then stops until you press **Check again**, naming unknown sensors
+(*This depth sensor is not one lumap knows.*) and version mismatches directly.
+
+Once connected, the sensor also appears in the camera list as `Kinect v1 Camera` or `Kinect v2 Camera` so you can
+look through its RGB camera and scan the room. On the **Camera** card, choose **Use as room camera** or toggle
+**Show depth view** to see the live depth preview. The sensor feeds:
+
+- **Wall distance** calibration for detecting hand touches near mapped surfaces (`/lumap/stage/touch/<id>`), with
+  **Set wall here** beside the slider to snap to the live centre depth.
+- **Dark-room presence and beam dimming** in total darkness without room lights.
+- **Tilt** and **Level** controls on the Camera card when a Kinect v1 sensor is attached.
+- **Game Mode OSC** for skeleton joints (`/lumap/stage/body/<id>/joint/<idx>`), viewer eye position and head aim
+  (`/lumap/stage/viewer/0`), depth hands (`/lumap/stage/hand/<6..11>`), and wall-plane touches
+  (`/lumap/stage/touch/<id>`).
 
 ## Use my phone
 
 On the Camera card, open **Use my phone** and choose **Android** or **iPhone**. lumap shows the steps for your computer,
 watches for the phone, and offers **Use this phone camera** when it arrives. The whole way is in
-[A phone as the camera](phone-camera.md).
+[A phone as the camera](phone-camera.md). When searching for network cameras, **Find cameras** searches all local Wi-Fi
+and Ethernet adapters, not only the default route.

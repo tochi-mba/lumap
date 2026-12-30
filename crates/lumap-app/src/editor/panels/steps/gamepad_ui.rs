@@ -106,9 +106,12 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 telemetry_row(ui, &pad, &editor.player_raw_pad(), dz);
             } else if !conn && !several {
                 ui.label(
-                    RichText::new("Connect via DS4Windows (XInput or UDP port 26760 for touchpad)")
-                        .weak()
-                        .small(),
+                    RichText::new(
+                        "No controller connected. Use your phone or use your hands on the camera \
+                         to play.",
+                    )
+                    .weak()
+                    .small(),
                 );
             }
             ui.add_space(4.0);
@@ -130,61 +133,55 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
 }
 
 /// The sticks as the game reads them (centred on their rest, after the deadzone), the
-/// triggers and the touchpad, with the raw stick reading small and muted beside them.
+/// triggers and the touchpad, with the raw stick reading on its own line below.
 fn telemetry_row(ui: &mut egui::Ui, pad: &GamepadState, raw: &GamepadState, dz: f32) {
-    ui.horizontal_wrapped(|ui| {
-        let mut tel = format!(
-            "LX {:+.2} · LY {:+.2} · L2 {:>3}% · R2 {:>3}%",
-            apply_deadzone(pad.left_x, dz),
-            apply_deadzone(pad.left_y, dz),
-            (u16::from(pad.lt) * 100) / 255,
-            (u16::from(pad.rt) * 100) / 255
-        );
-        if let Some((tx, ty)) = pad.touch {
-            use std::fmt::Write;
-            let _ = write!(tel, " · TP ({tx:.2},{ty:.2})");
-        }
-        ui.label(RichText::new(tel).monospace().weak().small());
-        ui.label(
-            RichText::new(format!("raw {:+.2} {:+.2}", raw.left_x, raw.left_y))
-                .monospace()
-                .small()
-                .color(crate::theme::MUTED),
-        )
-        .on_hover_text(
-            "The left stick as the controller sends it, before its rest and the deadzone",
-        );
-    });
+    let mut tel = format!(
+        "LX {:+.2} · LY {:+.2} · L2 {:>3}% · R2 {:>3}%",
+        apply_deadzone(pad.left_x, dz),
+        apply_deadzone(pad.left_y, dz),
+        (u16::from(pad.lt) * 100) / 255,
+        (u16::from(pad.rt) * 100) / 255
+    );
+    if let Some((tx, ty)) = pad.touch {
+        use std::fmt::Write;
+        let _ = write!(tel, " · TP ({tx:.2},{ty:.2})");
+    }
+    ui.label(RichText::new(tel).monospace().weak().small());
+    ui.label(
+        RichText::new(format!("raw {:+.2} {:+.2}", raw.left_x, raw.left_y))
+            .monospace()
+            .small()
+            .color(crate::theme::MUTED),
+    )
+    .on_hover_text("The left stick as the controller sends it, before its rest and the deadzone");
 }
 
 /// The label of the button that measures where the sticks rest.
 pub const CENTRE_STICKS: &str = "Centre sticks";
 
-/// "Centre sticks", with the drift line beside it when a stick rests off the middle, and what
+/// "Centre sticks", with the drift line below it when a stick rests off the middle, and what
 /// the last centring came to.
 fn sticks_row(ui: &mut egui::Ui, editor: &mut Editor) {
     let conn = editor.game.gamepad_state.connected;
     let centring = editor.centring_sticks();
-    ui.horizontal_wrapped(|ui| {
-        if let Some(line) = editor.stick_drift_line() {
-            ui.label(RichText::new(line).small().strong());
-        }
-        let clicked = ui
-            .add_enabled(conn && !centring, egui::Button::new(CENTRE_STICKS).small())
-            .on_hover_text(
-                "Let go of the controller: lumap reads where the sticks rest for a second and \
-                 takes that off from now on, on this computer",
-            )
-            .on_disabled_hover_text(if conn {
-                "Centring now: hands off the controller."
-            } else {
-                "Connect a controller to centre its sticks."
-            })
-            .clicked();
-        if clicked {
-            editor.centre_sticks();
-        }
-    });
+    let clicked = ui
+        .add_enabled(conn && !centring, egui::Button::new(CENTRE_STICKS).small())
+        .on_hover_text(
+            "Let go of the controller: lumap reads where the sticks rest for a second and \
+             takes that off from now on, on this computer",
+        )
+        .on_disabled_hover_text(if conn {
+            "Centring now: hands off the controller."
+        } else {
+            "Connect a controller to centre its sticks."
+        })
+        .clicked();
+    if clicked {
+        editor.centre_sticks();
+    }
+    if let Some(line) = editor.stick_drift_line() {
+        ui.label(RichText::new(line).small().strong());
+    }
     if let Some(note) = &editor.game.sticks.note {
         ui.label(RichText::new(note.as_str()).small().weak());
     }
@@ -354,7 +351,6 @@ fn header_words(editor: &Editor, several: bool) -> String {
 /// line (small text, the pills' margins and the spacing between them).
 #[must_use]
 pub fn header_width(words: &str, pills: &[String]) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
     let text = |t: &str| t.chars().count() as f32 * 7.0;
     let pills: f32 = pills.iter().map(|p| text(p) + 16.0 + 8.0).sum();
     8.0 + 8.0 + text(words) + 16.0 + pills
@@ -369,7 +365,10 @@ fn header_row(
     words: &str,
     pills: &[(String, crate::theme::PillTone)],
 ) {
-    let names: Vec<String> = pills.iter().map(|(t, _)| t.clone()).collect();
+    let mut names: Vec<String> = pills.iter().map(|(t, _)| t.clone()).collect();
+    if !names.iter().any(|n| n == "Rumble") {
+        names.push("Rumble".into());
+    }
     let one_line = ui.available_width() >= header_width(words, &names);
     ui.horizontal(|ui| {
         let dot_col = if connected {

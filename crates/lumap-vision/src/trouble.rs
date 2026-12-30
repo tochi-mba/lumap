@@ -41,6 +41,14 @@ pub const WASHED_UNDER: u8 = 24;
 const WASHED_SHARE: f64 = 0.5;
 /// A square is lit by bounced-light glow when this share of it has switched-sign wide stripes.
 pub const GLOW_SHARE: f64 = 0.25;
+/// Overall `max_gain / min_gain` ratio above which exposure is flagged as swinging severely.
+pub const MAX_EXPOSURE_SWING: f64 = 2.2;
+/// Adjacent Gray-code stripe-pair gain ratio above which exposure is flagged as swinging.
+pub const MAX_ADJ_PAIR_SWING: f64 = 1.8;
+/// Mean brightness of `black.png` (0..=255) above which ambient room light is flagged.
+pub const MAX_AMBIENT_MEAN: f64 = 20.0;
+/// Minimum valid decoded pixel fraction before flagging a collapsed decode.
+pub const MIN_VALID_COVERAGE: f64 = 0.08;
 
 /// True when a camera pixel that reads `white` with the projector white and `black` with it
 /// black is washed out: the room lights it brightly, and the projector adds a little light
@@ -70,6 +78,12 @@ pub enum Kind {
     Washed,
     /// Bounced light beat direct light there (a wide stripe switched sign).
     Glow,
+    /// Camera auto-exposure swung sharply between scan frames or adjacent stripe pairs.
+    ExposureSwing,
+    /// Ambient room light kept the black reference frame unusually bright.
+    AmbientFloor,
+    /// Too few camera pixels decoded (or lens/wall fit failed).
+    CollapsedDecode,
 }
 
 /// An area of the camera's picture the scan could not read well.
@@ -128,8 +142,110 @@ impl Trouble {
                  on, cover the reflecting wall, or scan that area again on its own.",
                 self.glow * 100.0
             ),
+            Kind::ExposureSwing => format!(
+                "Camera exposure swung {:.1}x across the scan (worst stripe pair {:.1}x). Lock \
+                 exposure and disable auto-brightness on your phone or webcam, then scan again.",
+                self.glow, self.clipped
+            ),
+            Kind::AmbientFloor => format!(
+                "The room stayed bright during the black frame (average level {} of 255). Dim the \
+                 room lights, close curtains, and shield glare or bounce before scanning again.",
+                self.ambient
+            ),
+            Kind::CollapsedDecode => format!(
+                "Only {:.1}% of the camera picture decoded clearly (or the lens fit did not lock). \
+                 Dim the room, lock exposure, shield bright bounce, and aim squarely at the lit wall.",
+                self.clipped * 100.0
+            ),
         }
     }
+}
+
+/// Returns `(overall_ratio, worst_pair_ratio)` when fitted per-frame exposure gains swing beyond
+/// [`MAX_EXPOSURE_SWING`] overall or [`MAX_ADJ_PAIR_SWING`] within any adjacent stripe pair.
+#[must_use]
+pub fn exposure_swing(gains: &[f64]) -> Option<(f64, f64)> {
+    let mut lo = f64::INFINITY;
+    let mut hi = 0.0_f64;
+    for &g in gains {
+        if g.is_finite() && g > 0.0 {
+            lo = lo.min(g);
+            hi = hi.max(g);
+        }
+    }
+    if !(lo.is_finite() && lo > 0.0 && hi > 0.0) || gains.len() < 2 {
+        return None;
+    }
+    let overall = hi / lo;
+    let mut worst_pair = 1.0_f64;
+    for pair in gains.get(2..).unwrap_or(&[]).chunks_exact(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if a.is_finite() && b.is_finite() && a > 0.0 && b > 0.0 {
+            worst_pair = worst_pair.max(a.max(b) / a.min(b));
+        }
+    }
+    (overall > MAX_EXPOSURE_SWING || worst_pair > MAX_ADJ_PAIR_SWING)
+        .then_some((overall, worst_pair))
+}
+
+/// Mean brightness (`0..=255`) of a grayscale photo, or `0.0` when empty.
+#[must_use]
+pub fn mean_brightness(gray: &Gray) -> f64 {
+    if gray.data.is_empty() {
+        return 0.0;
+    }
+    gray.data.iter().map(|&v| f64::from(v)).sum::<f64>() / gray.data.len() as f64
+}
+
+/// Checks whole-scan quality issues common on phone virtual cameras: severe exposure swings,
+/// high ambient room floor on the black reference frame, and collapsed decode coverage.
+#[must_use]
+pub fn scan_quality_troubles(
+    gains: &[f64],
+    black: &Gray,
+    valid_fraction: f64,
+    has_lens_fit: bool,
+) -> Vec<Trouble> {
+    let area = [0, 0, black.width, black.height];
+    let mut out = Vec::new();
+    if let Some((overall, worst_pair)) = exposure_swing(gains) {
+        out.push(Trouble {
+            kind: Kind::ExposureSwing,
+            area,
+            clipped: worst_pair,
+            unread: 0,
+            usual: 0,
+            ambient: 0,
+            gain: 0,
+            glow: overall,
+        });
+    }
+    let black_mean = mean_brightness(black);
+    if black_mean > MAX_AMBIENT_MEAN {
+        out.push(Trouble {
+            kind: Kind::AmbientFloor,
+            area,
+            clipped: 0.0,
+            unread: 0,
+            usual: 0,
+            ambient: black_mean.round().clamp(0.0, 255.0) as u8,
+            gain: 0,
+            glow: 0.0,
+        });
+    }
+    if valid_fraction < MIN_VALID_COVERAGE || !has_lens_fit {
+        out.push(Trouble {
+            kind: Kind::CollapsedDecode,
+            area,
+            clipped: valid_fraction.clamp(0.0, 1.0),
+            unread: 0,
+            usual: 0,
+            ambient: black_mean.round().clamp(0.0, 255.0) as u8,
+            gain: 0,
+            glow: 0.0,
+        });
+    }
+    out
 }
 
 #[derive(Clone, Copy, Default)]
@@ -281,6 +397,7 @@ pub fn troubles_with_glow(
                 Kind::Washed => cells[c].washed,
                 Kind::Glow => cells[c].glow,
                 Kind::Clipped | Kind::Blurred => cells[c].lit,
+                Kind::ExposureSwing | Kind::AmbientFloor | Kind::CollapsedDecode => 0,
             };
             clipped += cells[c].clipped;
             glow_px += cells[c].glow;
@@ -486,5 +603,40 @@ mod tests {
             said.contains("bounced light") && said.contains("100 %"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn quality_troubles_flag_exposure_swing_ambient_floor_and_collapsed_decode() {
+        let dark = Gray::from_fn(32, 24, |_, _| 5);
+        let bright_black = Gray::from_fn(32, 24, |_, _| 33);
+
+        // Clean scan stays completely quiet.
+        assert!(scan_quality_troubles(&[1.0, 1.0, 1.04, 0.98], &dark, 0.72, true).is_empty());
+
+        // Severe adjacent stripe-pair exposure swing (0.33 -> 1.35).
+        let swing = scan_quality_troubles(&[1.0, 1.0, 0.33, 1.35], &dark, 0.72, true);
+        assert_eq!(swing.len(), 1);
+        assert_eq!(swing[0].kind, Kind::ExposureSwing);
+        assert!(swing[0].say().contains("Lock exposure"));
+
+        // Pair jump 0.26 -> 0.81 also flags exposure swing.
+        assert!(exposure_swing(&[1.0, 1.0, 0.26, 0.81]).is_some());
+
+        // High ambient black floor (mean 33 > 20).
+        let amb = scan_quality_troubles(&[1.0, 1.0], &bright_black, 0.72, true);
+        assert_eq!(amb.len(), 1);
+        assert_eq!(amb[0].kind, Kind::AmbientFloor);
+        assert_eq!(amb[0].ambient, 33);
+        assert!(amb[0].say().contains("Dim the room lights"));
+
+        // Collapsed decode (3.6% valid) and missing lens fit each trigger CollapsedDecode.
+        let low = scan_quality_troubles(&[1.0, 1.0], &dark, 0.036, true);
+        assert_eq!(low.len(), 1);
+        assert_eq!(low[0].kind, Kind::CollapsedDecode);
+        assert!(low[0].say().contains("3.6%"));
+
+        let no_lens = scan_quality_troubles(&[1.0, 1.0], &dark, 0.55, false);
+        assert_eq!(no_lens.len(), 1);
+        assert_eq!(no_lens[0].kind, Kind::CollapsedDecode);
     }
 }

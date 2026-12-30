@@ -346,7 +346,7 @@ fn request(e: &Editor, token: &str, method: &str, path: &str, body: &str) -> (u1
 
 /// `GET /api/companion/view.png` with the full link's token.
 fn view_png_status(e: &Editor) -> u16 {
-    let token = e.remote.as_ref().unwrap().token().to_string();
+    let token = e.remote.as_ref().unwrap().token().clone();
     request(e, &token, "GET", "/api/companion/view.png", "").0
 }
 
@@ -431,6 +431,7 @@ fn camera_view_on() -> Editor {
         c.vision.mode = CompanionViewMode::LiveCamera;
         c.allow_camera_view = true;
     }));
+    e.poll_remote(0.0);
     e
 }
 
@@ -458,7 +459,7 @@ fn mcp_gives_a_picture(e: &Editor) -> bool {
     let (status, answer) = request(e, &key, "POST", "/api/companion/mcp", call);
     assert_eq!(status, 200, "{answer}");
     let gives = answer.contains("image/png");
-    assert!(gives || answer.contains("not rendered yet"), "{answer}");
+    assert!(gives || answer.contains(NO_RECENT_ASK_REASON), "{answer}");
     gives
 }
 
@@ -466,7 +467,7 @@ fn mcp_gives_a_picture(e: &Editor) -> bool {
 fn the_camera_picture_waits_for_a_persons_ask_and_goes_again_after_30_seconds() {
     use std::time::{Duration, Instant};
     let mut e = camera_view_on();
-    let token = e.remote.as_ref().unwrap().token().to_string();
+    let token = e.remote.as_ref().unwrap().token().clone();
     let start = Instant::now();
 
     // A program that polls the picture and reads the events, with nobody asking anything.
@@ -561,6 +562,13 @@ fn only_words_a_known_person_sent_to_an_outside_ai_open_the_camera_view() {
             false,
         ),
         (RemoteRole::Room, None, "/api/keyboard", &keys, false),
+        (
+            RemoteRole::Room,
+            Some("phone-r"),
+            "/api/keyboard",
+            &keys,
+            true,
+        ),
     ] {
         let got = opens(|e| {
             let sent = role.parse_request_from(phone, "POST", path, body, &RemoteState::default());
@@ -571,4 +579,188 @@ fn only_words_a_known_person_sent_to_an_outside_ai_open_the_camera_view() {
         });
         assert_eq!(got, want, "{role:?} {phone:?} {path}");
     }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn helper_timestamps_without_open_clock_or_valid_start_never_open_camera_view() {
+    use crate::state::companion_mic::{CompanionMicHub, FakeMicStt};
+    use lumap_control::web::RemoteCommand;
+    use lumap_core::companion::{CompanionCommand, CompanionMood, PrivacyTier};
+
+    let run_case = |setup: &dyn Fn(&mut CompanionMicHub, &FakeMicStt, &mut Editor),
+                    text: &str,
+                    s0: Option<f64>,
+                    s1: Option<f64>,
+                    now_s: f64|
+     -> bool {
+        let mut e = camera_view_on();
+        e.project.companion.name = "Nova".into();
+        PrivacyTier::Open.apply(&mut e.project.companion);
+        e.mark_companion_feed_read();
+        let fake = FakeMicStt::default();
+        let mut hub = CompanionMicHub::default();
+        hub.set_bridge(Box::new(fake.clone()));
+        hub.set_clock_for_test(10.0);
+        e.poll_companion_mic(&mut hub);
+        setup(&mut hub, &fake, &mut e);
+        e.poll_companion_mic(&mut hub);
+        hub.set_clock_for_test(now_s);
+        fake.push_final(text, s0, s1);
+        e.poll_companion_mic(&mut hub);
+        e.companion_view_may_leave(std::time::Instant::now())
+    };
+
+    // Valid open with finite at_s and in-range start_s/end_s opens the view.
+    assert!(run_case(
+        &|hub, fake, _| {
+            hub.set_clock_for_test(10.0);
+            fake.push_open(Some(100.0), Some("Mic"));
+        },
+        &format!("Nova, {NOT_LUMAPS}"),
+        Some(100.5),
+        Some(101.0),
+        12.0,
+    ));
+
+    // No open line at all.
+    assert!(!run_case(
+        &|_, _, _| {},
+        &format!("Nova, {NOT_LUMAPS}"),
+        Some(10.5),
+        Some(11.0),
+        12.0,
+    ));
+    // Open without at_s.
+    assert!(!run_case(
+        &|hub, fake, _| {
+            hub.set_clock_for_test(10.0);
+            fake.push_open(None, Some("Mic"));
+        },
+        &format!("Nova, {NOT_LUMAPS}"),
+        Some(10.5),
+        Some(11.0),
+        12.0,
+    ));
+    // Second helper opens without at_s after a prior helper sent at_s.
+    assert!(!run_case(
+        &|hub, fake, e| {
+            hub.set_clock_for_test(10.0);
+            fake.push_open(Some(100.0), Some("OldMic"));
+            e.poll_companion_mic(hub);
+            fake.push_close();
+            e.poll_companion_mic(hub);
+            hub.set_clock_for_test(11.0);
+            fake.push_open(None, Some("NewMic"));
+            e.poll_companion_mic(hub);
+        },
+        &format!("Nova, {NOT_LUMAPS}"),
+        Some(101.2),
+        Some(101.5),
+        12.0,
+    ));
+    // Only end_s present (no start_s).
+    assert!(!run_case(
+        &|hub, fake, _| {
+            hub.set_clock_for_test(10.0);
+            fake.push_open(Some(100.0), Some("Mic"));
+        },
+        &format!("Nova, {NOT_LUMAPS}"),
+        None,
+        Some(101.0),
+        12.0,
+    ));
+    // Zero / negative / pre-open / future times.
+    for (s0, s1) in [
+        (Some(0.0), Some(0.5)),
+        (Some(-1.0), Some(100.5)),
+        (Some(99.0), Some(100.5)),
+        (Some(100.5), Some(105.0)),
+    ] {
+        assert!(
+            !run_case(
+                &|hub, fake, _| {
+                    hub.set_clock_for_test(10.0);
+                    fake.push_open(Some(100.0), Some("Mic"));
+                },
+                &format!("Nova, {NOT_LUMAPS}"),
+                s0,
+                s1,
+                12.0,
+            ),
+            "span {s0:?}..{s1:?} must not open camera view"
+        );
+    }
+    // Program alert followed by overheard speech never opens camera view.
+    assert!(!run_case(
+        &|hub, fake, e| {
+            hub.set_clock_for_test(10.0);
+            fake.push_open(Some(100.0), Some("Mic"));
+            e.poll_companion_mic(hub);
+            let _ = e.run_remote_command(
+                RemoteCommand::Companion(CompanionCommand::Say {
+                    text: "Should I check?".into(),
+                    mood: Some(CompanionMood::Alert),
+                    duration: Some(30.0),
+                    speak: Some(false),
+                }),
+                10.5,
+            );
+            e.poll_companion_mic(hub);
+        },
+        NOT_LUMAPS,
+        Some(101.0),
+        Some(101.5),
+        12.0,
+    ));
+}
+
+#[test]
+fn camera_turned_off_withdraws_published_picture_even_during_active_ask() {
+    let mut e = camera_view_on();
+    e.mark_companion_feed_read();
+    assert_eq!(
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    let now = std::time::Instant::now();
+    assert_eq!(polled_at(&mut e, now), 200);
+    // Camera stops delivering a frame while the 30 s window is still open: withdraw at once.
+    maybe_publish_companion_view(&mut e, None, now + std::time::Duration::from_secs(1));
+    assert_eq!(view_png_status(&e), 503);
+}
+
+#[test]
+fn companion_view_refusal_reason_reports_exact_no_recent_ask_line() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e
+        .companion_view_refusal_reason(std::time::Instant::now())
+        .is_some());
+    assert!(e.companion_settings(|c| {
+        c.enabled = true;
+        c.vision.enabled = true;
+        c.vision.mode = CompanionViewMode::LiveCamera;
+        c.allow_camera_view = false;
+    }));
+    assert_eq!(
+        e.companion_view_refusal_reason(std::time::Instant::now()),
+        Some("live camera view is turned off")
+    );
+    assert!(e.companion_settings(|c| c.allow_camera_view = true));
+    let before = std::time::Instant::now();
+    assert_eq!(
+        e.companion_view_refusal_reason(before),
+        Some(NO_RECENT_ASK_REASON)
+    );
+    e.mark_companion_feed_read();
+    assert_eq!(
+        e.tell_companion(NOT_LUMAPS, TellFrom::Lumap),
+        Some(Listener::OutsideAi)
+    );
+    let asked = std::time::Instant::now();
+    assert_eq!(e.companion_view_refusal_reason(asked), None);
+    assert_eq!(
+        e.companion_view_refusal_reason(asked + CAMERA_VIEW_AFTER_ASK),
+        Some(NO_RECENT_ASK_REASON)
+    );
 }

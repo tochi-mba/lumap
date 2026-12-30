@@ -98,7 +98,8 @@ impl Project {
         if let Some(s) = self.sources.iter_mut().find(|s| s.id == id) {
             if let SourceKind::Room { projector: p, .. }
             | SourceKind::Paint { projector: p, .. }
-            | SourceKind::RoomEdges { projector: p, .. } = &mut s.kind
+            | SourceKind::RoomEdges { projector: p, .. }
+            | SourceKind::BringToLife(super::BringToLife { projector: p, .. }) = &mut s.kind
             {
                 *p = projector.to_string();
             }

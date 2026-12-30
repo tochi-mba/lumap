@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::correspondence::{Correspondence, ProjectorMap};
-use crate::depth::{add3, cross3, dot3, norm3, scale3, sub3};
+use crate::depth::{add3, cross3, dot3, len3, norm3, scale3, sub3};
 use crate::square::{square_on_wall, square_with_lens};
 use crate::Gray;
 use lumap_core::geom::Homography;
@@ -345,7 +345,8 @@ fn synthetic_1m_square_on_walls_0_to_60_deg_within_1pct_exact_and_3pct_with_5pct
             );
         }
 
-        // 2. 5% focal error -> side-from-area-square error < 3% across 0..=60 deg (and aspect < 3% up to 45 deg, < 4% at 60 deg).
+        // 2. 5% focal error -> side-from-area-square error < 3% across 0..=60 deg; aspect and
+        // diagonals stay within 3% up to 50 deg and within 4.2% above 50 deg (see docs/rig/scan-details.md).
         for factor in [0.95_f64, 1.05] {
             let k_off = CameraIntrinsics {
                 focal: f_true * factor,
@@ -370,6 +371,11 @@ fn synthetic_1m_square_on_walls_0_to_60_deg_within_1pct_exact_and_3pct_with_5pct
                 (shape_off.aspect - 1.0).abs() < limit,
                 "yaw {yaw} factor {factor}: aspect={:.4} vs limit {limit}",
                 shape_off.aspect
+            );
+            let diag_err_off = (shape_off.diagonals[0] / shape_off.diagonals[1] - 1.0).abs();
+            assert!(
+                diag_err_off < limit,
+                "yaw {yaw} factor {factor}: diag_err={diag_err_off:.4} vs limit {limit}"
             );
         }
     }
@@ -485,4 +491,136 @@ fn polish_directions_combines_two_orthogonal_walls_to_improve_focal() {
         guess.focal,
         polished.intrinsics.focal
     );
+}
+
+fn assert_right_handed_basis(plane: FacePlane, fwd: [f64; 3]) {
+    assert!((len3(plane.normal) - 1.0).abs() < 1e-9);
+    assert!((len3(plane.e_level) - 1.0).abs() < 1e-9);
+    assert!((len3(plane.e_down) - 1.0).abs() < 1e-9);
+    assert!(dot3(plane.normal, plane.e_level).abs() < 1e-9);
+    assert!(dot3(plane.normal, plane.e_down).abs() < 1e-9);
+    assert!(dot3(plane.e_level, plane.e_down).abs() < 1e-9);
+    assert!(dot3(cross3(plane.e_level, plane.e_down), plane.normal) > 0.999_999);
+    if len3(fwd) >= 1e-6 {
+        assert!(dot3(plane.normal, norm3(fwd)) >= -1e-9);
+    }
+}
+
+#[test]
+fn from_normal_and_up_handles_tilted_wall_and_steep_poses() {
+    let yaw = 40.0_f64.to_radians();
+    let tilted = FacePlane::from_normal_and_up(
+        [yaw.sin(), 0.0, -yaw.cos()],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+    )
+    .expect("tilted wall");
+    assert_right_handed_basis(tilted, [0.0, 0.0, 1.0]);
+    assert!(tilted.e_down[1] > 0.999, "e_down={:?}", tilted.e_down);
+    assert!(tilted.e_level[0] > 0.7, "e_level={:?}", tilted.e_level);
+
+    // Steep yaw 45, pitch 25, roll +/-20 degrees.
+    for roll_deg in [20.0_f64, -20.0_f64] {
+        let cam = Cam3D::looking(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.2, 3.0],
+            640,
+            360,
+            448.0,
+            roll_deg,
+            None,
+        );
+        let y = 45.0_f64.to_radians();
+        let p = 25.0_f64.to_radians();
+        let n_world = [y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()];
+        let up_world = [0.0, -1.0, 0.0];
+        let to_cam = |v: [f64; 3]| [dot3(v, cam.right), dot3(v, cam.down), dot3(v, cam.forward)];
+        let n_cam = to_cam(n_world);
+        let up_cam = to_cam(up_world);
+        let fwd_cam = [0.0, 0.0, 1.0];
+        let plane = FacePlane::from_normal_and_up(n_cam, up_cam, fwd_cam).expect("steep wall");
+        assert_right_handed_basis(plane, fwd_cam);
+        let expected_level_world = norm3(cross3(scale3(up_world, -1.0), n_world));
+        let expected_level_cam = to_cam(expected_level_world);
+        assert!(
+            dot3(plane.e_level, expected_level_cam).abs() > 0.999_999,
+            "roll={roll_deg}: got {:?} want {:?}",
+            plane.e_level,
+            expected_level_cam
+        );
+    }
+}
+
+#[test]
+fn from_normal_and_up_handles_floor_ceiling_and_degenerate_inputs() {
+    let floor_fwd = norm3([0.0, 0.5, 1.0]);
+    let floor =
+        FacePlane::from_normal_and_up([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], floor_fwd).expect("floor");
+    assert_right_handed_basis(floor, floor_fwd);
+    assert!(floor.e_level[0] > 0.999 && floor.e_down[2] < -0.999);
+
+    let ceil_fwd = norm3([0.0, -0.5, 1.0]);
+    let ceil = FacePlane::from_normal_and_up([0.0, -1.0, 0.0], [0.0, -1.0, 0.0], ceil_fwd)
+        .expect("ceiling");
+    assert_right_handed_basis(ceil, ceil_fwd);
+    assert!(ceil.e_level[0] > 0.999 && ceil.e_down[2] > 0.999);
+
+    // Zero up and zero forward fallback still yields a valid right-handed basis.
+    let fallback = FacePlane::from_normal_and_up([0.0, 0.0, 1.0], [0.0; 3], [0.0; 3])
+        .expect("zero up and forward");
+    assert_right_handed_basis(fallback, [0.0; 3]);
+
+    // Degenerate or non-finite inputs are rejected cleanly.
+    assert_eq!(
+        FacePlane::from_normal_and_up([0.0; 3], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
+        None
+    );
+    assert_eq!(
+        FacePlane::from_normal_and_up([f64::NAN, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
+        None
+    );
+    assert_eq!(
+        FacePlane::from_normal_and_up([0.0, 0.0, 1.0], [f64::INFINITY, -1.0, 0.0], [0.0, 0.0, 1.0]),
+        None
+    );
+    assert_eq!(
+        FacePlane::from_normal_and_up([0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, f64::NAN, 1.0]),
+        None
+    );
+}
+
+#[test]
+fn refine_focal_from_levels_rejects_single_pair_over_two_sigma_from_guess() {
+    let k = CameraIntrinsics::guess(960, 540);
+    let make_dir = |ray: [f64; 3]| {
+        Some(Direction3 {
+            ray: norm3(ray),
+            error_rad: 0.005,
+            cov: [[0.0; 3]; 3],
+            inliers: 4,
+            total_length: 400.0,
+        })
+    };
+
+    // Implied f = 950 px vs 672 px guess (+41%, over 2 * 15% = 30%): must stay at the guess.
+    let ratio_bad = 950.0 / k.focal;
+    let rejected = refine_focal_from_levels(
+        &k,
+        &[
+            make_dir([-ratio_bad, 0.0, 1.0]),
+            make_dir([ratio_bad, 0.0, 1.0]),
+        ],
+    );
+    assert!((rejected.focal - k.focal).abs() < 1e-6);
+
+    // Opposite projective z sign with implied f = 570 px (-15.2%, within 2 sigma): accepted.
+    let ratio_ok = 570.0 / k.focal;
+    let accepted = refine_focal_from_levels(
+        &k,
+        &[
+            make_dir([ratio_ok, 0.0, -1.0]),
+            make_dir([ratio_ok, 0.0, 1.0]),
+        ],
+    );
+    assert!(accepted.focal < k.focal && accepted.focal > 565.0);
 }

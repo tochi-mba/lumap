@@ -58,27 +58,77 @@ pub fn ui_picture_withheld(editor: &crate::editor::Editor) -> Option<String> {
     ))
 }
 
-/// `tree` without the titles of windows the editor offers to show again: they are for the person
-/// at this computer only.
+/// `tree` without the titles of windows the editor offers to show again or lists in the open
+/// window picker: they are for the person at this computer only. A title that appears as part of a
+/// longer label or value is masked too.
 #[must_use]
 pub fn without_titles(
     editor: &crate::editor::Editor,
     mut tree: Vec<super::plugin::Widget>,
 ) -> Vec<super::plugin::Widget> {
-    let titles: Vec<&str> = editor.screens.back.titles().collect();
+    let picker_titles = editor
+        .screens
+        .picker
+        .open
+        .then_some(editor.screens.picker.catalog.windows.as_slice())
+        .into_iter()
+        .flatten()
+        .map(|w| w.title.as_str());
+    let mut titles: Vec<&str> = editor
+        .screens
+        .back
+        .titles()
+        .chain(picker_titles)
+        .filter(|t| !t.trim().is_empty())
+        .collect();
+    if titles.is_empty() {
+        return tree;
+    }
+    titles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    titles.dedup();
     for widget in &mut tree {
-        if titles.contains(&widget.label.as_str()) {
-            widget.label = TITLE_KEPT.into();
+        if let Some(masked) = mask_titles(&widget.label, &titles) {
+            widget.label = masked;
         }
-        if let Some(value) = widget
-            .value
-            .as_mut()
-            .filter(|v| titles.contains(&v.as_str()))
-        {
-            *value = TITLE_KEPT.into();
+        if let Some(value) = widget.value.as_mut() {
+            if let Some(masked) = mask_titles(value, &titles) {
+                *value = masked;
+            }
         }
     }
     tree
+}
+
+/// Replaces every occurrence of any title in `titles` (longest-first, non-blank) within `text`
+/// with [`TITLE_KEPT`], returning `None` when nothing matched. Scans left-to-right without
+/// re-scanning emitted placeholders.
+fn mask_titles(text: &str, titles: &[&str]) -> Option<String> {
+    if text.is_empty() {
+        return None;
+    }
+    let mut out: Option<String> = None;
+    let mut pos = 0;
+    while pos < text.len() {
+        let rest = &text[pos..];
+        if let Some(title) = titles.iter().find(|t| rest.starts_with(**t)) {
+            let buf = out.get_or_insert_with(|| {
+                let mut s = String::with_capacity(text.len());
+                s.push_str(&text[..pos]);
+                s
+            });
+            buf.push_str(TITLE_KEPT);
+            pos += title.len();
+        } else {
+            let Some(ch) = rest.chars().next() else {
+                break;
+            };
+            if let Some(buf) = out.as_mut() {
+                buf.push(ch);
+            }
+            pos += ch.len_utf8();
+        }
+    }
+    out
 }
 
 /// Answers `pending` with projector `id`'s picture, drawn off the frame.
@@ -168,7 +218,7 @@ pub fn answer_with_screens(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::editor::Editor;
@@ -205,6 +255,7 @@ mod tests {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: lumap_core::project::LookTuning::default(),
             },
         });
         proj.surfaces[0].source = "priv".into();
@@ -360,5 +411,170 @@ mod tests {
         );
         let wall_img = lumap_render::software::render_at(&wall_scene, 64, 36);
         assert!(wall_img.pixels().all(|p| p.0 == [0, 0, 0, 255]));
+    }
+
+    fn widget(label: &str, value: Option<&str>) -> super::super::plugin::Widget {
+        super::super::plugin::Widget {
+            role: "Button".into(),
+            label: label.into(),
+            value: value.map(str::to_owned),
+            rect: [0.0, 0.0, 100.0, 40.0],
+            enabled: true,
+            node_id: None,
+        }
+    }
+
+    #[test]
+    fn without_titles_masks_picker_catalog_and_substrings() {
+        use lumap_sources::live_input::screens::FakeScreenBackend;
+
+        let mut editor = Editor::new(demo_project(), None);
+        editor.screens.picker.catalog.windows = vec![
+            FakeScreenBackend::sample_window(1, 10, "mail.exe", "Private letter - Mail"),
+            FakeScreenBackend::sample_window(2, 11, "mail.exe", "Mail"),
+            FakeScreenBackend::sample_window(3, 12, "app.exe", "window"),
+            FakeScreenBackend::sample_window(4, 13, "app.exe", "title"),
+            FakeScreenBackend::sample_window(5, 14, "app.exe", "   "),
+        ];
+        let tree = vec![
+            widget("Private letter - Mail", None),
+            widget("Open Private letter - Mail now", Some("Re: Mail")),
+            widget("My window title", None),
+            widget("Café Mail", None),
+            widget("Cancel", Some("Whole displays (2)")),
+        ];
+
+        // While closed, a stale catalogue does not mask labels.
+        editor.screens.picker.open = false;
+        assert_eq!(without_titles(&editor, tree.clone()), tree);
+
+        // While open, exact matches, substrings, values, and overlaps are masked without
+        // re-scanning emitted placeholders or letting blank titles match everything.
+        editor.screens.picker.open = true;
+        let masked = without_titles(&editor, tree);
+        assert_eq!(masked[0].label, TITLE_KEPT);
+        assert_eq!(masked[1].label, format!("Open {TITLE_KEPT} now"));
+        assert_eq!(
+            masked[1].value.as_deref(),
+            Some("Re: (the title of a window)")
+        );
+        assert_eq!(masked[2].label, format!("My {TITLE_KEPT} {TITLE_KEPT}"));
+        assert_eq!(masked[3].label, format!("Café {TITLE_KEPT}"));
+        assert_eq!(masked[4].label, "Cancel");
+        assert_eq!(masked[4].value.as_deref(), Some("Whole displays (2)"));
+    }
+
+    fn pump_picker_until(
+        app: &mut LumapApp,
+        ctx: &egui::Context,
+        monitors: &[lumap_session::displays::MonitorInfo],
+        thumbs: &mut crate::editor::thumbs::Thumbnails,
+        rx: &std::sync::mpsc::Receiver<Reply>,
+    ) -> Reply {
+        use crate::editor::panels::steps::screens_picker::show_picker_window;
+        {
+            let mut lab = std::mem::take(&mut app.lab);
+            lab.tick(app, ctx, std::time::Instant::now());
+            app.lab = lab;
+        }
+        for _ in 0..20 {
+            let raw = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 640.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                show_picker_window(
+                    ui.ctx(),
+                    &mut app.editor,
+                    monitors,
+                    Some(r"\\.\DISPLAY1"),
+                    thumbs,
+                );
+            });
+            out.textures_delta.clear();
+            {
+                let mut lab = std::mem::take(&mut app.lab);
+                lab.tick(app, ctx, std::time::Instant::now());
+                app.lab = lab;
+            }
+            if let Ok(reply) = rx.try_recv() {
+                return reply;
+            }
+        }
+        panic!("lab request did not complete within 20 frames");
+    }
+
+    #[test]
+    fn lab_tree_hides_picker_window_title_and_click_at_selects_row() {
+        use lumap_control::lab::UiEvent;
+        use lumap_session::displays::MonitorInfo;
+        use lumap_sources::live_input::screens::{
+            FakeScreenBackend, ScreenBackend, ScreenRuntime, ScreenTarget,
+        };
+        use std::sync::Arc;
+
+        let win = FakeScreenBackend::sample_window(10, 100, "notepad.exe", "Private letter");
+        let d1 = FakeScreenBackend::sample_display(1, r"\\.\DISPLAY1", 0, true);
+        let fake = Arc::new(FakeScreenBackend::new(vec![win], vec![d1]));
+        let rt = ScreenRuntime::new(fake as Arc<dyn ScreenBackend>);
+        let proj = demo_project();
+        let (sources, _) = lumap_sources::SourceSet::open_with_screens(
+            &proj,
+            std::path::Path::new("."),
+            &lumap_sources::live_input::camera::backend(),
+            &rt,
+        );
+        let mut editor = Editor::new(proj, None);
+        editor.sources = sources;
+        let target_surface = editor.project.surfaces[0].id.clone();
+        editor.open_screen_picker(vec![target_surface], None, None);
+
+        let monitors = vec![MonitorInfo {
+            name: r"\\.\DISPLAY1".into(),
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 1.0,
+        }];
+        let mut app = crate::editor::ui_tests::app(editor);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut thumbs = crate::editor::thumbs::Thumbnails::default();
+
+        let rx = app.lab.submit(LabRequest::UiTree);
+        let Reply::Json(body) = pump_picker_until(&mut app, &ctx, &monitors, &mut thumbs, &rx)
+        else {
+            panic!("expected JSON tree reply");
+        };
+        let dumped = body.to_string();
+        assert!(dumped.contains(TITLE_KEPT), "{dumped}");
+        assert!(!dumped.contains("Private letter"), "{dumped}");
+
+        let row = body["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["label"].as_str() == Some(TITLE_KEPT))
+            .expect("masked picker row in tree");
+        assert_eq!(row["role"].as_str(), Some("Button"));
+        let rect = row["rect"].as_array().unwrap();
+        let x = f64::midpoint(rect[0].as_f64().unwrap(), rect[2].as_f64().unwrap()) as f32;
+        let y = f64::midpoint(rect[1].as_f64().unwrap(), rect[3].as_f64().unwrap()) as f32;
+
+        let click_rx = app
+            .lab
+            .submit(LabRequest::UiInput(UiEvent::ClickAt { x, y }));
+        let Reply::Json(_) = pump_picker_until(&mut app, &ctx, &monitors, &mut thumbs, &click_rx)
+        else {
+            panic!("expected JSON click reply");
+        };
+        assert_eq!(
+            app.editor.screens.picker.selected,
+            Some(ScreenTarget::Window { hwnd: 10, pid: 100 })
+        );
     }
 }

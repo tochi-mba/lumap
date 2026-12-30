@@ -96,20 +96,33 @@ impl LumapApp {
                 self.live.assistant.api_key = None;
                 self.panels.claude_key_status = Some((true, "Removed from password store.".into()));
             }
-            ClaudeKeyJob::Tested { key, saved, result } => {
-                if saved && !key.trim().is_empty() {
+            ClaudeKeyJob::Tested {
+                key,
+                saved,
+                save_error,
+                result,
+            } => {
+                if saved && save_error.is_none() && !key.trim().is_empty() {
                     self.live.assistant.api_key = Some(key);
                     self.panels.claude_key_stored = Some(true);
                 }
-                match result {
-                    Ok(()) => {
+                match (result, save_error) {
+                    (Ok(()), None) => {
                         self.live.assistant.last_try_ok = true;
                         self.panels.claude_key_status =
                             Some((true, "Claude key works and reached Anthropic.".into()));
                     }
-                    Err(e) => {
+                    (Ok(()), Some(se)) => {
+                        self.live.assistant.last_try_ok = true;
+                        self.panels.claude_key_status = Some((
+                            false,
+                            format!("Claude key works, but saving it failed: {se}"),
+                        ));
+                    }
+                    (Err(e), _) => {
                         self.live.assistant.last_try_ok = false;
-                        self.panels.claude_key_status = Some((false, e));
+                        self.panels.claude_key_status =
+                            Some((false, lumap_session::assistant_errors::plain_error(&e)));
                     }
                 }
             }
@@ -123,11 +136,14 @@ impl LumapApp {
         }
         let day = self.live.assistant.today_day;
         let cost = self.live.assistant.today_cost_usd;
+        let copilot_cost = self.live.assistant.copilot_today_cost_usd;
         if self.settings.assistant.today_day != day
             || (self.settings.assistant.today_cost_usd - cost).abs() > 1e-6
+            || (self.settings.assistant.copilot_today_cost_usd - copilot_cost).abs() > 1e-6
         {
             self.settings.assistant.today_day = day;
             self.settings.assistant.today_cost_usd = cost;
+            self.settings.assistant.copilot_today_cost_usd = copilot_cost;
             // Written on a thread of its own: this frame never waits for the disk.
             self.live.spend_keep.keep(
                 crate::settings::spend::Spend { day, usd: cost },

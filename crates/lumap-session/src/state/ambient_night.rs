@@ -5,16 +5,20 @@ use crate::state::stage::WallOwner;
 use lumap_control::web::dock::DockAction;
 use lumap_control::web::RemoteCommand;
 use lumap_core::ambient::Phase;
+use lumap_core::camera_gap_night::{StillnessHoldTimer, StillnessInput};
 use lumap_core::command::{Actor, Command as BusCommand, CommandEnvelope};
-use lumap_core::night::{NightAppearance, NightModeConfig};
+use lumap_core::night::{ManualNightEnd, NightAppearance, NightModeConfig};
 use lumap_core::params::{ParamAddress, ParamValue};
 use lumap_core::project::Project;
 use lumap_core::undo::Command;
+use lumap_core::wake_dimmed::ControlOrigin;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 const SLEEP_SETTLE_SECS: f64 = 15.0;
 const WAKE_FADE_SECS: f64 = 2.0;
+const MORNING_FADE_SECS: f64 = 60.0;
 const PATH_LIGHT_FADE_IN_SECS: f64 = 1.5;
 const PATH_LIGHT_FADE_OUT_SECS: f64 = 8.0;
 const PATH_LIGHT_MAX_LUM: f32 = 0.12;
@@ -75,12 +79,19 @@ pub struct NightStatus {
     pub sleep_fade: f64,
     /// Slowdown multiplier applied to crossfades when night mode is active.
     pub transition_slowdown: f32,
+    /// Scheduled local hour (`0..=23`) when sleep ends, if known.
+    pub asleep_until_hour: Option<u8>,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Default)]
 struct NightRuntime {
-    still_since: Option<f64>,
+    stillness: StillnessHoldTimer,
+    restored_sleep: bool,
     asleep: bool,
+    until_hour: Option<u8>,
+    morning_waking: bool,
+    persist_path: Option<PathBuf>,
     sleep_fade: f64,
     last_tick: Option<f64>,
     last_appearance: NightAppearance,
@@ -104,6 +115,8 @@ struct NightRuntime {
     scene_mix: f64,
     /// How many times a person has done something on the phone ([`Editor::phone_touches`]).
     phone_touches: u64,
+    /// Tracks a hand-set wind-down so it ends at `end_hour` and fades back over `ramp_minutes`.
+    manual_end: ManualNightEnd,
 }
 
 /// What the night does to the ambient scene alone.
@@ -217,7 +230,7 @@ fn build_night_status(
         NightPhase::WaitingForShow
     } else if rt.asleep {
         NightPhase::Asleep
-    } else if cfg.enabled {
+    } else if cfg.enabled || (rt.manual_end.is_fading() && appearance.is_active()) {
         NightPhase::Manual
     } else if appearance.is_active() {
         NightPhase::Scheduled
@@ -234,6 +247,30 @@ fn build_night_status(
         max_luminance: appearance.max_luminance,
         sleep_fade: rt.sleep_fade,
         transition_slowdown: appearance.transition_slowdown,
+        asleep_until_hour: rt.asleep.then_some(rt.until_hour).flatten(),
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PersistedNightState {
+    asleep: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until_hour: Option<u8>,
+}
+
+fn persist_if_configured(rt: &NightRuntime) {
+    let target = rt
+        .persist_path
+        .clone()
+        .or_else(|| (!cfg!(test)).then(Editor::night_state_path).flatten());
+    if let Some(path) = target {
+        let state = PersistedNightState {
+            asleep: rt.asleep,
+            until_hour: rt.asleep.then_some(rt.until_hour).flatten(),
+        };
+        if let Ok(text) = toml::to_string_pretty(&state) {
+            let _ = crate::settings::write_whole(&path, &text);
+        }
     }
 }
 
@@ -297,6 +334,7 @@ impl Editor {
             |cfg| cfg.enabled = enabled,
         );
         if !enabled {
+            with_night_mut(self.session_id, |rt| rt.manual_end.reset());
             let now = self.sources.time();
             self.wake_from_sleep(now);
         }
@@ -313,11 +351,92 @@ impl Editor {
     /// Wakes the room smoothly from stillness sleep blackout.
     pub fn wake_from_sleep(&mut self, now: f64) {
         with_night_mut(self.session_id, |rt| {
-            rt.still_since = None;
-            rt.asleep = false;
-            rt.last_tick = Some(now);
+            let changed = std::mem::replace(&mut rt.asleep, false);
+            rt.stillness.reset();
+            rt.restored_sleep = false;
+            (rt.until_hour, rt.morning_waking, rt.last_tick) = (None, false, Some(now));
+            if changed {
+                persist_if_configured(rt);
+            }
         });
         self.invalidate_frame_scenes();
+    }
+
+    /// Persisted night sleep file beside `settings.toml`.
+    #[must_use]
+    pub fn night_state_path() -> Option<PathBuf> {
+        Some(
+            crate::settings::settings_path()?
+                .parent()?
+                .join("night-state.toml"),
+        )
+    }
+
+    /// Overrides the persisted night sleep path (for isolated tests).
+    pub fn set_night_persist_path(&mut self, path: PathBuf) {
+        with_night_mut(self.session_id, |rt| rt.persist_path = Some(path));
+    }
+
+    /// Restores persisted sleep state from `path` if local `hour` is still in the sleep window.
+    pub fn restore_night_sleep_from(&mut self, path: &Path, now: f64, hour: Option<f64>) -> bool {
+        let text = std::fs::read_to_string(path).ok();
+        let Some(state) = text
+            .and_then(|t| toml::from_str::<PersistedNightState>(&t).ok())
+            .filter(|s| s.asleep)
+        else {
+            return false;
+        };
+        let cfg = self.project.night_mode.sanitised();
+        let in_win = |end| {
+            hour.is_some_and(|h| {
+                NightModeConfig {
+                    end_hour: end,
+                    ..cfg.clone()
+                }
+                .hour_in_sleep_window(h)
+            })
+        };
+        let keep_asleep = state.until_hour.is_some_and(in_win)
+            || (cfg.schedule_enabled && cfg.appearance(hour).is_active())
+            || (!cfg.schedule_enabled && cfg.enabled);
+        if !keep_asleep {
+            let _ = crate::settings::write_whole(path, "asleep = false\n");
+            return false;
+        }
+        let end_hour = state
+            .until_hour
+            .or_else(|| cfg.schedule_enabled.then_some(cfg.end_hour));
+        with_night_mut(self.session_id, |rt| {
+            rt.stillness.reset();
+            rt.restored_sleep = true;
+            (
+                rt.asleep,
+                rt.sleep_fade,
+                rt.until_hour,
+                rt.morning_waking,
+                rt.last_tick,
+            ) = (true, 1.0, end_hour, false, Some(now));
+            rt.last_appearance = cfg.appearance(hour);
+        });
+        self.invalidate_frame_scenes();
+        true
+    }
+
+    /// Restores persisted sleep state from the default settings folder using the current clock.
+    pub fn restore_night_sleep(&mut self, now: f64) -> bool {
+        Self::night_state_path()
+            .is_some_and(|p| self.restore_night_sleep_from(&p, now, self.scene_hour()))
+    }
+
+    /// Plain-English line for the night card while asleep (`"Asleep until 7:00. Wake it now"`).
+    #[must_use]
+    pub fn asleep_status_line(&self) -> Option<String> {
+        let st = self.night_status();
+        let end = st
+            .asleep_until_hour
+            .unwrap_or(self.project.night_mode.sanitised().end_hour);
+        st.asleep
+            .then(|| format!("Asleep until {end}:00. Wake it now"))
     }
 
     /// Triggers or smoothly extends the 60-second calm floor / doorframe Path Light (`<= 0.12`
@@ -398,36 +517,48 @@ impl Editor {
     #[allow(clippy::too_many_lines)]
     pub fn tick_night_mode(&mut self, now: f64, hour: Option<f64>) -> NightStatus {
         let cfg = self.project.night_mode.sanitised();
-        let appearance = cfg.appearance(hour);
+        let schedule_appearance = cfg.appearance(hour);
+        let real_hour = self.known_hour();
         let active_zone = self.follower_active_zone();
         let in_bed_zone = active_zone.as_deref().is_some_and(|z| {
-            let zl = z.to_ascii_lowercase();
-            zl.contains("bed") || zl.contains("sleep")
+            if cfg.bed_zones.is_empty() {
+                // Legacy compatibility when no bed_zones kinds are configured yet.
+                let zl = z.to_ascii_lowercase();
+                zl.contains("bed") || zl.contains("sleep")
+            } else {
+                cfg.is_bed_zone(z)
+            }
         });
-        let in_non_bed_zone = active_zone.as_deref().is_some_and(|z| {
-            let zl = z.to_ascii_lowercase();
-            !zl.is_empty() && !zl.contains("bed") && !zl.contains("sleep")
-        });
+        let in_non_bed_zone = active_zone
+            .as_deref()
+            .is_some_and(|z| !z.trim().is_empty() && !in_bed_zone);
         let someone_moving = self.presence.seeing_someone || !self.hand_cursor.is_empty();
+        // A camera gap or reconnect settle window pauses stillness counting so an outage never
+        // puts an occupied room to sleep.
+        let camera_gap_or_settling = self.presence_gap_unknown() || self.zone_gap_held();
         // A show on the wall is a room awake: it never falls asleep under one, and its
         // stillness is counted again from the show's end.
         let show_has_wall = self.a_show_has_the_wall();
         let a_show_plays = self.a_show_plays();
         let live = self.show_mode;
+        let blackout = self.project.blackout;
         let scene_mix = self.ambient.look().mix;
         let phase = self.ambient.phase();
         let arriving = matches!(phase, Phase::FadingIn | Phase::On);
         let scene_up = phase == Phase::On;
-        let allow_sleep = cfg.sleep_after_minutes > 0
-            && !in_non_bed_zone
-            && (appearance.is_active() || in_bed_zone);
+        let allow_sleep_base = cfg.sleep_after_minutes > 0 && !in_non_bed_zone;
 
-        let (status, moved) = with_night_mut(self.session_id, |rt| {
+        let (status, moved, trigger_path, ended_manual) = with_night_mut(self.session_id, |rt| {
             let dt = rt.last_tick.map_or(0.0, |prev| (now - prev).max(0.0));
             rt.last_tick = Some(now);
             let prev_fade = rt.sleep_fade;
             let prev_app = rt.last_appearance;
+            let prev_asleep = rt.asleep;
+            let (appearance, ended_manual) =
+                rt.manual_end
+                    .step(&cfg, schedule_appearance, real_hour, hour, dt);
             rt.last_appearance = appearance;
+            let allow_sleep = allow_sleep_base && (appearance.is_active() || in_bed_zone);
 
             let touched = std::mem::take(&mut rt.person_touched);
             let prev_hold = rt.show_hold;
@@ -435,39 +566,65 @@ impl Editor {
             if show_has_wall {
                 rt.show_hold = 1.0;
                 rt.scene_carried = a_show_plays;
-                // Somebody who got up is watching the show now: their Path Light fades out,
-                // as when it is cancelled.
                 fade_out_path_light(rt, now);
             } else if still_crossing {
-                // A rehearsal is over and the scene is still on its way: it keeps its own
-                // night until it is up or gone, or it would flash up at full light.
+                // Rehearsal ending: keep the scene's own night until it finishes crossing.
             } else if live || (scene_up && rt.scene_carried) {
-                // The scene came in with the night on it already, out of black or over the
-                // show, and as in a room awake: there is nothing left to bring back.
                 if rt.show_hold > 0.0 {
                     rt.sleep_fade = 0.0;
                 }
                 rt.show_hold = 0.0;
             } else {
-                // A stalled frame moves it half a second at most: never a jump.
                 rt.show_hold = (rt.show_hold - dt.min(0.5) / NIGHT_RETURN_SECS).max(0.0);
             }
 
-            if !allow_sleep || someone_moving || touched || show_has_wall {
-                rt.still_since = None;
+            let mut trigger_path = false;
+            let sleep_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
+            let stay_asleep = rt.asleep
+                && (allow_sleep
+                    || (rt.restored_sleep && appearance.is_active() && !in_non_bed_zone));
+            let out = rt.stillness.tick(StillnessInput {
+                now_secs: now,
+                sleep_after_secs: sleep_secs,
+                allow_sleep,
+                someone_moving,
+                camera_gap_or_settling,
+                person_touched: touched,
+                show_has_wall,
+            });
+            if touched || show_has_wall {
                 rt.asleep = false;
-            } else {
-                let since = *rt.still_since.get_or_insert(now);
-                let target_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
-                if (now - since).max(0.0) >= target_secs {
-                    rt.asleep = true;
+                rt.restored_sleep = false;
+                rt.until_hour = None;
+                rt.morning_waking = false;
+            } else if rt.asleep {
+                if !stay_asleep {
+                    rt.stillness.reset();
+                    rt.asleep = false;
+                    rt.restored_sleep = false;
+                    rt.until_hour = None;
+                    rt.morning_waking = !appearance.is_active() && !in_non_bed_zone;
+                } else if someone_moving
+                    && !in_bed_zone
+                    && cfg.movement_wakes_at_night
+                    && !blackout
+                    && !path_light_running(rt, now)
+                {
+                    // Wake only to a dim path light, never the full-brightness Greeting.
+                    trigger_path = true;
                 }
+            } else if out.fell_asleep_now {
+                rt.asleep = true;
+                rt.restored_sleep = false;
+                rt.morning_waking = false;
+                rt.until_hour = cfg.schedule_enabled.then_some(cfg.end_hour);
+            }
+            if rt.asleep != prev_asleep {
+                persist_if_configured(rt);
             }
 
             if rt.asleep {
-                let since = rt.still_since.unwrap_or(now);
-                let target_secs = f64::from(cfg.sleep_after_minutes) * 60.0;
-                let past = (now - since - target_secs).max(0.0);
+                let past = (out.still_secs - sleep_secs).max(0.0);
                 let target_fade = (past / SLEEP_SETTLE_SECS).clamp(0.0, 1.0);
                 let asleep_dt = dt.min(past);
                 if asleep_dt > 0.0 {
@@ -478,14 +635,30 @@ impl Editor {
                     rt.sleep_fade = rt.sleep_fade.max(target_fade);
                 }
             } else if rt.sleep_fade > 0.0 {
-                let step = if dt > 0.0 { dt / WAKE_FADE_SECS } else { 0.0 };
+                let fade_secs = if rt.morning_waking {
+                    MORNING_FADE_SECS
+                } else {
+                    WAKE_FADE_SECS
+                };
+                let step = if dt > 0.0 { dt / fade_secs } else { 0.0 };
                 rt.sleep_fade = (rt.sleep_fade - step).max(0.0);
+                if rt.sleep_fade <= 1e-6 {
+                    rt.morning_waking = false;
+                }
             }
 
             let changed = (rt.sleep_fade - prev_fade).abs() > 1e-6
                 || rt.last_appearance != prev_app
                 || (rt.show_hold - prev_hold).abs() > 1e-9;
-            let status = build_night_status(&cfg, appearance, rt, a_show_plays);
+            let status = if ended_manual && cfg.ramp_minutes == 0 {
+                let off = NightModeConfig {
+                    enabled: false,
+                    ..cfg.clone()
+                };
+                build_night_status(&off, appearance, rt, a_show_plays)
+            } else {
+                build_night_status(&cfg, appearance, rt, a_show_plays)
+            };
             if show_has_wall || still_crossing {
                 let awake = NightStatus {
                     sleep_fade: 0.0,
@@ -504,13 +677,25 @@ impl Editor {
                     NightLayer::of(status, share, glow, rt.path_light_warmth).on_scene();
             }
             rt.scene_mix = scene_mix;
-            (status, changed)
+            (status, changed, trigger_path, ended_manual)
         });
+        if ended_manual {
+            // Do not route through `edit_night_mode`: morning ending adds no undo step and must
+            // not recurse into `tick_night_mode`.
+            self.project.night_mode.enabled = false;
+            self.remote_dirty = true;
+            self.keep_room_ambient();
+            self.invalidate_frame_scenes();
+        }
+        if trigger_path {
+            self.trigger_path_light(now, 60.0, 0.10, 0.92, Vec::new());
+        }
         if moved {
             self.invalidate_frame_scenes();
         }
         self.tick_quiet(now);
         self.tick_notice_manners();
+        let _ = self.reconcile_focus();
         status
     }
 
@@ -645,71 +830,67 @@ impl Editor {
     }
 
     /// Counts `env`, just run, as somebody at the controls when a person plainly sent it. A
-    /// notice, a program's answer over OSC, the companion and rules are not; what may be either
-    /// is taken as not, so nothing automatic wakes a sleeping room. Nor is a value repeated by
-    /// a controller that sends its faders over and over: `was` is what it was before
-    /// ([`Self::value_sent`]). Asking for the Path Light is for a room that sleeps on.
-    pub(crate) fn note_person(&mut self, env: &CommandEnvelope, was: Option<&ParamValue>) {
-        let moved = || was.is_none() || was != self.value_sent(env).as_ref();
-        let person = match (env.actor, &env.command) {
-            (_, BusCommand::DispatchNotification { .. }) => false,
-            (Actor::PhoneRemote | Actor::Midi, BusCommand::SetParam { address, .. }) => {
-                address != "/ambient/path_light"
+    /// notice, OSC, MIDI, the companion and rules are not (a program is not a person); what may
+    /// be either is taken as not, so nothing automatic wakes a sleeping room. Asking for the
+    /// Path Light is for a room that sleeps on.
+    pub(crate) fn note_person(&mut self, env: &CommandEnvelope, _was: Option<&ParamValue>) {
+        let origin = match env.actor {
+            Actor::Person | Actor::Palette | Actor::Shortcut => ControlOrigin::EditorKey,
+            Actor::PhoneRemote => ControlOrigin::JoinedPhone,
+            Actor::Osc => ControlOrigin::Osc,
+            Actor::Midi => ControlOrigin::Midi,
+            Actor::Rule => ControlOrigin::Rule,
+            _ => ControlOrigin::Program,
+        };
+        let person = match &env.command {
+            BusCommand::DispatchNotification { .. } => false,
+            BusCommand::SetParam { address, .. } => {
+                origin.is_person()
+                    && address != "/ambient/path_light"
                     && !address.starts_with("/notify")
-                    && (env.actor == Actor::PhoneRemote || moved())
             }
-            (Actor::Person | Actor::Palette | Actor::Shortcut | Actor::PhoneRemote, _) => true,
-            (Actor::Osc, BusCommand::SetParam { address, .. }) => {
-                ["/show/", "/surface/", "/output/", "/source/", "/cue/"]
-                    .iter()
-                    .any(|of_a_show| address.starts_with(of_a_show))
-                    && moved()
-            }
-            _ => false,
+            _ => origin.is_person(),
         };
         if person {
-            if env.actor == Actor::PhoneRemote {
+            if matches!(origin, ControlOrigin::JoinedPhone) {
                 self.count_phone_touch();
             }
             self.person_touched();
         }
     }
 
-    /// Counts what a person does on the phone that never goes through the command bus: the
-    /// Nightstand Dock, Focus, a sketch, a style pack and the rest of its panels. Not the Path
-    /// Light, not the phone's own screen (somebody in bed dims it), and nothing a phone or a
-    /// program may send by itself: the light it measures, a game's
-    /// heartbeat, a webhook, a shortcut's link, a message to the companion.
+    /// Counts phone actions outside the command bus (never Path Light, dimmer, or sensors).
     pub(crate) fn note_phone(&mut self, command: &RemoteCommand) {
+        use RemoteCommand as R;
         let by_hand = match command {
-            RemoteCommand::Dock(act) => !matches!(
-                act,
+            R::Dock(a) => !matches!(
+                a,
                 DockAction::PathLight { .. } | DockAction::Dimmer(_) | DockAction::TapGuard(_)
             ),
-            RemoteCommand::PutBack
-            | RemoteCommand::CompanionHush
-            | RemoteCommand::SetFocus(_)
-            | RemoteCommand::RecallAtmosphere(_)
-            | RemoteCommand::SaveAtmosphere { .. }
-            | RemoteCommand::AmbientStylePack(_)
-            | RemoteCommand::RoomEdge { .. }
-            | RemoteCommand::RoomPalette(_)
-            | RemoteCommand::Sketch(_)
-            | RemoteCommand::Soundboard(_)
-            | RemoteCommand::MemoryPinAdd { .. }
-            | RemoteCommand::MemoryPinDismiss { .. }
-            | RemoteCommand::PhonePointer(_)
-            | RemoteCommand::WallItemAction(_)
-            | RemoteCommand::Cast(_)
-            | RemoteCommand::GameJoin { .. }
-            | RemoteCommand::SetKeepPersonalOnPhone(_)
-            | RemoteCommand::ClearPrivateInbox
-            | RemoteCommand::TrackpadKeyboard(_)
-            | RemoteCommand::RoomWalk(_)
-            | RemoteCommand::AssistantAsk(_)
-            | RemoteCommand::AssistantApprove { .. }
-            | RemoteCommand::AssistantStop
-            | RemoteCommand::AssistantUndo => true,
+            R::PutBack
+            | R::CompanionHush
+            | R::SetFocus(_)
+            | R::RecallAtmosphere(_)
+            | R::SaveAtmosphere { .. }
+            | R::AmbientStylePack(_)
+            | R::RoomEdge { .. }
+            | R::RoomPalette(_)
+            | R::Sketch(_)
+            | R::Soundboard(_)
+            | R::MemoryPinAdd { .. }
+            | R::MemoryPinDismiss { .. }
+            | R::PhonePointer(_)
+            | R::WallItemAction(_)
+            | R::Cast(_)
+            | R::GameJoin { .. }
+            | R::SetKeepPersonalOnPhone(_)
+            | R::ClearPrivateInbox
+            | R::TrackpadKeyboard(_)
+            | R::RoomWalk(_)
+            | R::AssistantAsk(_)
+            | R::AssistantApprove { .. }
+            | R::AssistantStop
+            | R::AssistantUndo => true,
             _ => false,
         };
         if by_hand {
@@ -774,127 +955,9 @@ impl Editor {
     }
 }
 
-/// `st` brought `share` of the way (`0.0..=1.0`) from nothing to the night it is: how the
-/// night comes back over a wall a show has just given back.
-fn share_of(st: NightStatus, share: f64) -> NightStatus {
-    let s = share as f32;
-    NightStatus {
-        mix: st.mix * s,
-        warmth: st.warmth * s,
-        max_luminance: 1.0 - (1.0 - st.max_luminance) * s,
-        sleep_fade: st.sleep_fade * share,
-        ..st
-    }
-}
-
-/// The night as it is this moment, ready to be laid over a picture.
-struct NightLayer {
-    st: NightStatus,
-    path_lvl: f32,
-    path_warmth: f32,
-}
-
-impl NightLayer {
-    /// `share` (`0.0..=1.0`) of the night `st` with a Path Light at `path_lvl`.
-    fn of(st: NightStatus, share: f64, path_lvl: f32, path_warmth: f32) -> Self {
-        Self {
-            st: share_of(st, share),
-            path_lvl: path_lvl * share as f32,
-            path_warmth,
-        }
-    }
-
-    fn path_on(&self) -> bool {
-        self.path_lvl > 1e-4
-    }
-
-    fn warmth(&self) -> f32 {
-        self.st.warmth.max(if self.path_on() {
-            self.path_warmth
-        } else {
-            0.0
-        })
-    }
-
-    fn cap(&self) -> f32 {
-        if self.path_on() && self.st.sleep_fade >= 0.5 {
-            self.path_lvl.clamp(0.05, PATH_LIGHT_MAX_LUM)
-        } else {
-            self.st.max_luminance
-        }
-    }
-
-    /// `master` as the sleep and the glow leave it, before the night filter's cap.
-    fn master(&self, master: f64) -> f64 {
-        if self.st.sleep_fade <= 1e-6 {
-            return master;
-        }
-        let sleep_master = master * (1.0 - self.st.sleep_fade);
-        if !self.path_on() {
-            return sleep_master.clamp(0.0, 1.0);
-        }
-        // The glow lifts the night's own dark, never a Blackout the picture already had: the
-        // operator's Blackout stays black. The night filter multiplies Master by its luminance
-        // cap afterwards (`apply_night_to_post`), so Master is lifted to the glow over that
-        // cap: the wall shows the glow's level, not the glow times the cap (0.1 x 0.1 = 0.01,
-        // a glow nobody sees).
-        let lift = f64::from(self.path_lvl) / f64::from(self.cap().clamp(0.05, 1.0));
-        sleep_master.max(lift).clamp(0.0, 1.0)
-    }
-
-    /// What this night does to the ambient scene, which is drawn at a Master of 1.
-    fn on_scene(&self) -> SceneNight {
-        let light = self.master(1.0) * f64::from(self.cap().clamp(0.05, 1.0));
-        SceneNight {
-            dark: (1.0 - light).clamp(0.0, 1.0),
-            warmth: self.warmth(),
-        }
-    }
-
-    fn lay_over(&self, p: &mut Project) {
-        p.night_mode.enabled = self.st.mix > 1e-6 || self.path_on();
-        p.night_mode.warmth = self.warmth();
-        p.night_mode.max_luminance = self.cap();
-        p.master = self.master(p.master);
-        if self.st.sleep_fade >= 0.999 && !self.path_on() && !self.st.orientation_sliver {
-            p.blackout = true;
-        }
-    }
-}
-
-/// Begins the 8-second fade-out of a running Path Light; one already fading out keeps its
-/// nearer end. The one way a Path Light ends early: cancelled, or a show taking the wall.
-fn fade_out_path_light(rt: &mut NightRuntime, now: f64) {
-    if path_light_running(rt, now) {
-        let fade_end = now + PATH_LIGHT_FADE_OUT_SECS;
-        rt.path_light_end = rt.path_light_end.map(|end| end.min(fade_end));
-    }
-}
-
-/// True from the moment a Path Light is turned on until its end, its first instant included:
-/// the light is then at level 0 only because it fades in, and it is on all the same (so it
-/// has its whole time left, and a cancel fades it out rather than leaving it to run).
-fn path_light_running(rt: &NightRuntime, now: f64) -> bool {
-    match (rt.path_light_start, rt.path_light_end) {
-        (Some(start), Some(end)) => now.is_finite() && start <= now && now < end,
-        _ => false,
-    }
-}
-
-fn compute_path_light_level(rt: &NightRuntime, now: f64) -> f32 {
-    let (Some(start), Some(end)) = (rt.path_light_start, rt.path_light_end) else {
-        return 0.0;
-    };
-    if !now.is_finite() || now < start || now >= end {
-        return 0.0;
-    }
-    let cap = rt.path_light_max_luma.clamp(0.01, PATH_LIGHT_MAX_LUM);
-    let fade_in = ((now - start) / PATH_LIGHT_FADE_IN_SECS).clamp(0.0, 1.0);
-    let fade_out = ((end - now) / PATH_LIGHT_FADE_OUT_SECS).clamp(0.0, 1.0);
-    let s = |t: f64| t * t * (3.0 - 2.0 * t);
-    let env = s(fade_in).min(s(fade_out)) as f32;
-    (cap * env).clamp(0.0, PATH_LIGHT_MAX_LUM)
-}
+#[path = "ambient_night_layer.rs"]
+mod layer;
+use layer::{compute_path_light_level, fade_out_path_light, path_light_running, NightLayer};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

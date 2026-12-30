@@ -338,3 +338,66 @@ fn an_empty_scan_has_no_planes_and_a_bad_outline_is_refused() {
     let bad = [Vec2::ZERO, Vec2::new(f64::NAN, 9.0), Vec2::new(9.0, 9.0)];
     assert!(planes.carries(&bad).is_none());
 }
+
+#[test]
+fn labels_and_unread_places_report_plane_curved_and_unread_regions() {
+    use super::CellLabel;
+
+    let bare = Planes::find(&scan(&wall()), None, None).expect("bare wall");
+    assert_eq!(bare.unread_places(), 0);
+    assert_eq!(
+        bare.label_at(CAMERA.0 / 2, CAMERA.1 / 2),
+        CellLabel::Plane(0)
+    );
+    assert_eq!(bare.label_at(CAMERA.0, CAMERA.1), CellLabel::Unread);
+    let errs = bare.face_errors_px();
+    assert_eq!(errs.len(), bare.flat.len());
+    assert!(errs[0].1.is_finite() && errs[0].1 < 1.0);
+
+    let room = cabinet();
+    let mut map = scan(&room);
+    let hole = [
+        Vec2::new(340.0, 90.0),
+        Vec2::new(410.0, 90.0),
+        Vec2::new(410.0, 170.0),
+        Vec2::new(340.0, 170.0),
+    ];
+    unread(&mut map, &hole, None);
+    let with_hole = Planes::find(&map, None, None).expect("wall with unread patch");
+    assert_eq!(with_hole.label_at(375, 130), CellLabel::Unread);
+    assert!(with_hole.unread_places() >= 1);
+}
+
+#[test]
+fn two_separate_doors_at_same_depth_share_one_plane() {
+    let mut room = wall();
+    // Two doors standing 3 cm in front of the wall with a gap of bare wall between them.
+    room.put(Thing::Box {
+        at: [-0.55, 0.7],
+        size: [0.45, 0.9, 0.03],
+        turn: 0.0,
+        paint: [0.8; 3],
+    });
+    room.put(Thing::Box {
+        at: [0.55, 0.7],
+        size: [0.45, 0.9, 0.03],
+        turn: 0.0,
+        paint: [0.8; 3],
+    });
+    let planes = Planes::find(&scan(&room), None, None).expect("planes");
+    let left_door = plane_of(&planes, &room, &room.faces[1]);
+    let right_door = plane_of(&planes, &room, &room.faces[6]);
+    assert_ne!(
+        left_door, 0,
+        "left door 3 cm off wall must be separate from wall"
+    );
+    assert_eq!(
+        left_door, right_door,
+        "two doors at the same depth share one plane"
+    );
+    let door_faces = planes.faces.iter().filter(|f| f.plane == left_door).count();
+    assert!(
+        door_faces >= 2,
+        "expected two separate FlatFace entries on the shared door plane, got {door_faces}"
+    );
+}

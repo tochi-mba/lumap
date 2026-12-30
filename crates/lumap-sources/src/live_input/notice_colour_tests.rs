@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::cast_precision_loss, clippy::float_cmp)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::*;
 
@@ -28,7 +28,6 @@ fn apple() -> Vec<u8> {
 
 /// A grey photo: a soft gradient with no colour in it.
 fn grey() -> Vec<u8> {
-    #[allow(clippy::cast_possible_truncation)]
     picture(64, 48, |x, y| {
         let v = (40 + x * 2 + y) as u8;
         [v, v, v]

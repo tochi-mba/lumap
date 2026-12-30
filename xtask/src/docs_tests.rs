@@ -209,10 +209,18 @@ fn a_stale_count_in_the_platforms_table_is_reported_by_row() {
 }
 
 #[test]
-fn a_section_left_out_keeps_the_lines_of_the_others() {
-    let text = "# a\n## Two-minute start\n*Gone*\n## Next\n*Here*\n";
+fn stale_counts_catch_wrapped_numbers_within_a_paragraph() {
+    let rules = [
+        looks_rule(57),
+        rule("optical illusions", &["optical illusions"], 7, &[]),
+    ];
+    let text = "lumap has 45\nlooks\n\n# 45\nlooks\n\n8 view-independent\noptical illusions\n";
+    let found = stale_counts("README.md", text, &rules);
     assert_eq!(
-        without_section(text, "## Two-minute start"),
-        "# a\n\n\n## Next\n*Here*\n"
+        found,
+        [
+            "README.md:1: says 45 looks, the code has 57",
+            "README.md:7: says 8 optical illusions, the code has 7",
+        ]
     );
 }

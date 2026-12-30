@@ -11,6 +11,7 @@ mod cli;
 mod cli_assistant;
 mod cli_help;
 mod cli_logs;
+mod cli_pack;
 mod cli_scans;
 mod editor;
 mod logging;
@@ -88,6 +89,10 @@ struct Args {
     #[arg(long, hide = true, global = true)]
     resume_cue: Option<String>,
 
+    /// Where the show clock stood then, in seconds.
+    #[arg(long, hide = true, global = true)]
+    resume_clock: Option<f64>,
+
     /// Blackout was on then.
     #[arg(long, hide = true, global = true)]
     resume_blackout: bool,
@@ -131,6 +136,9 @@ enum Command {
     Validate {
         /// Project file.
         project: PathBuf,
+        /// Print one JSON object per fault or warning, one per line.
+        #[arg(long)]
+        json: bool,
     },
     /// Rewrite a project file in the current schema, as lumap opens it, saying what it put right.
     /// A show that holds a smart home access token, a home address or safety alert sources is not
@@ -207,6 +215,8 @@ enum Command {
     },
     /// List saved room spots in the user library.
     Mappings,
+    /// Bundle a show with its media into a portable folder or `.zip` with relative paths.
+    Pack(cli_pack::PackArgs),
     /// List the room scans in a show's scan folder that nothing names any more, with their
     /// sizes; with `--yes`, move them into `<show>.scan/.lumap-removed`, kept 30 days; with
     /// `--delete-old`, delete for good the ones moved there more than 30 days ago.
@@ -242,7 +252,9 @@ enum Command {
         /// Host:port (or http:// URL) of the running lumap Phone Remote server.
         #[arg(long, default_value = "127.0.0.1:8080")]
         remote: String,
-        /// Optional bearer token (defaults to `LUMAP_REMOTE_TOKEN` or `?token=` in URL).
+        /// Key for the MCP server (required; copy from Companion studio > Connect AI). Give it
+        /// with `LUMAP_REMOTE_TOKEN` (better: other programs on this computer cannot read it),
+        /// `--token`, or `?token=` in the `--remote` URL.
         #[arg(long)]
         token: Option<String>,
         /// Tools offered: `companion` (the companion only), `show` (plus live-safe commands
@@ -297,13 +309,23 @@ fn resumed(args: &Args) -> Option<editor::Resumed> {
         // `recover` reads the times from the arguments again for the cap on restarts.
         log::info!("lumap started itself again; it also did at {before} (seconds since 1970)");
     }
-    args.resumed_at.map(|_| editor::Resumed {
-        windows: args.resume_window.clone(),
-        show: args.resume_show,
-        cue: args.resume_cue.clone(),
-        blackout: args.resume_blackout,
-        master: args.resume_master,
-        stuck: args.resume_stuck.clone(),
+    args.resumed_at.map(|_| {
+        recover::note_launch_recovery(recover::LaunchRecovery {
+            show: args.resume_show,
+            cue: args.resume_cue.clone(),
+            clock: args.resume_clock,
+            blackout: args.resume_blackout,
+            master: args.resume_master,
+            stuck: args.resume_stuck.clone(),
+        });
+        editor::Resumed {
+            windows: args.resume_window.clone(),
+            show: args.resume_show,
+            cue: args.resume_cue.clone(),
+            blackout: args.resume_blackout,
+            master: args.resume_master,
+            stuck: args.resume_stuck.clone(),
+        }
     })
 }
 
@@ -390,7 +412,7 @@ fn main() -> ExitCode {
             resumed,
         }),
         Some(Command::Render(render)) => cli::render(&render),
-        Some(Command::Validate { project }) => cli::validate(&project),
+        Some(Command::Validate { project, json }) => cli::validate(&project, json),
         Some(Command::Migrate { project, out }) => cli::migrate(&project, out.as_deref()),
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
@@ -412,6 +434,7 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::Pack(pack)) => cli_pack::run(&pack),
         Some(Command::Scans { project, asked }) => cli_scans::run(&project, asked),
         Some(Command::Logs { what }) => cli_logs::run(&what),
         Some(Command::ExportStage {
@@ -510,6 +533,7 @@ mod launch_tests {
             windows: vec!["-wall".into()],
             show: true,
             cue: Some("-c1".into()),
+            clock: Some(102.0),
             blackout: true,
             master: Some(-0.2),
             stuck: Some("-x".into()),
@@ -522,6 +546,7 @@ mod launch_tests {
         assert_eq!(args.resume_project, Some(PathBuf::from("-room.toml")));
         assert_eq!(args.resume_window, ["-wall"]);
         assert_eq!(args.resume_cue.as_deref(), Some("-c1"));
+        assert_eq!(args.resume_clock, Some(102.0));
         assert_eq!(args.resume_stuck.as_deref(), Some("-x"));
         assert_eq!(args.resume_master, Some(0.0));
         assert!(args.resume_show && args.resume_blackout && args.new_show);

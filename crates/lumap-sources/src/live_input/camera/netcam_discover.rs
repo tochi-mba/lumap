@@ -26,7 +26,7 @@ pub const ONVIF_DISCOVERY_PORT: u16 = 3702;
 /// Default bounded receive window for WS-Discovery replies (`1.8 s`).
 pub const DEFAULT_DISCOVERY_WINDOW: Duration = Duration::from_millis(1800);
 
-const SOAP_TIMEOUT: Duration = Duration::from_millis(650);
+pub(super) const SOAP_TIMEOUT: Duration = Duration::from_millis(650);
 /// Most cameras one search lists; later replies are ignored.
 pub const MAX_LISTED_CAMERAS: usize = 32;
 /// Most cameras one search asks for a stream address (three short requests each).
@@ -34,7 +34,7 @@ pub const MAX_FOLLOWED_CAMERAS: usize = 16;
 /// Time one search may spend asking cameras for stream addresses, after the listening window.
 pub const RESOLVE_BUDGET: Duration = Duration::from_secs(5);
 const MAX_SOAP_BODY_BYTES: usize = 128 * 1024;
-const UDP_POLL_SLICE: Duration = Duration::from_millis(150);
+pub(super) const UDP_POLL_SLICE: Duration = Duration::from_millis(150);
 
 /// A LAN / ONVIF camera discovered via WS-Discovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,7 +150,7 @@ pub(crate) fn discover_with_socket(
     Ok(found)
 }
 
-fn next_message_id() -> String {
+pub(super) fn next_message_id() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -221,7 +221,7 @@ pub fn parse_ws_discovery_probe_matches(
     out
 }
 
-fn push_unique_camera(list: &mut Vec<DiscoveredLanCamera>, cam: DiscoveredLanCamera) {
+pub(super) fn push_unique_camera(list: &mut Vec<DiscoveredLanCamera>, cam: DiscoveredLanCamera) {
     if let Some(existing) = list
         .iter_mut()
         .find(|c| c.xaddr == cam.xaddr && c.host == cam.host)

@@ -95,12 +95,22 @@ pub enum GeneratorKind {
     InkFlow,
     /// Laser ribbons tracing turning three-dimensional Lissajous figures over a fan of rays.
     LissajousLaser,
+    /// Sing to the door: grains of light gathering into the pattern of the note that is sung in
+    /// the room (Chladni's figures), and bursting into the next one.
+    SingToTheDoor,
     /// Cherry blossom petals tumbling across the picture.
     CherryDrift,
     /// Sky lanterns rising at three depths, their flames flickering.
     AutumnLanterns,
     /// A six-fold frost crystal growing its branches and melting back.
     FrostCrystal,
+    /// A window onto a snowy night: frost on its panes, snow on its sill, a candle inside, and
+    /// now and then a sleigh across the moon.
+    WinterWindow,
+    /// Dressed firs whose lights light their needles and chase each other, with the music too.
+    ChristmasTree,
+    /// A fire of logs in a stone hearth under a dressed mantel, its light moving on the stones.
+    ChristmasFireside,
     /// Light from a window that is not there: a soft slanted patch of four panes with leaf
     /// shadows stirring in it, laid as the sun would cast it at the hour of the show, and faint
     /// street light with a passing car after dark.
@@ -129,6 +139,8 @@ pub enum GeneratorKind {
     CafeWall,
     /// Barber pole illusion: drifting diagonal stripes that appear to climb continuously.
     BarberPole,
+    /// Striped sage-and-cream wallpaper with a shaded lump running beneath it, bending the stripes.
+    UnderTheWallpaper,
     /// Infinite shaft: log-depth stepped portal frames receding into the wall.
     InfiniteTunnel,
     /// Kinetic depth cylinder: rotating dot field perceived as a solid 3D spinning column.
@@ -178,11 +190,27 @@ pub enum GeneratorKind {
     /// A lift: two metal halves that part on somewhere else every time, a needle swinging over
     /// a half-moon of lamps above them. On a wide surface, a goods lift.
     TheLift,
+    /// Warm wood door with two closed eyes that breathes slowly and wakes up to music.
+    TheSleepingDoor,
     /// A stack of loudspeakers whose cones push in and out with the bass, by their shading alone.
     LoudspeakerDoor,
     /// Fogged glass a finger nobody has draws on, drops running down from its lines, until the
     /// mist creeps back.
     WrittenInTheSteam,
+    /// A zip runs down the middle of cloth (sideways on a wide shape), peels back with a rolled
+    /// edge, and opens onto flat sky, gold or clear underneath.
+    Unzipped,
+    /// A row of flames along the bottom edge that plays the music, low notes on the left and
+    /// high notes on the right, sinking to blue pilot lights in silence.
+    FlameOrgan,
+    /// Deep red velvet curtain in vertical folds with gold fringe that parts cleanly on whatever
+    /// is beneath it (`alpha == 0` in the opened middle).
+    TheatreCurtain,
+    /// A tree that runs through a whole year in a minute and stops at today.
+    TreeThatKnowsTheDate,
+    /// Soft cloth-like door where a hand, two hands or cat's paws press gently out from behind
+    /// (fingertips first, then the palm) before drawing back to flat.
+    HandInTheDoor,
 }
 
 /// Built-in test patterns.

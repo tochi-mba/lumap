@@ -3,7 +3,7 @@
 
 use super::sha256;
 use crate::site_docs::{is_date, picture};
-use anyhow::Context as _;
+use anyhow::{bail, Context as _};
 use lumap_core::project::Project;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -69,6 +69,12 @@ const POSTER_SIZE: (u32, u32) = (1280, 720);
 /// The heaviest still and film, from the same to-do: GitHub Pages holds a site to 1 GB.
 const MAX_POSTER: usize = 80 * 1024;
 const MAX_CLIP: usize = 1536 * 1024;
+/// The heaviest download file per thing: 10 MB.
+pub(super) const MAX_FILE: usize = 10 * 1024 * 1024;
+/// The heaviest combined Shelf (posters, clips and download files): 256 MB.
+pub(super) const MAX_SHELF_TOTAL: usize = 256 * 1024 * 1024;
+/// The largest `thing.toml` read before parsing: 256 KB.
+const MAX_THING_TOML: usize = 256 * 1024;
 /// The longest name and line, so that a card stays a card: about one and three lines on a phone.
 const MAX_NAME: usize = 40;
 const MAX_LINE: usize = 120;
@@ -232,10 +238,32 @@ fn is_file_name(name: &str) -> bool {
     plain && ending && !["thing.toml", POSTER, CLIP].contains(&name)
 }
 
+/// Invisible direction and zero-width format characters that can reorder or hide text.
+/// Keeps U+200C (ZWNJ, used by Persian/Indic scripts) and U+200D (ZWJ, used inside emoji).
+const fn is_hidden_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200B}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 /// What is wrong with `text`, which has to be one line of at most `most` letters.
 fn wrong_line(key: &str, text: &str, most: usize) -> Option<String> {
     if text.trim().is_empty() || text.chars().any(char::is_control) {
         return Some(format!("{key} is not one line of words"));
+    }
+    if let Some(c) = text.chars().find(|&c| is_hidden_mark(c)) {
+        return Some(format!(
+            "{key} holds a hidden character, U+{:04X}; take it out",
+            c as u32
+        ));
     }
     (text.chars().count() > most).then(|| format!("{key} is longer than {most} letters"))
 }
@@ -294,10 +322,14 @@ fn wrong_words(id: &str, thing: &Thing, lumap: &str) -> Vec<String> {
         out.extend(wrong_line(key, text, most));
     }
     for word in &thing.words {
-        if wrong_line("words", word, MAX_NAME).is_some() {
-            out.push(format!(
-                "words {word:?} is not one line of at most {MAX_NAME} letters"
-            ));
+        if let Some(why) = wrong_line("words", word, MAX_NAME) {
+            if why.contains("hidden character") {
+                out.push(why);
+            } else {
+                out.push(format!(
+                    "words {word:?} is not one line of at most {MAX_NAME} letters"
+                ));
+            }
         }
     }
     if !KINDS.iter().any(|(key, ..)| *key == thing.kind) {
@@ -396,6 +428,60 @@ fn wrong_file(thing: &Thing, bytes: &[u8]) -> Vec<String> {
     out
 }
 
+/// Reads a regular, non-symlink, non-empty file of at most `max_bytes` bytes without loading an
+/// oversized file into memory.
+fn read_regular_bounded(
+    path: &Path,
+    label: &str,
+    max_bytes: usize,
+    unit_limit_msg: impl FnOnce() -> String,
+) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return Err(format!("{label} is missing or empty"));
+    };
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "{label} is a symbolic link, which the Shelf refuses"
+        ));
+    }
+    if !meta.is_file() {
+        return Err(format!("{label} is not a plain file"));
+    }
+    if meta.len() == 0 {
+        return Err(format!("{label} is missing or empty"));
+    }
+    if meta.len() > max_bytes as u64 {
+        return Err(unit_limit_msg());
+    }
+    let file = std::fs::File::open(path).map_err(|e| format!("{label} cannot be read: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(max_bytes as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{label} cannot be read: {e}"))?;
+    if bytes.len() > max_bytes {
+        return Err(unit_limit_msg());
+    }
+    if bytes.is_empty() {
+        return Err(format!("{label} is missing or empty"));
+    }
+    Ok(bytes)
+}
+
+/// Returns a problem message when the combined Shelf size exceeds `limit`.
+pub(super) fn check_total_size(total: usize, limit: usize) -> Option<String> {
+    (total > limit).then(|| format!("shelf/: total size is over {} MB", limit / (1024 * 1024)))
+}
+
+/// Total bytes of posters, clips, and download files across `things`, saturating on overflow.
+pub(super) fn total_size_bytes(things: &[Listed]) -> usize {
+    things.iter().fold(0usize, |acc, listed| {
+        acc.saturating_add(listed.poster.len())
+            .saturating_add(listed.clip.len())
+            .saturating_add(listed.size)
+    })
+}
+
 /// Reads the thing in `folder`. None when something is wrong, which is then in `problems`.
 fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Option<Listed> {
     let mut wrong = Vec::new();
@@ -410,25 +496,37 @@ fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Opt
         Ok(thing) => {
             wrong.extend(wrong_words(id, &thing, lumap));
             wrong.extend(wrong_page_words(&thing));
-            let mut get = |name: &str| {
-                let bytes = std::fs::read(folder.join(name))
-                    .ok()
-                    .filter(|b| !b.is_empty());
-                if bytes.is_none() {
-                    wrong.push(format!("{name} is missing or empty"));
-                }
-                bytes.unwrap_or_default()
+            let mut get = |name: &str, max_bytes: usize, unit: &str, divisor: usize| {
+                read_regular_bounded(&folder.join(name), name, max_bytes, || {
+                    format!("{name} is over {} {unit}", max_bytes / divisor)
+                })
+                .unwrap_or_else(|why| {
+                    wrong.push(why);
+                    Vec::new()
+                })
             };
-            let poster = get(POSTER);
-            let clip = if thing.still { Vec::new() } else { get(CLIP) };
+            let poster = get(POSTER, MAX_POSTER, "KB", 1024);
+            let clip = if thing.still {
+                Vec::new()
+            } else {
+                get(CLIP, MAX_CLIP, "KB", 1024)
+            };
             // A name that is a way out of the folder is never opened; it is reported above.
             let file = if is_file_name(&thing.file) {
-                get(&thing.file)
+                get(&thing.file, MAX_FILE, "MB", 1024 * 1024)
             } else {
                 Vec::new()
             };
-            if thing.still && folder.join(CLIP).exists() {
-                wrong.push(format!("still says there is no film, and {CLIP} is there"));
+            if thing.still {
+                if let Ok(meta) = std::fs::symlink_metadata(folder.join(CLIP)) {
+                    if meta.file_type().is_symlink() {
+                        wrong.push(format!(
+                            "{CLIP} is a symbolic link, which the Shelf refuses"
+                        ));
+                    } else {
+                        wrong.push(format!("still says there is no film, and {CLIP} is there"));
+                    }
+                }
             }
             if !poster.is_empty() {
                 wrong.extend(wrong_poster(&poster));
@@ -502,6 +600,9 @@ fn read_removed(text: &str, id: &str, problems: &mut Vec<String>) -> Option<Remo
 /// When the folder is there and cannot be listed.
 pub fn all(root: &Path, lumap: &str) -> anyhow::Result<Shelf> {
     let shelf = root.join("shelf");
+    if std::fs::symlink_metadata(&shelf).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        bail!("shelf/ is a symbolic link, which the Shelf refuses");
+    }
     let mut ids = Vec::new();
     if shelf.is_dir() {
         for entry in std::fs::read_dir(&shelf).context("reading shelf/")? {
@@ -514,13 +615,41 @@ pub fn all(root: &Path, lumap: &str) -> anyhow::Result<Shelf> {
     let mut removed = Vec::new();
     for id in &ids {
         let folder = shelf.join(id);
-        let text = std::fs::read_to_string(folder.join("thing.toml")).unwrap_or_default();
+        if std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            problems.push(format!(
+                "shelf/{id}: is a symbolic link, which the Shelf refuses"
+            ));
+            continue;
+        }
+        let toml_path = folder.join("thing.toml");
+        match std::fs::symlink_metadata(&toml_path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                problems.push(format!(
+                    "shelf/{id}/thing.toml: is a symbolic link, which the Shelf refuses"
+                ));
+                continue;
+            }
+            Ok(meta) if !meta.is_file() => {
+                problems.push(format!("shelf/{id}/thing.toml: is not a plain file"));
+                continue;
+            }
+            Ok(meta) if meta.len() > MAX_THING_TOML as u64 => {
+                problems.push(format!(
+                    "shelf/{id}/thing.toml: is over {} KB",
+                    MAX_THING_TOML / 1024
+                ));
+                continue;
+            }
+            _ => {}
+        }
+        let text = std::fs::read_to_string(&toml_path).unwrap_or_default();
         if toml::from_str::<toml::Table>(&text).is_ok_and(|t| t.contains_key("removed")) {
             removed.extend(read_removed(&text, id, &mut problems));
         } else {
             things.extend(read(&folder, id, lumap, &mut problems));
         }
     }
+    problems.extend(check_total_size(total_size_bytes(&things), MAX_SHELF_TOTAL));
     // Stable, so things of one day stay in the order of their ids.
     things.sort_by(|a, b| b.thing.added.cmp(&a.thing.added));
     Ok(Shelf {

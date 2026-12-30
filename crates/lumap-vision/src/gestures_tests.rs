@@ -390,3 +390,76 @@ fn a_swipe_has_a_beginning_a_way_and_an_end() {
     assert_eq!(swiped(|t| 3.0 * going(0.5, 0.8)(t)), (0, 0));
     assert_eq!(swiped(going(0.5, 0.1)), (0, 0));
 }
+
+#[test]
+fn a_noisy_full_room_with_swaps_drops_and_non_finite_times_stays_quiet() {
+    // Regression test for a crowded room: non-signing people with dropped frames (every 10th
+    // picture missing), occasional tracker ID swaps across gaps, and injected non-finite times.
+    for doing in Doing::NOTHING {
+        let mut false_counts = [0u32; 7];
+        for person in 0..300u64 {
+            let pictures = passes(doing, person);
+            let mut c = GestureClassifier::new();
+            let mut counted = Vec::new();
+            for (idx, (t, mut pose)) in pictures.into_iter().enumerate() {
+                if idx % 10 == 5 {
+                    let _ = c.update(None, t);
+                    continue;
+                }
+                if idx % 23 == 0 {
+                    pose.track = pose.track.wrapping_add(1);
+                }
+                let time = if idx % 31 == 0 { f64::NAN } else { t };
+                for r in c.update(Some(&pose), time) {
+                    let pen = r.gesture == Gesture::Pinch && c.only_a_pen();
+                    if r.value >= 0.5 && !pen && !counted.contains(&r.gesture) {
+                        counted.push(r.gesture);
+                    }
+                }
+            }
+            for (n, gesture) in false_counts.iter_mut().zip(Gesture::ALL) {
+                *n += u32::from(counted.contains(&gesture));
+            }
+        }
+        assert!(
+            false_counts.iter().all(|n| *n <= 6),
+            "{doing:?} noisy full-room false signs: {false_counts:?} of 300"
+        );
+    }
+}
+
+#[test]
+fn low_confidence_and_non_finite_times_never_start_or_poison_a_sign() {
+    let mut c = GestureClassifier::new();
+    for i in 0..30 {
+        let mut pose = at(if i < 10 { Held::Open } else { Held::Fist }, HERE, 40.0);
+        pose.score = MIN_HAND_SCORE - 0.05;
+        let told = c.update(Some(&pose), f64::from(i) / 30.0);
+        assert!(
+            told.iter().all(|r| r.value == 0.0),
+            "low score fired at {i}: {told:?}"
+        );
+    }
+    // A sustained low-score hand after a valid sign eventually releases it.
+    let mut c = holding(Held::Fist);
+    let mut low = at(Held::Fist, HERE, 40.0);
+    low.score = 0.4;
+    let first_low = c.update(Some(&low), 1.0);
+    assert!(value(&first_low, Gesture::Fist) >= 0.5);
+    let later_low = c.update(Some(&low), 1.2);
+    assert!(later_low.iter().all(|r| r.value == 0.0), "{later_low:?}");
+
+    // A non-finite timestamp neither triggers a sign nor poisons subsequent frames.
+    let mut c = GestureClassifier::new();
+    for i in 0..10 {
+        see(&mut c, i, Some(Held::Open));
+    }
+    let nan_out = c.update(Some(&at(Held::Fist, HERE, 40.0)), f64::NAN);
+    assert!(nan_out.iter().all(|r| r.value == 0.0));
+    let mut saw_fist = false;
+    for i in 10..24 {
+        let told = see(&mut c, i, Some(Held::Fist));
+        saw_fist |= value(&told, Gesture::Fist) >= 0.5;
+    }
+    assert!(saw_fist, "NaN timestamp must not poison GestureClassifier");
+}

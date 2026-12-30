@@ -18,6 +18,7 @@ use crate::closeup::Closeup;
 use crate::correspondence::{Correspondence, ProjectorMap};
 use crate::depth::Steps;
 use crate::Gray;
+use crate::Rgba;
 use lumap_core::geom::Vec2;
 
 /// The side of the tiles the picture is judged in, projector pixels.
@@ -32,6 +33,11 @@ pub const DOUBTFUL: f64 = 0.25;
 pub const MAX_SIDE: u32 = 6;
 /// A reading this many finest stripe pairs short (a band 8 pixels wide or wider) is coarse.
 pub const COARSE_BAND: u8 = 3;
+/// Per-axis reading error (projector px) at or above which a reading counts as coarse when
+/// `cam2proj-error.png` is present.
+const COARSE_SIGMA_PX: f64 = 2.0;
+/// Chance of being plain wrong at or above which a reading counts as coarse when error data exists.
+const COARSE_WRONG: f64 = 0.25;
 /// White at or above this, with the projector adding plenty, is a glossy or pale surface that
 /// glares and bleeds into its neighbours.
 pub const GLOSS_WHITE: u8 = 235;
@@ -85,11 +91,13 @@ pub enum Reason {
     Coarse,
     /// The room steps there: the edge of something in front of what is behind it.
     Edge,
+    /// Three-number plane fit over this area had too few or poorly spread readings.
+    PlaneNotSure,
 }
 
 impl Reason {
     /// Every reason, the order settings are chosen in when several apply.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Glare,
         Self::Glow,
         Self::Washed,
@@ -98,6 +106,7 @@ impl Reason {
         Self::Uneven,
         Self::Coarse,
         Self::Edge,
+        Self::PlaneNotSure,
     ];
 
     /// A short name for files and scripts.
@@ -111,6 +120,7 @@ impl Reason {
             Self::Uneven => "uneven",
             Self::Coarse => "coarse",
             Self::Edge => "edge",
+            Self::PlaneNotSure => "plane_not_sure",
         }
     }
 
@@ -125,6 +135,7 @@ impl Reason {
             Self::Uneven => "readings disagree",
             Self::Coarse => "only coarse stripes read",
             Self::Edge => "an edge",
+            Self::PlaneNotSure => "plane not sure",
         }
     }
 
@@ -133,6 +144,7 @@ impl Reason {
         match self {
             Self::Glare | Self::Glow | Self::Unread | Self::Uneven => 1.0,
             Self::Washed | Self::Dark => 0.8,
+            Self::PlaneNotSure => 0.7,
             Self::Coarse => 0.6,
             Self::Edge => 0.5,
         }
@@ -158,6 +170,8 @@ pub struct Shares {
     pub dark: f64,
     /// On a step in the room.
     pub edge: f64,
+    /// Three-number plane fit is uncertain (too few or collinear readings).
+    pub plane_not_sure: f64,
 }
 
 impl Shares {
@@ -173,6 +187,7 @@ impl Shares {
             Reason::Uneven => self.uneven,
             Reason::Coarse => self.coarse,
             Reason::Edge => (self.edge * 4.0).min(1.0),
+            Reason::PlaneNotSure => self.plane_not_sure,
         }
     }
 
@@ -223,16 +238,33 @@ pub struct Input<'a> {
     pub corr: &'a Correspondence,
     /// Projector pixel to camera pixel, with what was filled in or guessed.
     pub map: &'a ProjectorMap,
-    /// The camera's view with the projector white...
+    /// The camera's view with the projector white (exposure-normalised)...
     pub white: &'a Gray,
-    /// ...and black.
+    /// ...and black (exposure-normalised).
     pub black: &'a Gray,
+    /// Saved exposure gain for `white` (`1.0` when unknown). Multiplied back to recover sensor levels.
+    pub white_gain: f64,
+    /// Saved exposure gain for `black` (`1.0` when unknown).
+    pub black_gain: f64,
     /// Camera-resolution mask (`> 0`) where bounced light switched the sign of wide stripes.
     pub glow: Option<&'a Gray>,
+    /// Optional per-reading error layer (`cam2proj-error.png`); falls back to `COARSE_BAND` when
+    /// absent or for `KIND_OLD` pixels.
+    pub errors: Option<&'a Rgba>,
     /// Where the room steps back, when known.
     pub steps: Option<&'a Steps>,
     /// Each surface's id and outline, projector pixels.
     pub surfaces: &'a [(String, Vec<Vec2>)],
+}
+
+/// Multiplies an exposure-normalised level back by `gain` to recover what the camera sensor saw.
+fn sensor_level(normalised: u8, gain: f64) -> u8 {
+    let g = if gain.is_finite() && gain > 0.0 {
+        gain
+    } else {
+        1.0
+    };
+    (f64::from(normalised) * g).round().clamp(0.0, 255.0) as u8
 }
 
 /// The middle of some levels.
@@ -267,6 +299,17 @@ fn pixel(corr: &Correspondence, c: Vec2) -> Option<usize> {
     (x < corr.cam_w && y < corr.cam_h).then(|| (y * corr.cam_w + x) as usize)
 }
 
+fn is_coarse(corr: &Correspondence, errors: Option<&Rgba>, i: usize) -> bool {
+    if let Some(layer) = errors.filter(|e| (e.width, e.height) == (corr.cam_w, corr.cam_h)) {
+        if let Some(e) = crate::reading_error::error_at(layer, corr, i) {
+            if e.kind() != crate::reading_error::KIND_OLD {
+                return e.sigma[0].max(e.sigma[1]) >= COARSE_SIGMA_PX || e.wrong >= COARSE_WRONG;
+            }
+        }
+    }
+    corr.band(i) >= COARSE_BAND
+}
+
 impl Input<'_> {
     /// Judges the projector pixels from `(x0, y0)` up to `(x1, y1)`. `None` when the camera
     /// saw too little of it.
@@ -291,7 +334,10 @@ impl Input<'_> {
                     continue;
                 };
                 seen += 1;
-                let (w, b) = (self.white.data[i], self.black.data[i]);
+                let (w, b) = (
+                    sensor_level(self.white.data[i], self.white_gain),
+                    sensor_level(self.black.data[i], self.black_gain),
+                );
                 whites.push(w);
                 blacks.push(b);
                 let gain = w.saturating_sub(b);
@@ -338,7 +384,7 @@ impl Input<'_> {
                 if disagrees || (bent && !step) {
                     count[4] += 1;
                 }
-                if self.corr.get(cx, cy).is_some() && self.corr.band(i) >= COARSE_BAND {
+                if self.corr.get(cx, cy).is_some() && is_coarse(self.corr, self.errors, i) {
                     count[5] += 1;
                 }
             }
@@ -359,6 +405,7 @@ impl Input<'_> {
                 uneven: of(count[4], read),
                 coarse: of(count[5], read),
                 edge: of(count[6], seen),
+                plane_not_sure: 0.0,
             },
             bright: sorted_at(&whites, 0.9),
             white: sorted_at(&whites, 0.5),
@@ -610,6 +657,15 @@ pub fn choose(reason: Reason, stats: &Stats) -> Settings {
             settle_ms: 1200,
             min_diff: 5,
         },
+        Reason::PlaneNotSure => Settings {
+            level: lit,
+            low: lit / 4,
+            surround: DIM,
+            finest: crate::closeup::FINEST - 1,
+            frames: 5,
+            settle_ms: 1500,
+            min_diff: 4,
+        },
     };
     let faint = matches!(reason, Reason::Washed | Reason::Dark);
     if !faint && stats.shares.of(Reason::Edge) >= 1.0 {
@@ -774,6 +830,7 @@ fn candidates_for(input: &Input<'_>, tiles: &Tiles) -> Vec<Job> {
                     washed: weighted(|s| s.washed),
                     dark: weighted(|s| s.dark),
                     edge: weighted(|s| s.edge),
+                    plane_not_sure: weighted(|s| s.plane_not_sure),
                 },
                 white: middle(&mut whites),
                 bright: stats.iter().map(|s| s.bright).max().unwrap_or(0),
@@ -869,6 +926,31 @@ pub fn plan(input: &Input<'_>, limits: &Limits) -> Plan {
         doubtful,
     }
 }
+
+/// Hands one doubtful tile into the single-door second pass planner.
+#[must_use]
+pub fn wish_for(
+    reason: Reason,
+    stats: &Stats,
+    cell: (u32, u32),
+    area_px: f64,
+) -> crate::second_pass::CellWish {
+    crate::second_pass::wish_from_doubt(reason, stats, cell.0, cell.1, area_px)
+}
+
+/// Hands every doubtful tile on one projector into the single-door second pass planner
+/// (`crate::second_pass`) instead of starting separate close-up passes.
+#[must_use]
+pub fn wishes(input: &Input<'_>) -> Vec<crate::second_pass::CellWish> {
+    crate::second_pass::wishes_from_doubt(input)
+}
+
+#[path = "doubt_warnings.rs"]
+mod warnings;
+pub use warnings::{
+    ambient_floor_warning, collapsed_decode_warning, exposure_swing_warning, scan_quality_warnings,
+    ScanWarning, HIGH_AMBIENT_FLOOR, MAX_ADJACENT_GAIN_RATIO, MAX_GAIN_RATIO, MIN_VALID_DECODE,
+};
 
 #[cfg(test)]
 #[path = "doubt_tests.rs"]

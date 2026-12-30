@@ -12,9 +12,10 @@
 //! Located controllers draw the lanterns: each leans toward every one of them, the harder the
 //! nearer it is, and one whose trigger is pulled pushes the lanterns near it the hardest.
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive};
 use super::wonder_kit::{
-    finish, finish_glowing, hash01, lit_map, mix, noise, occluders, soften, v2, Due, Moments,
+    finish, finish_glowing_faded, hash01, lit_map, mix, noise, occluders, soften, v2, Due, Moments,
     Pulls, Sun, Wonder,
 };
 use super::Lamps;
@@ -25,12 +26,14 @@ use std::f32::consts::TAU;
 
 /// The most lanterns hung.
 pub const MOST: usize = 6;
-/// The shadow grid's cells, in pixels.
-const CELL: u32 = 6;
+/// The shadow grid's cells, in pixels (fine enough for crisp shelf/object shadows).
+const CELL: u32 = 4;
 /// How far a lantern hangs off the wall, in relief.
 const OFF_WALL: f32 = 0.25;
 /// How far a lantern's light reaches, as a share of the frame's shorter side.
-const GLOW_REACH: f32 = 0.27;
+const GLOW_REACH: f32 = 0.28;
+/// Warm candle core tint (slightly under pure white so pale walls never glare).
+const CANDLE_CORE: [f32; 3] = [0.96, 0.88, 0.62];
 /// How far a swing dies away in a second.
 const DAMP: f32 = 0.12;
 /// How far a lantern sways on its own, in radians.
@@ -83,6 +86,32 @@ impl Lantern {
     }
 }
 
+/// Masks rendered light out of solid unreached occluder pixels (`1.0 - unreached_mask`).
+fn mask_unreached(out: &mut Rgba, fields: &RoomFields) {
+    let n = out.width as usize * out.height as usize;
+    if n == 0 || (out.width, out.height) != (fields.width, fields.height) {
+        return;
+    }
+    if fields.unreached_mask.data.len() != n || out.data.len() != n * 4 {
+        return;
+    }
+    for (px, &u) in out
+        .data
+        .chunks_exact_mut(4)
+        .zip(&fields.unreached_mask.data)
+    {
+        if px[3] == 0 || !u.is_finite() || u <= 0.0 {
+            continue;
+        }
+        let a = (f32::from(px[3]) * (1.0 - u).clamp(0.0, 1.0)).round() as u8;
+        if a == 0 {
+            px.fill(0);
+        } else {
+            px[3] = a;
+        }
+    }
+}
+
 /// How hard `lamps` draw a lantern hanging straight down at `rest` to the right, -1 to 1:
 /// every one of them, each by how near it is.
 fn drawn(lamps: &Lamps, rest: [f32; 2], short: f32) -> f32 {
@@ -112,6 +141,7 @@ pub struct Lanterns {
     gust: Option<f32>,
     due: Due,
     bloom: Bloom,
+    fade: FadeEnvelope,
     moments: Moments,
     pulls: Pulls,
     seed: u32,
@@ -121,6 +151,23 @@ pub struct Lanterns {
 /// first (two under a long one), else under the first edge down from the top.
 fn hooks(fields: &RoomFields) -> Vec<[f32; 2]> {
     let (w, h) = (fields.width, fields.height);
+    let short = w.min(h) as f32;
+    let has_reach = !fields.reach.fade.data.is_empty();
+    let has_unreached = !fields.unreached_mask.data.is_empty();
+    let has_clutter = !fields.clutter_keep.data.is_empty();
+    let check_body = fits(fields, w, h) && (has_reach || has_unreached || has_clutter);
+    let body_ok = |p: [f32; 2]| {
+        if !check_body {
+            return true;
+        }
+        let body = [p[0], p[1] + short * 0.14];
+        if body[0] < 0.0 || body[1] < 0.0 || body[0] >= w as f32 || body[1] >= h as f32 {
+            return false;
+        }
+        (!has_reach || fields.reach.fade.sample(body[0], body[1]) > 0.25)
+            && (!has_unreached || fields.unreached_mask.sample(body[0], body[1]) < 0.5)
+            && (!has_clutter || fields.light_allowed(body, true) > 0.5)
+    };
     let mut rails: Vec<_> = fields.anchors.rails().filter(|r| r.is_level()).collect();
     rails.sort_by(|a, b| (b.score * b.length()).total_cmp(&(a.score * a.length())));
     let mut out = Vec::new();
@@ -132,9 +179,10 @@ fn hooks(fields: &RoomFields) -> Vec<[f32; 2]> {
         } else {
             &[0.5]
         };
-        out.extend(ts.iter().map(|t| {
+        out.extend(ts.iter().filter_map(|t| {
             let p = r.at(*t);
-            [p[0], p[1] + 2.0]
+            let hook = [p[0], p[1] + 2.0];
+            body_ok(hook).then_some(hook)
         }));
     }
     if out.is_empty() && fits(fields, w, h) {
@@ -142,7 +190,10 @@ fn hooks(fields: &RoomFields) -> Vec<[f32; 2]> {
             let x = (w as f32 * share) as u32;
             let top = (0..h * 6 / 10).find(|y| fields.edge_dt.get(x, *y) < 0.75);
             if let Some(y) = top {
-                out.push([x as f32 + 0.5, y as f32 + 2.0]);
+                let hook = [x as f32 + 0.5, y as f32 + 2.0];
+                if body_ok(hook) {
+                    out.push(hook);
+                }
             }
         }
     }
@@ -190,6 +241,7 @@ impl Lanterns {
             gust: None,
             due: Due::new(seed, 5.0, 14.0, 26.0),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             moments: Moments::default(),
             pulls: Pulls::default(),
             seed,
@@ -256,11 +308,10 @@ impl Lanterns {
             let sun = Sun::At { at, height };
             lit_map(&self.occ, sun, CELL, reach * 2.3, &mut l.lit);
             soften(&mut l.lit, &mut self.spare);
-            soften(&mut l.lit, &mut self.spare);
             let across = l.lit.width.max(1) as usize;
             self.pool.resize(l.lit.data.len(), [0.0; 3]);
-            let colour = tinted(l.paper, tint, 0.6);
-            let bright = flicker * l.size * (1.0 + 0.6 * l.flare);
+            let colour = tinted(l.paper, tint, 0.55);
+            let bright = flicker * l.size * (1.0 + 0.55 * l.flare);
             for (i, (sum, lit)) in self.pool.iter_mut().zip(&l.lit.data).enumerate() {
                 if *lit <= 0.0 {
                     continue;
@@ -268,8 +319,10 @@ impl Lanterns {
                 let x = ((i % across) as f32 + 0.5) * CELL as f32 - at[0];
                 let y = ((i / across) as f32 + 0.5) * CELL as f32 - at[1];
                 let far = (x * x + y * y) / (reach * reach);
-                // Nothing left of it where its shadows stop being worked out.
-                let k = (-far * 1.3).exp() * unit(1.0 - far / 5.0) * lit * bright;
+                // Distinct warm pool around each lantern plus a tight bright inner halo.
+                let wide_pool = (-far * 2.1).exp();
+                let inner_halo = 0.45 * (-far * 7.5).exp();
+                let k = (wide_pool + inner_halo) * unit(1.0 - far / 4.2) * lit * bright;
                 for (s, c) in sum.iter_mut().zip(colour) {
                     *s += c * k;
                 }
@@ -303,64 +356,100 @@ impl Lanterns {
                 if most <= 0.006 {
                     continue;
                 }
-                // The real edges near a lantern catch its light.
-                let edge = if fields.edge_dt.data[(y * w + x) as usize] < 1.0 {
-                    1.6
+                // Crisp warm catchlight on real shelf/object edges near a lantern.
+                let edge_d = fields.edge_dt.data[(y * w + x) as usize];
+                let edge = if edge_d < 1.5 {
+                    1.0 + 0.9 * (1.0 - edge_d / 1.5)
                 } else {
                     1.0
                 };
-                // Pools add up softly, never to a flat patch.
-                let a = unit(strength * edge * most / (0.75 + most));
-                let lit = light::tint(sum.map(|c| c / most), a, 0.0);
+                // Smooth warm rolloff keeping each pool luminous and distinct (never muddy brown).
+                let intensity = 1.0 - (-most * 1.15).exp();
+                let a = unit(strength * edge * intensity * 0.88);
+                let warmth = unit((most - 0.15) / 1.1);
+                let base_col = sum.map(|c| c / most);
+                let col = mix(base_col, CANDLE_CORE, warmth * 0.42);
+                let lit = light::tint(col, a, 0.12 * warmth * unit(edge - 0.8));
                 light::blend(out, i64::from(x), i64::from(y), lit);
             }
         }
     }
 
-    /// Each lantern on its string: ribbed paper glowing from inside, white-hot at the flame,
-    /// a dark cap and foot, and a tassel.
+    /// Each lantern on its string: crisp bamboo-ribbed glowing paper, warm candle core,
+    /// dark lacquer cap and foot, braided string, and a swaying silk tassel.
     fn draw_lanterns(&self, out: &mut Rgba, tint: [f32; 3], strength: f32, flicker: &[f32]) {
         let short = self.width.min(self.height) as f32;
         for (l, flicker) in self.hung.iter().zip(flicker) {
-            let rgb = tinted(l.paper, tint, 0.6);
+            let rgb = tinted(l.paper, tint, 0.55);
             let (rx, ry) = (
-                (short * 0.046 * l.size).max(2.5),
-                (short * 0.056 * l.size).max(3.0),
+                (short * 0.064 * l.size).max(3.0),
+                (short * 0.080 * l.size).max(3.6),
             );
             let bob = l.at();
-            // It hangs along its string: down, and across.
             let down = [
                 (bob[0] - l.hook[0]) / l.string,
                 (bob[1] - l.hook[1]) / l.string,
             ];
             let along = |k: f32| [bob[0] + down[0] * k, bob[1] + down[1] * k];
-            let line = |out: &mut Rgba, a: [f32; 2], b: [f32; 2], wide: f64, light: f32| {
-                light::segment(out, v2(a), v2(b), wide + 1.0, true, |d, _| {
-                    light::tint(rgb, light * light::disc(d, wide), 0.2)
-                });
-            };
-            line(out, l.hook, along(-ry), 0.7, 0.8 * strength);
-            line(out, along(ry), along(ry * 1.55), 1.0, 0.8 * strength);
-            line(out, along(ry * 1.55), along(ry * 1.9), 1.8, 0.9 * strength);
-            let a = unit(1.25 * strength * flicker * (1.0 + 0.4 * l.flare));
-            light::radial(out, v2(bob), f64::from(rx.max(ry)) + 1.5, |_, o| {
+            let line =
+                |out: &mut Rgba, a: [f32; 2], b: [f32; 2], wide: f64, col: [f32; 3], alpha: f32| {
+                    light::segment(out, v2(a), v2(b), wide + 1.0, true, |d, _| {
+                        light::tint(col, alpha * light::disc(d, wide), 0.08)
+                    });
+                };
+            // Braided hanging string from the real shelf underside.
+            line(
+                out,
+                l.hook,
+                along(-ry * 0.92),
+                0.65,
+                mix(rgb, [0.45, 0.34, 0.24], 0.55),
+                0.72 * strength,
+            );
+            // Tiny gold knot, cord, and swaying silk tassel (trails slightly behind the swing).
+            let trail_x = -(bob[0] - l.hook[0]) * 0.12;
+            let tassel_top = along(ry * 0.95);
+            let tassel_mid = [
+                bob[0] + down[0] * ry * 1.45 + trail_x * 0.5,
+                bob[1] + down[1] * ry * 1.45,
+            ];
+            let tassel_end = [
+                bob[0] + down[0] * ry * 1.95 + trail_x,
+                bob[1] + down[1] * ry * 1.95,
+            ];
+            line(
+                out,
+                tassel_top,
+                tassel_mid,
+                0.85,
+                [0.92, 0.74, 0.32],
+                0.82 * strength,
+            );
+            line(out, tassel_mid, tassel_end, 1.85, rgb, 0.88 * strength);
+            let a = unit(1.18 * strength * flicker * (1.0 + 0.35 * l.flare));
+            light::radial(out, v2(bob), f64::from(rx.max(ry)) + 1.8, |_, o| {
                 let (ox, oy) = (o.x as f32, o.y as f32);
                 let v = (ox * down[0] + oy * down[1]) / ry;
                 let u = (ox * down[1] - oy * down[0]) / rx;
                 let e = u * u + v * v;
-                let inside = unit((1.0 - e) * rx * 0.5 + 0.5);
+                let inside = unit((1.0 - e) * rx * 0.55 + 0.5);
                 if inside <= 0.0 {
                     return [0.0; 4];
                 }
-                if v.abs() > 0.88 {
-                    // The cap and the foot: wood, hardly lit.
-                    return light::tint(rgb, 0.35 * a * inside, 0.0);
+                if v.abs() > 0.86 {
+                    // Dark lacquer top collar and bottom foot with subtle rim highlight.
+                    let rim = unit(1.0 - (v.abs() - 0.86) / 0.06);
+                    let wood = mix([0.22, 0.12, 0.08], rgb, 0.25 + 0.25 * rim);
+                    return light::tint(wood, 0.68 * a * inside, 0.06 * rim);
                 }
-                // The flame a little below the middle; the ribs a little darker.
-                let flame = (-(u * u * 3.2 + (v - 0.15) * (v - 0.15) * 2.6)).exp();
-                let rib = 0.8 + 0.2 * (v * 15.0).cos();
-                let paper = (0.62 + 0.5 * flame) * rib;
-                light::tint(rgb, a * unit(paper) * inside, 1.1 * flame * flame)
+                // Cylindrical shading + crisp bamboo ribs + glowing warm candle core.
+                let round = (1.0 - u * u).max(0.0).sqrt();
+                let flame = (-(u * u * 3.0 + (v - 0.14) * (v - 0.14) * 2.4)).exp();
+                let hoop = ((v * 16.0).cos() * 0.5 + 0.5).powf(0.35);
+                let rib = 0.56 + 0.44 * hoop;
+                let col = mix(rgb, CANDLE_CORE, 0.65 * flame * flame);
+                let paper = (0.34 + 0.42 * round + 0.52 * flame) * rib;
+                light::tint(col, a * unit(paper) * inside, 0.32 * flame * flame * round)
             });
         }
     }
@@ -374,7 +463,9 @@ impl Wonder for Lanterns {
             finish(out, fields, drive);
             return;
         }
-        self.swing(drive, drive.step());
+        let dt = drive.step();
+        self.fade.step(dt, true);
+        self.swing(drive, dt);
         let t = drive.clock() as f32;
         let mut flicker = [1.0f32; MOST];
         for (k, bright) in flicker.iter_mut().enumerate() {
@@ -384,7 +475,8 @@ impl Wonder for Lanterns {
         self.shine(flicker, drive.rgb());
         self.draw_light(out, fields, drive.strength());
         self.draw_lanterns(out, drive.rgb(), drive.strength(), flicker);
-        finish_glowing(out, fields, drive, &mut self.bloom, 1.0);
+        finish_glowing_faded(out, fields, drive, &mut self.bloom, 0.72, &self.fade);
+        mask_unreached(out, fields);
     }
 }
 

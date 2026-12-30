@@ -13,7 +13,7 @@ pub const END: &str = "End the party";
 /// The answer that leaves everyone in, and what Escape does.
 pub const KEEP: &str = "Not yet";
 /// The answer that saves the party's show, with what was changed in it, and ends the party.
-pub const KEEP_SHOW: &str = "Keep it as a show";
+pub const KEEP_SHOW: &str = "Keep";
 
 fn asking_id() -> egui::Id {
     egui::Id::unique("lumap-party-over-asking")
@@ -63,6 +63,54 @@ pub(in crate::editor) fn note_show(ctx: &egui::Context, on: bool, changed: Optio
     ctx.data_mut(|d| d.insert_temp(show_id(), (on, changed)));
 }
 
+/// Asks before ending one role's link (`"End this link"`).
+pub(super) fn end_link_button(
+    ui: &mut egui::Ui,
+    role: lumap_control::web::RemoteRole,
+    actions: Option<&mut crate::editor::panels::Actions>,
+) {
+    let ask_id = egui::Id::unique("lumap-end-link-role").with(role.slug());
+    let mut asking = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(ask_id).unwrap_or(false));
+    if ui
+        .button("End this link")
+        .on_hover_text("Make this role's old links stop working at once. Asks first.")
+        .clicked()
+    {
+        asking = true;
+        ui.ctx().data_mut(|d| d.insert_temp(ask_id, true));
+    }
+    if !asking {
+        return;
+    }
+    let mut done = false;
+    let mut confirm = false;
+    egui::Modal::new(egui::Id::unique("lumap-end-link-modal").with(role.slug()))
+        .frame(crate::theme::modal_frame())
+        .show(ui.ctx(), |ui| {
+            ui.heading(format!("End {} link?", role.label()));
+            ui.label("Phones using this link will be signed out.");
+            ui.horizontal(|ui| {
+                if ui.button("Cancel").clicked() {
+                    done = true;
+                }
+                if crate::theme::danger_button(ui, "End link").clicked() {
+                    confirm = true;
+                    done = true;
+                }
+            });
+        });
+    if done {
+        ui.ctx().data_mut(|d| d.remove_temp::<bool>(ask_id));
+    }
+    if confirm {
+        if let Some(a) = actions {
+            a.rotate_remote_role = Some(role);
+        }
+    }
+}
+
 /// The **Party's over** button, and the question it opens.
 pub(super) fn button(ui: &mut egui::Ui) {
     let asked = ui.button(PARTY_OVER).on_hover_text(
@@ -108,8 +156,8 @@ pub(in crate::editor) fn sheet(ctx: &egui::Context) {
             }
             if let Some(changed) = &changed {
                 ui.label(format!(
-                    "Dropped with the party, because it is not saved: {changed}. Keep it as a \
-                     show saves the party's show to a file first."
+                    "Dropped with the party, because it is not saved: {changed}. Keep saves the \
+                     party's show to a file first."
                 ));
             }
             ui.label(

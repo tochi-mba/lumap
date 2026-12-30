@@ -28,6 +28,12 @@ pub const MAX_PHOTO_UPLOAD_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum queued photos kept in memory before the oldest is dropped and removed from disk.
 pub const MAX_INBOX_PHOTOS: usize = 32;
 
+/// Maximum accepted photo uploads per sender within [`UPLOAD_WINDOW_SECS`].
+pub const MAX_UPLOADS_PER_WINDOW: usize = 12;
+
+/// Sliding rate-limit window (seconds) for phone photo uploads.
+pub const UPLOAD_WINDOW_SECS: u64 = 60;
+
 /// Maximum header length for `X-Lumap-Photo-Tag`.
 const MAX_TAG_LEN: usize = 64;
 
@@ -60,6 +66,8 @@ pub enum PhotoPurpose {
     Film,
     /// Generic live camera frame from a phone.
     Camera,
+    /// Photo flicked from a phone onto a wall surface (`media-flick-it-at-the-wall`).
+    Flick,
     /// Unspecified upload purpose.
     #[default]
     General,
@@ -74,6 +82,7 @@ impl PhotoPurpose {
             "scan" => Self::Scan,
             "film" => Self::Film,
             "camera" => Self::Camera,
+            "flick" | "wall_throw" | "throw" => Self::Flick,
             _ => Self::General,
         }
     }
@@ -86,6 +95,7 @@ impl PhotoPurpose {
             Self::Scan => "scan",
             Self::Film => "film",
             Self::Camera => "camera",
+            Self::Flick => "flick",
             Self::General => "general",
         }
     }
@@ -147,13 +157,24 @@ pub struct UploadedPhoto {
     pub received_secs: u64,
 }
 
-/// Bounded queue holding recently uploaded photos until the app drains them.
+/// Bounded queue holding recently uploaded photos until the app drains them, plus the
+/// per-sender sliding-window rate limiter enforcing [`MAX_UPLOADS_PER_WINDOW`] per minute.
 #[derive(Debug, Default)]
 pub struct PhotoUploadInbox {
     items: Mutex<VecDeque<UploadedPhoto>>,
+    limiter: Mutex<PhotoRateLimiter>,
 }
 
 impl PhotoUploadInbox {
+    /// Returns `true` and records an upload when `sender` is under [`MAX_UPLOADS_PER_WINDOW`]
+    /// within the last [`UPLOAD_WINDOW_SECS`] seconds.
+    pub fn allow_upload(&self, sender: &str, now_secs: u64) -> bool {
+        self.limiter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .allow(sender, now_secs)
+    }
+
     /// Appends a photo, removing the oldest temp file if the queue exceeds [`MAX_INBOX_PHOTOS`].
     pub fn push(&self, photo: UploadedPhoto) {
         let mut guard = self.items.lock().unwrap_or_else(PoisonError::into_inner);
@@ -221,6 +242,46 @@ fn json_error(status: u16, message: &str) -> PhotoUploadReply {
 #[must_use]
 pub const fn role_may_upload(role: RemoteRole) -> bool {
     matches!(role, RemoteRole::Full | RemoteRole::Room)
+}
+
+/// Role check for flicking a photo at a wall: `Full` and `Room` always; `Guest` only when the
+/// host enabled `"Guests, with my OK"`. `Show` and `Game` links may never flick photos.
+#[must_use]
+pub const fn role_may_flick(role: RemoteRole, guests_allowed: bool) -> bool {
+    matches!(role, RemoteRole::Full | RemoteRole::Room)
+        || (guests_allowed && matches!(role, RemoteRole::Guest))
+}
+
+/// Whether a photo uploaded by `role` must wait for host approval before appearing on a wall.
+#[must_use]
+pub const fn needs_host_approval(role: RemoteRole) -> bool {
+    matches!(role, RemoteRole::Guest)
+}
+
+/// Bounded sliding-window rate limiter guarding phone photo uploads against floods.
+#[derive(Debug, Default)]
+pub struct PhotoRateLimiter {
+    recent: std::collections::HashMap<String, VecDeque<u64>>,
+}
+
+impl PhotoRateLimiter {
+    /// Returns `true` and records the upload if `sender` is under [`MAX_UPLOADS_PER_WINDOW`]
+    /// within the last [`UPLOAD_WINDOW_SECS`] seconds; prunes expired entries automatically.
+    pub fn allow(&mut self, sender: &str, now_secs: u64) -> bool {
+        let cutoff = now_secs.saturating_sub(UPLOAD_WINDOW_SECS);
+        self.recent.retain(|_, q| {
+            while q.front().is_some_and(|&t| t <= cutoff) {
+                q.pop_front();
+            }
+            !q.is_empty()
+        });
+        let q = self.recent.entry(sender.to_string()).or_default();
+        if q.len() >= MAX_UPLOADS_PER_WINDOW {
+            return false;
+        }
+        q.push_back(now_secs);
+        true
+    }
 }
 
 /// Checks whether the declared `Content-Type` header is acceptable for raw photo uploads.
@@ -333,7 +394,10 @@ pub fn accept_stream_to(
     }
     if !content_type_allowed(headers.content_type) {
         return (
-            json_error(415, "Upload must be a JPEG, PNG, or WebP image."),
+            json_error(
+                415,
+                "That is not a photo lumap can show (use JPEG, PNG, or WebP).",
+            ),
             None,
         );
     }
@@ -341,7 +405,7 @@ pub fn accept_stream_to(
         return (
             json_error(
                 413,
-                "Photo size must be between 1 byte and 16 MB with Content-Length set.",
+                "That photo is too big (must be between 1 byte and 16 MB with Content-Length set).",
             ),
             None,
         );
@@ -357,7 +421,10 @@ pub fn accept_stream_to(
     }
     let Some(format) = sniff_image_format(&head[..head_want]) else {
         return (
-            json_error(415, "File is not a valid JPEG, PNG, or WebP photo."),
+            json_error(
+                415,
+                "That is not a photo lumap can show (use JPEG, PNG, or WebP).",
+            ),
             None,
         );
     };
@@ -483,6 +550,7 @@ pub(super) fn handle_http(
     inbox: &PhotoUploadInbox,
     meta: &RequestMeta,
     role: Option<RemoteRole>,
+    phone: std::net::IpAddr,
 ) {
     let peer_addr = request.remote_addr().copied();
     let Some(role) = role else {
@@ -504,6 +572,34 @@ pub(super) fn handle_http(
             403,
             "application/json",
             FORBIDDEN.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    if !role_may_upload(role) {
+        gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            403,
+            "application/json",
+            FORBIDDEN.into(),
+            None,
+            true,
+        );
+        return;
+    }
+    let sender = phone.to_string();
+    if !inbox.allow_upload(&sender, unix_secs()) {
+        gate.close_upload(peer_addr);
+        send_http_text_opt(
+            request,
+            429,
+            "application/json",
+            serde_json::json!({
+                "error": "Too many photo uploads. Wait a minute before sending another."
+            })
+            .to_string(),
             None,
             true,
         );
@@ -700,5 +796,181 @@ mod tests {
         assert_eq!(drained[0].purpose, PhotoPurpose::NextLook);
         assert_eq!(drained[0].bytes, payload.len());
         let _ = std::fs::remove_file(&drained[0].path);
+    }
+
+    #[test]
+    fn flick_purpose_and_guest_approval_policy() {
+        assert_eq!(PhotoPurpose::parse("flick"), PhotoPurpose::Flick);
+        assert_eq!(PhotoPurpose::parse("wall_throw"), PhotoPurpose::Flick);
+        assert_eq!(PhotoPurpose::parse("throw"), PhotoPurpose::Flick);
+        assert_eq!(PhotoPurpose::Flick.slug(), "flick");
+
+        assert!(role_may_flick(RemoteRole::Full, false));
+        assert!(role_may_flick(RemoteRole::Room, false));
+        assert!(!role_may_flick(RemoteRole::Guest, false));
+        assert!(role_may_flick(RemoteRole::Guest, true));
+        assert!(!role_may_flick(RemoteRole::Show, true));
+        assert!(!role_may_flick(RemoteRole::Game, true));
+        assert!(needs_host_approval(RemoteRole::Guest));
+        assert!(!needs_host_approval(RemoteRole::Room));
+        assert!(!needs_host_approval(RemoteRole::Full));
+
+        let dir = tempfile::tempdir().unwrap();
+        let headers = PhotoHeaders {
+            content_type: Some("image/jpeg"),
+            purpose: Some("flick"),
+            filename: Some("shelf.jpg"),
+            ..PhotoHeaders::default()
+        };
+        let mut r = Cursor::new(MIN_JPEG);
+        let (rep, item) = accept_stream_to(
+            RemoteRole::Room,
+            &headers,
+            Some(MIN_JPEG.len()),
+            &mut r,
+            dir.path(),
+        );
+        assert_eq!(rep.status, 200);
+        let photo = item.unwrap();
+        assert_eq!(photo.purpose, PhotoPurpose::Flick);
+        let _ = std::fs::remove_file(&photo.path);
+    }
+
+    #[test]
+    fn inbox_evicts_oldest_and_deletes_temp_file_past_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let inbox = PhotoUploadInbox::default();
+        let mut paths = Vec::new();
+        for i in 0..(MAX_INBOX_PHOTOS + 3) {
+            let path = dir.path().join(format!("p-{i}.jpg"));
+            std::fs::write(&path, MIN_JPEG).unwrap();
+            paths.push(path.clone());
+            inbox.push(UploadedPhoto {
+                id: format!("photo-{i}"),
+                purpose: PhotoPurpose::Flick,
+                tag: None,
+                seq: Some(i as u64),
+                filename: format!("p-{i}.jpg"),
+                format: PhotoFormat::Jpeg,
+                bytes: MIN_JPEG.len(),
+                path,
+                received_secs: i as u64,
+            });
+        }
+        assert_eq!(inbox.len(), MAX_INBOX_PHOTOS);
+        for old in &paths[..3] {
+            assert!(!old.exists(), "evicted temp file must be removed: {old:?}");
+        }
+        let drained = inbox.drain();
+        assert_eq!(drained.len(), MAX_INBOX_PHOTOS);
+        assert_eq!(drained[0].seq, Some(3));
+        assert!(inbox.is_empty());
+    }
+
+    #[test]
+    fn rate_limiter_bounds_bursts_and_recovers_after_window() {
+        let mut lim = PhotoRateLimiter::default();
+        for _ in 0..MAX_UPLOADS_PER_WINDOW {
+            assert!(lim.allow("phone-a", 100));
+        }
+        assert!(!lim.allow("phone-a", 105));
+        assert!(lim.allow("phone-b", 105), "separate sender stays allowed");
+        assert!(lim.allow("phone-a", 100 + UPLOAD_WINDOW_SECS));
+    }
+
+    fn send_photo_http(
+        addr: std::net::SocketAddr,
+        token: Option<&str>,
+        declared_len: usize,
+        body: &[u8],
+    ) -> (u16, String) {
+        let mut stream = std::net::TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let auth = token.map_or_else(String::new, |t| format!("Authorization: Bearer {t}\r\n"));
+        write!(
+            stream,
+            "POST {UPLOAD_PATH} HTTP/1.1\r\n\
+             Host: {addr}\r\n\
+             {auth}\
+             Content-Type: image/jpeg\r\n\
+             X-Lumap-Photo-Purpose: flick\r\n\
+             Content-Length: {declared_len}\r\n\
+             Connection: close\r\n\r\n"
+        )
+        .unwrap();
+        let _ = stream.write_all(body);
+        let mut resp = String::new();
+        let _ = stream.read_to_string(&mut resp);
+        let status = resp
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        (status, resp)
+    }
+
+    #[test]
+    fn http_upload_door_refuses_bad_file_oversized_and_scoped_tokens() {
+        let server = super::super::RemoteServer::bind(0).unwrap();
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+
+        // Missing token -> 401.
+        assert_eq!(send_photo_http(addr, None, MIN_JPEG.len(), MIN_JPEG).0, 401);
+
+        // Scoped roles that may not send -> 403.
+        for role in [RemoteRole::Show, RemoteRole::Guest, RemoteRole::Game] {
+            let tok = server.role_token(role);
+            assert_eq!(
+                send_photo_http(addr, Some(&tok), MIN_JPEG.len(), MIN_JPEG).0,
+                403,
+                "{role:?} must be refused"
+            );
+        }
+
+        // Not a picture (spoofed JPEG Content-Type) -> 415 with plain phone message.
+        let room_tok = server.role_token(RemoteRole::Room);
+        let fake = b"definitely not a jpeg photo";
+        let (st_fake, body_fake) = send_photo_http(addr, Some(&room_tok), fake.len(), fake);
+        assert_eq!(st_fake, 415, "{body_fake}");
+        assert!(body_fake.contains("That is not a photo lumap can show"));
+
+        // Too big (Content-Length above 16 MiB) -> 413 with plain phone message.
+        let (st_big, body_big) =
+            send_photo_http(addr, Some(&room_tok), MAX_PHOTO_UPLOAD_BYTES + 1, &[]);
+        assert_eq!(st_big, 413, "{body_big}");
+        assert!(body_big.contains("That photo is too big"));
+
+        // No refused upload entered the inbox.
+        assert!(server.drain_photos().is_empty());
+
+        // Valid Room flick upload still lands cleanly.
+        let (st_ok, body_ok) = send_photo_http(addr, Some(&room_tok), MIN_JPEG.len(), MIN_JPEG);
+        assert_eq!(st_ok, 200, "{body_ok}");
+        let drained = server.drain_photos();
+        assert_eq!(drained.len(), 1);
+        assert_eq!(drained[0].purpose, PhotoPurpose::Flick);
+        let _ = std::fs::remove_file(&drained[0].path);
+    }
+
+    #[test]
+    fn http_upload_door_rate_limits_sender_with_429() {
+        let server = super::super::RemoteServer::bind(0).unwrap();
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+        let room_tok = server.role_token(RemoteRole::Room);
+
+        for i in 0..MAX_UPLOADS_PER_WINDOW {
+            let (st, body) = send_photo_http(addr, Some(&room_tok), MIN_JPEG.len(), MIN_JPEG);
+            assert_eq!(st, 200, "upload {i} should pass: {body}");
+        }
+        let (st_limited, body_limited) =
+            send_photo_http(addr, Some(&room_tok), MIN_JPEG.len(), MIN_JPEG);
+        assert_eq!(st_limited, 429, "{body_limited}");
+        assert!(body_limited.contains("Too many photo uploads"));
+
+        for photo in server.drain_photos() {
+            let _ = std::fs::remove_file(&photo.path);
+        }
     }
 }

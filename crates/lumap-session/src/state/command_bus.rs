@@ -51,8 +51,10 @@ pub struct CommandBus {
     pub events: VecDeque<CommandEvent>,
     /// Companion edits from this evening for *Undo what it did tonight* (persists across runs).
     pub tonight: Vec<TonightEntry>,
-    /// Per-guest-phone 20 s rate limiter.
+    /// Per-guest-phone 20 s rate limiter (kept for tests/legacy callers).
     pub guest_cooldown: lumap_core::companion::rights::GuestCooldown,
+    /// Per-phone (6/min) and per-link (20/min) guest question rate limiter.
+    pub guest_questions: lumap_core::companion::rights::GuestQuestionLimiter,
     /// Optional local Unix seconds override for deterministic tests.
     pub clock_override_local_secs: Option<i64>,
     /// What the companion asked first and is waiting for a yes on (see `companion_rights`).
@@ -63,8 +65,8 @@ pub struct CommandBus {
     pub(super) copilot_askers: VecDeque<super::companion_rights::CopilotAsk>,
     pub(super) approved_once: Option<(String, super::copilot_card::YesFrom)>,
     pub(super) synced_tell_turns: HashSet<u64>,
-    /// OSC messages received and not yet run: a frame runs at most `OSC_PER_FRAME` of them.
-    pub(super) osc_waiting: VecDeque<ParamPatch>,
+    /// Priority-ordered, coalescing queue of received OSC messages, refusals, and MIDI state.
+    pub(super) osc_waiting: super::osc_queue::OscQueue,
     /// How many times a command copied the whole show to undo it later (companion only).
     show_copies: u64,
     next_tonight_id: u64,
@@ -326,8 +328,28 @@ fn did_you_mean(needle: &str, candidates: &[&str]) -> String {
 impl Editor {
     /// Centralized typed command funnel enforcing authorization scopes, live Show Mode safety,
     /// hardware optical busy guards, dry-run checks, audit logging, and event broadcast.
+    ///
+    /// Uses fail-closed default [`lumap_core::recording_consent::ActorContext`] (network OSC,
+    /// guest phone link). Transports that know the sender's origin or role call
+    /// [`Self::dispatch_with_context`].
     #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch(&mut self, env: CommandEnvelope, now: f64) -> Result<CommandOutcome, String> {
+        self.dispatch_with_context(
+            env,
+            lumap_core::recording_consent::ActorContext::default(),
+            now,
+        )
+    }
+
+    /// Like [`Self::dispatch`], carrying transport context (phone link role, OSC origin) for
+    /// permission gates such as recording consent.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn dispatch_with_context(
+        &mut self,
+        env: CommandEnvelope,
+        ctx: lumap_core::recording_consent::ActorContext,
+        now: f64,
+    ) -> Result<CommandOutcome, String> {
         let meta = env.command.meta();
         if !self.scope_allows(&env, &meta) {
             let msg = format!(
@@ -361,6 +383,12 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
+        if env.actor == Actor::Rule {
+            if let Some(msg) = self.quiet_refuses_rule_command(&env.command) {
+                self.bus.record(&env, &meta, false, Some(msg.clone()));
+                return Err(msg);
+            }
+        }
         if let Some(why) = self.command_precheck(&env.command) {
             self.bus.record(&env, &meta, false, Some(why.clone()));
             return Err(why);
@@ -385,7 +413,7 @@ impl Editor {
         // copy of the whole show: OSC, MIDI and the rest run many times a second.
         let before = matches!(env.actor, Actor::Companion(_)).then(|| self.companion_before());
         let was = self.value_sent(&env);
-        let outcome = self.execute_command(&env, &meta, now);
+        let outcome = self.execute_command(&env, &meta, ctx, now);
         match &outcome {
             Ok(out) => {
                 if let Some(before) = before {
@@ -420,6 +448,7 @@ impl Editor {
         &mut self,
         env: &CommandEnvelope,
         meta: &CommandMeta,
+        ctx: lumap_core::recording_consent::ActorContext,
         now: f64,
     ) -> Result<CommandOutcome, String> {
         let mut changed = true;
@@ -443,11 +472,14 @@ impl Editor {
                 ) || self.show_mode
                     || super::control::is_never_an_edit(&address);
                 if by_controller && !edits {
-                    changed = self.handle_control(
+                    let asker =
+                        lumap_core::recording_consent::RecordingAsker::from_actor(env.actor, ctx);
+                    changed = self.handle_control_as(
                         &ParamPatch {
                             address: addr,
                             value,
                         },
+                        asker,
                         now,
                     );
                     if !changed {
@@ -516,13 +548,13 @@ impl Editor {
                 message = Some(self.status.clone());
             }
             Command::PlayRoomBreaker => {
-                self.start_builtin_game();
+                self.open_room_game(lumap_core::arcade::GameKind::RoomBreaker);
             }
             Command::StopRoomBreaker => {
                 self.stop_builtin_game();
             }
             Command::PlayRoomGame { game } => {
-                if !self.start_room_game_named(&game) {
+                if !self.open_room_game_named(&game) {
                     return Err(format!("there is no built-in game called \"{game}\""));
                 }
             }
@@ -733,14 +765,24 @@ impl Editor {
                     return Err("Nothing to redo".into());
                 }
             }
-            Command::ToggleProjectors
+            cmd @ (Command::ToggleProjectors
             | Command::Save
             | Command::RescanDisplays
             | Command::ScanAll
             | Command::AlignCheck
-            | Command::ApplyRoomEffect { .. } => {
-                changed = false;
-                message = Some("deferred-to-shell".into());
+            | Command::ApplyRoomEffect { .. }) => {
+                use lumap_core::shell_deferral::{resolve_shell_command, ShellCommand};
+                let shell = match cmd {
+                    Command::ToggleProjectors => ShellCommand::ToggleProjectors,
+                    Command::Save => ShellCommand::Save,
+                    Command::RescanDisplays => ShellCommand::RescanDisplays,
+                    Command::ScanAll => ShellCommand::ScanAll,
+                    Command::AlignCheck => ShellCommand::AlignCheck,
+                    Command::ApplyRoomEffect { .. } => ShellCommand::ApplyRoomEffect,
+                    _ => return Err("Cannot run this command from here.".into()),
+                };
+                let reply = resolve_shell_command(shell, self.show_mode, false, false);
+                return Err(reply.message);
             }
         }
         Ok(CommandOutcome {
@@ -756,235 +798,8 @@ impl Editor {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::demo_project;
-    use std::sync::Arc;
-
-    #[test]
-    fn command_bus_parity_across_actors_and_dry_run_audit() {
-        let mut e = Editor::new(demo_project(), None);
-        let sid = e.project.surfaces[0].id.clone();
-
-        // Dry run validates without mutating state and logs audit entry without event emission.
-        let dry = e
-            .dispatch(
-                CommandEnvelope {
-                    actor: Actor::Palette,
-                    command: Command::ToggleBlackout,
-                    dry_run: true,
-                    batch_id: None,
-                },
-                0.0,
-            )
-            .unwrap();
-        assert!(dry.dry_run && !dry.changed);
-        assert!(!e.project.blackout);
-        assert_eq!(e.bus.recent_audit().len(), 1);
-        assert!(e.bus.drain_events().is_empty());
-
-        // Parity across Palette, PhoneRemote, Osc, Mcp, Rule, and Lab.
-        for actor in [
-            Actor::Palette,
-            Actor::PhoneRemote,
-            Actor::Osc,
-            Actor::Mcp,
-            Actor::Rule,
-            Actor::Lab,
-        ] {
-            let before = e.project.blackout;
-            let out = e
-                .dispatch(CommandEnvelope::new(actor, Command::ToggleBlackout), 1.0)
-                .unwrap();
-            assert!(out.ok);
-            assert_ne!(e.project.blackout, before);
-        }
-        assert_eq!(e.bus.drain_events().len(), 6);
-
-        // Room Breaker + Hold Wall + Push to Wall parity via Palette/Remote.
-        e.dispatch(
-            CommandEnvelope::new(Actor::Palette, Command::PlayRoomBreaker),
-            2.0,
-        )
-        .unwrap();
-        assert!(e.builtin_game_active());
-        e.dispatch(
-            CommandEnvelope::new(Actor::PhoneRemote, Command::SetWallHeld { held: true }),
-            2.1,
-        )
-        .unwrap();
-        assert!(e.stage_state().wall_held);
-        e.dispatch(
-            CommandEnvelope::new(Actor::PhoneRemote, Command::PushToWall),
-            2.2,
-        )
-        .unwrap();
-        e.dispatch(
-            CommandEnvelope::new(Actor::PhoneRemote, Command::StopRoomBreaker),
-            2.3,
-        )
-        .unwrap();
-        assert!(!e.builtin_game_active());
-        // It stops whichever game runs, so it names none.
-        assert_eq!(Command::StopRoomBreaker.meta().title, "Stop the room game");
-        // Any built-in game by name; a name that is no game starts nothing.
-        let play = |game: &str| Command::PlayRoomGame { game: game.into() };
-        e.dispatch(
-            CommandEnvelope::new(Actor::PhoneRemote, play("Light Chase")),
-            2.4,
-        )
-        .unwrap();
-        assert_eq!(
-            e.builtin_game_kind(),
-            Some(lumap_core::arcade::GameKind::LightChase)
-        );
-        assert_eq!(play("light_chase").meta().says, "play Light Chase");
-        assert_eq!(play("pong").meta().says, "play pong");
-        let refused = e.dispatch(CommandEnvelope::new(Actor::Palette, play("pong")), 2.5);
-        assert!(refused.unwrap_err().contains("pong"));
-        e.dispatch(
-            CommandEnvelope::new(Actor::Palette, Command::StopRoomBreaker),
-            2.6,
-        )
-        .unwrap();
-        assert!(!e.builtin_game_active());
-
-        // SelectSurface and Param dispatch work end-to-end.
-        e.dispatch(
-            CommandEnvelope::new(Actor::Lab, Command::SelectSurface { id: sid }),
-            3.0,
-        )
-        .unwrap();
-        assert!(matches!(e.selection, Selection::Surface { .. }));
-    }
-
-    #[test]
-    fn the_lab_edits_with_undo_and_keeps_every_commands_live_rule() {
-        let mut e = Editor::new(demo_project(), None);
-        let set = |address: &str, value: f64| Command::SetParam {
-            address: address.into(),
-            value: lumap_core::params::ParamValue::Number(value),
-        };
-        let ask = |e: &mut Editor, command: Command, now: f64| {
-            e.dispatch(CommandEnvelope::new(Actor::Lab, command), now)
-        };
-        // A value of the show is an edit, with undo, whatever part of the show it belongs to.
-        for address in ["/show/master", "/ambient/level"] {
-            let before = e.history.undo_len();
-            ask(&mut e, set(address, 0.25), 0.0).unwrap();
-            assert_eq!(e.history.undo_len(), before + 1, "{address}");
-        }
-        assert!(ask(&mut e, set("/no/such", 1.0), 0.0).is_err());
-
-        let action = |v: serde_json::Value| serde_json::from_value::<Action>(v).unwrap();
-        let store = action(serde_json::json!({"do": "store_cue", "name": "a", "fade": 1.0}));
-        let store_rule = Command::StoreCue {
-            name: "a".into(),
-            fade_seconds: 1.0,
-        };
-        assert_eq!(
-            refused_lab_action_live(&store, true),
-            store_rule.meta().live_refusal
-        );
-        let game = action(serde_json::json!({"do": "game", "builtin": true}));
-        assert_eq!(refused_lab_action_live(&game, true), None);
-        assert_eq!(
-            refused_lab_action_live(&game, false),
-            Command::PlayRoomBreaker.meta().live_refusal
-        );
-
-        // Live, with no show on the wall, a surface may be renamed: the command says so, and
-        // does it.
-        e.enter_show_mode();
-        let old = e.project.surfaces[0].id.clone();
-        let rename = Command::RenameSurface {
-            old,
-            new: "window".into(),
-        };
-        assert!(e.wall_can_be_borrowed());
-        ask(&mut e, rename, 1.0).unwrap();
-        assert!(e.project.surface("window").is_some());
-    }
-
-    #[test]
-    fn command_bus_enforces_auth_scope_live_policy_and_busy_guard() {
-        let mut e = Editor::new(demo_project(), None);
-        let out_id = e.project.outputs[0].id.clone();
-
-        // Osc / PhoneRemote are blocked from LocalUi-only structural commands like AddSurface/Undo.
-        let err = e
-            .dispatch(
-                CommandEnvelope::new(
-                    Actor::Osc,
-                    Command::AddSurface {
-                        output: out_id.clone(),
-                    },
-                ),
-                0.0,
-            )
-            .unwrap_err();
-        assert!(err.contains("not authorized"), "{err}");
-
-        let err_remote = e
-            .dispatch(CommandEnvelope::new(Actor::PhoneRemote, Command::Undo), 0.0)
-            .unwrap_err();
-        assert!(err_remote.contains("not authorized"), "{err_remote}");
-
-        // Live Show Mode blocks RefusedLive commands while allowing Blackout / SetParam.
-        e.store_cue("Opening", 0.0);
-        e.store_cue("Closing", 0.0);
-        e.enter_show_mode();
-        assert!(e
-            .dispatch(
-                CommandEnvelope::new(
-                    Actor::Lab,
-                    Command::AddSurface {
-                        output: out_id.clone(),
-                    },
-                ),
-                1.0,
-            )
-            .is_ok());
-
-        e.cue_go(0, 1.0);
-        e.tick_ambient(1.1);
-        assert!(!e.wall_can_be_borrowed());
-        assert!(e
-            .dispatch(
-                CommandEnvelope::new(Actor::Lab, Command::AddSurface { output: out_id }),
-                1.2,
-            )
-            .is_err());
-        assert!(e
-            .dispatch(
-                CommandEnvelope::new(Actor::Osc, Command::ToggleBlackout),
-                1.3
-            )
-            .is_ok());
-        e.exit_show_mode();
-
-        // Unknown names suggest the nearest candidates.
-        let bad_surf = e
-            .dispatch(
-                CommandEnvelope::new(Actor::Lab, Command::SelectSurface { id: "wal".into() }),
-                2.5,
-            )
-            .unwrap_err();
-        assert!(bad_surf.contains("No surface"), "{bad_surf}");
-        assert!(bad_surf.contains("Did you mean"), "{bad_surf}");
-
-        // BusyGuard blocks HardwareOptical scans while scan_pattern is active.
-        e.scan_pattern = Some((
-            "left".into(),
-            Arc::new(lumap_sources::Frame::solid(4, 4, [0, 0, 0, 255])),
-        ));
-        let busy_err = e
-            .dispatch(CommandEnvelope::new(Actor::Palette, Command::ScanAll), 2.0)
-            .unwrap_err();
-        assert!(busy_err.contains("scan is already running"), "{busy_err}");
-        e.scan_pattern = None;
-    }
-}
+#[path = "command_bus_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

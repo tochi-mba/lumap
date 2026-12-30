@@ -47,6 +47,7 @@ lumap asks what they should do:
 
 `Escape` adds none of them. lumap takes 20 files at a time. A folder counts as the photos and
 films in it, unless it holds 25 or more pictures numbered in a row: that is a film made of frames.
+Photos and films in that folder are taken in number order (`IMG_2` before `IMG_10`).
 
 ### Files that do something else
 
@@ -60,7 +61,7 @@ films in it, unless it holds 25 or more pictures numbered in a row: that is a fi
 |---|---|---|
 | Choose files in a window | *Add media...* | On the selected surfaces. With a projector selected, on a new surface over its whole picture. With nothing selected, into the Library, or over the first projector's whole picture when it has no surfaces yet. |
 | Paste a picture or files you copied | `Ctrl+V`, or *Paste a picture or files* | The same. It works on Windows and Linux. It has not been tried on a Mac yet. |
-| Add a folder of numbered pictures as a film | *Add frame folder...*, also in the Library under *+ Add* > *Advanced* | The same |
+| Add a folder of numbered pictures as a film | *Add frame folder...*, also in the Library under *+ Add* > *Advanced* | The same. Pictures play in number order (2 before 10) |
 | Point content at another file | *Relink file...* in the content's menu | A photo can become a film |
 
 Hold the pointer over *Add media...* to read where the files will go.
@@ -100,7 +101,7 @@ To use a file from a share, copy it onto this computer first. A mapped drive let
 | Video | Any film that `ffmpeg` can read. The installer has it: see [Where ffmpeg comes from](../get-started/files.md#where-ffmpeg-comes-from) |
 | Sequence | A folder of numbered PNG or JPEG pictures, or a GIF, shown as a film |
 | One after another | Photos, films or other content that take turns on one surface. Made by dropping several files |
-| Generator | 70 patterns in nine groups, with speed and tint: see [Looks](looks.md) |
+| Generator | 80 patterns in nine groups, with speed and tint: see [Looks](looks.md) |
 | Spout | The picture of another program on Windows. No name means the active sender: see [TouchDesigner, step by step](../developers/touchdesigner.md) |
 | Room view | Other content laid over the whole room: see [Design on the room](design-on-the-room.md) |
 | Room edges | A light along the edges of your room: see [Design on the room](design-on-the-room.md#light-the-edges-of-the-room) |
@@ -132,9 +133,19 @@ in view.
 - **Colours.** A photo saved in Display P3 (iPhones do), Adobe RGB or another wide colour space is shown in
   the right colours for a projector, from the colour profile in the file. A film of 720 lines or more (or
   1280 wide) that does not say how its colours are stored is read as BT.709, as video players do. An HDR
-  film (iPhone, HDR10) is brought to the projector's range. A VP8 or VP9 WebM with a transparent
-  background stays transparent.
-- **A file still being copied.** A photo that is only partly copied is refused until it is all there. In a
+  film (iPhone HLG, HDR10 PQ) is mapped to the projector's BT.709 range when `ffmpeg` includes `zscale`
+  and `tonemap`, placing diffuse white (203 nits, ITU-R BT.2408) near ordinary white (about 245 of 255),
+  keeping blacks true and rolling highlights off smoothly instead of clipping. A VP8 or VP9 WebM with a
+  transparent background stays transparent.
+- **Dark photos and black.** At default projector colour settings lumap sends exact black
+  (`0, 0, 0`) for true black pixels in a photo, with no grey lift added. If a dark photo still
+  shows a grey rectangle on the wall, check for near-black noise or bars inside the file, check
+  that the projector's *Contrast* is not lowered below 1, or lower the projector's own black /
+  brightness level and darken the room (a *Window* cut-out with *Feather* softens a noisy photo
+  edge into the wall).
+- **A file still being copied.** A photo that is only partly copied waits until it is all there
+  (*This photo is not all there yet. lumap will try again when the copy has finished.*), and if a
+  JPEG never gets its end after a minute unchanged, lumap shows the part that arrived. In a
   sequence such a frame is passed over, with the one before it held.
 - **Frames of a sequence.** They play in the order you would count them (`frame2` before `frame10`). One
   with a side over 1920 pixels is shrunk to 1920, smoothly.
@@ -150,7 +161,9 @@ under it shows, or true black. A crossfade to it fades to nothing.
 | What happened | On the wall | On your screen |
 |---|---|---|
 | The file is missing or will not open, or ffmpeg is not there | The last picture, or nothing | Which file, and why |
+| A photo is still being copied (a half-copied PNG or JPEG) | The last picture, or nothing (after a minute unchanged, a JPEG without its end is shown anyway) | *This photo is not all there yet. lumap will try again when the copy has finished.* |
 | A film stops in the middle | The last picture | The same |
+| A film ends well before its length (a file cut short) | The last picture, or loops as set (no words on the wall) | Warning icon and *This film ends at ... of ...: the file looks cut off. Copy it again.* in Design and on the phone remote's trouble line |
 | A folder of pictures goes away while it plays (a drive that was pulled out) | The last picture | The same |
 | A Spout sender goes away | The last picture | The same |
 | The camera or a shared screen goes away | See [The camera as content](camera-as-content.md) and [Screens and windows](screens.md) | Its own row says so |

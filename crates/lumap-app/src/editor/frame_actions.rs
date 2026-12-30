@@ -269,6 +269,12 @@ impl LumapApp {
                 Err(e) => self.panels.error = Some(e),
             }
         }
+        if let Some(role) = actions.rotate_remote_role {
+            match self.editor.rotate_remote_role(role) {
+                Ok(()) => self.panels.error = None,
+                Err(e) => self.panels.error = Some(e),
+            }
+        }
         if let Some(host) = actions.remote_host {
             self.editor.remote_host = host.parse().ok();
             self.settings.remote_host = host;
@@ -426,6 +432,10 @@ impl LumapApp {
         if actions.open_stage_view {
             self.panels.workspace = panels::shell::Workspace::Rig;
             self.canvas.view = super::canvas::CanvasView::Stage;
+        } else if panels::steps::camera::take_open_camera_card(ctx) {
+            self.panels.home = false;
+            self.panels.workspace = panels::shell::Workspace::Rig;
+            self.canvas.view = super::canvas::CanvasView::Projector;
         }
         if actions.clear_selection {
             self.editor.selection = super::Selection::None;
@@ -483,20 +493,27 @@ impl LumapApp {
             self.toggle_projector_outputs();
         }
         if actions.quick_play_game {
-            self.panels.home = false;
-            self.panels.workspace = panels::shell::Workspace::Interactive;
-            self.editor.selection = super::Selection::None;
-            self.editor.extra_selected.clear();
-            self.editor.start_builtin_game();
-            if self.editor.open_outputs.is_empty() {
-                open_placed_outputs(&mut self.editor, &self.monitors);
-            }
-            if self.editor.open_outputs.is_empty() {
-                self.wall_sim.open = true;
-                self.panels.wall_sim_open = true;
-                self.editor.status =
-                    "No projector plugged in - playing Room Breaker in Simulated Wall Mini-Window."
-                        .into();
+            if self.editor.show_mode {
+                panels::golive::ask_end_show_start_game(
+                    ctx,
+                    lumap_core::arcade::GameKind::RoomBreaker,
+                );
+            } else {
+                self.panels.home = false;
+                self.panels.workspace = panels::shell::Workspace::Interactive;
+                self.editor.selection = super::Selection::None;
+                self.editor.extra_selected.clear();
+                self.editor.start_builtin_game();
+                if self.editor.open_outputs.is_empty() {
+                    open_placed_outputs(&mut self.editor, &self.monitors);
+                }
+                if self.editor.open_outputs.is_empty() {
+                    self.wall_sim.open = true;
+                    self.panels.wall_sim_open = true;
+                    self.editor.status =
+                        "No projector plugged in - playing Room Breaker in Simulated Wall Mini-Window."
+                            .into();
+                }
             }
         }
         if actions.quick_open_ambient || panels::steps::ambient::notices::take_ask(ctx) {
@@ -508,10 +525,11 @@ impl LumapApp {
         if actions.quick_scan_room {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Rig;
-            if !self.editor.project.outputs.is_empty() {
-                if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
-                    self.panels.error = Some(e);
-                }
+            if self.editor.project.outputs.is_empty() {
+                self.panels.error =
+                    Some("Add a projector in Rig before scanning your room.".into());
+            } else if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
+                self.panels.error = Some(e);
             }
         }
         if let Some(tab) = actions.open_calibration_studio {
@@ -909,75 +927,6 @@ pub(super) fn open_placed_outputs(editor: &mut Editor, monitors: &[super::Monito
 }
 
 #[cfg(test)]
+#[path = "frame_actions_unit_tests.rs"]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::editor::panels::FakeDialogs;
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn pending_save_as_reply_keeps_work_on_cancel_and_finishes_on_save() {
-        let _settings = crate::editor::ui_tests::settings_guard();
-        let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("saved.lumap.toml");
-        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
-        app.editor.dirty = true;
-        app.editor.pending = Some(Pending::New);
-        app.panels.leave_home_after_pending = true;
-        assert!(!app.editor.project.surfaces.is_empty());
-
-        // Cancelling Save As leaves the pending action intact.
-        app.save_as_reply(None, true);
-        assert!(app.editor.dirty);
-        assert_eq!(app.editor.pending, Some(Pending::New));
-        assert!(app.panels.leave_home_after_pending);
-        assert!(!dest.exists());
-
-        // Answering Save As saves the show and then completes the pending action.
-        app.save_as_reply(Some(dest.clone()), true);
-        assert!(dest.exists());
-        assert_eq!(app.editor.pending, None);
-        assert!(!app.panels.leave_home_after_pending);
-        assert!(app.editor.project.surfaces.is_empty());
-        assert!(!app.panels.home);
-    }
-
-    #[test]
-    fn pending_save_choice_runs_save_as_when_untitled() {
-        let _settings = crate::editor::ui_tests::settings_guard();
-        let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("untitled-saved.lumap.toml");
-        let ctx = egui::Context::default();
-
-        // Cancelled dialog keeps the prompt and unsaved work.
-        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
-        app.editor.dirty = true;
-        app.editor.pending = Some(Pending::New);
-        app.panels.dialogs = Box::new(FakeDialogs::default());
-        app.run_actions(
-            panels::Actions {
-                resolve_pending: Some(panels::PendingChoice::Save),
-                ..panels::Actions::default()
-            },
-            &ctx,
-        );
-        assert!(app.editor.dirty);
-        assert_eq!(app.editor.pending, Some(Pending::New));
-
-        // Answering dialog saves the file and carries out Pending::New.
-        app.panels.dialogs = Box::new(FakeDialogs {
-            save: Some(dest.clone()),
-            ..FakeDialogs::default()
-        });
-        app.run_actions(
-            panels::Actions {
-                resolve_pending: Some(panels::PendingChoice::Save),
-                ..panels::Actions::default()
-            },
-            &ctx,
-        );
-        assert!(dest.exists());
-        assert_eq!(app.editor.pending, None);
-        assert!(app.editor.project.surfaces.is_empty());
-    }
-}
+mod tests;

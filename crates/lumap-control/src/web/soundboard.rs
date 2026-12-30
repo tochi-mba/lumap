@@ -530,7 +530,7 @@ pub fn extract_shortcut_secret(
             }
         }
     }
-    serde_json::from_str::<serde_json::Value>(body)
+    if let Some(tok) = serde_json::from_str::<serde_json::Value>(body)
         .ok()
         .and_then(|v| {
             v.get("k")
@@ -540,6 +540,19 @@ pub fn extract_shortcut_secret(
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
         })
+    {
+        return Some(tok);
+    }
+    // Form-encoded body from `<form method="POST" action="/go/<id>">`.
+    body.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        if k.trim() == "k" || k.trim() == "secret" {
+            let trimmed = v.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        } else {
+            None
+        }
+    })
 }
 
 fn html_escape(raw: &str) -> String {
@@ -562,16 +575,24 @@ fn confirmation_html(sc: &RoomShortcut, pin_mode: bool) -> String {
     let action = html_escape(&sc.target.describe());
     let id_esc = html_escape(&sc.id);
     let key_esc = html_escape(&sc.secret_token);
-    let heading = if pin_mode {
-        "Pin to Home Screen"
-    } else {
-        "Shortcut triggered"
-    };
-    let note = if pin_mode {
-        "Use your browser's Share -> Add to Home Screen menu to pin this one-tap shortcut."
-    } else {
-        "Done -- this scoped tag only triggers this room action."
-    };
+    if pin_mode {
+        return format!(
+            "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+             <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+             <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n\
+             <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n\
+             <meta name=\"apple-mobile-web-app-title\" content=\"{title}\">\n\
+             <link rel=\"icon\" href=\"/icon.svg\" type=\"image/svg+xml\">\n\
+             <link rel=\"apple-touch-icon\" href=\"/icon.svg\">\n\
+             <link rel=\"manifest\" href=\"/api/shortcut/{id_esc}/manifest.webmanifest?k={key_esc}\">\n\
+             <link rel=\"stylesheet\" href=\"/remote.css\">\n\
+             <title>{title} -- lumap shortcut</title>\n</head>\n<body>\n\
+             <main class=\"card\">\n<h1>Pin to Home Screen</h1>\n<p>{title}</p>\n\
+             <p class=\"muted\">{action}</p>\n\
+             <p class=\"empty\">Use your browser's Share -&gt; Add to Home Screen menu to pin this one-tap shortcut.</p>\n\
+             </main>\n</body>\n</html>\n"
+        );
+    }
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
@@ -583,9 +604,45 @@ fn confirmation_html(sc: &RoomShortcut, pin_mode: bool) -> String {
          <link rel=\"manifest\" href=\"/api/shortcut/{id_esc}/manifest.webmanifest?k={key_esc}\">\n\
          <link rel=\"stylesheet\" href=\"/remote.css\">\n\
          <title>{title} -- lumap shortcut</title>\n</head>\n<body>\n\
-         <main class=\"card\">\n<h1>{heading}</h1>\n<p>{title}</p>\n\
-         <p class=\"muted\">{action}</p>\n<p class=\"empty\">{note}</p>\n\
+         <main class=\"card\">\n<h1>{title}</h1>\n\
+         <p class=\"muted\">{action}</p>\n\
+         <form method=\"POST\" action=\"/go/{id_esc}\">\n\
+         <input type=\"hidden\" name=\"k\" value=\"{key_esc}\">\n\
+         <button type=\"submit\" class=\"primary\" aria-label=\"Do it: {title}\">Do it</button>\n\
+         </form>\n\
+         <p class=\"empty\">Nothing has run yet. Opening or reloading this page does nothing.</p>\n\
          </main>\n</body>\n</html>\n"
+    )
+}
+
+fn outcome_html(sc: &RoomShortcut, result: Result<&str, &str>) -> String {
+    let title = html_escape(&sc.label);
+    let id_esc = html_escape(&sc.id);
+    let key_esc = html_escape(&sc.secret_token);
+    let (heading, message, retry) = match result {
+        Ok(msg) => (
+            "Done".to_string(),
+            format!("Done: {}", html_escape(msg)),
+            String::new(),
+        ),
+        Err(why) => (
+            "That did not work".to_string(),
+            format!("That did not work: {}. Try again.", html_escape(why)),
+            format!(
+                "<form method=\"POST\" action=\"/go/{id_esc}\">\n\
+                 <input type=\"hidden\" name=\"k\" value=\"{key_esc}\">\n\
+                 <button type=\"submit\" class=\"primary\" aria-label=\"Try again: {title}\">Try again</button>\n\
+                 </form>\n"
+            ),
+        ),
+    };
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+         <link rel=\"stylesheet\" href=\"/remote.css\">\n\
+         <title>{title} -- lumap shortcut</title>\n</head>\n<body>\n\
+         <main class=\"card\">\n<h1>{heading}</h1>\n<p>{title}</p>\n\
+         <p class=\"empty\">{message}</p>\n{retry}\n</main>\n</body>\n</html>\n"
     )
 }
 
@@ -694,6 +751,15 @@ fn dispatch_verified_shortcut(
                 status: 200,
                 mime: "text/html; charset=utf-8",
                 body: confirmation_html(sc, false),
+                commands: Vec::new(),
+            },
+            None,
+        ),
+        ("POST", "go") => (
+            ParsedWebRequest {
+                status: 200,
+                mime: "text/html; charset=utf-8",
+                body: outcome_html(sc, Ok(&sc.target.describe())),
                 commands: Vec::new(),
             },
             Some(ShortcutRouteAction::Trigger {

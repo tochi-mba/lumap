@@ -423,7 +423,7 @@ impl VoicePlayer {
                 .cloned()
             else {
                 if let Ok(path) = item.result {
-                    let _ = std::fs::remove_file(path);
+                    remove_stale_wav(path, self.aside);
                 }
                 continue;
             };
@@ -505,6 +505,23 @@ impl Drop for VoicePlayer {
         } else {
             tidy(&dir);
         }
+    }
+}
+
+/// Deletes a stale or cancelled WAV inline or on a background thread when running aside so
+/// the frame loop never waits on the disk or a virus scanner.
+fn remove_stale_wav(path: PathBuf, aside: bool) {
+    if aside {
+        let spawned = std::thread::Builder::new()
+            .name("lumap-voice-tidy".into())
+            .spawn(move || {
+                let _ = std::fs::remove_file(path);
+            });
+        if let Err(e) = spawned {
+            log::warn!("A stale companion voice file could not be cleared: {e}");
+        }
+    } else {
+        let _ = std::fs::remove_file(path);
     }
 }
 

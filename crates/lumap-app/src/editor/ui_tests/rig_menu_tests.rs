@@ -8,6 +8,7 @@ use super::context_menu_tests::{item, right_click_at};
 use super::*;
 use crate::editor::camera::fakes::eventually;
 use crate::editor::panels::scan::done_menu::{RELIEF, REVIEW, TRY};
+use crate::editor::panels::steps::patterns::Choice;
 use crate::editor::panels::steps::rig_menus::{
     look_label, pattern_item, role_item, CAMERA_CARD, DELETE, MIRROR, NEW_NAME, PATTERN,
     REMOVE_CAMERA, RENAME, RENAME_CAMERA, STUDIO, TURN_RIGHT, USE_AS,
@@ -55,7 +56,7 @@ fn a_projector_cards_menu_renames_it_puts_up_a_pattern_identifies_and_deletes_it
     // A test pattern from its submenu, in place of the picker.
     card_menu(&mut h, "stage-right");
     item(&mut h, PATTERN);
-    item(&mut h, &pattern_item(Some(Overlay::Grid)));
+    item(&mut h, &pattern_item(Some(Choice::Kept(Overlay::Grid))));
     assert_eq!(
         h.state()
             .editor
@@ -165,6 +166,7 @@ fn an_extra_cameras_menu_changes_what_it_is_for_renames_and_removes_it() {
             view: lumap_core::camview::CameraView::default(),
             beam_dimming: false,
             looks_at: None,
+            night_vision: lumap_core::project::NightVisionMode::default(),
         });
     });
     settle(&mut h);

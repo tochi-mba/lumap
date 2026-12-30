@@ -384,6 +384,8 @@ button.wide { width: 100%; }
 .waiting main, .waiting .sheet:not(.window-sheet) > *, .waiting .window-work, .waiting .window-off, .waiting .thumb-set, .waiting #record { opacity: .5; }
 .waiting .dimmed { opacity: 1; }
 .wall-line { padding: 9px 12px; background: var(--panel); border-inline-start: 3px solid var(--quiet); overflow-wrap: anywhere; }
+.tool-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tool-take-off { min-height: 44px; padding: 0 14px; }
 @media (orientation: landscape) {
   .thumbbar { padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right)); }
 }
@@ -655,3 +657,37 @@ input.dock-slider { -webkit-appearance: none; appearance: none; background: tran
 .term-says { margin: 0 0 6px; font-size: 13px; line-height: 1.4; color: var(--text); }
 .term-says strong { color: var(--signal); font-weight: 600; }
 .term-link { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+/* A one-tap link's page (/go/<id>): the name, one big button, and what came of it. */
+.go-page { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 16px; }
+.go-card { width: 100%; max-width: 420px; text-align: center; }
+.go-card h1 { font-size: 20px; margin: 4px 0; }
+button.go-do { min-height: 96px; font-size: 20px; margin: 14px 0 10px; overflow-wrap: anywhere; }
+.go-card .empty { font-size: 14px; }
+.go-card .go-bad { color: var(--live); }
+/* The banner's own button, shown only when the room is full. */
+.net-banner button { margin-left: 8px; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+
+/* Live camera aiming marks (mirrors the wall and the desktop camera preview). */
+#aim-overlay-host { max-width: 680px; margin: 0 auto 10px; }
+.aim-overlay {
+  display: grid; gap: 10px; justify-items: center; padding: 14px;
+  border-radius: 10px; background: var(--panel); border: 2px solid var(--line);
+}
+.aim-overlay.aim-got-it { border-color: var(--signal); }
+.aim-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+  width: 100%; max-width: 240px; justify-items: center;
+}
+.aim-dot.seen {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--signal);
+  border: 2px solid var(--ink);
+}
+.aim-ring {
+  width: 14px; height: 14px; border-radius: 50%; background: transparent;
+  border: 2px solid var(--text);
+}
+.aim-arrow { font-size: 36px; line-height: 1; font-weight: 700; color: var(--text); }
+.aim-arrow:empty { display: none; }
+.aim-words { font-size: 18px; font-weight: 700; text-align: center; color: var(--text); }
+.aim-overlay.aim-got-it .aim-words { color: var(--signal); }

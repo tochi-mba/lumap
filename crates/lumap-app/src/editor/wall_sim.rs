@@ -107,8 +107,8 @@ pub struct WallSimState {
     pub sim_pointer: Option<(String, [f32; 2], bool)>,
     /// Prompt dismissal key (`Some("")` = untitled, `Some(path)` = project) for unplugged prompt.
     pub prompt_dismissed_for: Option<String>,
-    /// Cached reveal edge glow texture for scan reveals inside the mini-window.
-    pub(super) reveal_tex: Option<(usize, egui::TextureHandle)>,
+    /// The reveal's frame inside the mini-window, and which moment it is of.
+    pub(super) reveal_tex: Option<(f32, egui::TextureHandle)>,
     /// Static GPU source buffer cache keyed by scan pointers + viewpoint.
     pub(super) static_cache: Option<(u64, Arc<CachedStaticScan>)>,
     /// Dragging embedded `PiP` top-left position.

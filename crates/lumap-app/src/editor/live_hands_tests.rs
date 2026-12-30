@@ -422,6 +422,7 @@ fn hands_that_are_only_tried_change_nothing_in_the_show() {
     );
 
     // A blackout tied to a fist stays off.
+    app.editor.project.camera.hand_signs_may_blackout = true;
     app.editor.project.camera.map.learn(
         CamKey::Gesture {
             gesture: Gesture::Fist,
@@ -460,4 +461,105 @@ fn a_fist_wipes_nothing_while_hands_are_only_tried() {
         fist(&mut app, f64::from(i) * 0.1, true);
     }
     assert!(!app.editor.can_bring_paint_back());
+}
+
+#[test]
+fn game_mode_alone_evaluates_auto_hands_and_streams_hand_osc() {
+    use lumap_core::game_auto_hands::{
+        CAMERA_OFF_MSG, CAMERA_UNSUPPORTED_MSG, FIX_TURN_CAMERA_ON_LABEL, FOLLOWING_HANDS_MSG,
+        HANDS_OFF_MSG, NO_CAMERA_MSG,
+    };
+    use lumap_sources::live_input::camera::FakeRig;
+    use std::net::UdpSocket;
+
+    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+    sock.set_read_timeout(Some(Duration::from_millis(250)))
+        .unwrap();
+    let port = sock.local_addr().unwrap().port();
+
+    let cam_name = "Game Auto Cam";
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    app.camera = listed(CameraHub::new(Arc::new(FakeRig::new(Vec::new()))));
+    app.editor.project.camera.device.clear();
+    app.editor.project.game.enabled = true;
+    app.editor.project.game.stream_vision = true;
+    app.editor.project.game.osc_host = "127.0.0.1".into();
+    app.editor.project.game.osc_port = port;
+    if let Some(asked) = app.editor.asked_game() {
+        app.editor.allow_address(&asked);
+    }
+
+    // Missing camera reports "No camera" and never triggers blackout or recording.
+    app.watch_vision(Instant::now(), false);
+    let d_missing = app.live.hands.auto_decision.unwrap();
+    assert_eq!(d_missing.status_line, NO_CAMERA_MSG);
+    assert!(!d_missing.follow_hands);
+    assert!(!d_missing.may_trigger_blackout);
+    assert!(!d_missing.may_trigger_recording);
+
+    // Camera off reports "The camera is off" with "Turn the camera on again".
+    let rig = FakeRig::new(vec![FakeCamera::solid(cam_name, 64, 36, [40, 40, 40, 255])]);
+    app.camera = listed(CameraHub::new(Arc::new(rig)));
+    app.editor.project.camera.device = cam_name.into();
+    app.live.camera_busy = true;
+    app.watch_vision(Instant::now(), false);
+    let d_off = app.live.hands.auto_decision.unwrap();
+    assert_eq!(d_off.status_line, CAMERA_OFF_MSG);
+    assert_eq!(d_off.fix_action, Some(FIX_TURN_CAMERA_ON_LABEL));
+    assert!(!app.live.hands.wanted);
+
+    // Camera back on with nothing else wanting hands (no Try your hands, no rule, no built-in game).
+    app.live.camera_busy = false;
+    app.watch_vision(Instant::now(), false);
+    let d_on = app.live.hands.auto_decision.unwrap();
+    assert!(!d_on.may_trigger_blackout);
+    assert!(!d_on.may_trigger_recording);
+    if crate::editor::panels::steps::room::hands_missing().is_none() {
+        assert_eq!(d_on.status_line, FOLLOWING_HANDS_MSG);
+        assert!(d_on.follow_hands);
+        assert!(d_on.send_to_game_osc);
+        assert!(app.live.hands.wanted);
+    } else {
+        assert_eq!(d_on.status_line, CAMERA_UNSUPPORTED_MSG);
+    }
+
+    // With stream_vision ticked, a hand in the picture reaches the OSC listener on the port.
+    let seen = report(
+        cam_name,
+        1.0,
+        (Some(Shape::Open), START, 0.0),
+        Gesture::Pinch,
+    );
+    app.stream_game_vision(&seen);
+    let mut saw_hand_osc = false;
+    let mut buf = [0u8; 1024];
+    for _ in 0..16 {
+        let Ok((n, _)) = sock.recv_from(&mut buf) else {
+            break;
+        };
+        if buf[..n].starts_with(b"/lumap/hand/0\0") {
+            saw_hand_osc = true;
+            break;
+        }
+    }
+    assert!(saw_hand_osc, "OSC listener must receive /lumap/hand/0");
+
+    // Drain any extra stage packets from the first call before verifying silence after unticking.
+    sock.set_nonblocking(true).unwrap();
+    while sock.recv_from(&mut buf).is_ok() {}
+    sock.set_nonblocking(false).unwrap();
+    sock.set_read_timeout(Some(Duration::from_millis(250)))
+        .unwrap();
+
+    // Unticking the box stops following hands and sends nothing over OSC.
+    app.editor.project.game.stream_vision = false;
+    app.watch_vision(Instant::now(), false);
+    let d_unticked = app.live.hands.auto_decision.unwrap();
+    assert_eq!(d_unticked.status_line, HANDS_OFF_MSG);
+    assert!(!d_unticked.follow_hands);
+    assert!(!app.live.hands.wanted);
+    assert!(app.live.hands.pointers.is_empty());
+
+    app.stream_game_vision(&seen);
+    assert!(sock.recv_from(&mut buf).is_err());
 }

@@ -3,6 +3,108 @@
 use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
+/// Default maximum light fraction allowed inside a *People walk here* area (40 %).
+pub const WALK_AREA_CAP: f64 = 0.40;
+/// Hover copy for *People walk here* controls.
+pub const WALK_AREA_HOVER: &str = "Never brighter than 40 % here.";
+
+fn default_walk_area_cap() -> f64 {
+    WALK_AREA_CAP
+}
+
+/// An output-space *People walk here* polygon that caps projector light at 40 % (or lower),
+/// working with no camera at all.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WalkArea {
+    /// Stable unique id within the show.
+    pub id: String,
+    /// Human-readable label (for example `"Path to the sofa"`).
+    #[serde(default)]
+    pub name: String,
+    /// Projector output id this area applies to.
+    pub output: String,
+    /// Closed polygon vertices in normalised output space `[0, 1]^2`.
+    pub points: Vec<Vec2>,
+    /// Soft edge width in normalised output units (`0` = hard edge).
+    #[serde(default)]
+    pub feather: f64,
+    /// Maximum light fraction allowed inside the area (clamped to `0.0..=WALK_AREA_CAP`).
+    #[serde(default = "default_walk_area_cap")]
+    pub cap: f64,
+}
+
+impl WalkArea {
+    /// Builds a new *People walk here* area with the default 40 % cap and a hard edge.
+    #[must_use]
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        output: impl Into<String>,
+        points: Vec<Vec2>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            output: output.into(),
+            points,
+            feather: 0.0,
+            cap: WALK_AREA_CAP,
+        }
+    }
+
+    /// True when the area has at least three finite vertices, finite feather, and finite cap.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.points.len() >= 3
+            && self.points.iter().all(|p| p.is_finite())
+            && self.feather.is_finite()
+            && self.cap.is_finite()
+    }
+
+    /// Effective light ceiling strictly clamped to `0.0..=WALK_AREA_CAP` (non-finite fails safe
+    /// to `0.0` per owner decision D1).
+    #[must_use]
+    pub fn effective_cap(&self) -> f64 {
+        if self.cap.is_finite() {
+            self.cap.clamp(0.0, WALK_AREA_CAP)
+        } else {
+            0.0
+        }
+    }
+
+    /// Reuses [`Mask`] polygon containment and feathering for this area.
+    #[must_use]
+    pub fn as_mask(&self) -> Mask {
+        Mask {
+            points: self.points.clone(),
+            feather: self.feather.max(0.0),
+            subtract: false,
+        }
+    }
+
+    /// Light ceiling at normalised output coordinate `p`: `1.0` outside, `effective_cap()`
+    /// inside, smoothly blended across `feather`.
+    #[must_use]
+    pub fn ceiling_at(&self, p: Vec2) -> f64 {
+        if !self.is_valid() {
+            return 1.0;
+        }
+        let cov = self.as_mask().coverage(p).clamp(0.0, 1.0);
+        1.0 - cov * (1.0 - self.effective_cap())
+    }
+
+    /// Translates all vertices by `(dx, dy)` in normalised output space, clamped to `[0, 1]^2`.
+    pub fn nudge(&mut self, dx: f64, dy: f64) {
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
+        for p in &mut self.points {
+            p.x = (p.x + dx).clamp(0.0, 1.0);
+            p.y = (p.y + dy).clamp(0.0, 1.0);
+        }
+    }
+}
+
 /// A closed polygon in normalised surface space with a soft edge.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Mask {
@@ -301,5 +403,34 @@ mod tests {
         assert_eq!(xs, vec![0.5, 0.5]);
         diamond.row_crossings(1.0, &mut xs);
         assert!(xs.is_empty());
+    }
+    #[test]
+    fn walk_area_clamps_cap_nudges_and_roundtrips() {
+        let mut area = WalkArea::new(
+            "sofa-path",
+            "Path to the sofa",
+            "out-1",
+            vec![
+                Vec2::new(0.2, 0.2),
+                Vec2::new(0.6, 0.2),
+                Vec2::new(0.6, 0.8),
+                Vec2::new(0.2, 0.8),
+            ],
+        );
+        assert!(area.is_valid());
+        assert!((area.ceiling_at(Vec2::new(0.4, 0.5)) - WALK_AREA_CAP).abs() < 1e-12);
+        assert!((area.ceiling_at(Vec2::new(0.9, 0.9)) - 1.0).abs() < 1e-12);
+        // Never allowed brighter than 40 %, even if a file asks for 0.9 or NaN.
+        area.cap = 0.9;
+        assert!((area.effective_cap() - WALK_AREA_CAP).abs() < 1e-12);
+        area.cap = f64::NAN;
+        assert!(area.effective_cap().abs() < 1e-12);
+        area.cap = WALK_AREA_CAP;
+        area.nudge(0.1, -0.05);
+        assert!((area.points[0].x - 0.3).abs() < 1e-12);
+        assert!((area.points[0].y - 0.15).abs() < 1e-12);
+        let toml_text = toml::to_string(&area).unwrap();
+        let back: WalkArea = toml::from_str(&toml_text).unwrap();
+        assert_eq!(back, area);
     }
 }

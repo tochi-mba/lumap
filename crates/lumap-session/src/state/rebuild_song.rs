@@ -52,15 +52,17 @@ impl Editor {
             })
             .map(|s| s.id.clone())
             .collect();
+        let parts = self.surface_parts();
         let keep = self.project.beatmap.keep_surfaces;
         let mut draft = self.project.clone();
-        let made = match autoshow::rebuild_song(&mut draft, seconds, &score, song, &soft, keep) {
-            Ok(made) => made,
-            Err(why) => {
-                self.problem(why);
-                return false;
-            }
-        };
+        let made =
+            match autoshow::rebuild_song(&mut draft, seconds, &score, song, &soft, &parts, keep) {
+                Ok(made) => made,
+                Err(why) => {
+                    self.problem(why);
+                    return false;
+                }
+            };
         // A show that is on plays on from the same moment, in the new scene when that is in
         // this song.
         let now = self.sources.time();

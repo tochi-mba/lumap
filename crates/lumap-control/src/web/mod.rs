@@ -5,7 +5,6 @@
 //! `GET /api/state` with the same slim view, and turns `POST /api/param` and `POST
 //! /api/cue/go` into [`RemoteCommand`]s the app drains. Every link carries a token that says
 //! which [`RemoteRole`] it is for, and the server refuses what that role may not do.
-#[cfg(test)]
 use std::io::Read;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -21,8 +20,8 @@ use lumap_core::params::{ParamPatch, ParamValue};
 
 mod types;
 pub use types::{
-    ActionReply, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame, RemoteGo,
-    RemoteMoment, RemoteScreenSummary, RemoteState, RemoteTransport,
+    ActionReply, RemoteAimGuide, RemoteAmbient, RemoteCommand, RemoteCue, RemoteEdge, RemoteGame,
+    RemoteGo, RemoteMoment, RemoteScreenSummary, RemoteState, RemoteTransport,
 };
 use types::{
     BackBody, CueBody, GameInputBody, LightBody, NotifyBody, PairBody, ParamBody, RoomEdgeBody,
@@ -64,16 +63,18 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
 mod assets;
 mod assistant;
 pub mod auth;
-mod batch6_routes;
-mod batch7_routes;
+mod caller;
 pub mod cast;
 mod companion;
 pub mod crowd;
+mod device_routes;
 pub mod dock;
+mod game_seat;
 mod intake;
 mod mcp_route;
 pub mod nics;
 pub mod palette;
+mod panel_routes;
 pub mod phones;
 pub mod photo_upload;
 pub mod roles;
@@ -89,8 +90,13 @@ pub mod window_remote;
 pub mod wire;
 pub use auth::RemoteAuth;
 use companion::companion_view_response;
-pub(crate) use companion::{companion_ambient_change, parse_companion_command};
+#[cfg(test)]
+pub(crate) use companion::NO_RECENT_ASK_REASON;
+pub(crate) use companion::{
+    companion_ambient_change, companion_view_unavailable_reason, parse_companion_command,
+};
 pub use intake::RemoteContact;
+pub use mcp_route::{mcp_profile_may_do, McpAssistantInfo};
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
 pub use roles::RemoteRole;
 use stream::Hub;
@@ -111,9 +117,33 @@ fn send_http_text(
     status: u16,
     mime: &str,
     text: String,
-    set_cookie: Option<String>,
+    set_cookie: Option<&str>,
 ) {
     send_http_text_opt(request, status, mime, text, set_cookie, false);
+}
+
+fn respond_sec<R: Read>(
+    request: tiny_http::Request,
+    mut r: tiny_http::Response<R>,
+    mime: &str,
+    cache: &str,
+    cookie: Option<&str>,
+    close: bool,
+) {
+    for (k, v) in [
+        ("Content-Type", Some(mime)),
+        ("Cache-Control", Some(cache)),
+        ("Referrer-Policy", Some("no-referrer")),
+        ("X-Content-Type-Options", Some("nosniff")),
+        ("X-Frame-Options", Some("DENY")),
+        ("Connection", close.then_some("close")),
+        ("Set-Cookie", cookie),
+    ] {
+        if let Some(Ok(h)) = v.map(|val| tiny_http::Header::from_bytes(k, val.as_bytes())) {
+            r = r.with_header(h);
+        }
+    }
+    let _ = request.respond(r);
 }
 
 fn send_http_text_opt(
@@ -121,45 +151,17 @@ fn send_http_text_opt(
     status: u16,
     mime: &str,
     text: String,
-    set_cookie: Option<String>,
+    set_cookie: Option<&str>,
     close: bool,
 ) {
-    let mut response = tiny_http::Response::from_string(text).with_status_code(status);
-    if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
-        response = response.with_header(h);
-    }
-    if close {
-        if let Ok(h) = tiny_http::Header::from_bytes("Connection", "close") {
-            response = response.with_header(h);
-        }
-    }
-    if let Some(cookie) = set_cookie {
-        if let Ok(h) = tiny_http::Header::from_bytes("Set-Cookie", cookie.as_bytes()) {
-            response = response.with_header(h);
-        }
-    }
-    let _ = request.respond(response);
+    let r = tiny_http::Response::from_string(text).with_status_code(status);
+    respond_sec(request, r, mime, "no-store", set_cookie, close);
 }
 
-/// Sends one of the page's own files. `no-cache` makes the browser ask again each time, so a
-/// newer lumap is never driven by an older copy of its page.
-fn send_static(
-    request: tiny_http::Request,
-    mime: &str,
-    text: &'static str,
-    set_cookie: Option<String>,
-) {
-    let mut response = tiny_http::Response::from_string(text).with_status_code(200);
-    for (name, value) in [
-        ("Content-Type", Some(mime.to_string())),
-        ("Cache-Control", Some("no-cache".to_string())),
-        ("Set-Cookie", set_cookie),
-    ] {
-        if let Some(Ok(header)) = value.map(|v| tiny_http::Header::from_bytes(name, v.as_bytes())) {
-            response = response.with_header(header);
-        }
-    }
-    let _ = request.respond(response);
+/// Sends one of the page's own files with `no-cache` so browsers always revalidate.
+fn send_static(request: tiny_http::Request, mime: &str, text: &'static str, cookie: Option<&str>) {
+    let r = tiny_http::Response::from_string(text).with_status_code(200);
+    respond_sec(request, r, mime, "no-cache", cookie, false);
 }
 
 /// The running server.
@@ -171,6 +173,7 @@ pub struct RemoteServer {
     reachability: intake::Gate,
     gate_thread: Option<std::thread::JoinHandle<()>>,
     auth: Arc<RemoteAuth>,
+    mcp_gate: Arc<mcp_route::McpGate>,
     phones: Arc<phones::PhoneStore>,
     hub: Arc<Hub>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
@@ -249,7 +252,8 @@ struct Served<'a> {
     wake: &'a crate::InputWake,
     stop: &'a AtomicBool,
     gate: &'a intake::Gate,
-    auth: &'a RemoteAuth,
+    auth: &'a Arc<RemoteAuth>,
+    mcp_gate: &'a Arc<mcp_route::McpGate>,
     phones: &'a Arc<phones::PhoneStore>,
     key_limiter: &'a Mutex<lumap_core::couch_input::KeyRateLimiter>,
     hub: &'a Arc<Hub>,
@@ -283,29 +287,6 @@ pub fn reads_companion_events(method: &str, path: &str, body: &str) -> bool {
     }
 }
 
-fn hook_secret_from(meta: &RequestMeta) -> Option<String> {
-    if let Some(s) = meta
-        .header("X-Webhook-Secret")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Some(s.to_string());
-    }
-    if let Some(auth_val) = meta.header("Authorization") {
-        let trimmed = auth_val.trim();
-        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
-            let tok = trimmed[7..].trim();
-            if !tok.is_empty() {
-                return Some(tok.to_string());
-            }
-        }
-    }
-    auth::query_value(&meta.url, "secret")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
 fn authorize_and_read(
     request: tiny_http::Request,
     served: &Served<'_>,
@@ -335,8 +316,11 @@ fn authorize_and_read(
             unread_body,
         );
     };
+    let notify_ok =
+        caller::is_notify_only_authorized(served.auth, &meta.headers, method, meta.path());
     let public_post = pairing
         || hook_req
+        || notify_ok
         || meta.path() == "/api/phones/invite/redeem"
         || meta.path() == "/api/phones/pending";
     if !public_post && role.is_none() {
@@ -370,43 +354,6 @@ fn authorize_and_read(
     Some((request, String::new()))
 }
 
-fn dispatch_inbound_hook(
-    request: tiny_http::Request,
-    served: &Served<'_>,
-    meta: &RequestMeta,
-    body: String,
-) {
-    let hook_id = meta.path().strip_prefix("/api/hook/").unwrap_or("").trim();
-    if hook_id.is_empty() || hook_id.contains('/') {
-        send_http_text(
-            request,
-            400,
-            "application/json",
-            r#"{"error":"invalid hook id"}"#.into(),
-            None,
-        );
-        return;
-    }
-    let payload_json = if body.trim().is_empty() {
-        "{}".to_string()
-    } else {
-        body
-    };
-    let _ = served.tx.send(RemoteCommand::InboundHook {
-        hook_id: hook_id.to_string(),
-        secret: hook_secret_from(meta),
-        payload_json,
-    });
-    served.wake.notify();
-    send_http_text(
-        request,
-        202,
-        "application/json",
-        r#"{"ok":true}"#.into(),
-        None,
-    );
-}
-
 fn handle_early_static_or_upload(
     request: tiny_http::Request,
     served: &Served<'_>,
@@ -422,26 +369,33 @@ fn handle_early_static_or_upload(
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            let cookie = served
-                .auth
-                .query_role(&meta.url)
-                .map(|role| served.auth.session_cookie_for(role));
-            send_static(request, mime, text, cookie);
+            let (cookie, kept) = caller::cookie_for_index_request(
+                served.auth,
+                served.phones,
+                &meta.headers,
+                &meta.url,
+                unix_secs(),
+            );
+            if let Some(role) = kept.filter(|_| matches!(path, "/" | "/index.html")) {
+                assets::redirect_to_kept_role(request, role);
+            } else {
+                send_static(request, mime, text, cookie.as_deref());
+            }
             return None;
         }
-        if let Some((mime, bytes)) = batch7_routes::static_binary_asset(path) {
+        if let Some((mime, bytes)) = assets::static_binary_asset(path) {
             if !fixed_empty_body && !served.gate.complete(&request) {
                 served.gate.drop_addr(peer_addr);
                 return None;
             }
-            batch7_routes::send_binary_asset(request, mime, bytes, None);
+            assets::send_binary_asset(request, mime, bytes, None);
             return None;
         }
     }
     if path.starts_with("/go/")
         || (path.starts_with("/api/shortcut/") && !path.starts_with("/api/shortcuts"))
     {
-        batch7_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
+        panel_routes::serve_public_shortcut(request, served, meta, fixed_empty_body);
         return None;
     }
     Some(request)
@@ -482,7 +436,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
     let (method, path) = (meta.method.as_str(), meta.path());
     let pairing = method == "POST" && path == "/api/pair";
     let hook_req = method == "POST" && path.starts_with("/api/hook/");
-    let (role, caller_phone, party) = batch7_routes::resolve_caller_at(
+    let (role, caller_phone, party) = caller::resolve_caller_at(
         served.auth,
         served.phones,
         &meta.headers,
@@ -490,7 +444,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         unix_secs(),
     );
     if method == "POST" && path == "/api/cast/upload" {
-        batch7_routes::handle_cast_upload_http(request, served, &meta, role);
+        cast::handle_cast_upload_http(request, served, &meta, role);
         return;
     }
     if method == "POST" && path == photo_upload::UPLOAD_PATH {
@@ -501,6 +455,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             served.photos_in,
             &meta,
             role,
+            phone,
         );
         return;
     }
@@ -514,7 +469,7 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
         return;
     }
     if pairing {
-        let (st, mime, text, cookie) = batch7_routes::handle_pair_with_phones(
+        let (st, mime, text, cookie) = device_routes::handle_pair_with_phones(
             phone,
             served.auth,
             served.phones,
@@ -523,15 +478,23 @@ fn handle_remote_request(request: tiny_http::Request, served: &Served<'_>) {
             false,
             unix_secs(),
         );
-        send_http_text(request, st, mime, text, cookie);
+        send_http_text(request, st, mime, text, cookie.as_deref());
         return;
     }
     if hook_req {
-        dispatch_inbound_hook(request, served, &meta, body);
+        panel_routes::dispatch_inbound_hook(request, served, &meta, body);
         return;
     }
     if path == "/api/phones" || path.starts_with("/api/phones/") {
-        batch7_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
+        device_routes::dispatch_phones(request, served, &meta, caller_phone.as_ref(), role, &body);
+        return;
+    }
+    if method == "POST"
+        && path == "/api/notify"
+        && role.is_none()
+        && caller::is_notify_only_authorized(served.auth, &meta.headers, method, path)
+    {
+        dispatch(request, served, &meta, RemoteRole::Room, None, &body, party);
         return;
     }
     let Some(role) = role else {
@@ -578,11 +541,12 @@ fn serve_special_get(
             .auth
             .seat_code_from_headers(&meta.headers)
             .and_then(|c| snap.seat_map.get(&c).copied());
-        let guard = batch7_routes::stream_phone_guard(served.phones, caller_phone, party);
+        let guard =
+            caller::stream_phone_guard(served.auth, served.phones, caller_phone, role, party);
         stream::serve(request, served.hub, role, ask_seq, caller_seat, guard);
     } else {
         served.view_req.store(unix_secs().max(1), Ordering::Relaxed);
-        let response = companion_view_response(served.view);
+        let response = companion_view_response(served.view, &served.hub.snapshot());
         if served.view_responses.fetch_add(1, Ordering::SeqCst) >= MAX_VIEW_RESPONSES {
             served.view_responses.fetch_sub(1, Ordering::SeqCst);
             send_http_text_opt(
@@ -621,11 +585,11 @@ fn dispatch(
     let method = meta.method.as_str();
     let snapshot = served.hub.snapshot();
     if method == "POST" && meta.path() == "/api/companion/mcp" {
-        batch7_routes::dispatch_companion_mcp(request, served, meta, body, &snapshot);
+        mcp_route::dispatch_companion_mcp(request, served, meta, body, &snapshot);
         return;
     }
     if method == "POST" && matches!(meta.path(), "/api/game/join" | "/api/game/crowd/watch") {
-        batch7_routes::dispatch_game_seat(request, served, meta, role, caller_phone, body, party);
+        game_seat::dispatch_game_seat(request, served, meta, role, caller_phone, body, party);
         return;
     }
     let seat_code = served.auth.seat_code_from_headers(&meta.headers);
@@ -653,7 +617,7 @@ fn dispatch(
         body,
         &snapshot,
     );
-    batch7_routes::stamp_party(&mut parsed.commands, role, body, party);
+    caller::stamp_party(&mut parsed.commands, role, body, party);
     let (status, mime, text) =
         finish_parsed_dispatch(served, parsed, action_id, stream_id.as_deref());
     send_http_text(request, status, mime, text, None);
@@ -707,6 +671,15 @@ impl RemoteServer {
 
     /// Binds `0.0.0.0:port` sharing `phones` with the desktop editor UI.
     pub fn bind_with_phones(port: u16, phones: Arc<phones::PhoneStore>) -> Result<Self, String> {
+        Self::bind_with_phones_and_keys(port, phones, None)
+    }
+
+    /// Binds `0.0.0.0:port` sharing `phones` and reusing saved keys from `persisted` when present.
+    pub fn bind_with_phones_and_keys(
+        port: u16,
+        phones: Arc<phones::PhoneStore>,
+        persisted: Option<&auth::PersistedRemoteKeys>,
+    ) -> Result<Self, String> {
         let server = tiny_http::Server::http(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
         let upstream = crate::platform::listen_addr_ip(server.server_addr())?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -714,7 +687,11 @@ impl RemoteServer {
         let reachability = gate.clone();
         let (addr, tls_relay_port, gate_thread) =
             gate.listen(port, upstream.port(), Arc::clone(&stop))?;
-        let auth = Arc::new(RemoteAuth::following(phones.party_count()));
+        let auth = Arc::new(RemoteAuth::try_following_persisted(
+            phones.party_count(),
+            persisted,
+        )?);
+        let mcp_gate = Arc::new(mcp_route::McpGate::default());
         let key_limiter = Arc::new(Mutex::new(
             lumap_core::couch_input::KeyRateLimiter::default(),
         ));
@@ -726,8 +703,9 @@ impl RemoteServer {
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let wake = crate::InputWake::default();
         let signal = wake.clone();
-        let (auth_t, phones_t, limiter_t, hub_t, view_t, view_req_t, stop_t) = (
+        let (auth_t, mcp_gate_t, phones_t, limiter_t, hub_t, view_t, view_req_t, stop_t) = (
             Arc::clone(&auth),
+            Arc::clone(&mcp_gate),
             Arc::clone(&phones),
             Arc::clone(&key_limiter),
             Arc::clone(&hub),
@@ -747,6 +725,7 @@ impl RemoteServer {
                     stop: &stop_t,
                     wake: &signal,
                     auth: &auth_t,
+                    mcp_gate: &mcp_gate_t,
                     phones: &phones_t,
                     key_limiter: &limiter_t,
                     hub: &hub_t,
@@ -772,6 +751,7 @@ impl RemoteServer {
             reachability,
             gate_thread: Some(gate_thread),
             auth,
+            mcp_gate,
             phones,
             hub,
             companion_view_png,
@@ -780,7 +760,6 @@ impl RemoteServer {
             photos_in,
             rx,
             stop,
-
             secure: None,
             keeper: None,
         })
@@ -792,14 +771,8 @@ impl RemoteServer {
         Arc::clone(&self.phones)
     }
 
-    /// Opens the secure door: the same page and API over https on `port` (`0` picks a free
-    /// one), with the certificate kept in `dir` (made there for this machine's addresses when
-    /// it is missing, out of date, or lacks one of them). Phones get *Hold to talk*, the Wake
-    /// Lock and the light sensor there. The addresses are the ones known now ([`lan_ip`] and
-    /// [`lan_interfaces`], which are listed in the background at first): open it again once
-    /// they are listed, or after a rescan, and the certificate is made again if one is new.
-    /// Returns the address and whether the certificate is new (phones warn about a new one
-    /// once).
+    /// Opens the HTTPS door on `port` (`0` picks a free one) with the cert in `dir`, returning
+    /// `(addr, cert_created)`. Re-call after LAN rescan to pick up newly discovered addresses.
     pub fn serve_secure(
         &mut self,
         dir: &std::path::Path,
@@ -846,10 +819,7 @@ impl RemoteServer {
         self.keeper = Some(tls::keeper::DoorKeeper::new(dir, port));
     }
 
-    /// Opens the door of [`Self::keep_secure`] once its certificate is ready, and has one made
-    /// again when `picked` or an address this machine is now known to have is not in it. The
-    /// door then keeps its port. Never waits, so it can be called every frame. True when the
-    /// door has just opened.
+    /// Polls [`Self::keep_secure`] without blocking; returns true when the door just opened.
     pub fn poll_secure(&mut self, picked: Option<std::net::IpAddr>) -> bool {
         let Some(keeper) = &mut self.keeper else {
             return false;
@@ -879,9 +849,24 @@ impl RemoteServer {
         self.addr
     }
 
-    /// Cryptographic bearer/QR token required to control this session.
-    pub fn token(&self) -> &str {
+    /// Cryptographic bearer/QR token for full control right now.
+    pub fn token(&self) -> String {
         self.auth.token()
+    }
+
+    /// Notify-only token accepted exclusively by `POST /api/notify`.
+    pub fn notify_token(&self) -> String {
+        self.auth.notify_token()
+    }
+
+    /// Ends `role`'s current link, rotating its token and dropping open streams for it.
+    pub fn try_rotate_role(&self, role: RemoteRole) -> Result<String, String> {
+        self.auth.try_rotate_role(role)
+    }
+
+    /// Snapshot of all current keys for persisting in `this-computer.toml`.
+    pub fn persisted_keys(&self) -> auth::PersistedRemoteKeys {
+        self.auth.persisted_keys()
     }
 
     /// The token a link for `role` carries. A request that shows it is held to that role.
@@ -992,6 +977,8 @@ pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
     ))
 }
 
+#[cfg(test)]
+mod remote_links_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]

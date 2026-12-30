@@ -17,6 +17,16 @@ use lumap_session::scan::map_room::{self, Ask, Place, Standing, Tally};
 pub(crate) const DRESS: &str = "Put something on them";
 /// Undoes the mapping from the sheet, while it is the last thing done.
 pub(crate) const TAKE_AWAY: &str = "Take them away again";
+/// Maximum surfaces shown in the main list before extras move into *More found*.
+pub(crate) const MAX_CHOSEN: usize = 10;
+/// Empty-state headline when a scan found no surface worth lighting.
+pub(crate) const EMPTY_TITLE: &str = "lumap found nothing worth lighting here.";
+/// Empty-state guidance line.
+pub(crate) const EMPTY_HINT: &str = "Turn the room light down and scan again.";
+/// Leaves the one-tap choice and opens the found outlines in Design to pick by hand.
+pub(crate) const CHOOSE_MYSELF: &str = "Choose myself";
+/// Empty-state button leaving the scan sheet so the person can draw a surface by hand.
+pub(crate) const DRAW_MYSELF: &str = "Draw a surface myself";
 
 /// The main button's words for `on` places, with the projector named when `on_which` is given.
 pub(crate) fn use_words(on: usize, on_which: Option<&str>) -> String {
@@ -61,16 +71,29 @@ pub(crate) fn use_button(
     )
 }
 
-/// Maps `projector`'s places that are on, and says why when it cannot.
-pub(crate) fn use_them(editor: &mut Editor, projector: &str, guard: bool) {
+/// Maps `projector`'s places that are on, returning the outcome, or says why when it cannot.
+pub(crate) fn use_them_returning(
+    editor: &mut Editor,
+    projector: &str,
+    guard: bool,
+) -> Option<map_room::Mapped> {
     let ask = Ask {
         projector: Some(projector),
         leave_out: &[],
         guard,
     };
-    if let Err(why) = map_room::map_room(editor, ask) {
-        editor.problem(why);
+    match map_room::map_room(editor, ask) {
+        Ok(mapped) => Some(mapped),
+        Err(why) => {
+            editor.problem(why);
+            None
+        }
     }
+}
+
+/// Maps `projector`'s places that are on, and says why when it cannot.
+pub(crate) fn use_them(editor: &mut Editor, projector: &str, guard: bool) {
+    let _ = use_them_returning(editor, projector, guard);
 }
 
 /// Turns a place over: on when it was off, off when it was on. One the show has stays.
@@ -119,6 +142,40 @@ pub(super) fn press(
     }
 }
 
+/// Plain-English reason a place was tucked under *More found* (no scores or percentages).
+fn left_out_reason(place: &Place) -> &'static str {
+    if let Some(doubt) = place.doubt {
+        return match doubt {
+            map_room::Doubt::Thin => "Too small to light",
+            map_room::Doubt::Shallow => "Too slanted",
+        };
+    }
+    if place.outline.len() >= 3 {
+        let area = lumap_vision::features::polygon_area(&place.outline);
+        if area >= 0.95 {
+            return "Almost the whole picture";
+        }
+        let mut border = 0.0;
+        let mut total = 0.0;
+        for i in 0..place.outline.len() {
+            let (a, b) = (
+                place.outline[i],
+                place.outline[(i + 1) % place.outline.len()],
+            );
+            let len = a.distance(b);
+            total += len;
+            let on_edge = |p: Vec2| p.x <= 0.02 || p.x >= 0.98 || p.y <= 0.02 || p.y >= 0.98;
+            if on_edge(a) && on_edge(b) {
+                border += len;
+            }
+        }
+        if total > 0.0 && border / total > 0.50 {
+            return "Mostly the edge of the projector's light";
+        }
+    }
+    "Extra place found by the scan. Switch on to use it."
+}
+
 /// The part of the finish sheet that makes the surfaces, for the projector whose results show.
 /// False when the scan has nothing for it to do, so another button is the main one.
 pub(super) fn show(
@@ -133,7 +190,15 @@ pub(super) fn show(
     };
     let places = map_room::places(editor, projector);
     if places.is_empty() {
-        ui.add(egui::Label::new(map_room::NOTHING).wrap());
+        ui.add(egui::Label::new(RichText::new(EMPTY_TITLE).strong()).wrap());
+        ui.add(egui::Label::new(RichText::new(EMPTY_HINT).weak().small()).wrap());
+        if ui
+            .button(DRAW_MYSELF)
+            .on_hover_text("Closes this sheet so you can draw a surface on the canvas.")
+            .clicked()
+        {
+            actions.scan_close = true;
+        }
         return false;
     }
     let tally = Tally::of(&places);
@@ -143,6 +208,36 @@ pub(super) fn show(
         let words = RichText::new(map_room::behind_words(&behind)).color(WARNING);
         ui.add(egui::Label::new(words).wrap());
     }
+    if places.len() > MAX_CHOSEN {
+        let more = &places[MAX_CHOSEN..];
+        egui::CollapsingHeader::new(format!("More found ({})", more.len()))
+            .id_salt(("lumap-more-found", projector))
+            .default_open(false)
+            .show(ui, |ui| {
+                for place in more {
+                    let on = place.on() || place.in_show();
+                    let reason = left_out_reason(place);
+                    ui.horizontal_wrapped(|ui| {
+                        let switch = theme::Switch::toggle(on, &place.name);
+                        let row = ui
+                            .add_enabled(!place.in_show(), switch)
+                            .on_disabled_hover_text("Your show has a surface on this one already.")
+                            .on_hover_text(reason);
+                        let row = theme::named(row, &place.spoken());
+                        if row.clicked() {
+                            turn_over(editor, projector, place);
+                        }
+                        let note = if place.in_show() {
+                            "in your show"
+                        } else {
+                            reason
+                        };
+                        ui.label(RichText::new(note).weak().small());
+                    });
+                }
+            });
+        ui.add_space(4.0);
+    }
     if tally.on == 0 && tally.in_show > 0 {
         next(ui, editor, projector, &places, actions);
         return true;
@@ -150,7 +245,25 @@ pub(super) fn show(
     ui.horizontal_wrapped(|ui| {
         let on_which = several.then_some(projector);
         if use_button(ui, editor, tally, on_which, behind.is_empty()).clicked() {
-            use_them(editor, projector, true);
+            if let Some(mapped) = use_them_returning(editor, projector, true) {
+                let key = egui::Id::NULL.with(("lumap-overlap-trimmed", projector));
+                ui.data_mut(|d| {
+                    if let Some(first) = mapped.trimmed.first() {
+                        d.insert_temp(key, first.clone());
+                    } else {
+                        d.remove_temp::<String>(key);
+                    }
+                });
+            }
+        }
+        if ui
+            .button(CHOOSE_MYSELF)
+            .on_hover_text(
+                "Opens the room photo in Design so you can choose and shape each surface yourself.",
+            )
+            .clicked()
+        {
+            actions.review_found = true;
         }
         let mut words = Vec::new();
         if tally.in_show > 0 {
@@ -188,6 +301,24 @@ fn next(
         words = format!("{words} Left out: {out}.");
     }
     ui.add(egui::Label::new(words).wrap());
+    let just_now = editor.history.undo_label() == Some(map_room::STEP);
+    let trimmed_key = egui::Id::NULL.with(("lumap-overlap-trimmed", projector));
+    let trimmed_id = just_now
+        .then(|| ui.data(|d| d.get_temp::<String>(trimmed_key)))
+        .flatten()
+        .filter(|id| editor.project.surface(id).is_some());
+    if let Some(id) = trimmed_id {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(map_room::cutouts::OVERLAP_NOTICE)
+                    .color(WARNING)
+                    .small(),
+            );
+            if ui.small_button("Show me").clicked() {
+                editor.select_surface(&id, false);
+            }
+        });
+    }
     ui.horizontal_wrapped(|ui| {
         if theme::primary_button_enabled(ui, !editor.show_mode, DRESS, map_room::LIVE)
             .on_hover_text(
@@ -199,7 +330,6 @@ fn next(
             map_room::select(editor, &mapped);
             actions.dress_mapped = true;
         }
-        let just_now = editor.history.undo_label() == Some(map_room::STEP);
         if just_now && !editor.show_mode && ui.button(TAKE_AWAY).clicked() {
             editor.undo();
         }

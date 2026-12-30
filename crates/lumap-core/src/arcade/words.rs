@@ -164,18 +164,22 @@ impl ArcadeHud {
     /// What the player is to do next.
     #[must_use]
     pub const fn prompt(&self) -> &'static str {
+        if self.joining.is_some() {
+            return "Press any button on a controller to join: everybody holds Cross (A) to \
+                    start, or press Start now";
+        }
         if let Some(NightHud { next: Some(_), .. }) = self.night {
             return "Left and Right choose the next game, Space or Cross starts it";
         }
         match self.game {
-            GameKind::RoomBreaker if self.game_over => "Game over - press R or Restart game",
+            GameKind::RoomBreaker if self.game_over => "Game over - press Space or hold Restart",
             GameKind::RoomBreaker if self.waiting_launch => "Press Space to launch ball",
             GameKind::RoomBreaker if self.door_unlocked => "Door unlocked! Hit the door to advance",
             GameKind::RoomBreaker => "A/D, Arrows or the stick to steer",
             GameKind::LightChase | GameKind::PaintTheRoom | GameKind::BeatCatch
                 if self.game_over =>
             {
-                "Time! Press R or Restart game for another round"
+                "Time! Press Space or hold Restart for another round"
             }
             GameKind::LightChase if self.waiting_launch => {
                 "Press Space to start: any button on another pad joins the race, up to 8"
@@ -185,14 +189,14 @@ impl ArcadeHud {
                  close in"
             }
             GameKind::EchoTheRoom if self.game_over => {
-                "Wrong surface: the right one blinks · press R or Restart game"
+                "Wrong surface: the right one blinks · press Space or hold Restart"
             }
             GameKind::EchoTheRoom if self.waiting_launch => "Press Space to see the first flash",
             GameKind::EchoTheRoom => {
                 "Watch, then go to each surface in the same order and press Space or Cross"
             }
             GameKind::CoolWall if self.game_over => {
-                "Out of lives! Press R or Restart game for another go"
+                "Out of lives! Press Space or hold Restart for another go"
             }
             GameKind::CoolWall if self.waiting_launch => {
                 "Press Space to start: any button on another pad joins, up to 8"
@@ -218,7 +222,7 @@ impl ArcadeHud {
                  then for double"
             }
             GameKind::PassItOn | GameKind::MoteFetch | GameKind::OwnGame if self.game_over => {
-                "Press R or Restart game to play again"
+                "Press Space or hold Restart to play again"
             }
             GameKind::PassItOn if self.waiting_launch => {
                 "Stand in a ring: Left and Right set how many you are, Space or Cross starts it"
@@ -242,6 +246,9 @@ impl ArcadeHud {
     /// Score, details and where the game is, in one line for the phone.
     #[must_use]
     pub fn line(&self) -> String {
+        if let Some(join) = self.joining {
+            return join.words();
+        }
         let mut parts = vec![self.headline()];
         parts.extend(self.details());
         if self.game_over {

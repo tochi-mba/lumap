@@ -154,3 +154,60 @@ fn every_controller_is_measured_from_the_nearest_edge() {
     let line = (48..53).any(|x| out.get(x, 45)[3] > 0);
     assert!(line);
 }
+
+#[test]
+fn blueprint_ignores_isolated_specks_and_clips_inside_solid_unreached_tv() {
+    use crate::image::Gray;
+    use crate::room_fx::nature::fixture::fields;
+
+    // Isolated 2x2 decode specks alone produce zero lines.
+    let specks = Gray::from_fn(160, 90, |x, y| {
+        if ((20..22).contains(&x) && (20..22).contains(&y)) || ((110..113).contains(&x) && y == 60)
+        {
+            255
+        } else {
+            0
+        }
+    });
+    let speck_fields = fields((160, 90), Some(&specks), None, None, &[]);
+    let speck_bp = Blueprint::new(&speck_fields, 1);
+    assert_eq!(speck_bp.line_count(), 0, "tiny specks must be ignored");
+
+    // Solid unreached TV with a shelf crossing beside it: zero bleed inside TV.
+    let tv = Gray::from_fn(160, 90, |x, y| {
+        if (60..110).contains(&x) && (25..65).contains(&y) {
+            255
+        } else {
+            0
+        }
+    });
+    let shelf_edges = Gray::from_fn(160, 90, |x, y| {
+        if ((10..58).contains(&x) && y == 40) || ((80..82).contains(&x) && (40..42).contains(&y)) {
+            255
+        } else {
+            0
+        }
+    });
+    let tv_fields = fields((160, 90), Some(&shelf_edges), None, Some(&tv), &[]);
+    let mut bp = Blueprint::new(&tv_fields, 1);
+    assert!(bp.line_count() >= 40, "real shelf line is kept");
+    let mut out = Rgba::default();
+    let step = Drive {
+        dt: 0.1,
+        intensity: 1.0,
+        ..Drive::default()
+    };
+    for _ in 0..140 {
+        bp.render(&mut out, &tv_fields, &step);
+    }
+    assert!(lit(&out) > 20, "blueprint renders outside the TV");
+    for y in 25..65 {
+        for x in 60..110 {
+            assert_eq!(
+                out.get(x, y),
+                [0, 0, 0, 0],
+                "bleed inside unreached TV at ({x}, {y})"
+            );
+        }
+    }
+}

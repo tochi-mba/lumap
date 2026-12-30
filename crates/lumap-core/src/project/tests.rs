@@ -3,7 +3,6 @@ use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
-
 #[test]
 fn demo_project_is_valid_and_round_trips() {
     let p = demo_project();
@@ -42,6 +41,14 @@ fn save_and_load_are_atomic_and_create_dirs() {
     p2.name = "renamed".into();
     p2.save(&path).unwrap();
     assert_eq!(Project::load(&path).unwrap().name, "renamed");
+    // A blocked temp file leaves the target whole (fails with a plain fs::write).
+    let tmp_name = format!(".show.lumap.toml.tmp-{}", std::process::id());
+    let tmp = path.parent().unwrap().join(tmp_name);
+    std::fs::create_dir(&tmp).unwrap();
+    p2.name = "blocked".into();
+    assert!(matches!(p2.save(&path), Err(ProjectError::Io(_))));
+    assert_eq!(Project::load(&path).unwrap().name, "renamed");
+    std::fs::remove_dir(&tmp).unwrap();
     // Saving into a path whose parent is a file fails cleanly.
     let bad = path.join("child.toml");
     assert!(matches!(p.save(&bad), Err(ProjectError::Io(_))));
@@ -180,7 +187,10 @@ fn params_get_and_set() {
     assert_eq!(get(&p, "/music/volume"), Some(ParamValue::Number(0.4)));
     set(&mut p, "/music/volume", ParamValue::Number(-3.0)).unwrap();
     assert_eq!(p.music_volume, 0.0);
-    assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.0)));
+    assert_eq!(
+        get(&p, "/show/go_guard"),
+        Some(ParamValue::Number(DEFAULT_GO_GUARD))
+    );
     set(&mut p, "/show/go_guard", ParamValue::Number(0.5)).unwrap();
     assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.5)));
     set(&mut p, "/show/go_guard", ParamValue::Number(99.0)).unwrap();
@@ -372,6 +382,7 @@ fn a_generator_and_a_solid_colour_have_live_colour_parts() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
     });
     p.sources.push(Source {
@@ -441,6 +452,7 @@ fn source_transport_params() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
     });
     let set = |p: &mut Project, a: &str, v: ParamValue| {
@@ -513,6 +525,7 @@ fn source_transport_params() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
         SourceKind::Image { path: "i".into() },
         SourceKind::Spout {
@@ -547,9 +560,10 @@ fn source_transport_params() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 70);
+    assert_eq!(GeneratorKind::ALL.len(), 80);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
     assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
@@ -579,7 +593,11 @@ fn the_seasonal_and_new_architectural_looks_read_and_audio_reactive_is_a_live_sw
         [
             GeneratorKind::CherryDrift,
             GeneratorKind::AutumnLanterns,
-            GeneratorKind::FrostCrystal
+            GeneratorKind::FrostCrystal,
+            GeneratorKind::WinterWindow,
+            GeneratorKind::ChristmasTree,
+            GeneratorKind::ChristmasFireside,
+            GeneratorKind::TreeThatKnowsTheDate
         ]
     );
     assert_eq!(
@@ -614,6 +632,7 @@ audio_reactive = true
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         }
     );
     let quiet: Source = toml::from_str(
@@ -717,6 +736,7 @@ fn the_strobe_is_safe_as_it_comes_and_warns_when_it_is_not() {
             beats_per_cycle: None,
             dial: None,
             restart_token: 0,
+            own: LookTuning::default(),
         },
     };
     p.sources.push(strobe_at(1.0));
@@ -867,12 +887,16 @@ fn fresh_ids_and_duplicates() {
 
 #[test]
 fn the_music_level_and_go_guard_are_only_written_when_they_are_set() {
-    // A show that never touched them saves as before, and an older file loads with them off.
-    let p = demo_project();
+    // New shows default to DEFAULT_GO_GUARD; an older file without go_guard loads as 0.0.
+    let mut p = demo_project();
+    assert_eq!(p.go_guard, DEFAULT_GO_GUARD);
+    p.go_guard = 0.0;
     let text = p.to_toml().unwrap();
     assert!(!text.contains("music_volume") && !text.contains("go_guard"));
     let back = Project::from_toml(&text).unwrap();
     assert_eq!((back.music_volume, back.go_guard), (1.0, 0.0));
+    let literal_old = "schema_version = 2\nname = \"old\"\n";
+    assert_eq!(Project::from_toml(literal_old).unwrap().go_guard, 0.0);
 
     let mut p = demo_project();
     p.music_volume = 0.5;

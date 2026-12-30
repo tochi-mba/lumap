@@ -21,10 +21,11 @@
 
 mod rain;
 
+use super::fx_kit::FadeEnvelope;
 use super::light_kit::{fits, tinted, unit, Drive, Rng};
 use super::wonder_kit::{
-    ease, finish, finish_glowing, hash01, hot_line, lit_at, lit_rows, lit_start, noise, occluders,
-    soften, Due, Hot, Moments, Sun, Wonder,
+    ease, finish, finish_glowing_faded, hash01, hot_line, lit_at, lit_rows, lit_start, noise,
+    occluders, soften, Due, Hot, Moments, Sun, Wonder,
 };
 use super::Lamps;
 use crate::image::Rgba;
@@ -36,8 +37,9 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 /// The least real seconds between two flashes of the whole picture. Three flashes in a second
 /// is the limit for people who react to flashing light; this keeps to two.
 pub const APART: f32 = 0.6;
-/// Seconds the flash takes to run from the front of the room to the back.
-const SWEEP: f32 = 0.3;
+/// Seconds the flash takes to run from the front of the room to the back (over 1/3 s so
+/// D7 brightness transitions stay smooth).
+const SWEEP: f32 = 0.55;
 /// Seconds a strike lasts, after-image and all.
 const STRIKE: f32 = 4.0;
 /// The shadow grid's cells, in pixels, and how many frames a strike's shadows are spread over.
@@ -121,6 +123,7 @@ pub struct Thunderstorm {
     due: Due,
     moments: Moments,
     bloom: Bloom,
+    fade: FadeEnvelope,
     seed: u32,
 }
 
@@ -153,6 +156,7 @@ impl Thunderstorm {
             due: Due::new(seed, 5.0, 12.0, 30.0),
             moments: Moments::default(),
             bloom: Bloom::default(),
+            fade: FadeEnvelope::started(),
             seed,
         };
         if !fits(fields, w, h) {
@@ -323,7 +327,9 @@ impl Thunderstorm {
         let (w, h) = (self.width, self.height);
         let short = w.min(h) as f32;
         let bottom = (h as f32 * CLOUDS) as u32;
-        let flash = self.strike.map_or(0.0, |s| s.light());
+        let flash = self
+            .strike
+            .map_or(0.0, |s| s.light() * ease(0.0, 0.12, s.age));
         // Up and down softly, twice, never a hard flash.
         let far = self.flicker.map(|f| {
             let k = f.age / 0.7;
@@ -415,18 +421,16 @@ impl Strike {
     fn flash(&self, z: f32) -> f32 {
         let mut b = 0.0f32;
         for (tau, power) in self.flashes() {
-            if !(0.0..0.9).contains(&tau) {
+            if !(0.0..1.1).contains(&tau) {
                 continue;
             }
             let front = 1.0 - tau / SWEEP;
-            let crest = (-((z - front) / 0.15).powi(2)).exp();
-            // Once the front has passed, the room stays lit a moment.
-            let fill = if z > front {
-                0.75 * (-tau * 4.5).exp()
-            } else {
-                0.0
-            };
-            b = b.max(power * crest.max(fill));
+            let crest = (-((z - front) / 0.42).powi(2)).exp();
+            // Once the front has passed, the room stays lit a moment, easing smoothly across
+            // the crest and attack so the wall never pops on a single frame.
+            let fill = 0.75 * ease(0.0, 0.25, z - front) * (-tau * 4.0).exp();
+            let attack = ease(0.0, 0.12, tau);
+            b = b.max(power * attack * crest.max(fill));
         }
         b
     }
@@ -525,6 +529,7 @@ impl Wonder for Thunderstorm {
             return;
         }
         let dt = drive.step();
+        self.fade.step(dt, true);
         self.advance(drive, dt);
         let strength = drive.strength();
         let short = w.min(h) as f32;
@@ -535,7 +540,9 @@ impl Wonder for Thunderstorm {
         if let Some(strike) = &self.strike {
             self.draw_flash(out, strike, bolt, strength);
         }
-        let flash = self.strike.map_or(0.0, |s| s.light());
+        let flash = self
+            .strike
+            .map_or(0.0, |s| s.light() * ease(0.0, 0.12, s.age));
         let wet = strength * (0.6 + 0.6 * flash);
         self.rain.draw(out, self.clock, self.seed, (moon, wet));
         // Moonlight on the edges, and the after-image a strike burns on them.
@@ -565,7 +572,15 @@ impl Wonder for Thunderstorm {
             ink.down = c.row as f32 / self.next.height.max(1) as f32;
             draw_bolt(out, &c.target, short, ink);
         }
-        finish_glowing(out, fields, drive, &mut self.bloom, 0.9 + 0.7 * flash);
+        finish_glowing_faded(
+            out,
+            fields,
+            drive,
+            &mut self.bloom,
+            0.9 + 0.7 * flash,
+            &self.fade,
+        );
+        super::fx_kit::clip_unreached(out, fields, drive.respect_clutter);
     }
 
     fn real_time(&mut self, seconds: f32) {

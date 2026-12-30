@@ -497,7 +497,7 @@ impl RoomBreaker {
         if self.game_over {
             canvas.span = super::table::middle_span(&self.kit);
             let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
-            canvas.told(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
+            canvas.told(cx, middle, scale, "GAME OVER - PRESS SPACE", SIGNAL);
         } else if self.balls.iter().any(|b| b.stuck) {
             let above = (PADDLE_Y - 0.08) * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, above, scale, "SPACE TO LAUNCH", GOLD);

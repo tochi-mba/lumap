@@ -11,8 +11,11 @@ A script talks to lumap over **HTTP**, the way a web browser asks for a page, an
 
 Start `lumap --lab` to open the normal editor with a local automation service. It listens only
 on `127.0.0.1`, rejects browser-originated requests, and requires the random token written to
-the platform data folder under `lumap/lab/session.json`. The token and camera images stay on the
-machine.
+the platform data folder under `lumap/lab/session.json`. The token stays on this computer. Camera
+images are served only to the local client connected to the lab, which may forward them if it is an
+external AI tool; proof-sheet replies include base64 camera images only when **Allow sending room
+photos to Claude** is ticked in Settings. The lab cannot grant itself live camera access for the AI
+Companion (`allow_camera_view: true` is refused).
 
 The standard-library client reads that session automatically:
 
@@ -26,7 +29,11 @@ python scripts/lab/lab.py post /lab/act '[{"do":"identify"}]'
 
 `post PATH JSON` sends any JSON body (or `@file.json`) to any endpoint. The client names itself
 on the Lab pill with `X-Lumap-Lab-Client` (`--client Claude`, or `LUMAP_LAB_CLIENT`; `lab.py`
-by default), and says plainly when no lab is listening instead of printing a traceback.
+by default), and says plainly when no lab is listening instead of printing a traceback. When an
+assistant is active, the **Claude is working here** pill (showing **Claude is paused** when paused)
+offers **Pause** / **Resume** (stopping a running batch within one step and blocking MCP edits with
+HTTP 423 while reads still work), **End**, and a **Connected assistants** list where **Revoke**
+rotates an assistant's key immediately (HTTP 401).
 
 To have Claude Code make a whole show through the lab, use the `lumap-show` skill
 (`.claude/skills/lumap-show/SKILL.md`): it covers the camera check, scanning, fitting surfaces to
@@ -172,7 +179,9 @@ action list.
   name, and `GET /lab/ui.png` answers `409` while a screen is uncovered or the screen picker is
   open (cover the screens with *Cover all* first). No switch lets them out. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
   every frame, so the projectors run a little slower.
-  `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects ONE event, a single
+  `GET /lab/ui/tree` returns accessible widgets, with window titles offered to be shown again or
+  listed in the open window picker replaced by `(the title of a window)` (also inside longer labels
+  and values); clicking a picker row by its `rect` with `click_at` still selects it. `POST /lab/ui` injects ONE event, a single
   object named by `kind` (not a list): `{"kind": "click", "label": "Scan the room"}` (with
   `"nth": 1` for the second of that label), `{"kind": "click_at", "x": 120, "y": 40}`,
   `{"kind": "type", "label": "Name", "text": "Dream"}` (no `label`: the focused field; with
@@ -498,7 +507,41 @@ Known lab and MCP refusals return:
 - Unknown surface, output, cue, and look errors from the command bus append up to three nearest known names (`Did you mean ...?`).
 - Unclassified free-form `Reply::Error` strings keep the legacy `{"error": "..."}` body so existing callers stay compatible.
 
-Common codes include `unauthorized`, `forbidden_origin`, `forbidden_host`, `paused_at_editor`, `operator_busy`, `window_not_open`, `no_camera`, `camera_asleep`, `camera_frozen`, `camera_needs_restart`, `camera_busy`, `scan_waiting_advice`, `scan_already_running`, `show_running`, `unknown_surface`, `unknown_projector`, `unknown_cue`, `unknown_look`, `unknown_param`, `nothing_to_undo`, `go_guard_held`, `manual_override`, `no_show_file`, `stopped_at_editor`, `bad_request`, `not_found`, `method_not_allowed`, `body_too_large`, `timeout`, `lab_shutting_down`, `request_dropped`, `mcp_timeout`, and `mcp_profile_forbidden`.
+| Code | Status | Why | Fix | Retry (ms) |
+| --- | --- | --- | --- | --- |
+| `unauthorized` | 401 | The request is missing a valid X-Lumap-Lab session token. | `GET /lab/ping` (read `session.json` for the current token) | - |
+| `forbidden_origin` | 403 | Browser requests carrying an Origin header are blocked for security. | Ask a person to send the request from a local script without an Origin header | - |
+| `forbidden_host` | 403 | Only loopback Host headers matching the bound port are accepted. | `GET /lab/ping` with `Host: 127.0.0.1:7414` | - |
+| `paused_at_editor` | 423 | The operator paused lab automation from the editor Lab pill. | Ask the person at the editor to click Resume on the Lab pill | 2000 |
+| `operator_busy` | 409 | The person at the editor is interacting with the UI or has a dialog open. | `GET /lab/rig` | 1500 |
+| `window_not_open` | 409 | A projector frame can only be captured while its output window is open. | `{"do":"open_window"}` | - |
+| `no_camera` | 409 | No camera is configured or connected for this show. | `GET /lab/camera.json` | - |
+| `camera_asleep` | 503 | The camera did not send a live room picture in time (for example, a phone screen went to sleep). | Ask the person to wake the phone or open the camera app | 3000 |
+| `camera_frozen` | 503 | The camera is repeating identical frames instead of sending fresh video. | Ask the person to restart the camera stream or check the camera cable | 3000 |
+| `camera_needs_restart` | 503 | The camera stopped streaming live frames and cannot recover on its own. | Ask the person to turn the camera off and back on | - |
+| `camera_busy` | 409 | The camera is held busy so photos, scans, and recordings are temporarily paused. | `{"do":"camera","busy":false}` | 2000 |
+| `scan_waiting_advice` | 409 | A room scan is paused waiting for confirmation or adjustment advice. | `{"do":"scan_control","verb":"accept"}` | - |
+| `scan_already_running` | 409 | A room scan or wall check already owns the projectors and camera. | `GET /lab/rig` | 2000 |
+| `show_running` | 409 | Show mode or a running show prevents destructive edits while the wall is live. | `GET /lab/state?brief=1` (wait until `run` is null or `live` is false) | 2000 |
+| `unknown_surface` | 404 | No surface in the current show matches that id or name. | `GET /lab/state?brief=1` (includes up to three nearest names) | - |
+| `unknown_projector` | 404 | No projector output in the current show matches that id. | `GET /lab/state?brief=1` (includes up to three nearest names) | - |
+| `unknown_cue` | 404 | No cue in the current show matches that request. | `GET /lab/state?brief=1` (includes up to three nearest names) | - |
+| `unknown_look` | 404 | No built-in look matches that name. | `GET /lab/state?brief=1` (includes up to three nearest names) | - |
+| `unknown_param` | 400 | No parameter in the current show matches that address. | `GET /lab/state?brief=1` | - |
+| `nothing_to_undo` | 409 | There are no steps available on the undo or redo stack. | `GET /lab/state?brief=1` | - |
+| `go_guard_held` | 409 | The GO guard is holding the next cue to prevent accidental double-triggers. | `GET /lab/state?brief=1` | 1000 |
+| `manual_override` | 409 | Manual ambient takeover is active, so rules leave the scene alone. | `{"do":"ambient","hold":false}` | - |
+| `no_show_file` | 409 | The current show has not been saved to a file path yet. | `{"do":"save","path":"show.lumap"}` | - |
+| `stopped_at_editor` | 409 | The person at the editor clicked Stop on the active lab task. | Ask the person at the editor before running again | - |
+| `bad_request` | 400 | The request syntax, query parameter, id, or JSON body was invalid. | `GET /lab/state?brief=1` | - |
+| `not_found` | 404 | No lab endpoint exists at that path. | `GET /lab/ping` | - |
+| `method_not_allowed` | 405 | That endpoint requires a different HTTP method. | `GET /lab/ping` (or the method named in `fix`) | - |
+| `body_too_large` | 413 | The request body exceeded the server size limit. | `POST /lab/act` with smaller bodies | - |
+| `timeout` | 504 | The app did not respond before the request timeout expired. | `GET /lab/ping` | 1000 |
+| `lab_shutting_down` | 503 | The lab server is shutting down and cannot serve new requests. | Ask the person to restart lumap with `--lab` | 2000 |
+| `request_dropped` | 500 | The app dropped the pending request before sending a reply. | `GET /lab/ping` | 500 |
+| `mcp_timeout` | 504 | The editor did not execute the MCP bus command within 3 seconds. | `GET /lab/ping` | 1000 |
+| `mcp_profile_forbidden` | 403 | The active MCP capability profile does not expose that tool. | Ask the person to restart the MCP server with the show or studio profile | - |
 
 ### `POST /lab/proof` (`proof-sheet`)
 Steps through cues (`{"cues": "all"}` for every non-hit cue or the current look when no cues exist, `{"cues": "current"}` for the current look only, or `{"cues": ["id-or-name", ...]}` with optional `"surfaces": [...]`), waits out fades, waits up to `20 s` with a status warning if room presence sees someone in the view, photographs through the camera, projects what was meant into camera pixels via each projector's room scan map, and scores every surface worst-first using `outline_check` (edges), `glare_check` + `lint` (light), and meant-vs-captured diff (`nothing_arrived`). Without a scan, degrades gracefully to `photos_only`. Writes the visual proof sheet PNG locally to `sheet_path` and omits `sheet_png_base64` (`photos_local_only: true`) unless Co-Pilot photo permission (`allow_photos`) is enabled. Returns JSON:

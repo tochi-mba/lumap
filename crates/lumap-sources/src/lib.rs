@@ -14,6 +14,7 @@ pub mod bands;
 pub mod banner;
 pub mod borrow_colour_src;
 pub mod camera_hub;
+pub mod cards;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
@@ -33,6 +34,7 @@ pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod pet;
+pub mod pet_draw;
 pub mod phase;
 mod pool;
 mod pulse;
@@ -44,6 +46,7 @@ pub mod record;
 pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
+pub mod room_note;
 pub mod sequence;
 pub mod sequence_late;
 pub mod showcase;
@@ -60,6 +63,7 @@ pub mod status;
 pub mod still;
 pub mod style_pack;
 pub use late::Hold;
+pub mod text_mask;
 pub mod timepiece;
 mod turns_src;
 pub mod video;
@@ -277,6 +281,16 @@ pub trait FrameSource: Send {
     /// The frame to show at frame-clock time `t` (seconds since the show started), or `None`
     /// while nothing is available yet (a Spout sender that has not started, for instance).
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>>;
+    /// Describes this source for the graphics card at frame-clock time `t` and requested size
+    /// `width` by `height`, or `None` when the processor must draw it.
+    fn look_picture(
+        &mut self,
+        _t: f64,
+        _width: u32,
+        _height: u32,
+    ) -> Option<generator::LookPicture> {
+        None
+    }
     /// True when the source changes between calls, so the renderer should re-upload.
     fn is_live(&self) -> bool {
         false
@@ -288,6 +302,11 @@ pub trait FrameSource: Send {
     fn configure(&mut self, _kind: &SourceKind) {}
     /// Updates project-level state that sources such as [`illusion::IllusionSource`] read.
     fn configure_project(&mut self, _project: &Project) {}
+    /// Updates project-level state and reports whether cached static frames must be redrawn.
+    fn configure_project_changed(&mut self, project: &Project) -> bool {
+        self.configure_project(project);
+        false
+    }
     /// Told how many times as wide as it is tall the place it is shown in is (see
     /// [`shown_aspect`]; `None` when nothing shows it). A source that can draw its picture at
     /// any shape (a generator, the alignment grid) draws it at this one, and says `true` when
@@ -295,13 +314,20 @@ pub trait FrameSource: Send {
     fn set_shown_aspect(&mut self, _aspect: Option<f64>) -> bool {
         false
     }
-    /// Told the place it is shown in: its shape and how many projector pixels it is worth (see
-    /// [`shown_place`]). A widget or clock draws its picture at that shape and as sharp; any
-    /// other source hears its shape alone, through
-    /// [`set_shown_aspect`](Self::set_shown_aspect). True when that changes the picture.
+    /// Updates the source’s display location and reports whether it changed.
     fn set_shown_place(&mut self, place: Option<ShownPlace>) -> bool {
         self.set_shown_aspect(place.map(|p| p.aspect))
     }
+    /// Told how a person chose that pictures sit on the place it is shown in (`None` when
+    /// nobody has: automatic). A tall scene obeys the choice instead of fitting itself; every
+    /// other source ignores it. Returns `true` when that changes the picture it gives.
+    fn set_shown_fit(&mut self, _fit: Option<lumap_core::project::FitMode>) -> bool {
+        false
+    }
+    /// Told its own id in the show and whether the place it is shown in is round ([`shown_round`]).
+    /// Only *Sing to the door* listens: it asks for what is sung and plucked under that id, and
+    /// a round table has other figures than a door. Every other source ignores it.
+    fn set_place(&mut self, _id: &str, _round: bool) {}
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -465,7 +491,8 @@ pub fn open_source_with(
         SourceKind::Room { .. }
         | SourceKind::Paint { .. }
         | SourceKind::RoomView { .. }
-        | SourceKind::RoomEdges { .. } => Ok(Box::new(StaticSource(Arc::new(Frame::solid(
+        | SourceKind::RoomEdges { .. }
+        | SourceKind::BringToLife(_) => Ok(Box::new(StaticSource(Arc::new(Frame::solid(
             16,
             16,
             [0, 0, 0, 0],
@@ -492,11 +519,13 @@ pub fn open_source_with(
             beats_per_cycle,
             dial,
             restart_token,
+            own,
         } => Ok(Box::new(
             generator::GeneratorSource::new(*pattern, *speed, *color)
                 .with_audio_reactive(*audio_reactive)
                 .with_beats_per_cycle(*beats_per_cycle)
-                .with_dial(*dial, *restart_token),
+                .with_dial(*dial, *restart_token)
+                .with_moment(own.moment_token),
         )),
         SourceKind::Clock {
             face,
@@ -542,13 +571,17 @@ pub fn open_source_with(
 
 mod shape;
 pub use shape::{
-    shown_aspect, shown_place, size_at_aspect, stretched_on, surface_aspect, ShownPlace,
+    chosen_fit, pixels_across, shown_aspect, shown_place, shown_round, size_at_aspect,
+    stretched_on, surface_aspect, ShownPlace,
 };
 mod source_set;
 mod source_set_late;
 mod source_set_sync;
 pub use source_set::{missing_frame, SourceSet};
 
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
+mod live_sync_tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
 #[path = "tests.rs"]

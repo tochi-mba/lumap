@@ -81,8 +81,9 @@ pub struct Actions {
     pub feedback: Option<String>,
     /// Phone remote port (0 stops it).
     pub remote_port: Option<u16>,
-    /// The network the phone remote's links point at: an address of this machine (empty
-    /// lets lumap pick).
+    /// Rotate one phone remote role's link token (**End this link**).
+    pub rotate_remote_role: Option<lumap_control::web::RemoteRole>,
+    /// Network address for phone remote links (empty lets lumap pick).
     pub remote_host: Option<String>,
     /// OSC listening port (0 stops it).
     pub osc_port: Option<u16>,
@@ -311,6 +312,8 @@ pub struct Actions {
     pub proof_dismiss: bool,
     /// *Party now*: ask what the room dances to.
     pub party: bool,
+    /// Optional Kinect depth sensor action from the Camera card.
+    pub kinect: Option<steps::kinect_ui::KinectAction>,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -466,6 +469,8 @@ pub struct PanelState {
     pub camera_preview: bool,
     /// The camera picture's texture and when it was made.
     pub camera_tex: Option<(f64, egui::TextureHandle)>,
+    /// Device key that produced `camera_tex`, so switching cameras never flashes the old picture.
+    pub camera_tex_device: Option<String>,
     /// A panel showed the camera picture this frame, so the app keeps it fresh.
     pub want_camera: bool,
     /// The newest camera picture, for panels that show it.
@@ -511,6 +516,8 @@ pub struct PanelState {
     pub start_up: crate::editor::startup::View,
     /// "Start this show with the computer" was just switched on or off.
     pub start_up_set: Option<bool>,
+    /// One-shot *When do you sleep?* modal opened the first time *Keep the room running* turns on.
+    pub sleep_hours_ask: Option<sleep_hours::SleepHoursDialog>,
     /// Saved room mappings in the user library (`mappings/`).
     pub saved_mappings: Vec<crate::mappings::SavedMapping>,
     /// The "Save room mapping" modal is open.
@@ -555,6 +562,8 @@ pub struct PanelState {
     pub camera_hold: Option<Instant>,
     /// Mirror of `live.camera_busy` for floating pill / camera card.
     pub camera_busy: bool,
+    /// Latest automatic hand-following status for Game Mode's OSC tick box.
+    pub game_hands_status: Option<lumap_core::game_auto_hands::AutoHandsDecision>,
     /// Which cameras are on and what for: what the mark "Camera on" says.
     pub camera_use: crate::editor::camera_use::CameraUse,
     /// The check of what the cameras see.
@@ -615,6 +624,10 @@ pub struct PanelState {
     pub looks_wrong: looks_wrong::LooksWrongState,
     /// The "Try your hands" window, and what the camera sees of a hand.
     pub try_hand: steps::try_hand::TryHand,
+    /// The games' moving pictures, and which game Play starts.
+    pub films: steps::game_films::Films,
+    /// Optional Kinect depth sensor panel state for the Camera card.
+    pub kinect: steps::kinect_ui::KinectPanelState,
 }
 
 impl Default for PanelState {
@@ -678,12 +691,14 @@ impl Default for PanelState {
             remote_port: 8080,
             update_mode: crate::update::flow::Mode::default(),
             library: steps::content::LibraryState::default(),
+            films: steps::game_films::Films::default(),
             scan_sheet: false,
             scan_careful: false,
             tapes: scan::tape_ui::Tapes::default(),
             locate_after_scan: true,
             camera_preview: false,
             camera_tex: None,
+            camera_tex_device: None,
             want_camera: false,
             camera_frame: None,
             seen: None,
@@ -706,6 +721,7 @@ impl Default for PanelState {
             record_folder_set: None,
             start_up: crate::editor::startup::View::default(),
             start_up_set: None,
+            sleep_hours_ask: None,
             saved_mappings,
             save_mapping_open: false,
             mapping_name: String::new(),
@@ -728,6 +744,7 @@ impl Default for PanelState {
             last_setlist: crate::editor::setlist::LastSetlist::default(),
             camera_hold: None,
             camera_busy: false,
+            game_hands_status: None,
             camera_use: crate::editor::camera_use::CameraUse::default(),
             sees: steps::sees::SeesUi::default(),
             closeup_slow: false,
@@ -758,6 +775,7 @@ impl Default for PanelState {
             live_close_dont_ask: false,
             looks_wrong: looks_wrong::LooksWrongState::default(),
             try_hand: steps::try_hand::TryHand::default(),
+            kinect: steps::kinect_ui::KinectPanelState::default(),
         }
     }
 }
@@ -891,10 +909,11 @@ pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 
 mod widgets;
+#[cfg(test)]
+pub(in crate::editor) use widgets::term_description;
 pub(in crate::editor::panels) use widgets::{describe, draft_area, draft_field, rename_box};
-#[allow(unused_imports)]
 pub(in crate::editor) use widgets::{
-    term_description, term_label, term_rich_label, with_term_description, with_term_extra,
+    term_label, term_rich_label, with_term_description, with_term_extra,
 };
 pub use widgets::{KEYS_WHILE_TYPING, SHORTCUTS};
 
@@ -920,45 +939,8 @@ pub(in crate::editor::panels) fn studio_section(
         .on_hover_text("Expanded automatically in Studio mode");
 }
 
-/// Records an Ableton-style hover explanation into `info_hint` when `response` is hovered.
-pub(in crate::editor::panels) fn hint_on_hover(
-    info_hint: &mut Option<String>,
-    response: &egui::Response,
-    text: impl Into<String>,
-) {
-    if response.hovered() || response.has_focus() {
-        *info_hint = Some(text.into());
-    }
-}
-
-/// Small `"MIDI"` learn button that arms MIDI learn for `address` when clicked.
-pub(in crate::editor::panels) fn midi_learn_button(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    address: &str,
-    mode: lumap_core::midimap::MidiMode,
-) {
-    let armed = editor
-        .midi_learn
-        .as_ref()
-        .is_some_and(|(a, _)| a == address);
-    let r = ui
-        .add(crate::theme::Switch::toggle(
-            armed,
-            if armed { "MIDI…" } else { "MIDI" },
-        ))
-        .on_hover_text(format!("Click, then move a MIDI control to map {address}"));
-    r.widget_info(move || {
-        egui::WidgetInfo::labeled(
-            egui::accesskit::Role::Button,
-            true,
-            format!("MIDI learn {address}"),
-        )
-    });
-    if r.clicked() {
-        editor.arm_midi_learn(address, mode);
-    }
-}
+mod hints;
+pub(in crate::editor::panels) use hints::{hint_on_hover, midi_learn_button};
 
 pub mod assistant;
 pub mod camera_pill;
@@ -992,7 +974,8 @@ pub mod delete_room;
 pub mod dialogs;
 pub mod file_sheet;
 pub mod newer_file;
-mod show_mode;
+pub mod show_mode;
+pub mod sleep_hours;
 mod status_bar;
 pub mod unused_scans;
 pub mod versions;

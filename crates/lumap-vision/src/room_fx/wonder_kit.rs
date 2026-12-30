@@ -7,7 +7,7 @@
 //! Each wonder reads a scan's [`RoomFields`] (worked out once per scan) and the
 //! [`Drive`] of the light and relief effects each frame, and draws light on true black.
 
-use super::fx_kit::BigMoments;
+use super::fx_kit::{BigMoments, FadeEnvelope};
 use super::light_kit::{unit, Drive};
 use super::nature::apply_clutter_mask;
 use super::{Lamp, Lamps, MAX_LAMPS};
@@ -186,9 +186,8 @@ fn shelf_band(w: u32, h: u32) -> u32 {
     (w.min(h) as f32 * 0.02).max(2.0).ceil() as u32
 }
 
-/// How high each pixel stands off the wall for the shadows it casts: the scan's relief, and
-/// a thin band under every level ledge and lip (the scan names each as something that stands
-/// out from the wall, so it throws a shadow even where the relief did not see it).
+/// How high each pixel stands off the wall for the shadows it casts: the scan's relief, a thin
+/// band along every vouched level and upright rail, geometric creases, and unreached-patch rims.
 pub(crate) fn occluders(fields: &RoomFields) -> Field {
     let (w, h) = (fields.width, fields.height);
     let n = w as usize * h as usize;
@@ -201,17 +200,43 @@ pub(crate) fn occluders(fields: &RoomFields) -> Field {
         return occ;
     }
     let band = i64::from(shelf_band(w, h));
-    for rail in fields.anchors.rails().filter(|r| r.is_level()) {
+    let half = (band / 2).max(1);
+    for rail in fields.anchors.rails() {
         let steps = (rail.length().ceil() as u32).max(1);
+        let level = rail.is_level();
         for k in 0..=steps {
             let p = rail.at(k as f32 / steps as f32);
             let (x, y) = (p[0].floor() as i64, p[1].floor() as i64);
-            for dy in 0..band {
-                let yy = y + dy;
-                if (0..i64::from(w)).contains(&x) && (0..i64::from(h)).contains(&yy) {
-                    let i = yy as usize * w as usize + x as usize;
-                    occ.data[i] = occ.data[i].max(LEDGE_HEIGHT);
+            if level {
+                for dy in 0..band {
+                    let yy = y + dy;
+                    if (0..i64::from(w)).contains(&x) && (0..i64::from(h)).contains(&yy) {
+                        let i = yy as usize * w as usize + x as usize;
+                        occ.data[i] = occ.data[i].max(LEDGE_HEIGHT);
+                    }
                 }
+            } else {
+                for dx in -half..=half {
+                    let xx = x + dx;
+                    if (0..i64::from(w)).contains(&xx) && (0..i64::from(h)).contains(&y) {
+                        let i = y as usize * w as usize + xx as usize;
+                        occ.data[i] = occ.data[i].max(LEDGE_HEIGHT * 0.85);
+                    }
+                }
+            }
+        }
+    }
+    if fields.crease_dt.data.len() == n {
+        for (o, &d) in occ.data.iter_mut().zip(&fields.crease_dt.data) {
+            if d.is_finite() && d <= 1.2 {
+                *o = o.max(LEDGE_HEIGHT * 0.8);
+            }
+        }
+    }
+    if fields.unreached_edges.data.len() == n {
+        for (o, &u) in occ.data.iter_mut().zip(&fields.unreached_edges.data) {
+            if u > 0.5 {
+                *o = o.max(LEDGE_HEIGHT * 0.9);
             }
         }
     }
@@ -418,6 +443,27 @@ pub(crate) fn hot_line(out: &mut Rgba, a: [f32; 2], b: [f32; 2], rgb: [f32; 3], 
     });
 }
 
+/// Hard ceiling on output RGB channel (0..=255) for faded wonder finishes so additive
+/// crossings never hit pure white.
+const MAX_OUT: u8 = 236;
+
+/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
+/// pixel blows out to pure white. Transparent pixels remain strictly black.
+pub(crate) fn cap_out_rgb(out: &mut Rgba) {
+    for px in out.data.chunks_exact_mut(4) {
+        if px[3] == 0 {
+            continue;
+        }
+        let hi = px[0].max(px[1]).max(px[2]);
+        if hi > MAX_OUT {
+            let s = f32::from(MAX_OUT) / f32::from(hi);
+            px[0] = (f32::from(px[0]) * s) as u8;
+            px[1] = (f32::from(px[1]) * s) as u8;
+            px[2] = (f32::from(px[2]) * s) as u8;
+        }
+    }
+}
+
 /// Finishes a frame as [`finish`] does, with a glow of `amount` round its light.
 pub(crate) fn finish_glowing(
     out: &mut Rgba,
@@ -428,6 +474,34 @@ pub(crate) fn finish_glowing(
 ) {
     bloom.finish(out, amount);
     apply_clutter_mask(out, fields, drive.respect_clutter);
+}
+
+/// Finishes a wonder's frame with a hue-preserving RGB ceiling and [`FadeEnvelope`] easing.
+#[cfg(test)]
+pub(crate) fn finish_faded(
+    out: &mut Rgba,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    fade: &FadeEnvelope,
+) {
+    finish(out, fields, drive);
+    cap_out_rgb(out);
+    fade.apply(out);
+}
+
+/// Finishes a wonder's frame with bloom, clutter masking, a hue-preserving RGB ceiling, and
+/// [`FadeEnvelope`] easing. Existing [`finish_glowing`] callers remain unchanged.
+pub(crate) fn finish_glowing_faded(
+    out: &mut Rgba,
+    fields: &RoomFields,
+    drive: &Drive<'_>,
+    bloom: &mut Bloom,
+    amount: f32,
+    fade: &FadeEnvelope,
+) {
+    finish_glowing(out, fields, drive, bloom, amount);
+    cap_out_rgb(out);
+    fade.apply(out);
 }
 
 /// Small synthetic rooms for the wonders' tests, and the checks every wonder must pass.
@@ -692,5 +766,38 @@ mod tests {
             assert!(lit_at(&map, 2, 40, y) < 0.3, "row {y} is above the shelf");
         }
         assert_eq!(lit_at(&Field::default(), 2, 0, 0), 1.0);
+    }
+
+    #[test]
+    fn faded_finishes_cap_white_preserve_hue_and_respect_blackout() {
+        let fields = room(0);
+        let drive = Drive::default();
+        let full = FadeEnvelope::started();
+        let mut out = Rgba::default();
+        light::begin(&mut out, 8, 8);
+        light::add(&mut out, 2, 2, [1.0, 0.5, 0.0, 1.0]);
+        light::add(&mut out, 3, 3, [1.0, 1.0, 1.0, 1.0]);
+        finish_faded(&mut out, &fields, &drive, &full);
+        assert_eq!(out.get(2, 2)[0], MAX_OUT);
+        assert!(out.get(2, 2)[1] > 100 && out.get(2, 2)[1] < 130);
+        assert_eq!(out.get(2, 2)[2], 0);
+        assert_eq!(out.get(3, 3), [MAX_OUT, MAX_OUT, MAX_OUT, 255]);
+        assert_eq!(out.get(0, 0), [0; 4]);
+
+        let mut bloom = Bloom::default();
+        let mut mid = FadeEnvelope::new();
+        mid.step(1.0, true);
+        let mut glow_out = Rgba::default();
+        light::begin(&mut glow_out, 8, 8);
+        light::add(&mut glow_out, 4, 4, [1.0, 1.0, 1.0, 1.0]);
+        finish_glowing_faded(&mut glow_out, &fields, &drive, &mut bloom, 0.8, &mid);
+        let px = glow_out.get(4, 4);
+        assert!(px[0] <= MAX_OUT && px[1] <= MAX_OUT && px[2] <= MAX_OUT);
+        assert!(px[3] > 0 && px[3] < 255);
+
+        let mut blackout = FadeEnvelope::started();
+        blackout.cut_black();
+        finish_faded(&mut glow_out, &fields, &drive, &blackout);
+        assert!(glow_out.data.iter().all(|&b| b == 0));
     }
 }

@@ -493,6 +493,9 @@ fn others_off_deg(planes: &mut [Plane], up: Option<&Direction3>) -> Option<f64> 
         let infinity = others.filter(Solved::sure)?.infinity;
         let facing = norm3(sub3(planes[i].q, infinity));
         let off = dot3(facing, own.ray).abs().min(1.0).asin();
+        if !off.is_finite() {
+            return None;
+        }
         most = most.max(off.to_degrees());
     }
     Some(most)

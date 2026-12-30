@@ -275,6 +275,42 @@ fn placed_game_sounds_over_osc_play_on_the_rooms_one_mixer() {
     );
 }
 
+#[test]
+fn placed_game_sound_plays_once_while_builtin_game_runs() {
+    let (mut e, from, port) = listening();
+    let decoder: ClipDecoder = Arc::new(|_| Err("no files in this test".to_string()));
+    let mixer = Arc::new(MixedAudioOut::headless(decoder));
+    e.use_room_mixer(Arc::clone(&mixer));
+    e.start_builtin_game();
+    let _ = e.take_game_sfx();
+    send(
+        &mut e,
+        &from,
+        port,
+        &osc_text("/game/sound/place", "brick 0.2 0.5 1"),
+    );
+    assert_eq!(last_refusal(&e), None);
+    assert_eq!((mixer.active_channels(), e.take_game_sfx().len()), (1, 0));
+}
+
+#[test]
+fn placed_game_sound_sent_before_builtin_game_starts_leaves_queue_empty() {
+    let (mut e, from, port) = listening();
+    let decoder: ClipDecoder = Arc::new(|_| Err("no files in this test".to_string()));
+    let mixer = Arc::new(MixedAudioOut::headless(decoder));
+    e.use_room_mixer(Arc::clone(&mixer));
+    send(
+        &mut e,
+        &from,
+        port,
+        &osc_text("/game/sound/place", "brick 0.2 0.5 1"),
+    );
+    assert_eq!(last_refusal(&e), None);
+    e.start_builtin_game();
+    assert_eq!(mixer.active_channels(), 1);
+    assert!(e.take_game_sfx().is_empty());
+}
+
 /// A show saved with Game Mode on, opened from its file with one cue, and the file's path.
 fn game_show(dir: &std::path::Path) -> (Editor, std::path::PathBuf) {
     let path = dir.join("game.lumap.toml");

@@ -323,8 +323,15 @@ impl Editor {
             return false;
         }
         let ctx = self.companion_right_context(&env.command);
+        let creates_thing = matches!(
+            env.command,
+            Command::AddSurface { .. } | Command::StoreCue { .. } | Command::MapRoom { .. }
+        );
+        let unapproved_creation = creates_thing && self.bus.approval_for(meta.id).is_none();
         command_right_with(&env.command, &ctx) == CompanionRight::AsksFirst
-            && (env.dry_run || self.bus.approval_for(meta.id) == Some(YesFrom::Computer))
+            && (env.dry_run
+                || unapproved_creation
+                || self.bus.approval_for(meta.id) == Some(YesFrom::Computer))
     }
 
     /// The room signals the rights table needs for `cmd`. A bus command runs on this computer
@@ -371,6 +378,15 @@ impl Editor {
             && !env.dry_run
             && !asker.is_guest()
             && self.bus.consume_approval(meta_id);
+        let creates_thing = matches!(
+            env.command,
+            Command::AddSurface { .. } | Command::StoreCue { .. } | Command::MapRoom { .. }
+        );
+        if creates_thing && !approved && !self.project.companion.allow_make_things {
+            return Err(
+                "Turn on Make things in Meet your companion before I create new things.".into(),
+            );
+        }
         match self.companion_verdict(
             asker,
             env.batch_id.as_deref(),

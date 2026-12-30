@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="stage-view.html">Stage view</a></li>
             <li><a href="colour.html">Projector colour</a></li>
             <li><a href="edge-blending.html">Edge blending</a></li>
-            <li><a href="test-patterns.html">Test patterns</a></li>
+            <li><a href="test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="camera.html">The camera</a></li>
             <li><a href="camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -200,7 +218,7 @@
           <li class="level-2"><a href="#scanning-with-several-cameras">Scanning with several cameras</a></li>
           <li class="level-2"><a href="#place-by-light">Place by light</a></li>
           <li class="level-2"><a href="#walkaround">Walkaround</a></li>
-          <li class="level-2"><a href="#two-cameras-or-a-depth-sensor">Two cameras or a depth sensor</a></li>
+          <li class="level-2"><a href="#depth-sensors-kinect">Depth sensors (Kinect)</a></li>
         </ul>
       </nav>
       <article class="docs-page">
@@ -242,9 +260,9 @@ row and press <strong>Re-test stream</strong>. An <code>ActionCam_...</code> cam
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Several cameras"><table class="api-table">
 <thead><tr><th scope="col">Purpose</th><th scope="col">What it does</th></tr></thead>
 <tbody>
-<tr><td><strong>Main</strong></td><td>Is the show's camera, in place of the one chosen at the top of the card. There is one: the camera that had the job becomes a <strong>Second view</strong></td></tr>
+<tr><td><strong>Main</strong></td><td>Is the show's camera, in place of the one chosen at the top of the card. There is one: the camera that had the job becomes a <strong>Second view</strong>. Can <a href="beam-dimming.html">turn the light off</a> once scanned (to the side is better)</td></tr>
 <tr><td><strong>Second view</strong></td><td>Joins every scan and fills blind spots and <a class="term" data-term="glare" href="calibration-studio.html">glare</a>. Can <a href="beam-dimming.html">turn the light off</a> where somebody stands</td></tr>
-<tr><td><strong><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></strong></td><td>Joins every scan. Room views are drawn through its picture, so what lies over the room looks straight from where it stands</td></tr>
+<tr><td><strong><a class="term" data-term="audience-view" href="../interactive/audience-view.html">Audience view</a></strong></td><td>Joins every scan. Room views are drawn through its picture, so what lies over the room looks straight from where it stands. Can <a href="beam-dimming.html">turn the light off</a> once scanned</td></tr>
 <tr><td><strong>Drawing</strong></td><td>Follows your hands at a desk, for hand paint</td></tr>
 <tr><td><strong>Film only</strong></td><td>Has no other job. Like every extra camera it can film the show</td></tr>
 </tbody></table></div>
@@ -283,12 +301,37 @@ sets the pace. A careful scan is careful for every camera.</p>
 <p>Each extra camera's scan is kept in <code>&lt;show&gt;.scan/&lt;projector&gt;/views/&lt;camera&gt;/</code>. If you turn or mirror a camera in lumap
 afterwards, its scan turns along.</p>
 <p>Only a camera with its own map from the scan places a hand, a light or a shadow on the wall. If the main camera is
-nudged during a live show, a scanned backup camera can take over hand tracking.</p>
+nudged, frozen, or unplugged during a live show, a scanned backup camera that has been positively confirmed still at
+its scan position takes over hand tracking softly:</p>
+<ul>
+<li>The wall pointer fades smoothly from the old place to the new one over <strong>1 second</strong> with no sudden jump.</li>
+<li>The camera pill and <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> say in plain words: <em>&quot;Hands now through &lt;second camera&gt;: the main one moved.&quot;</em>
+(or <em>froze</em>, <em>is unplugged</em>, <em>is not proved</em>, or <em>cannot be trusted</em>).</li>
+<li>Once the main camera is steady again for 2 seconds, <strong>Put it back</strong> returns hands to it softly over 1 second.
+Scanning again lights the wall, so it is offered only outside a live show.</li>
+<li>A camera that guards the projector beam is never stolen for hands if doing so would stop it guarding (D1).</li>
+<li>A second camera moved far (for example 40 px while switched off) or not yet confirmed still is not believed for
+hands. In a room too dim to confirm its scan patches, lumap keeps it held back and says so in words instead of
+guessing.</li>
+<li>A second camera that fails to open or drops is left to rest with doubling pauses (<code>2 s</code>, <code>4 s</code>, capped at <code>8 s</code>)
+even after the hub releases its stream, so lumap does not retry every second. A network camera that rejects its
+password rests for <code>60 s</code> to avoid locking the account until you change its credentials or retry. Working backup
+cameras are still chosen immediately, and the handover line is said once per outage.</li>
+<li>If no trustworthy backup camera is available, hands pause and the wall stays dim (D1).</li>
+</ul>
 <p><strong>One clock for all cameras.</strong> Every camera picture is dated to when it was taken, by taking the camera's delay off
 the time it arrived. Delays come from the scan, from the check that a camera sees the wall, or from the show itself. A
 camera with no known delay may still count people, but never places them on the wall. If a camera sends the same
 picture twice, lumap skips it, so that a stuck camera ages out instead of being believed for ever. When several cameras
 see the same spot, one that is more than 0.5 s behind the quickest never steers: it only confirms and counts.</p>
+<p><strong>One tracked world for hands and people.</strong> Every <a class="term" data-term="proven" href="alignment.html#check-and-correct">proven</a> camera that sees a projector's wall feeds one fused list of
+ephemeral tracks (no faces, no pictures kept; each track is only a number for this visit). When one camera loses sight
+of a hand (for example when covered or blocked), another proven camera that still sees it keeps the hand cursor and
+<a class="term" data-term="companion" href="../interactive/companion.html">companion</a> tracking going. lumap scores each camera at the hand's spot using merged scan coverage, hand size in pixels
+(hands under 40 px count less), freshness, <a class="term" data-term="exposure" href="action-camera.html">exposure</a>, and pose proof. If two cameras disagree beyond their combined
+error for more than 1 second, lumap never averages them: it keeps the steering camera and reports the gap on the status
+line. Left and right handedness are read from each camera's scan map instead of assuming a selfie view, and isolated
+mirror patches are flagged. For beam dimming, an unsure (<code>Guessed</code> or <code>Gone</code>) track never turns dimming off early.</p>
 <p>The reasoning behind the design is in <a href="https://github.com/tochi-mba/lumap/blob/main/docs/plans/multi-camera.md">plans/multi-camera.md</a>.</p>
 </details>
 <h2 id="place-by-light">Place by light <a class="heading-link" href="#place-by-light" aria-label="Link to: Place by light"><span aria-hidden="true">#</span></a></h2>
@@ -300,7 +343,11 @@ see the same spot, one that is more than 0.5 s behind the quickest never steers:
 <li>Press <strong>Done placing</strong>. The patches go off, and a quick check runs with every camera.</li>
 </ol>
 <p><strong>You should see:</strong> a line that says what the new camera adds, such as
-<em>Sees 18% the wall camera cannot; agrees within 1.2 px</em>. <strong>Cancel placing</strong> stops without a check.</p>
+<em>Sees 18% the wall camera cannot. The camera views fit together (1.2 px).</em> With fewer than 60 shared
+projector pixels, it says that there is too little shared wall to compare and prints no
+agreement number. If under 60% of shared points fit one room (a planar fit for a flat wall or the
+eight-point epipolar fit for a 3D room), the join is refused with <em>The projector or something large
+moved since the first look. Scan again from the first place.</em> <strong>Cancel placing</strong> stops without a check.</p>
 <h2 id="walkaround">Walkaround <a class="heading-link" href="#walkaround" aria-label="Link to: Walkaround"><span aria-hidden="true">#</span></a></h2>
 <p>With one camera you can carry it round the room and photograph the wall from several places. You seldom need this: at
 the end of a scan lumap says when <a href="scan.html#one-more-look-only-when-it-helps">one look was enough</a>.</p>
@@ -339,9 +386,11 @@ and a large one from far look the same to a scan.</p>
 <p>A saved show keeps its spots with its scans, in <code>&lt;show&gt;.scan/walkaround/&lt;spot&gt;/</code> (<code>white.png</code>, <code>black.png</code>,
 <code>cam2proj.png</code>, <code>spot.toml</code>), and loads them when it opens again.</p>
 </details>
-<h2 id="two-cameras-or-a-depth-sensor">Two cameras or a depth sensor <a class="heading-link" href="#two-cameras-or-a-depth-sensor" aria-label="Link to: Two cameras or a depth sensor"><span aria-hidden="true">#</span></a></h2>
+<h2 id="depth-sensors-kinect">Depth sensors (Kinect) <a class="heading-link" href="#depth-sensors-kinect" aria-label="Link to: Depth sensors (Kinect)"><span aria-hidden="true">#</span></a></h2>
 <p>Two ordinary cameras are enough for blind spots, for turning the light off where somebody stands, and for touching the
-wall. A depth sensor for dark rooms, such as a Kinect, is planned. lumap does not take a depth feed yet.</p>
+wall in lit rooms. For total darkness, live depth preview, wall touch distance, Kinect v1 tilt control, beam dimming,
+and <a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a> body <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>, lumap supports plug-and-play Kinect v1 (Xbox 360) and Kinect v2 (Xbox One) sensors on Windows.
+See <a href="camera.html#depth-sensors-kinect">Depth sensors (Kinect)</a> for power, USB 3.0, and SDK requirements.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -354,7 +403,7 @@ wall. A depth sensor for dark rooms, such as a Kinect, is planned. lumap does no
             <a class="prev" rel="prev" href="phone-camera.html"><span>Previous</span>A phone as the camera</a>
             <a class="next" rel="next" href="beam-dimming.html"><span>Next</span>When somebody stands in the beam</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

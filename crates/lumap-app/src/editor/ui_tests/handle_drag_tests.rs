@@ -278,3 +278,63 @@ fn the_magnifier_is_beside_the_pointer_while_a_corner_is_held() {
     h.state_mut().canvas.magnifier = true;
     settle(&mut h);
 }
+
+#[test]
+fn a_locked_surface_lets_clicks_and_drags_pass_through_to_the_surface_under_it() {
+    let _settings = settings_guard();
+    let (mut h, map) = fitting(quad(0.2, 0.2, 0.7, 0.7), false);
+    let under = h.state_mut().editor.add_surface("left").unwrap();
+    h.state_mut()
+        .editor
+        .set_warp(&under, quad(0.2, 0.2, 0.7, 0.7));
+    // Put `wall-left` on top of `under` and lock it.
+    h.state_mut().editor.send_surface("wall-left", true);
+    h.state_mut().editor.set_locked("wall-left", true);
+    h.state_mut().editor.select_surface("wall-left", false);
+    h.state_mut().editor.commit();
+    h.state_mut().editor.history.clear();
+    settle(&mut h);
+
+    let locked_before = points(&h);
+    let under_before = surface_warp(&h, &under).points();
+    let from = map.to_screen(Vec2::new(0.45, 0.45));
+    let by = egui::vec2(30.0, 20.0);
+    drag(&mut h, from, from + by);
+
+    assert_eq!(points(&h), locked_before, "locked surface must not move");
+    let delta = map.to_norm(from + by) - map.to_norm(from);
+    assert!(
+        surface_warp(&h, &under).points()[0].distance(under_before[0] + delta) < 1e-4,
+        "drag must pass through to the surface underneath"
+    );
+}
+
+#[test]
+fn a_surface_resting_on_a_snap_line_moves_a_little_without_alt() {
+    let _settings = settings_guard();
+    // Right side rests exactly on the vertical centre line x = 0.5.
+    let (mut h, map) = fitting(quad(0.25, 0.25, 0.5, 0.6), true);
+    let from = map.to_screen(Vec2::new(0.35, 0.4));
+    // Move by 3 px, strictly inside SNAP_RADIUS (8 px).
+    let by = egui::vec2(3.0, 0.0);
+    h.hover_at(from);
+    settle(&mut h);
+    h.drag_at(from);
+    // Hold long enough for egui to start a drag even for a 3 px move inside SNAP_RADIUS.
+    h.run_steps(70);
+    h.hover_at(from + by);
+    h.run_steps(1);
+    assert!(h.state().canvas.handles.dragging);
+    assert!(
+        h.state().canvas.handles.snap_guides.is_empty(),
+        "the line it started on must not pull or draw while letting go"
+    );
+    h.drop_at(from + by);
+    settle(&mut h);
+    let want = 0.5 + 3.0 / f64::from(map.rect.width());
+    assert!(
+        (points(&h)[1].x - want).abs() < 1e-4,
+        "got {}, want {want}",
+        points(&h)[1].x
+    );
+}

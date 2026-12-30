@@ -164,7 +164,6 @@ fn neighbour(path: &[Step]) -> f64 {
 
 /// A number as a person would write it: a value stored in 32 bits shows its short form.
 fn shown(d: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)] // only to see whether it was a 32-bit number
     let narrow = d as f32;
     if f64::from(narrow).to_bits() == d.to_bits() {
         narrow.to_string()

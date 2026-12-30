@@ -215,7 +215,21 @@ function renderGame() {
   $('game-hud').textContent = hud;
   $('game-title').textContent = (g && g.title) || 'Game pad';
   renderPlay(g);
-  $('game-restart').classList.toggle('hold', !!(g && g.active && g.score > 0));
+  const paused = !!(g && g.paused);
+  const pausedBy = (g && g.paused_by) || '';
+  const blackedOut = !!(state.params && state.params['/show/blackout']);
+  const pausedNote = $('game-paused-note');
+  pausedNote.hidden = !(gameOn() && paused);
+  pausedNote.textContent = blackedOut
+    ? 'Paused by Blackout. End Blackout to resume.'
+    : pausedBy ? `Paused by ${pausedBy}.` : 'Game paused.';
+  const pauseBtn = $('game-pause');
+  pauseBtn.textContent = paused ? 'Resume game' : 'Pause game';
+  setLit(pauseBtn, paused);
+  setOff(pauseBtn, !gameOn()
+    ? 'No game is on.'
+    : blackedOut ? 'The room is blacked out. End Blackout first.' : '');
+  $('game-restart').classList.add('hold');
   setOff($('game-restart'), gameOn() ? '' : 'No game is on.');
   // The games' difficulty, the same on every phone; Chill unless the show chose.
   $('game-difficulty-row').hidden = !g;
@@ -234,7 +248,14 @@ function renderRound(g) {
   const mine = ((g && g.seats) || []).find(s => s.seat === play.seat) || null;
   if (typeof pocketApi.applyGuestRoundControls === 'function') {
     pocketApi.applyGuestRoundControls(
-      { restartBtn: $('game-restart'), difficultyRow: $('game-difficulty-row') }, state.role, g, mine,
+      {
+        pauseBtn: $('game-pause'),
+        restartBtn: $('game-restart'),
+        difficultyRow: $('game-difficulty-row'),
+      },
+      state.role,
+      g,
+      mine,
     );
   }
   if (typeof pocketApi.renderPlayerPrivateHand === 'function') {
@@ -370,18 +391,19 @@ function bindGame() {
   onTap($('game-play'), takeSeat, 20);
   onTap($('game-leave'), leaveSeat, 12);
   onTap($('game-launch'), () => sendGame({ launch: true }, false, $('game-launch')), 20);
-  const needsHold = () => !!(state.game && state.game.active && state.game.score > 0);
+  onTap($('game-pause'), () => {
+    const pausedNow = !!(state.game && state.game.paused);
+    setParam(pausedNow ? '/game/resume' : '/game/pause', true, $('game-pause'));
+  });
   const restart = () => sendGame({ restart: true }, false, $('game-restart'));
   cancelRestartHold = bindHold(
     $('game-restart'),
     restart,
-    () => 'Clear the score and restart the game?',
+    () => (state.game && state.game.score > 0
+      ? 'Clear the score and restart the game?'
+      : 'Restart the game?'),
     () => 'Keep holding to restart the game',
-    needsHold,
   );
-  onTap($('game-restart'), () => {
-    if (!needsHold()) restart();
-  });
   document.querySelectorAll('#game-difficulty button').forEach(btn => {
     onTap(btn, () => setParam('/game/difficulty', btn.dataset.difficulty, btn));
   });

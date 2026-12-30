@@ -16,8 +16,12 @@
 //! This is the loop the show skill ran by hand (`showtools.py`: `side_samples`, `end_offsets`,
 //! `adjusted_line`, `curve_offsets`, `nudge_curve`), here in one place with tests.
 
+pub mod code;
 mod correct;
+pub mod inset;
 mod measure;
+pub mod score;
+pub mod solve;
 mod surface;
 #[cfg(test)]
 mod tests;
@@ -25,8 +29,13 @@ mod tests;
 use lumap_core::geom::Vec2;
 
 pub use correct::{shifts, Shift};
-pub use measure::{measure, Check, Measure, Photos, Reading, Sample, Settings, Why};
-pub use surface::{apply, outline_of, Mismatch, Outline, Shape};
+pub use measure::{
+    measure, measure_coded, measure_with_response, Check, CodedPhotos, CodedReading, Measure,
+    Photos, Reading, Sample, Settings, Why,
+};
+pub use surface::{
+    apply, move_shared_corner, outline_of, shared_corner_followers, Mismatch, Outline, Shape,
+};
 
 /// One side of a surface's outline, in projector pixels. The sides of an outline follow each
 /// other round it: each one starts where the one before it ends.

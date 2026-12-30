@@ -2,7 +2,17 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://tochi-mba.github.io/lumap/</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/01-remix.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/02-describe.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/03-sentence.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/04-picture.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/05-blocks.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/06-write.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/07-program.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/safety.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/first-light.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/first-show.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/window.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/top-bar.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/wall-sim.html</loc></url>
@@ -36,14 +46,17 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/picking-surfaces.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/focus-map.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/library.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/design/wall-apps.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/media.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/looks.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/somebodys-in-there.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/design/sing-to-the-door.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/widgets.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/room-widgets.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/clocks.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/status-and-now-playing.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/style-packs.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/design/story-packs.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/creatures-and-illusions.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/room-effects.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/design/design-on-the-room.html</loc></url>
@@ -76,6 +89,7 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/each-game.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/game-night.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/own-game.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/own-app.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/companion.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/co-pilot.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/interactive/zones-and-gestures.html</loc></url>
@@ -101,12 +115,14 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/glossary.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/requirements.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/troubleshooting.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-17.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-16.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-15.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-14.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-13.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/whats-new/0-12.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/build-on-lumap.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/developers/build.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/game-kit.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/unity.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/developers/touchdesigner.html</loc></url>

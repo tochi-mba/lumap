@@ -41,13 +41,22 @@ pub fn snow_dome_for_surface(
 pub fn apply_snow_dome(editor: &mut Editor, target_surface: &str) -> Option<String> {
     let resolved_target = {
         let surf = editor.project.surface(target_surface)?;
+        if surf.locked {
+            editor.status = "Locked. Press L to unlock.".into();
+            return None;
+        }
         if let Some(cfg) = read_snow_dome(&editor.project, &surf.source) {
             cfg.object
         } else {
             target_surface.to_string()
         }
     };
-    let output = editor.project.surface(&resolved_target)?.output.clone();
+    let target = editor.project.surface(&resolved_target)?;
+    if target.locked {
+        editor.status = "Locked. Press L to unlock.".into();
+        return None;
+    }
+    let output = target.output.clone();
     editor.project.output(&output)?;
     let existing = snow_dome_for_surface(&editor.project, &resolved_target);
     let mut created_id = String::new();
@@ -130,6 +139,15 @@ pub fn take_off_dome_source(editor: &mut Editor, source_id: &str) -> bool {
     let Some(cfg) = read_snow_dome(&editor.project, source_id) else {
         return false;
     };
+    let locked = editor
+        .project
+        .surfaces
+        .iter()
+        .any(|s| (s.source == source_id || s.id == cfg.object) && s.locked);
+    if locked {
+        editor.status = "Locked. Press L to unlock.".into();
+        return false;
+    }
     let from = if cfg.object.is_empty() {
         String::new()
     } else {
@@ -224,4 +242,36 @@ pub fn dome_trouble(project: &Project, source_id: &str) -> Option<DomeTrouble> {
         .peekable();
     let elsewhere = shown.peek().is_some() && shown.all(|s| s.output != object.output);
     elsewhere.then_some(DomeTrouble::OtherProjector)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn missing_object_and_legacy_white_dome_never_light_the_wall() {
+        let mut editor = Editor::new(demo_project(), None);
+        let dome_id = apply_snow_dome(&mut editor, "logo").unwrap();
+        // Simulate an old saved file that stored solid white instead of STAND_IN.
+        if let Some(src) = editor.project.sources.iter_mut().find(|s| s.id == dome_id) {
+            src.kind = SourceKind::Solid { color: [1.0; 4] };
+        }
+        assert_eq!(lumap_core::stand_in::darken(&mut editor.project), 1);
+        assert_eq!(
+            editor.project.source(&dome_id).unwrap().kind,
+            SourceKind::Solid { color: STAND_IN }
+        );
+        // Deleting the object leaves DomeTrouble::NoObject and keeps the source black.
+        editor.project.surfaces.retain(|s| s.id != "logo");
+        assert_eq!(
+            dome_trouble(&editor.project, &dome_id),
+            Some(DomeTrouble::NoObject)
+        );
+        assert_eq!(
+            editor.project.source(&dome_id).unwrap().kind,
+            SourceKind::Solid { color: STAND_IN }
+        );
+    }
 }

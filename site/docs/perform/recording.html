@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
+            <li><a href="../get-started/first-show.html">Your first show</a></li>
             <li><a href="../get-started/window.html">The window</a></li>
             <li><a href="../get-started/top-bar.html">The top bar and the command palette</a></li>
             <li><a href="../get-started/wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -238,8 +256,14 @@ the show, as <code>&lt;show&gt; - take 01.mp4</code>. <strong>Open recordings fo
 <p>The film has the songs from your show in it, but not the sound of the room. They are added when you stop, which can take
 a moment. With a scan, the film shows only the part of the picture where the projectors are.</p>
 <p>A recording you start by hand goes on after the show ends, until you stop it. Opening another show ends it.</p>
-<p>A controller can start and stop it too, at one press, also during a show. See
-<a href="../reference/osc.html">OSC addresses</a>.</p>
+<p>Only a person at this computer (the <strong>Recording</strong> card, <kbd>R</kbd>, the <a class="term" data-term="command-palette" href="../get-started/top-bar.html#command-palette">command palette</a>, or a plugged-in
+<a class="term" data-term="midi" href="control.html#midi-learn">MIDI</a> or game controller), the owner's <strong>Full</strong> phone link, or OSC sent from this same computer may
+start or stop a recording. During a live show, stopping from <kbd>R</kbd> or a controller needs a second
+press within 2 seconds so one stray press never ends the film. Network OSC, camera movement, hand
+signs, <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> rules, the Assistant, <a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a>, the AI Companion, the Lab, and scoped phone links
+(Show, Room, Guest, Game) are refused. A legacy show that still ties camera movement to recording
+still opens; the tie does nothing and shows a one-time notice: <em>&quot;Movement no longer starts a
+recording. Use R or the Recording card.&quot;</em> See <a href="../reference/osc.html">OSC addresses</a>.</p>
 <h2 id="record-every-show-by-itself">Record every show by itself <a class="heading-link" href="#record-every-show-by-itself" aria-label="Link to: Record every show by itself"><span aria-hidden="true">#</span></a></h2>
 <p>Choose under &quot;Record every show by itself&quot; on the card:</p>
 <div class="table-wrap" tabindex="0" role="group" aria-label="Table: Record every show by itself"><table class="api-table">
@@ -263,7 +287,7 @@ take. lumap finds it in every film and lines them up by it. It never flashes whi
 is on.</p>
 <p>An <a class="term" data-term="action-camera" href="../rig/action-camera.html">action camera</a> with a card in it has a button of its own, &quot;Pull 1080p SD card clip from&quot; and its name. It copies the
 newest film off the card.</p>
-<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> that ends the camera's live picture until you take its battery out and put it back. Do it when you are done
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> that ends the camera's live picture until you take its battery out and put it back. <a class="term" data-term="do-it" href="../interactive/phone-remote.html">Do it</a> when you are done
 filming.</p>
 </div>
 <h2 id="when-the-pill-turns-amber">When the pill turns amber <a class="heading-link" href="#when-the-pill-turns-amber" aria-label="Link to: When the pill turns amber"><span aria-hidden="true">#</span></a></h2>
@@ -313,7 +337,7 @@ file.</li>
             <a class="prev" rel="prev" href="setlists.html"><span>Previous</span>Setlists</a>
             <a class="next" rel="next" href="beat-cut.html"><span>Next</span>Takes and beat cut</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/recording.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Record%20the%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Frecording.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/recording.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Record%20the%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Frecording.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

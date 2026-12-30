@@ -82,6 +82,8 @@ pub fn policy(ui: &mut egui::Ui, state: &mut PanelState, name: &str) {
 /// The recording's pill, wherever one is shown: the time of the film, and what is wrong with it
 /// in the warning tone, with what helps in its tip.
 pub fn pill(ui: &mut egui::Ui, view: &View) {
+    const PAD: egui::Vec2 = egui::Vec2::new(9.0, 3.0);
+    const MIN_W: f32 = 86.0;
     let Some(text) = view.pill() else {
         return;
     };
@@ -90,7 +92,45 @@ pub fn pill(ui: &mut egui::Ui, view: &View) {
     } else {
         crate::theme::PillTone::Live
     };
-    let shown = crate::theme::pill_tone(ui, &text, tone);
+    let (fg, bg, line) = match tone {
+        crate::theme::PillTone::Warning => (
+            crate::theme::WARNING,
+            crate::theme::WARNING.linear_multiply(0.14),
+            crate::theme::WARNING,
+        ),
+        _ => (
+            crate::theme::LIVE,
+            crate::theme::LIVE.linear_multiply(0.18),
+            crate::theme::LIVE,
+        ),
+    };
+    let words = egui::WidgetText::from(crate::theme::mono_small(&text).color(fg));
+    let galley = words.into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Small,
+    );
+    let size = egui::vec2(
+        (galley.size().x + 2.0 * PAD.x).max(MIN_W),
+        galley.size().y + 2.0 * PAD.y,
+    );
+    let (rect, shown) = ui.allocate_exact_size(size, egui::Sense::hover());
+    shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+    if ui.is_rect_visible(rect) {
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(crate::theme::TOKENS.radius_pill),
+            bg,
+            egui::Stroke::new(1.0, line),
+            egui::StrokeKind::Inside,
+        );
+        let pos = egui::pos2(
+            rect.center().x - galley.size().x * 0.5,
+            rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter().galley(pos, galley, fg);
+    }
     if let Some(why) = view.warning() {
         shown.on_hover_text(why);
     }
@@ -157,7 +197,15 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     // A disk that fills up has a line of its own below, with how much is left.
     let own_line = view.trouble.is_none() && view.low_space.is_some();
     if let Some(why) = view.warning().filter(|_| !own_line) {
-        ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(why).color(crate::theme::WARNING).small());
+            crate::editor::panels::dialogs::help_topics::why_link_button(
+                ui,
+                why,
+                editor.show_mode,
+                !editor.open_outputs.is_empty(),
+            );
+        });
     }
     super::test_shot::fix(ui, state, view);
     if !details_open {
@@ -167,13 +215,19 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         super::test_shot::section(ui, editor, state, view.blocked.is_some());
     }
     if let Some(free) = view.low_space {
-        ui.colored_label(
-            crate::theme::LIVE,
-            format!(
-                "The disk is filling up: {} left. The recording stops before it is full.",
-                megabytes(free)
-            ),
+        let msg = format!(
+            "The disk is filling up: {} left. The recording stops before it is full.",
+            megabytes(free)
         );
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(crate::theme::LIVE, &msg);
+            crate::editor::panels::dialogs::help_topics::why_link_button(
+                ui,
+                &msg,
+                editor.show_mode,
+                !editor.open_outputs.is_empty(),
+            );
+        });
     }
     policy(ui, state, "Record every show by itself");
     cameras(ui, editor, state, view);

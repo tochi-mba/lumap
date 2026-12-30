@@ -110,7 +110,7 @@ pub const ROW_FROM: f32 = 1.25;
 /// The shape a panel is drawn at until its place has been measured.
 pub const STATUS_WIDE: f32 = 1.6;
 /// The brightest a panel gets when nothing says otherwise.
-pub const STATUS_PEAK: f32 = 0.75;
+pub const STATUS_PEAK: f32 = 0.92;
 /// The narrowest and widest shapes a panel is drawn at.
 pub const STATUS_WIDE_RANGE: (f32, f32) = (0.25, 6.0);
 

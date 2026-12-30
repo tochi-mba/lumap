@@ -6,8 +6,8 @@
 //! project exactly as it was.
 
 use super::{
-    BlendMode, Crop, Fit, GeneratorKind, GuessedShape, MadeFrom, Project, Source, SourceKind,
-    Surface,
+    BlendMode, Crop, Fit, GeneratorKind, GuessedShape, LookTuning, MadeFrom, Project, Source,
+    SourceKind, Surface,
 };
 use crate::geom::Vec2;
 use crate::mask::Mask;
@@ -79,6 +79,7 @@ impl EdgeLook {
                 beats_per_cycle: None,
                 dial: None,
                 restart_token: 0,
+                own: LookTuning::default(),
             },
         }
     }

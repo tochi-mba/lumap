@@ -161,6 +161,8 @@ fn room_light(ui: &mut egui::Ui, cfg: &mut WallSimSettings) -> bool {
         + LIGHT_SLIDER_W
         + text_w("Light", &small)
         + text_w("Scan", &button)
+        + 11.0
+        + ui.spacing().icon_spacing
         + 2.0 * ui.spacing().button_padding.x
         + 3.0 * ui.spacing().item_spacing.x;
     let size = egui::vec2(width, ui.spacing().interact_size.y);

@@ -40,6 +40,13 @@ send to the number lumap listens on.
 6. Send it.
 
 You should see the show go to its next cue, and the number of messages on the card go up.
+Blackout and transport messages (`/show/blackout`, `/cue/go`, `/cue/<id>/go`, `/cue/back`,
+`/cue/stop`, `/cue/pause`, `/cue/resume`) run first and are never dropped behind a fader flood.
+Repeated fader updates to the same address collapse to the newest value.
+
+If a message is mistyped or refused, the status bar (and the live screen's status line, never the
+projector) shows how many were refused and the last one in words. Click it to open the list (and
+**Clear list** empties it). The sender receives `/lumap/error` with the same sentence.
 
 lumap remembers the port. **Stop listening** closes it, and it stays closed until you start it again.
 
@@ -67,7 +74,20 @@ address, with an example, is in [OSC addresses](../reference/osc.md).
 1. In **Send changes to (address:port)**, type the other device's address and port, such as `192.168.1.20:9001`.
 2. Press **Send changes back**.
 
+When the cue changes, lumap also sends `/cue/active` and `/cue/next` with the cue ids (or empty
+when there is none) so a control surface can follow along.
+
 To turn it off, empty the box and press the button again.
+
+**A message lumap refuses** is not silent. The status line says how many and why, for example
+*1 OSC message refused. Last: /surfce/wall/opacity is not an address lumap knows*, after what it
+said already, and the same sentence goes to the *Send changes to* address as `/lumap/error`, at
+most once a second. Sending a value that is set already is not refused.
+
+**Blackout comes first.** `/show/blackout` runs before anything else that is waiting and is
+never thrown away, however many fader values a controller is sending. Of several sent at once
+the last one counts. GO, Back, stop, pause, resume and seek do not wait behind them either, and run
+in the order they were sent.
 
 ## MIDI learn
 
@@ -91,8 +111,9 @@ You should see the control in the list under "Mapped controls". It is saved in t
 **Forget** removes one control. **Cancel learn** stops waiting for one. For something that is not in the list, open
 *Details: any address* and type its OSC address in **Learn address**.
 
-If the controller is pulled out, lumap connects it again by itself when it is back, also during a show. One you
-disconnected yourself stays off.
+If the controller is pulled out, the MIDI card says **Controller unplugged** and lumap connects it
+again by itself (**Controller back**) when it is plugged back in, in every workspace and during a
+show. One you disconnected yourself stays off.
 
 ## The quick way: right-click
 

@@ -17,6 +17,7 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::Letters, letters),
     (RoomEffect::ShadowFill, shadow_fill),
     (RoomEffect::ShadowMonsters, shadow_monsters),
+    (RoomEffect::KeepShadow, keep_shadow),
     (RoomEffect::Snow, snow),
     (RoomEffect::Bounce, bounce),
     (RoomEffect::MarbleRun, marble_run),
@@ -25,7 +26,11 @@ const OWN: &[(RoomEffect, Draw)] = &[
     (RoomEffect::Kintsugi, kintsugi),
     (RoomEffect::ShadowPortals, portals),
     (RoomEffect::ChristmasRoom, christmas),
+    (RoomEffect::GlassLagoon, glass_lagoon),
     (RoomEffect::RoomApart, comes_apart),
+    (RoomEffect::SecondAgo, second_ago),
+    (RoomEffect::Stillness, stillness),
+    (RoomEffect::FadeTheRoom, fade_the_room),
 ];
 
 /// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
@@ -177,6 +182,35 @@ fn shadow_monsters(img: Rect, out: &mut Vec<Shape>) {
         1.5,
         crate::theme::TEXT,
     ));
+}
+
+/// A dark figure with its arms up on a glowing wall, in the ring that has just closed.
+fn keep_shadow(img: Rect, out: &mut Vec<Shape>) {
+    let h = img.height();
+    out.push(Shape::rect_filled(
+        img.shrink(4.0),
+        3.0,
+        crate::theme::SIGNAL.linear_multiply(0.35),
+    ));
+    out.push(Shape::circle_stroke(
+        img.center(),
+        h * 0.4,
+        Stroke::new(1.6, crate::theme::TEXT),
+    ));
+    let limb = |a: (f32, f32), b: (f32, f32), wide: f32| {
+        let p = |(x, y): (f32, f32)| img.center() + Vec2::new(x, y) * h;
+        line(p(a), p(b), wide * h, crate::theme::INK)
+    };
+    out.push(Shape::circle_filled(
+        at(img, 0.0, -0.17),
+        h * 0.065,
+        crate::theme::INK,
+    ));
+    out.push(limb((0.0, -0.1), (0.0, 0.1), 0.13));
+    for side in [-1.0, 1.0] {
+        out.push(limb((side * 0.04, -0.07), (side * 0.18, -0.24), 0.05));
+        out.push(limb((side * 0.03, 0.08), (side * 0.09, 0.3), 0.06));
+    }
 }
 
 fn snow(img: Rect, out: &mut Vec<Shape>) {
@@ -407,6 +441,55 @@ fn comes_apart(img: Rect, out: &mut Vec<Shape>) {
     }
 }
 
+/// Calm aqua water line with rising glossy glass bubbles and a soft upper-left sky glow.
+fn glass_lagoon(img: Rect, out: &mut Vec<Shape>) {
+    let water = Rect::from_min_max(
+        Pos2::new(img.left() + 2.0, img.top() + img.height() * 0.62),
+        Pos2::new(img.right() - 2.0, img.bottom() - 2.0),
+    );
+    out.push(Shape::rect_filled(
+        water,
+        2.0,
+        Color32::from_rgba_unmultiplied(24, 128, 152, 160),
+    ));
+    let crest: Vec<Pos2> = (0..=8)
+        .map(|i| {
+            let t = i as f32 / 8.0;
+            let wave = (t * std::f32::consts::TAU * 1.2).sin() * img.height() * 0.035;
+            at(img, -0.44 + 0.88 * t, 0.12 + wave / img.height().max(1.0))
+        })
+        .collect();
+    out.push(Shape::line(
+        crest,
+        Stroke::new(1.5, Color32::from_rgb(138, 224, 220)),
+    ));
+    // Soft sun halo above and slightly left.
+    out.push(Shape::circle_filled(
+        at(img, -0.26, -0.26),
+        img.height() * 0.16,
+        Color32::from_rgba_unmultiplied(110, 198, 225, 70),
+    ));
+    // Three uneven glossy glass bubbles with crisp upper-left glints.
+    for (x, y, frac) in [
+        (-0.12, -0.02, 0.14),
+        (0.18, -0.18, 0.10),
+        (0.28, 0.06, 0.07),
+    ] {
+        let c = at(img, x, y);
+        let r = img.height() * frac;
+        out.push(Shape::circle_stroke(
+            c,
+            r,
+            Stroke::new(1.2, Color32::from_rgb(122, 214, 232)),
+        ));
+        out.push(Shape::circle_filled(
+            Pos2::new(c.x - r * 0.35, c.y - r * 0.35),
+            (r * 0.28).max(1.1),
+            Color32::from_rgb(200, 238, 240),
+        ));
+    }
+}
+
 /// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
 /// the scan it reads, and a spark for the effect.
 fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
@@ -428,6 +511,107 @@ fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
     out.push(Shape::circle_filled(
         at(img, 0.08, 0.02),
         2.4,
+        crate::theme::TEXT,
+    ));
+}
+
+fn second_ago(img: Rect, out: &mut Vec<Shape>) {
+    // Five shifted figure outlines across the tile, each copy a little fainter.
+    let head_r = img.height() * 0.11;
+    for i in 0..5_u8 {
+        let step = f32::from(i);
+        let dx = -0.26 + step * 0.13;
+        let dy = 0.04 - step * 0.015;
+        let alpha = (235.0 - step * 44.0).round() as u8;
+        let stroke = Stroke::new(1.3, Color32::from_rgba_unmultiplied(191, 153, 255, alpha));
+        let head = at(img, dx, dy - 0.18);
+        out.push(Shape::circle_stroke(head, head_r, stroke));
+        let body = [
+            at(img, dx - 0.065, dy + 0.24),
+            at(img, dx - 0.055, dy - 0.02),
+            at(img, dx + 0.055, dy - 0.02),
+            at(img, dx + 0.065, dy + 0.24),
+        ];
+        out.push(Shape::closed_line(body.to_vec(), stroke));
+    }
+}
+
+fn stillness(img: Rect, out: &mut Vec<Shape>) {
+    // Door outline with flowers climbing its left edge and a few petals blowing right.
+    let door = [
+        at(img, -0.24, 0.36),
+        at(img, -0.24, -0.32),
+        at(img, 0.08, -0.32),
+        at(img, 0.08, 0.36),
+    ];
+    out.push(Shape::closed_line(
+        door.to_vec(),
+        Stroke::new(1.3, crate::theme::MUTED),
+    ));
+    let stem = vec![
+        at(img, -0.24, 0.34),
+        at(img, -0.26, 0.16),
+        at(img, -0.22, -0.02),
+        at(img, -0.24, -0.20),
+        at(img, -0.18, -0.31),
+    ];
+    out.push(Shape::line(
+        stem,
+        Stroke::new(1.6, Color32::from_rgb(115, 215, 130)),
+    ));
+    for (x, y, r, color) in [
+        (-0.25, 0.20, 3.0, Color32::from_rgb(245, 175, 200)),
+        (-0.21, 0.04, 3.4, Color32::from_rgb(255, 205, 220)),
+        (-0.25, -0.12, 3.2, Color32::from_rgb(245, 165, 195)),
+        (-0.21, -0.26, 2.8, Color32::from_rgb(255, 220, 232)),
+    ] {
+        out.push(Shape::circle_filled(at(img, x, y), r, color));
+    }
+    for (x, y, r, alpha) in [
+        (0.04, -0.10, 2.0, 220),
+        (0.16, -0.02, 2.2, 185),
+        (0.26, 0.09, 1.9, 145),
+        (0.35, 0.22, 1.6, 105),
+    ] {
+        let col = Color32::from_rgba_unmultiplied(255, 196, 214, alpha);
+        out.push(Shape::circle_filled(at(img, x, y), r, col));
+    }
+}
+
+fn fade_the_room(img: Rect, out: &mut Vec<Shape>) {
+    // A room split in half: warm colour on the left, black and white on the right.
+    let inner = img.shrink(3.0);
+    let mid = inner.center().x;
+    let left = Rect::from_min_max(inner.min, Pos2::new(mid, inner.max.y));
+    let right = Rect::from_min_max(Pos2::new(mid, inner.min.y), inner.max);
+    out.push(Shape::rect_filled(left, 1.0, Color32::from_rgb(76, 62, 54)));
+    out.push(Shape::rect_filled(
+        right,
+        1.0,
+        Color32::from_rgb(66, 66, 66),
+    ));
+    // Red cushion left, grey cushion right.
+    let lc = Rect::from_min_max(
+        Pos2::new(
+            inner.left() + inner.width() * 0.14,
+            inner.bottom() - inner.height() * 0.42,
+        ),
+        Pos2::new(mid - 2.0, inner.bottom() - 4.0),
+    );
+    let rc = Rect::from_min_max(
+        Pos2::new(mid + 2.0, inner.bottom() - inner.height() * 0.42),
+        Pos2::new(inner.right() - inner.width() * 0.14, inner.bottom() - 4.0),
+    );
+    out.push(Shape::rect_filled(lc, 2.0, Color32::from_rgb(198, 68, 64)));
+    out.push(Shape::rect_filled(
+        rc,
+        2.0,
+        Color32::from_rgb(122, 122, 122),
+    ));
+    out.push(line(
+        Pos2::new(mid, inner.top()),
+        Pos2::new(mid, inner.bottom()),
+        1.2,
         crate::theme::TEXT,
     ));
 }
@@ -461,11 +645,15 @@ mod tests {
         for e in [
             RoomEffect::Trace,
             RoomEffect::Snow,
+            RoomEffect::KeepShadow,
             RoomEffect::Topography,
             RoomEffect::RoomArcs,
             RoomEffect::Kintsugi,
             RoomEffect::ShadowPortals,
             RoomEffect::ChristmasRoom,
+            RoomEffect::GlassLagoon,
+            RoomEffect::SecondAgo,
+            RoomEffect::FadeTheRoom,
         ] {
             assert!(has_own(e), "{e:?} has a drawing of its own");
         }

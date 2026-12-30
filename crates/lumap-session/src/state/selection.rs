@@ -59,21 +59,42 @@ struct ShiftSurfaces {
     after: Vec<(String, WarpKind)>,
 }
 
-impl Command<Project> for ShiftSurfaces {
-    fn apply(&self, p: &mut Project) {
-        for (id, warp) in &self.after {
+impl ShiftSurfaces {
+    fn apply_warps(p: &mut Project, warps: &[(String, WarpKind)]) {
+        let moved: std::collections::HashSet<&str> =
+            warps.iter().map(|(id, _)| id.as_str()).collect();
+        let before: Vec<(&str, Vec<Vec2>)> = warps
+            .iter()
+            .filter_map(|(id, _)| {
+                let s = p.surface(id)?;
+                let outline = crate::scan::map_room::cutouts::visible_outline(s)?;
+                Some((id.as_str(), outline))
+            })
+            .collect();
+        for (id, warp) in warps {
             if let Some(s) = p.surface_mut(id) {
                 s.warp.clone_from(warp);
+            }
+        }
+        for (id, old) in before {
+            let parent_moved = p
+                .all_cut_by()
+                .iter()
+                .any(|(pid, es)| moved.contains(pid.as_str()) && es.iter().any(|e| e.child == id));
+            if !parent_moved {
+                crate::scan::map_room::cutouts::sync_parent_cutouts(p, id, &old);
             }
         }
     }
+}
+
+impl Command<Project> for ShiftSurfaces {
+    fn apply(&self, p: &mut Project) {
+        Self::apply_warps(p, &self.after);
+    }
 
     fn revert(&self, p: &mut Project) {
-        for (id, warp) in &self.before {
-            if let Some(s) = p.surface_mut(id) {
-                s.warp.clone_from(warp);
-            }
-        }
+        Self::apply_warps(p, &self.before);
     }
 
     fn coalesce_key(&self) -> Option<String> {
@@ -220,17 +241,27 @@ impl Editor {
         let ids = self.selected_surfaces();
         let mut before = Vec::new();
         let mut after = Vec::new();
+        let mut first_locked: Option<String> = None;
         for id in ids {
             let Some(surface) = self.project.surface(&id) else {
                 continue;
             };
             if surface.locked {
+                if first_locked.is_none() {
+                    first_locked = Some(id);
+                }
                 continue;
             }
             before.push((id.clone(), surface.warp.clone()));
             after.push((id, surface.warp.map_points(|p| p + delta)));
         }
         if before.is_empty() {
+            if let Some(locked_id) = first_locked {
+                self.refuse_edit_if_locked(
+                    &locked_id,
+                    lumap_core::lock_guard::SurfaceEdit::ArrowNudge,
+                );
+            }
             return false;
         }
         let key_ids: Vec<&str> = before.iter().map(|(id, _)| id.as_str()).collect();
@@ -289,11 +320,15 @@ impl Editor {
         }
         let ids = self.selected_surfaces();
         let mut updates = Vec::new();
+        let mut first_locked: Option<String> = None;
         for id in &ids {
             let Some(surface) = self.project.surface(id) else {
                 continue;
             };
             if surface.locked {
+                if first_locked.is_none() {
+                    first_locked = Some(id.clone());
+                }
                 continue;
             }
             if let Some(warp) = self.aligned_warp(surface, op) {
@@ -301,6 +336,9 @@ impl Editor {
             }
         }
         if updates.is_empty() {
+            if let Some(locked_id) = first_locked {
+                self.refuse_edit_if_locked(&locked_id, lumap_core::lock_guard::SurfaceEdit::Align);
+            }
             return false;
         }
         self.edit_named(
@@ -421,7 +459,13 @@ impl Editor {
         let Some(mask) = masks.get_mut(mask_idx) else {
             return false;
         };
-        if mask.points.len() <= 3 || vertex_idx >= mask.points.len() {
+        if mask.points.len() <= 3 {
+            self.status =
+                "A cut-out needs three points. To remove the whole cut-out, select it and press Delete."
+                    .into();
+            return false;
+        }
+        if vertex_idx >= mask.points.len() {
             return false;
         }
         mask.points.remove(vertex_idx);
@@ -514,8 +558,12 @@ mod tests {
                 .len(),
             4
         );
-        // Never shrink below 3 vertices.
+        // Never shrink below 3 vertices, and explain why in plain words.
         assert!(ed.delete_mask_vertex("logo", mask_idx, 0));
         assert!(!ed.delete_mask_vertex("logo", mask_idx, 0));
+        assert_eq!(
+            ed.status,
+            "A cut-out needs three points. To remove the whole cut-out, select it and press Delete."
+        );
     }
 }

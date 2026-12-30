@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: vision
 files: [crates/lumap-app/src/editor/beams.rs, crates/lumap-session/src/beam.rs, crates/lumap-app/src/editor/panels/steps/beam_ui.rs, crates/lumap-session/src/scan/times.rs, crates/lumap-app/src/editor/ui_tests/beam_tests.rs]
-depends: [beam-three-ways-by-delay]
+depends: []
 added: 2026-12-22
 ---
 Item 4. Only a *Second view* may (beams.rs:38, beam_ui.rs:12), though an *Audience view* is scanned too (scan/multicam.rs). Two cameras on one projector are done already: `both` lets the darker answer win.

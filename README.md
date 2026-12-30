@@ -10,6 +10,7 @@ room. No projector yet? The demo plays in a preview window.
 
 **New here?** Install lumap, open it and press **Light up my wall**:
 [Light up your wall](docs/get-started/first-light.md) takes you through it, one step at a time.
+To build a show by hand from start to **GO**, follow [Your first show](docs/get-started/first-show.md).
 
 [Website](https://tochi-mba.github.io/lumap/) ·
 [Download for Windows](https://github.com/tochi-mba/lumap/releases/latest) ·
@@ -79,16 +80,16 @@ or many projectors. It is a native Rust application (`egui` editor,
    ([Light up your wall](docs/get-started/first-light.md)). No projector? Press **I have no
    projector here** on its first page, or **Start from the demo**. The steps below are the same
    by hand.
-3. **Rig.** The welcome screen lists your displays. Click **One projector per display** (every
+3. **Rig.** The welcome screen lists your displays. Click **Use every display** (every
    secondary display gets a borderless grid) and, with a webcam, **Scan the room** on the
    *Camera* card. Press **I** to flash each projector's name on the wall.
 4. **Design.** Drag corner handles on the canvas (or on the wall itself), or make a surface
-   curved (**Bezier mesh**). Use **Stage view** (`T`), the *View* switcher's **Whole room**,
+   curved (**Bend into a curve**). Use **Stage view** (`T`), the *View* switcher's **Whole room**,
    **G** for grid, **S** for snapping, and **Suggest blends** in Rig. Put content on surfaces
    from the **Library** (*Looks*, *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*,
-   *Patterns & Solids*), or drag a photo or a film from a folder onto a surface.
+   *Light*, *Set up*), or drag a photo or a film from a folder onto a surface.
 5. **Ambient** and **Interactive** hold what the room does between shows and the room games,
-   creatures and the AI Companion. **Perform** stores cues (*Store this look*), plays the music,
+   creatures and the AI Companion. **Perform** stores cues (*Keep this look as a new cue*), plays the music,
    and holds the *Control* cards (keyboard, phone remote, OSC, camera, MIDI). **GO** is
    `Space`; **Go live** (`F10`) locks the show. `Ctrl+S` saves everything to one plain-text
    `.lumap.toml`. The workspaces are described in [The window](https://tochi-mba.github.io/lumap/docs/get-started/window.html).
@@ -101,12 +102,12 @@ Built-in animated content, architectural scenes, and optical illusions that need
 one on the welcome screen (*Try a look*), from Design's *Library*, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. The
 **built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
 *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
-*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), nine
+*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), eleven
 view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
 *Stepping feet*, *Lilac chaser*, *Waterfall drift*), architectural and kinetic graphics (*Topo contours*, *Bauhaus grid*,
 *Sun shafts*, *CRT phosphor*, *Kinetic moire*), the hearth and the sky (*Hearth embers*, *Solar
 nebula*, *Ink flow*), *Laser lissajous* for a dance floor, seasonal looks (*Cherry blossoms*, *Sky
-lanterns*, *Frost crystal*), and ambient generators. Every generator can move with the music
+lanterns*, *Frost crystal*, *Winter window*, *Christmas tree*, *Christmas fireside*), and ambient generators. Every generator can move with the music
 that plays (`/source/<id>/audio_reactive`). Live widgets and clock faces are separate content:
 see [Widgets](https://tochi-mba.github.io/lumap/docs/design/widgets.html) and [Clocks](https://tochi-mba.github.io/lumap/docs/design/clocks.html).
 
@@ -248,14 +249,16 @@ Crates: `lumap-core` (geometry, blending, project format, cues, show maker, game
 `lumap-sources` (patterns, looks, widgets, video, songs, Spout, DS4Windows/HID gamepad),
 `lumap-render` (CPU reference oracle + `wgpu`),
 `lumap-control` (OSC in/out, MIDI, Phone Remote, Lab HTTP),
+`lumap-session` (headless editor state, scans, settings, autosave, updater, vision worker, AI assistant),
 `lumap-app` (`egui` editor, show player, CLI). `CLAUDE.md` describes conventions; `CONTRIBUTING.md` the workflow.
 
 Headless GPU tests need a Vulkan adapter; on Linux without a GPU install Mesa's lavapipe
 (`mesa-vulkan-drivers`) and run with `WGPU_BACKEND=vulkan`. Video tests need `ffmpeg`; MIDI
 needs `libasound2-dev` to build on Linux.
 
-Spout is compiled on Windows (MSVC, x64) from the vendored Spout2 SDK and needs a GPU at run
-time; CI builds it, a projector proves it.
+Spout is compiled on Windows (MSVC, x64) through the pinned `spout2-rs` crate (whose `spout2-sys`
+dependency vendors and builds the Spout2 SDK C++ sources) and needs a GPU at run time; CI builds
+it, a projector proves it.
 
 ## Roadmap
 

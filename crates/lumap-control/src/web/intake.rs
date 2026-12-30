@@ -18,14 +18,16 @@ use super::{send_http_text, Served};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 use tiny_http::Request;
 
 const RELAY_MAGIC: [u8; 4] = *b"LMP1";
 const RELAY_HEADER_LEN: usize = 21;
+pub(super) const RELAY_SECRET_LEN: usize = 16;
+pub(super) const RELAY_FRAME_LEN: usize = RELAY_HEADER_LEN + RELAY_SECRET_LEN;
 const NIC_CACHE_TTL: Duration = Duration::from_secs(5);
 const MAX_TRACKED_PHONES: usize = 64;
 
@@ -42,11 +44,11 @@ pub(super) const KEPT_CONNECTIONS: usize = 16;
 /// The addresses remembered as the show's own, the latest kept.
 const MAX_KEPT_ADDRESSES: usize = 16;
 
-/// True for the links that run the show: the full one (the owner) and the show operator's.
+/// True for the links that run the room or show: full, show operator, and room remote.
 /// A place is kept for them everywhere a crowd could fill the server.
 #[must_use]
 pub(super) fn keeps_a_place(role: RemoteRole) -> bool {
-    matches!(role, RemoteRole::Full | RemoteRole::Show)
+    matches!(role, RemoteRole::Full | RemoteRole::Show | RemoteRole::Room)
 }
 
 /// True when the gate may open one more connection: `open` are open, `from_address` of them
@@ -134,6 +136,58 @@ pub(super) fn decode_relay_header(buf: &[u8; RELAY_HEADER_LEN]) -> Option<IpAddr
     }
 }
 
+/// Generates a fresh 16-byte random secret authenticating the loopback TLS relay.
+pub(super) fn new_relay_secret() -> Result<[u8; RELAY_SECRET_LEN], String> {
+    let mut secret = [0u8; RELAY_SECRET_LEN];
+    getrandom::fill(&mut secret)
+        .map_err(|e| format!("cannot generate TLS relay secret from OS RNG: {e}"))?;
+    Ok(secret)
+}
+
+fn relay_secrets() -> &'static Mutex<HashMap<u16, [u8; RELAY_SECRET_LEN]>> {
+    static SECRETS: OnceLock<Mutex<HashMap<u16, [u8; RELAY_SECRET_LEN]>>> = OnceLock::new();
+    SECRETS.get_or_init(Mutex::default)
+}
+
+pub(super) fn relay_secret_for(relay_port: u16) -> Option<[u8; RELAY_SECRET_LEN]> {
+    relay_secrets()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&relay_port)
+        .copied()
+}
+
+/// Encodes the real peer IP and per-run relay secret for the loopback TLS relay.
+pub(super) fn encode_relay_header_with_secret(
+    ip: IpAddr,
+    secret: &[u8; RELAY_SECRET_LEN],
+) -> [u8; RELAY_FRAME_LEN] {
+    let mut buf = [0u8; RELAY_FRAME_LEN];
+    buf[..RELAY_HEADER_LEN].copy_from_slice(&encode_relay_header(ip));
+    buf[RELAY_HEADER_LEN..].copy_from_slice(secret);
+    buf
+}
+
+/// Verifies the per-run relay secret in constant time and decodes the peer IP.
+pub(super) fn decode_relay_header_with_secret(
+    buf: &[u8; RELAY_FRAME_LEN],
+    expected: &[u8; RELAY_SECRET_LEN],
+) -> Option<IpAddr> {
+    if !super::auth::ct_eq(&buf[RELAY_HEADER_LEN..], expected) {
+        return None;
+    }
+    let head: &[u8; RELAY_HEADER_LEN] = buf[..RELAY_HEADER_LEN].try_into().ok()?;
+    decode_relay_header(head)
+}
+
+struct TlsSlotGuard(Arc<AtomicUsize>);
+
+impl Drop for TlsSlotGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 // tiny_http owns its sockets and drains even a refused request when dropping it.
 // Keep a shutdown handle outside the parser so an incomplete body cannot pin a worker.
 struct Connection {
@@ -195,6 +249,12 @@ impl Gate {
         let tls_relay = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
         let relay_port = tls_relay.local_addr().map_err(|e| e.to_string())?.port();
         tls_relay.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let relay_secret = new_relay_secret()?;
+        relay_secrets()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(relay_port, relay_secret);
+        let tls_in_open = Arc::new(AtomicUsize::new(0));
         let gate = self.clone();
         let thread = std::thread::Builder::new()
             .name("lumap-phone-gate".into())
@@ -211,30 +271,59 @@ impl Gate {
                         if stop.load(Ordering::Acquire) {
                             break;
                         }
+                        if tls_in_open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+                            tls_in_open.fetch_sub(1, Ordering::SeqCst);
+                            let _ = stream.shutdown(Shutdown::Both);
+                            continue;
+                        }
+                        let guard = TlsSlotGuard(Arc::clone(&tls_in_open));
                         let g = gate.clone();
-                        let _ = std::thread::Builder::new()
+                        let fallback_close = stream.try_clone().ok();
+                        if std::thread::Builder::new()
                             .name("phone-tls-in".into())
                             .spawn(move || {
-                                let _ = g.accept_tls_relay(stream, upstream);
-                            });
+                                let _guard = guard;
+                                let _ = g.accept_tls_relay(stream, upstream, &relay_secret);
+                            })
+                            .is_err()
+                        {
+                            if let Some(s) = fallback_close {
+                                let _ = s.shutdown(Shutdown::Both);
+                            }
+                        }
                     }
                     if !accepted && !stop.load(Ordering::Acquire) {
                         std::thread::park_timeout(Duration::from_millis(50));
                     }
                 }
                 gate.expire(true);
+                relay_secrets()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&relay_port);
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| {
+                relay_secrets()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&relay_port);
+                e.to_string()
+            })?;
         Ok((addr, relay_port, thread))
     }
 
-    fn accept_tls_relay(&self, mut stream: TcpStream, upstream: u16) -> std::io::Result<()> {
+    fn accept_tls_relay(
+        &self,
+        mut stream: TcpStream,
+        upstream: u16,
+        relay_secret: &[u8; RELAY_SECRET_LEN],
+    ) -> std::io::Result<()> {
         stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        let mut hdr = [0u8; RELAY_HEADER_LEN];
+        let mut hdr = [0u8; RELAY_FRAME_LEN];
         stream.read_exact(&mut hdr)?;
         stream.set_read_timeout(None)?;
-        let Some(ip) = decode_relay_header(&hdr) else {
+        let Some(ip) = decode_relay_header_with_secret(&hdr, relay_secret) else {
             let _ = stream.shutdown(Shutdown::Both);
             return Ok(());
         };
@@ -628,7 +717,7 @@ fn comes_from_the_show(request: &Request, served: &Served<'_>) -> bool {
         })
         .collect();
     let now = super::unix_secs();
-    let role = super::batch7_routes::presented_tokens(&headers, url).find_map(|token| {
+    let role = super::caller::presented_tokens(&headers, url).find_map(|token| {
         served
             .phones
             .verify_token(token, now)
@@ -745,11 +834,28 @@ mod tests {
     }
 
     #[test]
-    fn the_full_and_show_links_keep_a_place_and_the_rest_do_not() {
+    fn the_full_show_and_room_links_keep_a_place_and_the_rest_do_not() {
         let kept: Vec<_> = RemoteRole::ALL
             .into_iter()
             .filter(|r| keeps_a_place(*r))
             .collect();
-        assert_eq!(kept, [RemoteRole::Full, RemoteRole::Show]);
+        assert_eq!(kept, [RemoteRole::Full, RemoteRole::Show, RemoteRole::Room]);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, reason = "test fixture")]
+    fn relay_header_with_secret_rejects_wrong_secret_and_bad_magic() {
+        let secret = new_relay_secret().unwrap();
+        let wrong = [secret[0].wrapping_add(1); RELAY_SECRET_LEN];
+        let v4 = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 42));
+        let v6 = IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 1, 2, 3, 4));
+        let f4 = encode_relay_header_with_secret(v4, &secret);
+        let f6 = encode_relay_header_with_secret(v6, &secret);
+        assert_eq!(decode_relay_header_with_secret(&f4, &secret), Some(v4));
+        assert_eq!(decode_relay_header_with_secret(&f6, &secret), Some(v6));
+        assert_eq!(decode_relay_header_with_secret(&f4, &wrong), None);
+        let mut bad_magic = f4;
+        bad_magic[0] = b'X';
+        assert_eq!(decode_relay_header_with_secret(&bad_magic, &secret), None);
     }
 }

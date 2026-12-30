@@ -138,21 +138,33 @@ fn build(root: &Path) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
     Ok(out)
 }
 
-/// Every file under `dir`, as paths from it.
+/// Every file under `dir`, as paths from it. Refuses symbolic links without following them.
 fn files(dir: &Path) -> anyhow::Result<Vec<String>> {
+    if std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        bail!(
+            "{} is a symbolic link, which the Shelf refuses",
+            dir.display()
+        );
+    }
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
     let mut out = Vec::new();
     let mut stack = vec![String::new()];
     while let Some(at) = stack.pop() {
         let folder = dir.join(&at);
-        if !folder.is_dir() {
-            continue;
-        }
         for entry in
             std::fs::read_dir(&folder).with_context(|| format!("reading {}", folder.display()))?
         {
             let entry = entry?;
             let path = format!("{at}{}", entry.file_name().to_string_lossy());
-            if entry.path().is_dir() {
+            let entry_path = entry.path();
+            let meta = std::fs::symlink_metadata(&entry_path)
+                .with_context(|| format!("reading {}", entry_path.display()))?;
+            if meta.file_type().is_symlink() {
+                bail!("site/shelf/{path} is a symbolic link, which the Shelf refuses");
+            }
+            if meta.is_dir() {
                 stack.push(path + "/");
             } else {
                 out.push(path);

@@ -955,3 +955,41 @@ fn a_phone_sees_the_picture_only_with_its_yes_and_when_screens_may_be_shown_and_
     r.e.computer_cover_all_screens();
     assert_eq!(look(&mut r)["hidden"], pictures::HIDDEN_COVERED);
 }
+
+#[test]
+fn stopping_phones_tells_an_always_allowed_phone_once_and_leaves_others_quiet() {
+    let mut r = rig();
+    let (a, b) = (r.a.clone(), r.b.clone());
+    r.e.window_remote.always.insert(a.clone().unwrap());
+    let before = r.e.window_remote.said_count;
+    assert_eq!(r.told(&a)["may_open"], true);
+    assert_eq!(r.told(&b)["may_open"], false);
+
+    r.e.stop_window_phones();
+
+    assert_eq!(r.e.status, "No phone can use a window or open a page now.");
+    assert!(r.e.window_remote.always.is_empty());
+    assert_eq!(r.said(&a), Some(Err(ERR_STOPPED.into())));
+    assert_eq!(r.e.window_remote.said_count, before + 1, "told once");
+    assert_eq!(r.said(&b), None, "never allowed: told nothing");
+    let told_a = r.told(&a);
+    assert_eq!(told_a["may_open"], false);
+    assert_eq!(told_a["said"]["ok"], false);
+    assert_eq!(told_a["said"]["text"], ERR_STOPPED);
+    assert!(r.told(&b).get("said").is_none());
+
+    // An always-allowed phone with a live grant and pending question is still told once.
+    r.open(&a);
+    r.e.window_remote.always.insert(a.clone().unwrap());
+    r.e.window_remote.grants.insert(
+        a.clone(),
+        Grant {
+            pages: true,
+            ..Grant::default()
+        },
+    );
+    let before = r.e.window_remote.said_count;
+    r.e.stop_window_phones();
+    assert_eq!(r.said(&a), Some(Err(ERR_STOPPED.into())));
+    assert_eq!(r.e.window_remote.said_count, before + 1, "told once");
+}

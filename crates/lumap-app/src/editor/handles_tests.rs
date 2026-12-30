@@ -407,3 +407,88 @@ fn a_whole_surface_catches_on_the_nearest_line() {
     assert_eq!(delta, Vec2::ZERO);
     assert_eq!(guides, vec![SnapGuide::Vertical(0.5)]);
 }
+
+#[test]
+fn a_surface_resting_on_a_snap_line_moves_a_little_without_alt() {
+    use egui_kittest::Harness;
+    struct State {
+        editor: Editor,
+        handles: HandleState,
+    }
+    let mut project = lumap_core::project::demo_project();
+    project.surfaces.truncate(1);
+    project.surfaces[0].output = "left".into();
+    project.surfaces[0].locked = false;
+    project.surfaces[0].warp = quad(0.1, 0.5, 0.3, 0.8);
+    let mut second = project.surfaces[0].clone();
+    second.id = "wall-right".into();
+    second.warp = quad(0.6, 0.46, 0.8, 0.76);
+    project.surfaces.push(second);
+    let mut editor = Editor::new(project, None);
+    editor.select_surface("wall-left", false);
+    let handles = HandleState {
+        snap: true,
+        ..HandleState::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(EVec2::new(1000.0, 500.0))
+        .build_ui_state(
+            |ui, st: &mut State| {
+                let m = wide();
+                let resp = ui.allocate_rect(m.rect, egui::Sense::click_and_drag());
+                let _ = interact(ui, &mut st.editor, &mut st.handles, &resp, &m, "left");
+            },
+            State { editor, handles },
+        );
+    h.run_steps(2);
+    let top_of = |h: &Harness<'_, State>, id: &str| {
+        h.state().editor.project.surface(id).unwrap().warp.points()[0].y
+    };
+    let move_to = |h: &mut Harness<'_, State>, pos: Pos2| {
+        h.input_mut().events.push(egui::Event::PointerMoved(pos));
+        h.run_steps(2);
+    };
+    let press = |h: &mut Harness<'_, State>, pos: Pos2, pressed: bool| {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(2);
+    };
+    // Cross click distance horizontally while still on y = 0.5, then drag 3 px down (< SNAP_RADIUS).
+    let s1_start = Pos2::new(200.0, 325.0);
+    move_to(&mut h, s1_start);
+    press(&mut h, s1_start, true);
+    move_to(&mut h, Pos2::new(208.0, 325.0));
+    move_to(&mut h, Pos2::new(208.0, 328.0));
+    assert!((top_of(&h, "wall-left") - 0.506).abs() < 1e-4);
+    assert!(!h
+        .state()
+        .handles
+        .snap_guides
+        .contains(&SnapGuide::Horizontal(0.5)));
+    // Move past SNAP_RADIUS (14 px down), then back to 4 px: the line catches again.
+    move_to(&mut h, Pos2::new(208.0, 339.0));
+    move_to(&mut h, Pos2::new(208.0, 329.0));
+    assert!((top_of(&h, "wall-left") - 0.5).abs() < 1e-4);
+    assert!(h
+        .state()
+        .handles
+        .snap_guides
+        .contains(&SnapGuide::Horizontal(0.5)));
+    press(&mut h, Pos2::new(208.0, 329.0), false);
+    // Another surface approaching Horizontal(0.5) from 20 px away still snaps.
+    let s2_start = Pos2::new(700.0, 305.0);
+    move_to(&mut h, s2_start);
+    press(&mut h, s2_start, true);
+    move_to(&mut h, Pos2::new(700.0, 321.0));
+    assert!((top_of(&h, "wall-right") - 0.5).abs() < 1e-4);
+    assert!(h
+        .state()
+        .handles
+        .snap_guides
+        .contains(&SnapGuide::Horizontal(0.5)));
+    press(&mut h, Pos2::new(700.0, 321.0), false);
+}

@@ -435,7 +435,7 @@ fn finish_white_black(
         res.camera_move = cam_move;
         return RealignVerdict::Repaired(res);
     }
-    if !cam.trusted {
+    if !cam.trusted || cam.score < fit::CAMERA_TRUST {
         return RealignVerdict::ScanAgain {
             reason: cam.why_not_trusted(),
         };
@@ -650,6 +650,7 @@ fn estimate_camera_move(
                 mask,
                 &res.homography,
                 settings.ecc.min_signal,
+                moved,
             )
         {
             return Ok(CameraMove::not_believed(res.score));

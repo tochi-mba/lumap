@@ -55,8 +55,20 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html" aria-current="page">Light up your wall</a></li>
+            <li><a href="first-show.html">Your first show</a></li>
             <li><a href="window.html">The window</a></li>
             <li><a href="top-bar.html">The top bar and the command palette</a></li>
             <li><a href="wall-sim.html">Wall Sim</a></li>
@@ -67,7 +79,7 @@
             <li><a href="../rig/stage-view.html">Stage view</a></li>
             <li><a href="../rig/colour.html">Projector colour</a></li>
             <li><a href="../rig/edge-blending.html">Edge blending</a></li>
-            <li><a href="../rig/test-patterns.html">Test patterns</a></li>
+            <li><a href="../rig/test-patterns.html">Test cards and test patterns</a></li>
             <li><a href="../rig/camera.html">The camera</a></li>
             <li><a href="../rig/camera-check.html">Check that a camera sees the wall</a></li>
             <li><a href="../rig/phone-camera.html">A phone as the camera</a></li>
@@ -94,14 +106,17 @@
             <li><a href="../design/picking-surfaces.html">Pick surfaces from the scan</a></li>
             <li><a href="../design/focus-map.html">Focus map and room realism</a></li>
             <li><a href="../design/library.html">The content library</a></li>
+            <li><a href="../design/wall-apps.html">Wall apps</a></li>
             <li><a href="../design/media.html">Images, video and other content</a></li>
             <li><a href="../design/looks.html">Looks</a></li>
             <li><a href="../design/somebodys-in-there.html">Light round a closed door</a></li>
+            <li><a href="../design/sing-to-the-door.html">Sing to the door</a></li>
             <li><a href="../design/widgets.html">Widgets</a></li>
             <li><a href="../design/room-widgets.html">Room and studio widgets</a></li>
             <li><a href="../design/clocks.html">Clocks</a></li>
             <li><a href="../design/status-and-now-playing.html">Device status and now playing</a></li>
             <li><a href="../design/style-packs.html">Style packs</a></li>
+            <li><a href="../design/story-packs.html">Story packs</a></li>
             <li><a href="../design/creatures-and-illusions.html">Mote and 3D illusions</a></li>
             <li><a href="../design/room-effects.html">Room effects</a></li>
             <li><a href="../design/design-on-the-room.html">Design on the room</a></li>
@@ -138,6 +153,7 @@
             <li><a href="../interactive/each-game.html">The room games, one by one</a></li>
             <li><a href="../interactive/game-night.html">A game night</a></li>
             <li><a href="../interactive/own-game.html">Make your own game</a></li>
+            <li><a href="../interactive/own-app.html">Make your own app</a></li>
             <li><a href="../interactive/companion.html">AI Companion</a></li>
             <li><a href="../interactive/co-pilot.html">Co-Pilot</a></li>
             <li><a href="../interactive/zones-and-gestures.html">Zones and gestures</a></li>
@@ -167,6 +183,7 @@
             <li><a href="../reference/glossary.html">Glossary</a></li>
             <li><a href="../reference/requirements.html">System requirements</a></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a></li>
+            <li><a href="../reference/whats-new/0-17.html">What's new in lumap 0.17</a></li>
             <li><a href="../reference/whats-new/0-16.html">What's new in lumap 0.16</a></li>
             <li><a href="../reference/whats-new/0-15.html">What's new in lumap 0.15</a></li>
             <li><a href="../reference/whats-new/0-14.html">What's new in lumap 0.14</a></li>
@@ -175,6 +192,7 @@
           </ul></details>
           <details><summary>Developers</summary><ul>
             <li><a href="../developers/build-on-lumap.html">Build on lumap</a></li>
+            <li><a href="../developers/build.html">Building lumap from source</a></li>
             <li><a href="../developers/game-kit.html">The game kit</a></li>
             <li><a href="../developers/unity.html">Unity, step by step</a></li>
             <li><a href="../developers/touchdesigner.html">TouchDesigner, step by step</a></li>
@@ -196,6 +214,7 @@
           <li class="level-2"><a href="#install-lumap">Install lumap</a></li>
           <li class="level-3"><a href="#when-windows-stops-it">When Windows stops it</a></li>
           <li class="level-3"><a href="#check-the-download">Check the download</a></li>
+          <li class="level-3"><a href="#there-is-no-more-info-or-no-run-anyway">There is no &quot;More info&quot; or no &quot;Run anyway&quot;</a></li>
           <li class="level-2"><a href="#before-you-start">Before you start</a></li>
           <li class="level-2"><a href="#light">Light</a></li>
           <li class="level-2"><a href="#look">Look</a></li>
@@ -215,37 +234,56 @@ goes one page back, and <strong>I need help</strong> opens a few tips for the pa
 <h2 id="install-lumap">Install lumap <a class="heading-link" href="#install-lumap" aria-label="Link to: Install lumap"><span aria-hidden="true">#</span></a></h2>
 <p>Download <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe">the Windows installer</a>
 and run it. It installs for you only and does not ask for an administrator.</p>
+<p>Your browser may stop the download first, because few people have downloaded this file yet. In Edge,
+click the three dots next to the download, then &quot;<a class="term" data-term="keep" href="../perform/party.html">Keep</a>&quot;, &quot;Show more&quot; and &quot;Keep anyway&quot;. Chrome can
+warn you too, and also lets you choose to download the file. If the browser says it found a virus or
+a dangerous file, do not keep it.</p>
 <h3 id="when-windows-stops-it">When Windows stops it <a class="heading-link" href="#when-windows-stops-it" aria-label="Link to: When Windows stops it"><span aria-hidden="true">#</span></a></h3>
-<p>The installer is not signed: that takes a paid <a class="term" data-term="self-signed-certificate" href="../interactive/phone-remote.html">certificate</a>, and lumap has none. So Windows does not
-know who made it, and stops it before it opens (Windows calls this SmartScreen).</p>
+<p>Windows stops the installer with a blue box:</p>
 <ol>
-<li>A blue box says &quot;Windows protected your PC&quot;. The only button is &quot;Don't run&quot;.</li>
-<li>Click the words &quot;More info&quot; in that box. It now names the file and says &quot;Unknown publisher&quot;.</li>
-<li>A second button appears: click &quot;Run anyway&quot;. The installer opens.</li>
-</ol>
-<p>These are Microsoft's words, and a newer Windows may say them a little differently. Leave Windows'
-protection and your antivirus on: this lets one file through and changes nothing else. If there is
-no &quot;Run anyway&quot;, that computer does not allow it, as with some from a school or a company, and
-lumap cannot be installed there this way.</p>
-<h3 id="check-the-download">Check the download <a class="heading-link" href="#check-the-download" aria-label="Link to: Check the download"><span aria-hidden="true">#</span></a></h3>
-<p>You can do this before you run it. Each release has a small text file with the installer's
-checksum: 64 letters and digits worked out from the installer, which change when the file does.</p>
-<ol>
-<li><p>Open <a href="https://github.com/tochi-mba/lumap/releases/latest">the release page</a> and download the file
-whose name starts with <code>lumap-Setup-</code> and ends in <code>.exe.sha256</code>. Open it with Notepad.</p>
+<li><p>The box says &quot;Windows protected your PC&quot;, and its only button is &quot;Don't run&quot;. Click the words
+&quot;More info&quot;.</p>
+<p><img src="../../images/windows-warning-more-info.png" alt="The box, titled Windows protected your PC. The words More info, under the message, are marked: click there. The only button is Don't run." width="680" height="600" loading="lazy"></p>
 </li>
-<li><p>Open PowerShell from the Start menu, paste this line and press <kbd>Enter</kbd>. If the installer is not in
-your Downloads folder, write where it is instead.</p>
+<li><p>The box now shows the name of the file and &quot;Unknown publisher&quot;, and a second button.
+Click &quot;Run anyway&quot;.</p>
+<p><img src="../../images/windows-warning-run-anyway.png" alt="The same box after More info. It names lumap-Setup.exe and an unknown publisher. A new button, Run anyway, is marked: click there. It is beside Don't run." width="680" height="600" loading="lazy"></p>
+</li>
+</ol>
+<p>These are drawings; on your screen the box is blue. The box means that Windows does not know this
+file yet. It does not say that something is wrong with it, and it does not say that nothing is. It
+comes because the installer is not signed, and because few people have run it yet. A signature tells
+Windows who made a program, it costs money, and lumap does not pay for one. The box is part of
+Windows, and is called Microsoft Defender SmartScreen.</p>
+<h3 id="check-the-download">Check the download <a class="heading-link" href="#check-the-download" aria-label="Link to: Check the download"><span aria-hidden="true">#</span></a></h3>
+<p>Every file has a fingerprint, called its SHA-256: 64 letters and digits that change when anything in
+the file changes. Compare yours with the one lumap publishes.</p>
+<ol>
+<li><p>Open <a href="https://github.com/tochi-mba/lumap/releases/latest">lumap's newest release on GitHub</a>.
+Under Assets, download the file whose name ends in <code>.exe.sha256</code> and open it with Notepad. The
+fingerprint is the long first word; after it comes the name of the file. That name has a version
+number in it, and yours may not: it is the same installer.</p>
+</li>
+<li><p>Click Start, type PowerShell and press Enter. Paste this command and press Enter. If you saved the
+installer somewhere else, change the folder in it.</p>
 <div class="code-block"><button class="copy-button" type="button" data-copy="Get-FileHash &quot;$HOME\Downloads\lumap-Setup*.exe&quot; | Format-List">Copy</button><pre tabindex="0"><code class="language-powershell">Get-FileHash &quot;$HOME\Downloads\lumap-Setup*.exe&quot; | Format-List</code></pre></div>
 </li>
-<li><p>Compare the line that starts with <code>Hash</code> with the 64 letters and digits in Notepad. Capitals and
-small letters count as the same.</p>
+<li><p>Compare the long word after &quot;Hash&quot; with the long word in Notepad, from the first letter to the
+last. PowerShell writes capital letters and the file has small ones: that makes no difference. If
+you see more than one Hash, you have more than one lumap installer there; the line &quot;Path&quot; says
+which is which.</p>
 </li>
 </ol>
-<p>When they are the same, you have the file that is on the release page, whole and unchanged. It does
-not prove who made it, because both come from that page. When they differ, do not run the file. Delete
-it, download it again from the release page and compare once more: an older download also differs once
-there is a newer release.</p>
+<p>The same: your download arrived whole, and it is the file on that page. This does not prove who made
+it, because the file and its fingerprint come from the same place. Not the same: do not run it. It
+is not the file on that page: it may be damaged, changed, or from an older lumap. Delete it and
+download it again from that page.</p>
+<h3 id="there-is-no-more-info-or-no-run-anyway">There is no &quot;More info&quot; or no &quot;Run anyway&quot; <a class="heading-link" href="#there-is-no-more-info-or-no-run-anyway" aria-label="Link to: There is no &quot;More info&quot; or no &quot;Run anyway&quot;"><span aria-hidden="true">#</span></a></h3>
+<p>On a computer from work or school, the people who look after it can take &quot;Run anyway&quot; away. Ask
+them, and do not try to get round it.</p>
+<p>On some Windows 11 PCs a stricter part of Windows, Smart App Control, can stop lumap instead.
+Windows has no way to let one program past it, so then lumap cannot run on that PC. Leave Smart App
+Control on: it protects everything else on the PC too.</p>
 <h2 id="before-you-start">Before you start <a class="heading-link" href="#before-you-start" aria-label="Link to: Before you start"><span aria-hidden="true">#</span></a></h2>
 <ul>
 <li>A projector, joined to the computer and switched on. You can also go through every page without
@@ -284,7 +322,9 @@ the wall follows. On the keyboard, <kbd>Tab</kbd> goes to a corner and the arrow
 <p>Something plays on the wall at once. Press a picture to see another one there. After a scan you can
 also press the name of a thing the camera found, such as a door, to play on that and nothing else.
 <strong>The whole wall</strong> goes back.</p>
-<p>Press <strong>Keep this one</strong>, then <strong>Open my show</strong>. The editor opens on it, with the wall as it is.</p>
+<p>Press <strong>Keep this one</strong>. The last page says the wall plays while lumap is open and how to see it
+again tomorrow under <em>Recent shows</em>. Press <strong>Play it on the wall now</strong> to open the show with the
+wall as it is, <strong>Change things</strong> to edit it in lumap, or <strong>Pick another one</strong> to go back.</p>
 <h2 id="where-the-show-is">Where the show is <a class="heading-link" href="#where-the-show-is" aria-label="Link to: Where the show is"><span aria-hidden="true">#</span></a></h2>
 <p>Your show is saved each time you press a picture, so nothing is lost if lumap closes. It is called
 after the day, such as <em>Living room, 22 December</em>, and is in the <code>lumap</code> folder of your documents.
@@ -297,6 +337,8 @@ saved by then is kept.</p>
 <p><strong>Light up my wall</strong> is in the <strong>Menu</strong>, in the <a class="term" data-term="command-palette" href="top-bar.html#command-palette">command palette</a> (<kbd>Ctrl+K</kbd>) and on the welcome screen
 under <em>Set up my room</em>. It makes a new show, and asks first when the open one has changes that are
 not saved.</p>
+<p>To walk through every tab by hand from opening lumap to <strong><a class="term" data-term="go" href="../perform/cues.html">GO</a></strong>, see
+<a href="first-show.html">Your first show</a>.</p>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
           <ul>
@@ -306,9 +348,10 @@ not saved.</p>
             <li><a href="../rig/scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
           </ul>
           <nav class="docs-next" aria-label="Previous and next page">
-            <a class="next" rel="next" href="window.html"><span>Next</span>The window</a>
+            <a class="prev" rel="prev" href="../make/safety.html"><span>Previous</span>Keeping made things safe</a>
+            <a class="next" rel="next" href="first-show.html"><span>Next</span>Your first show</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/first-light.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Light%20up%20your%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffirst-light.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.16.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/first-light.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Light%20up%20your%20wall&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffirst-light.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>

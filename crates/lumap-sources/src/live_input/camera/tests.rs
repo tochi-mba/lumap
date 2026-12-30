@@ -578,6 +578,7 @@ fn camera_content_that_names_no_camera_shows_the_one_with_the_main_role() {
         view: lumap_core::camview::CameraView::default(),
         beam_dimming: false,
         looks_at: None,
+        night_vision: lumap_core::project::NightVisionMode::default(),
     });
     let (mut set, _) = SourceSet::open_with(&show, Path::new("."), &backend);
     assert!(eventually(|| {
@@ -659,4 +660,20 @@ fn the_camera_hub_s_reopener_leaves_a_quiet_stream_to_the_hub() {
         "only a reopener that asks notices a quiet stream"
     );
     assert_eq!(camera.opens(), 1);
+}
+
+#[test]
+fn parse_dshow_demotes_windows_hello_ir_login_camera_after_rgb() {
+    let stderr = "\
+[dshow @ 0x1] \"Integrated IR Camera\" (video)
+[dshow @ 0x1] \"Integrated Camera\" (video)
+[dshow @ 0x1] \"USB Webcam\" (video)
+[dshow @ 0x1] \"Microphone\" (audio)
+";
+    let listed = super::parse_dshow(stderr);
+    let names: Vec<&str> = listed.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Integrated Camera", "USB Webcam", "Integrated IR Camera"]
+    );
 }

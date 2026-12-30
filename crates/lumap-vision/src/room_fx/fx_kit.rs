@@ -56,9 +56,19 @@ impl RoomEdges {
             return out;
         }
         let steps = (fields.steps_proj.data.len() == n).then_some(&fields.steps_proj);
+        let unreached = (fields.unreached_mask.data.len() == n).then_some(&fields.unreached_mask);
+        let unreached_edges =
+            (fields.unreached_edges.data.len() == n).then_some(&fields.unreached_edges);
+        let reach = (fields.reach.fade.data.len() == n).then_some(&fields.reach.fade);
         out.starts.push(0);
         for y in 0..h {
             for x in 0..w {
+                let inside_unreached = unreached.is_some_and(|m| m.get(x, y) >= 0.5)
+                    && unreached_edges.is_none_or(|e| e.get(x, y) < 0.5);
+                let outside_reach = reach.is_some_and(|r| r.get(x, y) <= 0.25);
+                if inside_unreached || outside_reach {
+                    continue;
+                }
                 let step = steps.map_or(0.0, |s| s.get(x, y));
                 let edge = share(1.6 - fields.edge_dt.get(x, y)).max(share(step));
                 if edge > 0.0 {
@@ -76,6 +86,40 @@ impl RoomEdges {
         let first = row.partition_point(|(x, _)| (*x as f32) < from);
         let last = row.partition_point(|(x, _)| *x as f32 <= to);
         &row[first..last.max(first)]
+    }
+}
+
+/// Clips rendered light against solid unreached occluder interiors (TV screens, curtains,
+/// cabinets) via [`RoomFields::projectable_at`], so glows and bloom never bleed inside them.
+/// Performs zero heap allocations.
+pub fn clip_unreached(out: &mut Rgba, fields: &RoomFields, respect_clutter: bool) {
+    let (w, h) = (out.width, out.height);
+    let n = w as usize * h as usize;
+    if n == 0
+        || fields.width != w
+        || fields.height != h
+        || out.data.len() != n * 4
+        || fields.unreached_mask.data.len() != n
+    {
+        return;
+    }
+    for y in 0..h {
+        let fy = y as f32 + 0.5;
+        for x in 0..w {
+            let i = y as usize * w as usize + x as usize;
+            let px = &mut out.data[i * 4..i * 4 + 4];
+            if px[3] == 0 || fields.unreached_mask.data[i] < 0.5 {
+                continue;
+            }
+            let keep = fields.projectable_at(x as f32 + 0.5, fy, respect_clutter);
+            if keep <= 1e-4 {
+                px.fill(0);
+            } else if keep < 1.0 {
+                for c in px.iter_mut() {
+                    *c = (f32::from(*c) * keep).round() as u8;
+                }
+            }
+        }
     }
 }
 
@@ -317,6 +361,171 @@ pub fn swell(since: f32, rise: f32, fall: f32) -> f32 {
     }
 }
 
+/// How long a room effect takes to come in on the wall, in seconds.
+pub const FADE_IN_SECS: f32 = 2.0;
+/// How long a room effect takes to leave the wall, in seconds.
+pub const FADE_OUT_SECS: f32 = 2.0;
+
+/// Shared 2 s way-in / way-out envelope for room effects.
+///
+/// The way in eases with [`ease_in_out`] and the way out eases with [`ease_out`] so no effect
+/// starts or ends with a cut. Switching direction mid-fade continues from the current level
+/// without jumping. Call [`Self::cut_black`] on blackout so the wall goes dark immediately
+/// instead of waiting [`FADE_OUT_SECS`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FadeEnvelope {
+    active: bool,
+    from: f32,
+    elapsed: f32,
+    duration: f32,
+    level: f32,
+    fade_in_secs: f32,
+    fade_out_secs: f32,
+}
+
+impl Default for FadeEnvelope {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FadeEnvelope {
+    /// A dark envelope with the standard [`FADE_IN_SECS`] way in and [`FADE_OUT_SECS`] way out.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            active: false,
+            from: 0.0,
+            elapsed: 0.0,
+            duration: 0.0,
+            level: 0.0,
+            fade_in_secs: FADE_IN_SECS,
+            fade_out_secs: FADE_OUT_SECS,
+        }
+    }
+
+    /// An envelope that starts fully on at `1.0`.
+    #[must_use]
+    pub const fn started() -> Self {
+        Self {
+            active: true,
+            from: 1.0,
+            elapsed: 0.0,
+            duration: 0.0,
+            level: 1.0,
+            fade_in_secs: FADE_IN_SECS,
+            fade_out_secs: FADE_OUT_SECS,
+        }
+    }
+
+    /// A dark envelope with custom non-negative fade durations in seconds. Non-finite or
+    /// negative durations clamp to `0.0`.
+    #[must_use]
+    pub fn with_durations(fade_in_secs: f32, fade_out_secs: f32) -> Self {
+        let sane = |s: f32| if s.is_finite() { s.max(0.0) } else { 0.0 };
+        Self {
+            fade_in_secs: sane(fade_in_secs),
+            fade_out_secs: sane(fade_out_secs),
+            ..Self::new()
+        }
+    }
+
+    /// Switches the target state without jumping: a reversal mid-fade scales its remaining
+    /// duration to match how far the level still has to travel.
+    pub fn set_active(&mut self, active: bool) {
+        if active == self.active {
+            return;
+        }
+        self.active = active;
+        self.from = self.level;
+        self.elapsed = 0.0;
+        self.duration = if active {
+            self.fade_in_secs * (1.0 - self.level)
+        } else {
+            self.fade_out_secs * self.level
+        };
+        if self.duration <= 0.0 {
+            self.level = if active { 1.0 } else { 0.0 };
+        }
+    }
+
+    /// Advances the envelope by `dt` seconds toward `active` and returns the new level in
+    /// `0.0..=1.0`. Non-finite or negative `dt` holds the current level steady.
+    pub fn step(&mut self, dt: f32, active: bool) -> f32 {
+        self.set_active(active);
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        if self.duration <= 0.0 {
+            self.level = if self.active { 1.0 } else { 0.0 };
+            return self.level;
+        }
+        self.elapsed = (self.elapsed + dt).min(self.duration);
+        if self.elapsed >= self.duration {
+            self.level = if self.active { 1.0 } else { 0.0 };
+        } else {
+            let t = share(self.elapsed / self.duration);
+            self.level = if self.active {
+                self.from + (1.0 - self.from) * ease_in_out(t)
+            } else {
+                self.from * (1.0 - ease_out(t))
+            };
+        }
+        self.level
+    }
+
+    /// Instant bypass for Blackout: drops the level to `0.0` on this frame without waiting
+    /// [`FADE_OUT_SECS`].
+    pub fn cut_black(&mut self) {
+        self.active = false;
+        self.from = 0.0;
+        self.elapsed = 0.0;
+        self.duration = 0.0;
+        self.level = 0.0;
+    }
+
+    /// Current eased brightness multiplier in `0.0..=1.0`.
+    #[must_use]
+    pub const fn level(&self) -> f32 {
+        self.level
+    }
+
+    /// Whether the envelope is currently targeted on.
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// Whether the effect is turned off and completely dark.
+    #[must_use]
+    pub fn is_dark(&self) -> bool {
+        !self.active && self.level <= 0.0
+    }
+
+    /// Applies the current envelope level to a finished straight-alpha frame. Leaves pixels
+    /// untouched at `1.0`, clears the frame to true black at `0.0`, and keeps clear pixels
+    /// black while fading.
+    pub fn apply(&self, out: &mut Rgba) {
+        let level = share(self.level);
+        if level >= 1.0 {
+            return;
+        }
+        if level <= 0.0 {
+            out.data.fill(0);
+            return;
+        }
+        for px in out.data.chunks_exact_mut(4) {
+            if px[3] == 0 {
+                continue;
+            }
+            let a = (f32::from(px[3]) * level).round() as u8;
+            if a == 0 {
+                px.fill(0);
+            } else {
+                px[3] = a;
+            }
+        }
+    }
+}
+
 /// How long after the last beat the music is taken to have stopped, in seconds.
 const MUSIC_KEEPS: f32 = 2.0;
 /// How long a due moment waits for its bar before it comes anyway, in seconds: a bar at 48
@@ -462,3 +671,11 @@ pub fn sure_only(fields: &Arc<RoomFields>, features: &[RoomFeature]) -> Arc<Room
 #[cfg(test)]
 #[path = "fx_kit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "kit_safety_tests.rs"]
+mod kit_safety_tests;
+
+#[cfg(test)]
+#[path = "kit_safety_more_tests.rs"]
+mod kit_safety_more_tests;

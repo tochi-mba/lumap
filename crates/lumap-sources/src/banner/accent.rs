@@ -31,9 +31,7 @@ fn hash(s: &str) -> u32 {
 #[must_use]
 pub fn app_hue(app: &str) -> f32 {
     let slot = hash(&app.trim().to_lowercase()) % SLOTS;
-    #[allow(clippy::cast_precision_loss)]
-    let h = 20.0 + 360.0 * slot as f32 / SLOTS as f32;
-    h
+    20.0 + 360.0 * slot as f32 / SLOTS as f32
 }
 
 /// The app's accent colour, sRGB: its hue at `LIGHTNESS` and `CHROMA`, brought into gamut
