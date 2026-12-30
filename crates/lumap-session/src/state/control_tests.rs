@@ -839,10 +839,10 @@ fn send_osc_float(e: &mut Editor, port: u16, addr: &str, val: f32) {
 }
 
 pub(super) fn poll_for_osc(e: &mut Editor) -> usize {
-    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let applied = e.poll_osc();
-        if applied != 0 || std::time::Instant::now() >= deadline {
+        if applied != 0 || Instant::now() >= deadline {
             return applied;
         }
         std::thread::sleep(Duration::from_millis(5));
