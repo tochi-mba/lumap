@@ -10,21 +10,20 @@ pub(super) fn is_self_osc_target(target: &str, own: SocketAddr) -> bool {
         .parse::<SocketAddr>()
         .ok()
         .or_else(|| target.to_socket_addrs().ok()?.next());
-    let (host, port) = match parsed_addr {
-        Some(sa) => (Some(sa.ip()), sa.port()),
-        None => {
-            let Some((h, p)) = target.rsplit_once(':') else {
-                return false;
-            };
-            let Ok(port) = p.parse::<u16>() else {
-                return false;
-            };
-            let host_clean = h.trim_matches(|c| c == '[' || c == ']');
-            if host_clean.eq_ignore_ascii_case("localhost") {
-                return port == own.port();
-            }
-            (host_clean.parse::<IpAddr>().ok(), port)
+    let (host, port) = if let Some(sa) = parsed_addr {
+        (Some(sa.ip()), sa.port())
+    } else {
+        let Some((h, p)) = target.rsplit_once(':') else {
+            return false;
+        };
+        let Ok(port) = p.parse::<u16>() else {
+            return false;
+        };
+        let host_clean = h.trim_matches(|c| c == '[' || c == ']');
+        if host_clean.eq_ignore_ascii_case("localhost") {
+            return port == own.port();
         }
+        (host_clean.parse::<IpAddr>().ok(), port)
     };
     if port != own.port() {
         return false;

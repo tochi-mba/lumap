@@ -229,13 +229,13 @@ impl ScanWriter {
                         lock(&self.shared).remove(&self.folder);
                     }
                 }
-                let _guard = FolderGuard {
+                let guard = FolderGuard {
                     shared: Arc::clone(&shared),
                     folder: folder_for_thread,
                 };
                 loop {
                     let mut folders = lock(&shared);
-                    let Some(job) = folders.get_mut(&_guard.folder).and_then(|f| f.next.take())
+                    let Some(job) = folders.get_mut(&guard.folder).and_then(|f| f.next.take())
                     else {
                         return;
                     };

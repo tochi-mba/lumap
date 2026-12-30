@@ -323,78 +323,7 @@ impl Updater {
                 flow::request_download(settings);
                 None
             }
-            Request::Install => {
-                if !self.can_install {
-                    return Some(
-                        "In-app updates use the Windows installer; download this platform's release build from GitHub."
-                            .into(),
-                    );
-                }
-                let p = settings.pending.clone()?;
-                if p.stage != Stage::Ready {
-                    return None;
-                }
-                if self.dir.as_os_str().is_empty() {
-                    return Some(
-                        "Could not locate a private user data folder for update downloads.".into(),
-                    );
-                }
-                if let Some(running) = self.running {
-                    if p.version().is_none_or(|v| v <= running) {
-                        settings.pending = None;
-                        worker::discard_downloads(&self.dir);
-                        return Some(
-                            "This update is older than the lumap you have. Nothing was installed."
-                                .into(),
-                        );
-                    }
-                }
-                if !is_safe_installer_name(&p.installer_name) {
-                    settings.pending = None;
-                    worker::discard_downloads(&self.dir);
-                    return Some("Rejected an invalid installer filename.".into());
-                }
-                let installer = worker::installer_path(&self.dir, &p);
-                if !installer.is_file() {
-                    if let Some(p) = settings.pending.as_mut() {
-                        p.stage = Stage::Downloading;
-                        p.sha256 = None;
-                    }
-                    return Some("The installer went missing; downloading it again.".into());
-                }
-                let Some(expected_sha) = p.sha256.as_deref() else {
-                    if let Some(p) = settings.pending.as_mut() {
-                        p.stage = Stage::Downloading;
-                    }
-                    return Some(
-                        "Installer verification hash missing; downloading it again.".into(),
-                    );
-                };
-                match sha256_file_hex(&installer) {
-                    Ok(actual) if actual.eq_ignore_ascii_case(expected_sha) => {}
-                    _ => {
-                        let _ = std::fs::remove_file(&installer);
-                        if let Some(p) = settings.pending.as_mut() {
-                            p.stage = Stage::Downloading;
-                            p.sha256 = None;
-                        }
-                        return Some(
-                            "The installer checksum changed on disk; downloading it again.".into(),
-                        );
-                    }
-                }
-                match worker::launch_installer(&installer) {
-                    Ok(()) => {
-                        flow::start_install(settings);
-                        self.closing = true;
-                        Some(format!(
-                            "Installing lumap {}; lumap will reopen.",
-                            p.version
-                        ))
-                    }
-                    Err(why) => Some(flow::download_failed(settings, &why)),
-                }
-            }
+            Request::Install => self.handle_install(settings),
             Request::Later => {
                 flow::remind_later(settings, now_unix);
                 None
@@ -412,6 +341,76 @@ impl Updater {
                 settings.skipped = None;
                 Some("Checking for a newer lumap.".into())
             }
+        }
+    }
+
+    fn handle_install(&mut self, settings: &mut UpdateSettings) -> Option<String> {
+        if !self.can_install {
+            return Some(
+                "In-app updates use the Windows installer; download this platform's release build from GitHub."
+                    .into(),
+            );
+        }
+        let p = settings.pending.clone()?;
+        if p.stage != Stage::Ready {
+            return None;
+        }
+        if self.dir.as_os_str().is_empty() {
+            return Some(
+                "Could not locate a private user data folder for update downloads.".into(),
+            );
+        }
+        if let Some(running) = self.running {
+            if p.version().is_none_or(|v| v <= running) {
+                settings.pending = None;
+                worker::discard_downloads(&self.dir);
+                return Some(
+                    "This update is older than the lumap you have. Nothing was installed.".into(),
+                );
+            }
+        }
+        if !is_safe_installer_name(&p.installer_name) {
+            settings.pending = None;
+            worker::discard_downloads(&self.dir);
+            return Some("Rejected an invalid installer filename.".into());
+        }
+        let installer = worker::installer_path(&self.dir, &p);
+        if !installer.is_file() {
+            if let Some(p) = settings.pending.as_mut() {
+                p.stage = Stage::Downloading;
+                p.sha256 = None;
+            }
+            return Some("The installer went missing; downloading it again.".into());
+        }
+        let Some(expected_sha) = p.sha256.as_deref() else {
+            if let Some(p) = settings.pending.as_mut() {
+                p.stage = Stage::Downloading;
+            }
+            return Some("Installer verification hash missing; downloading it again.".into());
+        };
+        match sha256_file_hex(&installer) {
+            Ok(actual) if actual.eq_ignore_ascii_case(expected_sha) => {}
+            _ => {
+                let _ = std::fs::remove_file(&installer);
+                if let Some(p) = settings.pending.as_mut() {
+                    p.stage = Stage::Downloading;
+                    p.sha256 = None;
+                }
+                return Some(
+                    "The installer checksum changed on disk; downloading it again.".into(),
+                );
+            }
+        }
+        match worker::launch_installer(&installer) {
+            Ok(()) => {
+                flow::start_install(settings);
+                self.closing = true;
+                Some(format!(
+                    "Installing lumap {}; lumap will reopen.",
+                    p.version
+                ))
+            }
+            Err(why) => Some(flow::download_failed(settings, &why)),
         }
     }
 

@@ -74,10 +74,9 @@ pub(super) fn tiles(
             shape.blurb(),
             TAG_ONE_SURFACE,
             |ctx| {
-                preview(ctx, library, *shape, now).map(|t| {
-                    let [w, h] = t.size();
-                    (t.id(), (w as u32, h as u32))
-                })
+                let t = preview(ctx, library, *shape, now);
+                let [w, h] = t.size();
+                Some((t.id(), (w as u32, h as u32)))
             },
         );
     }
@@ -95,7 +94,7 @@ fn preview(
     library: &mut LibraryState,
     shape: LightShape,
     now: f64,
-) -> Option<egui::TextureHandle> {
+) -> egui::TextureHandle {
     let image = |light: &mut ShapedLight| {
         let frame = light.frame(now);
         egui::ColorImage::from_rgba_unmultiplied(
@@ -111,7 +110,7 @@ fn preview(
             }
             kept.at = now;
         }
-        return Some(kept.texture.clone());
+        return kept.texture.clone();
     }
     let mut light = ShapedLight::with_side(LightSettings::new(shape), [1.0; 4], PREVIEW_SIDE);
     light.set_aspect(Some(16.0 / 9.0));
@@ -132,7 +131,7 @@ fn preview(
             texture: texture.clone(),
         },
     );
-    Some(texture)
+    texture
 }
 
 /// Puts a light of `shape` on `surfaces` as one undo step. Every surface of another shape gets a

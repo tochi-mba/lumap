@@ -350,7 +350,8 @@ mod tests {
 
     #[test]
     fn claude_key_job_debug_redacts_api_keys() {
-        let secret = format!("{}-super-secret-value-12345", "sk-ant");
+        let secret_owned = format!("{}-super-secret-value-12345", "sk-ant");
+        let secret = secret_owned.as_str();
         for job in [
             ClaudeKeyJob::Loaded(Some(secret.into())),
             ClaudeKeyJob::Saved(Ok(secret.into())),
