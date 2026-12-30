@@ -22,4 +22,4 @@ Done when: a drawn person half in a blind spot gets no trick light beside the ha
 - User documentation pages: `docs/design/room-effects.md` (Shadow fill and Shadow monsters).
 - UI copy, glossary & validation: the blurb in `crates/lumap-core/src/project/camera.rs`; rebuild `site/`.
 - Architecture Decision Record (ADR / Plans): none expected.
-- Release notes: `CHANGELOG.md`, `docs/reference/whats-new/0-16.md`. Try-out: `tryout/still-shadow-with-a-late-phone-camera.md`.
+- Release notes: `CHANGELOG.md`, `docs/reference/whats-new/0-17.md`. Try-out: `tryout/still-shadow-with-a-late-phone-camera.md`.

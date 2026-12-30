@@ -23,6 +23,7 @@ mod shelf;
 mod shelf_film;
 mod site_docs;
 mod uncalled;
+mod unicode;
 
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
@@ -130,6 +131,7 @@ fn has_subcommand(name: &str) -> bool {
 
 fn ci() -> anyhow::Result<()> {
     check_file_lengths()?;
+    unicode::run(&root())?;
     em_dashes::run(&root())?;
     platforms(false)?;
     docs::run(&root())?;
@@ -644,6 +646,7 @@ fn main() -> anyhow::Result<()> {
     match task.as_str() {
         "ci" => ci(),
         "file-lengths" => check_file_lengths(),
+        "check-unicode" => unicode::run(&root()),
         "site" => site(),
         "platforms" => platforms(true),
         "check-platforms" => platforms(false),
@@ -722,7 +725,7 @@ fn main() -> anyhow::Result<()> {
             };
             licences::run(&root(), out.as_deref())
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|check-em-dashes|site|docs|reference|check-docs|check-site-docs|shelf|check-shelf|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|check-uncalled|icon|licences|scan-bench|coverage|check-coverage FILE|shelf-film ID|check-shelf-films>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|check-unicode|check-em-dashes|site|docs|reference|check-docs|check-site-docs|shelf|check-shelf|platforms|check-platforms|check-platforms-isolation|check-prints|check-secrets|check-uncalled|icon|licences|scan-bench|coverage|check-coverage FILE|shelf-film ID|check-shelf-films>"),
     }
 }
 

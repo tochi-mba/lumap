@@ -30,5 +30,5 @@ Found 2026-12-22 by the second readers of crew 3's changes; checked by reading t
 ## Docs & ADRs to update
 
 - `docs/perform/go-live.md` (the safety bus) and `docs/rig/alignment.md` (*Put it back* in a live show): one line each on stopping first.
-- `CHANGELOG.md` under Fixed, and the 0.16.1 notes in `docs/reference/whats-new/0-16.md`.
+- `CHANGELOG.md` under Fixed, and the 0.16.1 notes in `docs/reference/whats-new/0-17.md`.
 - ADR: none expected.

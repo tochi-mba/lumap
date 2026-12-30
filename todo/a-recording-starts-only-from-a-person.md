@@ -36,5 +36,5 @@ The two to-dos above keep their own screens; whoever lands second uses this gate
 ## Docs & ADRs to update
 
 - `docs/perform/recording.md` (line 9 lists the ways to start), the `/record/` rows of `docs/reference/osc.md` (made from `osc_addresses.rs`), `docs/interactive/phone-remote.md`, `docs/rig/controllers.md`, and `docs/developers/mcp.md` for programs that ask.
-- `CHANGELOG.md` and the 0.16.1 notes in `docs/reference/whats-new/0-16.md`: say plainly that movement and automations no longer start a recording.
+- `CHANGELOG.md` and the 0.16.1 notes in `docs/reference/whats-new/0-17.md`: say plainly that movement and automations no longer start a recording.
 - ADR: a short one in `docs/adr/` if the gate becomes the pattern for other acts only a person may do.

@@ -30,6 +30,6 @@ The guide says otherwise: `docs/ambient/automations.md` 254 calls it a "One-clic
 ## Docs & ADRs to update
 
 - `docs/ambient/automations.md` and `docs/ambient/day-parts.md`: where the card is and what it needs. If this task waits, take the promise out of both pages now.
-- `docs/ordinary-names.txt` for the card's words, `CHANGELOG.md`, and the 0.16.1 notes in `docs/reference/whats-new/0-16.md`.
+- `docs/ordinary-names.txt` for the card's words, `CHANGELOG.md`, and the 0.16.1 notes in `docs/reference/whats-new/0-17.md`.
 - `tryout/`: a card for a real night in a real bedroom.
 - ADR: none expected.

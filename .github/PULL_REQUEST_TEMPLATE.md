@@ -3,6 +3,10 @@
 - What changed:
 - Why:
 
+## Design Rationale & Alternatives
+
+- Why this approach over alternatives:
+
 ## Checks run vs not run
 
 - Run:
@@ -26,4 +30,14 @@ Tick every area this pull request changes:
 - [ ] A human owns this change and has read the diff.
 - [ ] If any risk boundary above is ticked, a reviewer who did not write the change has reviewed the code and tests.
 - [ ] Feature claims are wired end-to-end (no uncalled helpers claimed as shipped features).
-- [ ] No secrets, real personal paths, burned-in hardware addresses, or em-dashes were added.
+- [ ] No secrets, real personal paths, burned-in hardware addresses, hidden Unicode, or em-dashes were added.
+- [ ] No new skipped/weakened tests (`#[ignore]`, deleted assertions, lint suppressions without reason).
+
+## AI Assistance Disclosure
+
+- [ ] No AI assistance used.
+- [ ] AI-assisted (include `Assisted-by:` trailer in commits; human author reviewed, understands, and accepts responsibility for every line; no forged `Signed-off-by`).
+
+## Rollback
+
+- Exact rollback command or step (e.g. `git revert <sha>`):

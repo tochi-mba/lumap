@@ -33,4 +33,4 @@ Split out of night-defaults-dim-and-wind-down-ends on 2026-12-22; checked agains
 
 - `docs/ambient/day-parts.md`, `docs/ambient/after-a-restart.md`.
 - `docs/terms.json` and `docs/ordinary-names.txt` for the new words on screen.
-- `CHANGELOG.md`, and `docs/reference/whats-new/0-16.md` under 0.16.1.
+- `CHANGELOG.md`, and `docs/reference/whats-new/0-17.md` under 0.16.1.
