@@ -726,16 +726,29 @@ fn which_in_words(piece: Option<&str>, shows: Option<&str>, place: Option<&str>)
     }
 }
 
+/// Reads the discriminator of a tagged variant in the command or query schema.
+#[must_use]
+pub fn schema_variant_tag<'a>(variant: &'a serde_json::Value, tag: &str) -> Option<&'a str> {
+    let property = &variant["properties"][tag];
+    property["const"]
+        .as_str()
+        .or_else(|| property["enum"][0].as_str())
+}
+
 /// JSON Schema document for [`Command`].
 #[must_use]
 pub fn command_schema_json() -> serde_json::Value {
-    let schema = schemars::schema_for!(Command);
+    let schema = schemars::generate::SchemaSettings::draft07()
+        .into_generator()
+        .into_root_schema_for::<Command>();
     serde_json::to_value(schema).unwrap_or(serde_json::Value::Null)
 }
 
 /// JSON Schema document for [`Query`].
 #[must_use]
 pub fn query_schema_json() -> serde_json::Value {
-    let schema = schemars::schema_for!(Query);
+    let schema = schemars::generate::SchemaSettings::draft07()
+        .into_generator()
+        .into_root_schema_for::<Query>();
     serde_json::to_value(schema).unwrap_or(serde_json::Value::Null)
 }
