@@ -23,12 +23,12 @@ pub mod webhook;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use rosc::{OscPacket, OscType};
-use std::collections::VecDeque;
-use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::collections::{HashMap, VecDeque};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Errors from the control server.
 #[derive(Debug, thiserror::Error)]
@@ -253,7 +253,13 @@ fn push_osc_item(inbox: &Mutex<OscInbox>, wake: &Condvar, item: OscRecv) -> bool
     true
 }
 
-fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut Vec<OscRecv>) {
+fn collect_checked(
+    packet: &OscPacket,
+    depth: usize,
+    from: SocketAddr,
+    out: &mut Vec<OscRecv>,
+    saw_invalid: &mut bool,
+) {
     if depth > MAX_BUNDLE_DEPTH || out.len() >= MAX_MSGS_PER_DATAGRAM {
         return;
     }
@@ -263,17 +269,20 @@ fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut
                 if out.len() >= MAX_MSGS_PER_DATAGRAM {
                     break;
                 }
-                collect_checked(p, depth + 1, from, out);
+                collect_checked(p, depth + 1, from, out, saw_invalid);
             }
         }
         OscPacket::Message(m) => {
             let Ok(address) = ParamAddress::parse(&m.addr) else {
                 let short_addr: String = m.addr.chars().take(MAX_INVALID_ADDR_CHARS).collect();
                 log::debug!("ignoring OSC message with unusable address {short_addr:?}");
-                out.push(OscRecv::Invalid {
-                    from,
-                    reason: format!("{short_addr} is not an address lumap knows"),
-                });
+                if !*saw_invalid {
+                    *saw_invalid = true;
+                    out.push(OscRecv::Invalid {
+                        from,
+                        reason: format!("{short_addr} is not an address lumap knows"),
+                    });
+                }
                 return;
             };
             let value = match m.args.first() {
@@ -287,10 +296,13 @@ fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut
                             "ignoring OSC message {:?} with unsupported argument",
                             m.addr
                         );
-                        out.push(OscRecv::Invalid {
-                            from,
-                            reason: format!("{address} received an unsupported OSC value"),
-                        });
+                        if !*saw_invalid {
+                            *saw_invalid = true;
+                            out.push(OscRecv::Invalid {
+                                from,
+                                reason: format!("{address} received an unsupported OSC value"),
+                            });
+                        }
                         return;
                     };
                     v
@@ -305,7 +317,7 @@ fn collect_checked(packet: &OscPacket, depth: usize, from: SocketAddr, out: &mut
 }
 
 /// Decodes one received datagram into [`OscRecv`] items, keeping sender addresses and reporting
-/// unusable addresses or arguments.
+/// at most one unusable address or argument per datagram.
 ///
 /// # Errors
 ///
@@ -318,8 +330,73 @@ pub fn recv_from_datagram(bytes: &[u8], from: SocketAddr) -> Result<Vec<OscRecv>
     }
     let (_, packet) = rosc::decoder::decode_udp(bytes)?;
     let mut out = Vec::new();
-    collect_checked(&packet, 0, from, &mut out);
+    let mut saw_invalid = false;
+    collect_checked(&packet, 0, from, &mut out, &mut saw_invalid);
     Ok(out)
+}
+
+const OSC_ERR_PER_IP_WINDOW: Duration = Duration::from_secs(1);
+const OSC_ERR_GLOBAL_MAX_PER_SEC: usize = 4;
+const OSC_ERR_MAX_TRACKED_IPS: usize = 256;
+
+#[derive(Debug, Default)]
+struct OscErrorLimiter {
+    per_ip: HashMap<IpAddr, Instant>,
+    global: VecDeque<Instant>,
+}
+
+impl OscErrorLimiter {
+    fn allow(&mut self, ip: IpAddr, now: Instant) -> bool {
+        if !is_osc_reply_safe_ip(ip) {
+            return false;
+        }
+        while self
+            .global
+            .front()
+            .is_some_and(|t| now.saturating_duration_since(*t) >= OSC_ERR_PER_IP_WINDOW)
+        {
+            self.global.pop_front();
+        }
+        if self.global.len() >= OSC_ERR_GLOBAL_MAX_PER_SEC {
+            return false;
+        }
+        self.per_ip
+            .retain(|_, t| now.saturating_duration_since(*t) < OSC_ERR_PER_IP_WINDOW);
+        if self
+            .per_ip
+            .get(&ip)
+            .is_some_and(|t| now.saturating_duration_since(*t) < OSC_ERR_PER_IP_WINDOW)
+        {
+            return false;
+        }
+        if self.per_ip.len() >= OSC_ERR_MAX_TRACKED_IPS {
+            return false;
+        }
+        self.per_ip.insert(ip, now);
+        self.global.push_back(now);
+        true
+    }
+}
+
+fn is_osc_reply_safe_ip(ip: IpAddr) -> bool {
+    if lumap_core::crypto::is_metadata_ip(ip) {
+        return false;
+    }
+    match ip {
+        IpAddr::V4(v4) => {
+            !v4.is_unspecified() && (v4.is_loopback() || v4.is_private() || v4.is_link_local())
+        }
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_osc_reply_safe_ip(IpAddr::V4(mapped));
+            }
+            if v6.is_unspecified() {
+                return false;
+            }
+            let first = v6.segments()[0];
+            v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
 }
 
 /// Receives OSC over UDP on a background thread and hands out patches.
@@ -329,6 +406,7 @@ pub struct OscServer {
     pub wake: InputWake,
     local_addr: SocketAddr,
     send_socket: UdpSocket,
+    error_limiter: Mutex<OscErrorLimiter>,
     inbox: Arc<(Mutex<OscInbox>, Condvar)>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -389,6 +467,7 @@ impl OscServer {
             wake,
             local_addr,
             send_socket,
+            error_limiter: Mutex::new(OscErrorLimiter::default()),
             inbox,
             stop,
             thread: Some(thread),
@@ -400,8 +479,17 @@ impl OscServer {
         self.local_addr
     }
 
-    /// Sends `/lumap/error <message>` back to `to` over the listening UDP socket.
+    /// Sends `/lumap/error <message>` back to `to` over the listening UDP socket, rate-limited
+    /// to 1 reply/s per IP and 4/s globally, and only to loopback, RFC1918, ULA, or link-local peers.
     pub fn send_error(&self, to: SocketAddr, message: &str) {
+        let allowed = self
+            .error_limiter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .allow(to.ip(), Instant::now());
+        if !allowed {
+            return;
+        }
         let packet = OscPacket::Message(rosc::OscMessage {
             addr: "/lumap/error".to_string(),
             args: vec![OscType::String(message.to_string())],
@@ -440,7 +528,7 @@ impl OscServer {
 
     /// Blocks up to `timeout` for the next valid patch.
     pub fn recv_timeout(&self, timeout: Duration) -> Option<ParamPatch> {
-        let deadline = std::time::Instant::now() + timeout;
+        let deadline = Instant::now() + timeout;
         let mut guard = self.inbox.0.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             while let Some(item) = guard.queue.pop_front() {
@@ -451,7 +539,7 @@ impl OscServer {
             if guard.closed {
                 return None;
             }
-            let left = deadline.checked_duration_since(std::time::Instant::now())?;
+            let left = deadline.checked_duration_since(Instant::now())?;
             let (next, _) = self
                 .inbox
                 .1
@@ -706,5 +794,39 @@ mod tests {
         // Binding the same port twice fails on every platform we support.
         let dup = OscServer::bind(first.local_addr());
         assert!(dup.is_err() || cfg!(target_os = "windows"));
+    }
+
+    #[test]
+    fn invalid_256_message_bundle_emits_at_most_one_error_and_send_error_is_rate_limited() {
+        let bundle = OscPacket::Bundle(OscBundle {
+            timetag: OscTime {
+                seconds: 0,
+                fractional: 1,
+            },
+            content: (0..256)
+                .map(|i| msg(&format!("/bad addr {i}"), vec![OscType::Int(i)]))
+                .collect(),
+        });
+        let bytes = rosc::encoder::encode(&bundle).unwrap();
+        let from: SocketAddr = "127.0.0.1:9999".parse().unwrap();
+        let items = recv_from_datagram(&bytes, from).unwrap();
+        let invalid_count = items
+            .iter()
+            .filter(|i| matches!(i, OscRecv::Invalid { .. }))
+            .count();
+        assert_eq!(invalid_count, 1);
+
+        let mut limiter = OscErrorLimiter::default();
+        let now = Instant::now();
+        let pub_ip: IpAddr = "8.8.8.8".parse().unwrap();
+        assert!(!limiter.allow(pub_ip, now));
+        let ip1: IpAddr = "192.168.1.1".parse().unwrap();
+        assert!(limiter.allow(ip1, now));
+        assert!(!limiter.allow(ip1, now + Duration::from_millis(500)));
+        for last in 2..=4u8 {
+            assert!(limiter.allow(IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, last)), now));
+        }
+        assert!(!limiter.allow("192.168.1.5".parse().unwrap(), now));
+        assert!(limiter.allow(ip1, now + Duration::from_secs(2)));
     }
 }

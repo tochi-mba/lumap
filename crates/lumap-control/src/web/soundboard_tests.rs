@@ -138,11 +138,32 @@ fn shortcut_token_is_scoped_rejects_bad_or_revoked_and_cannot_escalate_to_api_cu
     );
 
     let shortcuts = vec![sc.clone()];
-    // Wrong secret rejected.
+    // Wrong secret and unknown ID both return uniform 403 to prevent ID enumeration.
     let (bad, act) =
         handle_shortcut_public_route("GET", "/go/bedtime?k=wrong", &[], "", &shortcuts);
     assert_eq!(bad.status, 403);
     assert!(act.is_none());
+    let (missing, missing_act) =
+        handle_shortcut_public_route("GET", "/go/no-such-id?k=wrong", &[], "", &shortcuts);
+    assert_eq!(missing.status, 403);
+    assert_eq!(missing.body, bad.body);
+    assert!(missing_act.is_none());
+    let (bad_post, _) = handle_shortcut_public_route(
+        "POST",
+        "/api/shortcut/bedtime",
+        &[],
+        r#"{"k":"wrong"}"#,
+        &shortcuts,
+    );
+    let (missing_post, _) = handle_shortcut_public_route(
+        "POST",
+        "/api/shortcut/no-such-id",
+        &[],
+        r#"{"k":"wrong"}"#,
+        &shortcuts,
+    );
+    assert_eq!((bad_post.status, missing_post.status), (403, 403));
+    assert_eq!(bad_post.body, missing_post.body);
 
     // Valid GET /go/<id>?k=<secret> changes nothing and renders a POST "Do it" form.
     let (good, act) =

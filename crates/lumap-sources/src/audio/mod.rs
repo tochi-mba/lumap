@@ -173,7 +173,7 @@ pub fn decode_at_most(
         .args(["-v", "error", "-nostdin"])
         .args(crate::local_path::ONLY_FILES)
         .arg("-i")
-        .arg(path)
+        .arg(crate::local_path::as_argument(path))
         .args(["-vn", "-sn", "-ac", "1", "-ar", &rate.to_string()])
         .args(["-t", &format!("{:.3}", seconds.max(0.0))])
         .args(["-f", "f32le", "-"])

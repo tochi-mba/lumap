@@ -208,14 +208,10 @@ pub fn owner_only_values(cue: &Cue) -> Vec<&str> {
 
 /// Parses an ASCII `#rrggbb` hex colour string into RGB bytes.
 fn parse_hex_rgb(s: &str) -> Option<[u8; 3]> {
-    let hex = s.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.is_ascii() {
+    if !s.starts_with('#') {
         return None;
     }
-    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-    Some([r, g, b])
+    crate::color::parse_hex_rgb(s)
 }
 
 /// Interpolates between two values at `t ∈ [0,1]`.
@@ -236,8 +232,11 @@ pub fn blend_value(from: &ParamValue, to: &ParamValue, t: f64) -> ParamValue {
                     let y = f64::from(y);
                     (x + (y - x) * t).round().clamp(0.0, 255.0) as u8
                 };
-                let [r, g, b] = [lerp(c0[0], c1[0]), lerp(c0[1], c1[1]), lerp(c0[2], c1[2])];
-                ParamValue::Text(format!("#{r:02x}{g:02x}{b:02x}"))
+                ParamValue::Text(crate::color::format_hex_rgb([
+                    lerp(c0[0], c1[0]),
+                    lerp(c0[1], c1[1]),
+                    lerp(c0[2], c1[2]),
+                ]))
             } else {
                 to.clone()
             }

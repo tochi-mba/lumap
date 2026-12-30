@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-29
+updated: 2026-12-30
 related: [index.md, 05-blocks.md, safety.md]
 ---
 # Fill in a sentence
@@ -7,11 +7,14 @@ related: [index.md, 05-blocks.md, safety.md]
 *Choose words to finish a sentence - two minutes.*
 
 Start from a plain sentence with blank choices, such as picking what moves, what it follows, and
-what colour it glows. The result saves cleanly into the same `MadeThing` file as every other step.
+what colour it glows.
 
-- **Works for**: looks, room effects, masks, games, and Wall apps.
+- **Available today in 0.17.1:** **Make your own game** on the Game card
+  ([Make your own game](../interactive/own-game.md)) and **Make your own app** in the Library's
+  **Wall apps** shelf ([Make your own app](../interactive/own-app.md)).
+- **Planned:** the same sentence builder for looks, room effects, and masks, saved in the shared
+  format.
 - **Readable and shareable**: the sentence describes clearly what the thing does on the wall and
   what room inputs it reads.
-- **Next step**: choose **Open at the next step** to refine the logic with [blocks](05-blocks.md).
 
 All safety limits in [Keeping made things safe](safety.md) remain locked on.

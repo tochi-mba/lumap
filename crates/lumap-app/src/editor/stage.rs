@@ -267,26 +267,10 @@ fn paint_stage_preview_and_flash(
     hovered_display: Option<&str>,
     hot: Option<usize>,
 ) {
-    if let Some(req) = super::ghost_overlay::PreviewRequest::take(ui.ctx()) {
-        if !editor.show_mode {
-            if req.on_wall && req.preview.outline.len() == 4 {
-                editor.glow_at(
-                    &req.preview.output,
-                    [
-                        req.preview.outline[0],
-                        req.preview.outline[1],
-                        req.preview.outline[2],
-                        req.preview.outline[3],
-                    ],
-                );
-            }
-            state.ghost.paint_stage_preview(
-                painter,
-                &state.stage_rects,
-                editor.show_mode,
-                &req.preview,
-            );
-        }
+    if let Some(preview) = super::ghost_overlay::PreviewRequest::take_and_glow(ui.ctx(), editor) {
+        state
+            .ghost
+            .paint_stage_preview(painter, &state.stage_rects, editor.show_mode, &preview);
     }
     if let Some(mon_idx) = hot.filter(|_| hovered_display.is_some()) {
         if let (Some(m), Some((_, sr))) = (

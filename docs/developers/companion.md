@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [companion-clients.md, mcp.md, ../interactive/companion.md]
 ---
 # The companion API
@@ -27,7 +27,7 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
    - The **AI Companion** card opens with the talk box ("Talk to" and the companion's name), its question when one waits, and buttons for what is asked most (*Quiet for an hour* or *Wake up*, *Hide* or *Show room* for the ambient pieces, and *Undo what it did tonight* once there is something to undo). Under *More* is the Companion Studio, four tabs that go a step further each:
      - **Appearance & Rig**: name, target projector, face image, style, accent, mood and screen size, and **Animated face** (*Face animation*: *Still face*, *Sprite sheet* with its image, columns, rows, or *Layered parts* with head, eyes open/shut and mouth shut/open layers; blink interval, talk frames per second and head bob). *Browse* picks each image.
      - **Presence & Boundaries**: where it is now, *Move to clearest spot*, *Return home*, camera awareness, *Where it goes* and *What it avoids*, the blur and light thresholds as *Simple thresholds* (one *Strictness* slider, relaxed to strict: 24 px of blur and 15 % light up to 6 px and 60 %) or *Studio thresholds* (*Maximum blur threshold*, *Min light*), the dead zones, and the per-surface allow/block chips.
-     - **Voice & Senses**: *Voice and text* (TTS, adaptive text size, idle sleep), **Privacy** (*Private*: no microphone, camera or wall view; *Ask first*: simulated wall without camera sharing; *Open room*: full room camera view; *Custom* when mixed by hand), and **What your AI sees**. `allow_camera_view` and `mic.enabled` in a show file are on only when this computer also agreed to them for that show (`lumap_session::consents`, kept in `consents.toml` beside the settings); a show someone sent opens with them off and says so. Only a tick box (`Editor::by_consent_control`) turns one on in a saved show: the lab and any other way in cannot turn the camera on for it, and a yes that arrives any other way is put back off before the live sources are handed it. A weather widget's internet fetch is held to the same rule, and `consent_review_tests.rs` proves it by counting: `lumap_sources::widget::weather::stand_in` puts a counting fetcher in place of `curl` for one place, and no request is made for it until the internet is ticked.
+     - **Voice & Senses**: *Voice and text* (TTS, adaptive text size, idle sleep), **Privacy** (*Private*: no microphone, camera or wall view; *Ask first*: simulated wall without camera sharing; *Open room*: full room camera view; *Custom* when mixed by hand), and **What your AI sees**. `allow_camera_view` and `mic.enabled` in a show file are on only when this computer also agreed to them for that show (`lumap_session::consents`, kept in `consents.toml` beside the settings); a show someone sent opens with them off and says so. Only a tick box (`Editor::by_consent_control`) turns one on in a saved show: the lab and any other way in cannot turn the camera on for it, and a yes that arrives any other way is put back off before the live sources are handed it. A weather widget's internet fetch is held to the same rule.
      - **Connect AI (MCP & SDK)**, under *Developers*: *Run the companion API and MCP server* (the phone remote's server, switched on in place), what the AI may do (*Companion only*, *Companion and show*, *Everything*: the MCP profiles), *Copy MCP endpoint*, *Copy Claude Desktop set-up* and *Copy Cursor set-up* (the `mcpServers` text with the key of the profile chosen), the list of MCP tools, and the SDK export.
    - When the room camera is active (`follow_camera != Off`), tracked hands/motion are mapped through the scan correspondence into projector space so the companion gazes toward the user or repositions onto the cleanest surface beside them. Room presence transitions, clamped placements, finished speech, notifications, and vision updates are recorded in a reactive ring buffer readable from `/api/companion/events` and `/lab/companion/events.json`.
 
@@ -35,7 +35,7 @@ Plug any external AI agent (a local **LLM**, which is an AI that reads and write
 
 ## Standardized APIs
 
-### Phone Remote / Local HTTP API (`lumap.companion.v1`)
+### Phone remote / Local HTTP API (`lumap.companion.v1`)
 
 Start the phone remote with *Start remote* on the **Phone remote** card (Perform, **Control** tab) (`http://<host>:<port>`).
 

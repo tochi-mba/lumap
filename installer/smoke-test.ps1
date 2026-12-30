@@ -21,7 +21,7 @@ if ($setup.ExitCode -ne 0) {
     throw "The installer exited with $($setup.ExitCode)."
 }
 
-foreach ($needed in @("lumap.exe", "lumap-kinect-bridge.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
+foreach ($needed in @("lumap.exe", "lumap-kinect-bridge.exe", "LICENSE.md", "NOTICE.md", "THIRD-PARTY-LICENCES.txt", "assets\fonts\LICENSE-Inter.txt", "models\LICENSE-APACHE.txt", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "assets\library\SOURCES.md", "assets\library\blender_aurora_portal.mp4", "docs\manual.md", "docs\get-started\window.md", "docs\rig\scan.md", "docs\reference\osc.md", "examples\unity-starter\LumapStage.cs", "examples\godot-starter\lumap_stage.gd", "examples\touchdesigner-starter\lumap_touchdesigner.py", "unins000.exe")) {
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
 }
 
@@ -78,6 +78,7 @@ try {
         "LICENSE.md",
         "NOTICE.md",
         "THIRD-PARTY-LICENCES.txt",
+        "assets\fonts\LICENSE-Inter.txt",
         "ffmpeg\ffmpeg.exe",
         "ffmpeg\ffprobe.exe",
         "ffmpeg\LICENSE.txt",
@@ -173,7 +174,7 @@ $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
 $env:LUMAP_FFMPEG = $null
 $exe = Join-Path $app "lumap.exe"
 $demo = Join-Path $app "examples\two-projector-demo.lumap.toml"
-$validate = Start-Process -FilePath $exe -ArgumentList "validate `"$demo`"" -Wait -PassThru
+$validate = Start-Process -FilePath $exe -ArgumentList @("validate", "`"$demo`"") -Wait -PassThru
 if ($validate.ExitCode -ne 0) { throw "The installed lumap cannot validate the demo project (exit $($validate.ExitCode))." }
 
 # A binary built with the test sandbox on keeps its settings in a throwaway folder: never ship it.
@@ -186,7 +187,7 @@ Write-Host "Installed $versionLine"
 
 $frames = Join-Path $env:TEMP "lumap-smoke-frames"
 if (Test-Path $frames) { Remove-Item -Recurse -Force $frames }
-$render = Start-Process -FilePath $exe -ArgumentList "render `"$demo`" --out `"$frames`" --size 320x180" -Wait -PassThru
+$render = Start-Process -FilePath $exe -ArgumentList @("render", "`"$demo`"", "--out", "`"$frames`"", "--size", "320x180") -Wait -PassThru
 if ($render.ExitCode -ne 0) { throw "The installed lumap cannot render the demo project (exit $($render.ExitCode))." }
 $pngs = @(Get-ChildItem $frames -Filter *.png)
 if ($pngs.Count -lt 1) { throw "lumap render produced no PNG." }

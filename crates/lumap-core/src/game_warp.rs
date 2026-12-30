@@ -269,7 +269,6 @@ fn rasterize_output_surfaces(
 ) {
     let wf = f64::from(width.max(1));
     let hf = f64::from(height.max(1));
-    let mut covered = vec![0.0_f64; width.max(1) as usize * height.max(1) as usize];
     for s in project
         .surfaces
         .iter()
@@ -325,15 +324,12 @@ fn rasterize_output_surfaces(
                     if cov <= 0.0 {
                         continue;
                     }
-                    let idx = py as usize * width.max(1) as usize + px as usize;
-                    covered[idx] = covered[idx].max(cov);
                     let stage_pt = bilerp_quad(stage_q, su, sv);
                     on_pixel(px, py, stage_pt.x, stage_pt.y, cov);
                 }
             }
         }
     }
-    let _ = covered;
 }
 
 /// Renders a 16-bit split `(u_hi, u_lo, v_hi, v_lo)` RGBA8 displacement map for `output_id`.

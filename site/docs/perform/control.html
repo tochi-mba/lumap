@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="beat-cut.html">Takes and beat cut</a></li>
             <li><a href="when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -262,8 +264,9 @@ Repeated fader updates to the same address collapse to the newest value.</p>
 projector) shows how many were refused and the last one in words. Click it to open the list (and
 <strong>Clear list</strong> empties it). The sender receives <code>/lumap/error</code> with the same sentence.</p>
 <p>lumap remembers the port. <strong>Stop listening</strong> closes it, and it stays closed until you start it again.</p>
-<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> with that tick, every device on the network can press <a class="term" data-term="go" href="cues.html">GO</a>, black out and start or stop a recording. Use it
-on a network that is yours, not on the guests' Wi-Fi.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> with that tick, every device on the network can press <a class="term" data-term="go" href="cues.html">GO</a> and black out the wall.
+Starting or stopping a show recording over OSC is allowed only from this computer (<code>127.0.0.1</code>),
+never from the network. Use the tick only on a network that is yours, not on the guests' Wi-Fi.</p>
 </div>
 <h3 id="the-addresses-most-shows-use">The addresses most shows use <a class="heading-link" href="#the-addresses-most-shows-use" aria-label="Link to: The addresses most shows use"><span aria-hidden="true">#</span></a></h3>
 <div class="code-block"><button class="copy-button" type="button" data-copy="/cue/go&#10;/cue/opening/go&#10;/show/blackout 1&#10;/show/master 0.5&#10;/surface/wall-left/opacity 0.4">Copy</button><pre tabindex="0"><code class="language-text">/cue/go
@@ -356,7 +359,7 @@ it had set goes back too, unless a hand or another cue has moved it since.</p>
             <a class="prev" rel="prev" href="show-maker.html"><span>Previous</span>The show maker</a>
             <a class="next" rel="next" href="go-live.html"><span>Next</span>Go live</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/perform/control.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20OSC%20and%20MIDI&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fperform%2Fcontrol.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -365,7 +368,7 @@ it had set goes back too, unless a hand or another cue has moved it since.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

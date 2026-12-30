@@ -75,6 +75,11 @@ use lumap_core::project::{Playback, Project, Source, SourceKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// Acquires a [`std::sync::Mutex`], recovering from poisoning rather than panicking.
+pub(crate) fn lock_unpoison<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// An RGBA8 bitmap, straight (non-premultiplied) alpha, rows top to bottom.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {

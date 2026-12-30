@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -213,7 +215,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#architecture-overview">Architecture overview</a></li>
           <li class="level-2"><a href="#standardized-apis">Standardized APIs</a></li>
-          <li class="level-3"><a href="#phone-remote--local-http-api-lumapcompanionv1">Phone Remote / Local HTTP API (lumap.companion.v1)</a></li>
+          <li class="level-3"><a href="#phone-remote--local-http-api-lumapcompanionv1">Phone remote / Local HTTP API (lumap.companion.v1)</a></li>
           <li class="level-3"><a href="#being-told-things-from-lumap-user_message">Being told things from lumap (user_message)</a></li>
           <li class="level-3"><a href="#changing-the-ambient-scene-by-name-no-camera-needed">Changing the ambient scene by name (no camera needed)</a></li>
           <li class="level-3"><a href="#mcp">MCP</a></li>
@@ -251,7 +253,7 @@
 <li>The <strong>AI Companion</strong> card opens with the talk box (&quot;Talk to&quot; and the companion's name), its question when one waits, and buttons for what is asked most (<em>Quiet for an hour</em> or <em>Wake up</em>, <em>Hide</em> or <em>Show room</em> for the ambient pieces, and <em>Undo what it did tonight</em> once there is something to undo). Under <em>More</em> is the Companion Studio, four tabs that go a step further each:<ul>
 <li><strong>Appearance &amp; Rig</strong>: name, target projector, face image, style, accent, mood and screen size, and <strong>Animated face</strong> (<em>Face animation</em>: <em>Still face</em>, <em>Sprite sheet</em> with its image, columns, rows, or <em>Layered parts</em> with head, eyes open/shut and mouth shut/open layers; blink interval, talk frames per second and head bob). <em>Browse</em> picks each image.</li>
 <li><strong>Presence &amp; Boundaries</strong>: where it is now, <em>Move to clearest spot</em>, <em>Return home</em>, camera awareness, <em>Where it goes</em> and <em>What it avoids</em>, the blur and light thresholds as <em>Simple thresholds</em> (one <em>Strictness</em> slider, relaxed to strict: 24 px of blur and 15 % light up to 6 px and 60 %) or <em>Studio thresholds</em> (<em>Maximum blur threshold</em>, <em>Min light</em>), the <a class="term" data-term="dead-zone" href="../interactive/companion.html">dead zones</a>, and the per-surface allow/block chips.</li>
-<li><strong>Voice &amp; Senses</strong>: <em>Voice and text</em> (<a class="term" data-term="tts" href="../interactive/companion.html">TTS</a>, adaptive text size, idle sleep), <strong>Privacy</strong> (<em>Private</em>: no microphone, camera or wall view; <em>Ask first</em>: simulated wall without camera sharing; <em>Open room</em>: full room camera view; <em>Custom</em> when mixed by hand), and <strong>What your AI sees</strong>. <code>allow_camera_view</code> and <code>mic.enabled</code> in a show file are on only when this computer also agreed to them for that show (<code>lumap_session::consents</code>, kept in <code>consents.toml</code> beside the settings); a show someone sent opens with them off and says so. Only a tick box (<code>Editor::by_consent_control</code>) turns one on in a saved show: the lab and any other way in cannot turn the camera on for it, and a yes that arrives any other way is put back off before the live sources are handed it. A weather <a class="term" data-term="widget" href="../design/widgets.html">widget</a>'s internet fetch is held to the same rule, and <code>consent_review_tests.rs</code> proves it by counting: <code>lumap_sources::widget::weather::stand_in</code> puts a counting fetcher in place of <code>curl</code> for one place, and no request is made for it until the internet is ticked.</li>
+<li><strong>Voice &amp; Senses</strong>: <em>Voice and text</em> (<a class="term" data-term="tts" href="../interactive/companion.html">TTS</a>, adaptive text size, idle sleep), <strong>Privacy</strong> (<em>Private</em>: no microphone, camera or wall view; <em>Ask first</em>: simulated wall without camera sharing; <em>Open room</em>: full room camera view; <em>Custom</em> when mixed by hand), and <strong>What your AI sees</strong>. <code>allow_camera_view</code> and <code>mic.enabled</code> in a show file are on only when this computer also agreed to them for that show (<code>lumap_session::consents</code>, kept in <code>consents.toml</code> beside the settings); a show someone sent opens with them off and says so. Only a tick box (<code>Editor::by_consent_control</code>) turns one on in a saved show: the lab and any other way in cannot turn the camera on for it, and a yes that arrives any other way is put back off before the live sources are handed it. A weather <a class="term" data-term="widget" href="../design/widgets.html">widget</a>'s internet fetch is held to the same rule.</li>
 <li><strong>Connect AI (MCP &amp; SDK)</strong>, under <em>Developers</em>: <em>Run the companion API and MCP server</em> (the phone remote's server, switched on in place), what the AI may do (<em>Companion only</em>, <em>Companion and show</em>, <em>Everything</em>: the <a class="term" data-term="mcp" href="mcp.html">MCP</a> profiles), <em>Copy MCP endpoint</em>, <em>Copy Claude Desktop set-up</em> and <em>Copy Cursor set-up</em> (the <code>mcpServers</code> text with the key of the profile chosen), the list of MCP tools, and the <a class="term" data-term="companion-sdk" href="companion-clients.html">SDK</a> export.</li>
 </ul>
 </li>
@@ -261,7 +263,7 @@
 </ol>
 <hr>
 <h2 id="standardized-apis">Standardized APIs <a class="heading-link" href="#standardized-apis" aria-label="Link to: Standardized APIs"><span aria-hidden="true">#</span></a></h2>
-<h3 id="phone-remote--local-http-api-lumapcompanionv1">Phone Remote / Local HTTP API (<code>lumap.companion.v1</code>) <a class="heading-link" href="#phone-remote--local-http-api-lumapcompanionv1" aria-label="Link to: Phone Remote / Local HTTP API (lumap.companion.v1)"><span aria-hidden="true">#</span></a></h3>
+<h3 id="phone-remote--local-http-api-lumapcompanionv1">Phone remote / Local HTTP API (<code>lumap.companion.v1</code>) <a class="heading-link" href="#phone-remote--local-http-api-lumapcompanionv1" aria-label="Link to: Phone remote / Local HTTP API (lumap.companion.v1)"><span aria-hidden="true">#</span></a></h3>
 <p>Start the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> with <em>Start remote</em> on the <strong>Phone remote</strong> card (Perform, <strong>Control</strong> tab) (<code>http://&lt;host&gt;:&lt;port&gt;</code>).</p>
 <p><strong>Who a request is from.</strong> A request with the full or room <a class="term" data-term="token" href="lab.html">token</a> from a phone that was paired
 (an invite link or a <a class="term" data-term="pin-1" href="../interactive/phone-remote.html">PIN</a>, so it carries its own phone token) is an owner or room phone. A request
@@ -281,7 +283,7 @@ The token of a show, guest or game link gets <code>403</code>, except that a gue
 <code>tell</code>. Treat a token like a password. A <code>POST</code> needs <code>Content-Type: application/json</code>.
 Its <code>200 {&quot;ok&quot;: true}</code> says the request was understood and handed to the editor, not that the
 companion did it: a refusal or a question comes afterwards, said by the companion.</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Phone Remote / Local HTTP API (lumap.companion.v1)"><table class="api-table">
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Phone remote / Local HTTP API (lumap.companion.v1)"><table class="api-table">
 <thead><tr><th scope="col">Method &amp; Path</th><th scope="col">Payload</th><th scope="col">Purpose</th></tr></thead>
 <tbody>
 <tr><td><code>GET /api/companion</code></td><td>-</td><td>Returns live <code>position</code>, <code>target</code>, <code>mood</code>, <code>placement</code>, <code>camera_person</code>, <code>surfaces</code>, <code>vision</code>, <code>surface_policy</code>, <code>permissions</code>, <code>dead_zones</code>, and <code>safe_spots</code>.</td></tr>
@@ -474,7 +476,7 @@ touch the wrong value: the show is undone back to just after it.</p>
             <a class="prev" rel="prev" href="film-kit.html"><span>Previous</span>The film kit</a>
             <a class="next" rel="next" href="companion-clients.html"><span>Next</span>Companion clients for Python and Node</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20companion%20API&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -483,7 +485,7 @@ touch the wrong value: the show is undone back to just after it.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

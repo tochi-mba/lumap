@@ -188,6 +188,12 @@ fn seats_store() -> &'static Mutex<HashMap<u64, PhoneSeatsHub>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = seats_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_seats<R>(session_id: u64, f: impl FnOnce(&PhoneSeatsHub) -> R) -> R {
     match seats_store().lock() {
         Ok(guard) => match guard.get(&session_id) {

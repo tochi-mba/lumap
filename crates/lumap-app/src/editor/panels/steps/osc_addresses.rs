@@ -134,14 +134,19 @@ pub const OSC_ADDRESSES: &[Osc] = &[
     ),
     command(
         "/record/start",
-        "Record the show through the camera",
+        "Record the show through the camera (loopback-only; network OSC refused)",
         PRESS,
         "/record/start 1",
     ),
-    command("/record/stop", "Stop recording", PRESS, "/record/stop 1"),
+    command(
+        "/record/stop",
+        "Stop recording (loopback-only; network OSC refused)",
+        PRESS,
+        "/record/stop 1",
+    ),
     command(
         "/record/toggle",
-        "Start or stop recording",
+        "Start or stop recording (loopback-only; network OSC refused)",
         PRESS,
         "/record/toggle 1",
     ),

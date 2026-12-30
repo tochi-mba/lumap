@@ -1,4 +1,4 @@
-use super::names::{astray, em_dashes, in_code, of_the_app, on_page, problems, unused, Names};
+use super::names::{astray, in_code, of_the_app, on_page, problems, unused, Names};
 use super::terms::How;
 use super::terms_tests::term;
 
@@ -98,14 +98,6 @@ fn a_link_whose_words_are_a_term_goes_where_the_term_is_explained() {
         "{why:?}"
     );
     assert_eq!(astray("rig/a.md", "[Light Bridge](#here)", &terms).len(), 1);
-}
-
-#[test]
-fn an_em_dash_is_found_however_it_is_written() {
-    let text = "fine - so\nnot \u{2014} so\nnor &mdash; so\n";
-    let why = em_dashes("docs/a.md", text);
-    assert_eq!(why.len(), 2, "{why:?}");
-    assert!(why[0].starts_with("docs/a.md:2:"), "{why:?}");
 }
 
 #[test]

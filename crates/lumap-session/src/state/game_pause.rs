@@ -52,6 +52,12 @@ fn pause_store() -> &'static Mutex<HashMap<u64, GamePauseState>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = pause_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_pause<R>(session_id: u64, f: impl FnOnce(&GamePauseState) -> R) -> R {
     let guard = pause_store().lock().unwrap_or_else(PoisonError::into_inner);
     match guard.get(&session_id) {

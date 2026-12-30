@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [controller-lamps.md, ../rig/controllers.md, atmospheres.md]
 ---
 # The room lamp
@@ -95,8 +95,3 @@ light alone.
 - **The light is off:** read *Active owner*. A blackout, a game or *Lamp Off* may have it.
 - **The light is dim:** raise *Lamp glow*, and see [Power and battery](power.md).
 - **Your colour does not stay:** another app may be setting it. *Fine tuning* has a tip for DS4Windows.
-
-## Related
-
-- [Controllers as lamps](controller-lamps.md)
-- [Controllers](../rig/controllers.md)

@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [first-evening.md, atmospheres.md, room-behaviors.md, presence.md]
+updated: 2026-12-30
+related: [first-evening.md, atmospheres.md, room-behaviors.md, presence.md, automations.md, after-a-restart.md]
 ---
 # The ambient scene
 
@@ -142,9 +142,3 @@ in flight (showing **Saving...** if it takes more than half a second).
 For a controller or another program: `/ambient/on` (1 shows the scene, 0 sends it away),
 `/ambient/hold` (1 keeps it off), `/ambient/level` and `/ambient/quiet` (0 lifts the quiet hours, 1 keeps
 them). All are in [OSC addresses](../reference/osc.md#ambient).
-
-## Related
-
-- [Presence and the manual override](presence.md)
-- [Automations](automations.md)
-- [Keep the room running](after-a-restart.md)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-30
 related: [game-kit.md, ../perform/go-live.md]
 ---
 # The film kit
@@ -119,8 +119,3 @@ Camera names never go in the kit: the camera the show uses, its extra cameras an
 scan was made with are replaced by `[redacted-camera]` in `film-kit.json`, `open_in_blender.py` and
 `README.txt`, and `room-backdrop.png` carries no camera details. Songs are named by their file's
 name alone, without the folder they are in.
-
-## Related
-
-- [The game kit](game-kit.md), the same room for a game engine.
-- [Go live](../perform/go-live.md), to play the film on the wall.

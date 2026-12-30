@@ -191,25 +191,9 @@ pub fn forget(dir: &Path) {
     }
 }
 
-/// Writes `text` to `path` through a file of its own in `dir`, owner-only from the moment it
-/// exists.
-fn write_private(dir: &Path, path: &Path, text: &str) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!(".{FILE}.{}.tmp", std::process::id()));
-    let mut f = crate::platform::create_owner_only(&tmp)?;
-    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    drop(f);
-    if std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(path);
-        if let Err(e) = std::fs::rename(&tmp, path) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e);
-        }
-    }
-    Ok(())
+/// Writes `text` to `path` atomically through a unique owner-only temp file in `dir`.
+fn write_private(_dir: &Path, path: &Path, text: &str) -> std::io::Result<()> {
+    crate::platform::write_owner_only(path, text)
 }
 
 fn serve(

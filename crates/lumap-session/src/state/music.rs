@@ -15,6 +15,10 @@ mod music_maker;
 #[path = "music_stop.rs"]
 mod music_stop;
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    music_stop::drop_session(session_id);
+}
+
 /// Sessions currently holding a cue resumed without its music (kept outside `Editor` fields so
 /// `state/mod.rs` stays unchanged, matching `music_stop`).
 fn resumed_silent_sessions() -> &'static Mutex<HashSet<u64>> {

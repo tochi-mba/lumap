@@ -100,19 +100,20 @@ pub fn handle_phones_http(
                 Err(e) => err(400, e),
             },
         ),
-        _ => handle_phones_admin(store, role, method, path, &req, now),
+        _ => handle_phones_admin(store, caller, role, method, path, &req, now),
     }
 }
 
 fn handle_phones_admin(
     store: &PhoneStore,
+    caller: Option<&KnownPhoneSummary>,
     role: Option<RemoteRole>,
     method: &str,
     path: &str,
     req: &PhoneReqBody,
     now: u64,
 ) -> HttpReply {
-    if role != Some(RemoteRole::Full) {
+    if role != Some(RemoteRole::Full) || caller.is_none() {
         return jresp(403, &json!({ "error": "forbidden" }), None);
     }
     match (method, path) {
@@ -143,5 +144,64 @@ fn handle_phones_admin(
             )
         }
         _ => jresp(404, &json!({ "error": "not found" }), None),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::web::phones::InviteLifetime;
+
+    #[test]
+    fn unpaired_full_token_cannot_call_phones_admin_endpoints() {
+        let store = PhoneStore::new_in_memory();
+        let inv = store.create_invite(RemoteRole::Full, InviteLifetime::TenMinutes, 100);
+        let InviteOutcome::PendingApproval { pending, .. } = store
+            .redeem_invite(&inv.code, Some("Owner"), 101, false)
+            .unwrap()
+        else {
+            panic!("expected PendingApproval");
+        };
+        let approve_body = json!({ "pending_id": pending.pending_id }).to_string();
+        let remove_body = json!({ "id": "phone-1" }).to_string();
+
+        for (method, path, body) in [
+            ("GET", "/api/phones", ""),
+            ("POST", "/api/phones/allow", approve_body.as_str()),
+            ("POST", "/api/phones/deny", approve_body.as_str()),
+            ("POST", "/api/phones/remove", remove_body.as_str()),
+            ("POST", "/api/phones/party-over", "{}"),
+        ] {
+            let (status, _, _, cookie) = handle_phones_http(
+                &store,
+                None,
+                Some(RemoteRole::Full),
+                method,
+                path,
+                body,
+                102,
+                false,
+            );
+            assert_eq!(
+                status, 403,
+                "{method} {path} must reject unpaired Full token"
+            );
+            assert!(cookie.is_none());
+        }
+
+        // A paired/remembered Full phone is allowed to administer phones.
+        let paired = store.approve_pending(&pending.pending_id, 103).unwrap();
+        let (status, _, text, _) = handle_phones_http(
+            &store,
+            Some(&paired),
+            Some(RemoteRole::Full),
+            "GET",
+            "/api/phones",
+            "",
+            104,
+            false,
+        );
+        assert_eq!(status, 200, "{text}");
     }
 }

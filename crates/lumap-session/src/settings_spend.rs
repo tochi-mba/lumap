@@ -16,7 +16,10 @@
 use super::{salvage, Settings};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+static NEXT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Every writer of the settings file holds this while it reads the file it is about to replace
 /// and while it renames its own over it.
@@ -95,7 +98,8 @@ pub(super) fn write_temp(path: &Path, text: &str) -> Result<PathBuf, String> {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("settings.toml");
-    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+    let seq = NEXT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
     let mut f = std::fs::OpenOptions::new()
         .write(true)
         .create(true)

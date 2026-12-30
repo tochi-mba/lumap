@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -174,6 +165,17 @@
             <li><a href="../perform/recording.html">Record the show</a></li>
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
+          </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
           </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
@@ -358,10 +360,10 @@ only, 15 s limit) for two requests to Open-Meteo, a free service with no account
 latitude and longitude that came back (three decimals). The name is sent once: until lumap closes
 it remembers where the place is, and widgets that share a place ask once between them. Nothing else is sent; the answer becomes
 the widget's text. Every other widget reads only the clock, local files, the phone remote,
-the music lumap plays and the computer's own readings. Clean relative files beside the show
-load without asking; any widget file outside the show folder (including <code>..</code> paths or symlinks
-leading out) stays empty until the owner approves it on this computer with <strong>Show it</strong> (or
-remembers <strong>Not this one</strong>). During a live show nothing is asked and the widget stays quiet.
+the music lumap plays and the computer's own readings. Clean relative files beside the show load without asking; any widget file outside the show folder
+(including <code>..</code> paths or symlinks leading out) in a sent show stays empty until the owner approves
+it on this computer with <strong>Show it</strong> (or remembers <strong>Not this one</strong>). Approvals are remembered per
+computer. During a live show nothing is asked and the widget stays quiet.
 Outside programs (<a class="term" data-term="mcp" href="../developers/mcp.html">MCP</a>, the lab, <a class="term" data-term="companion-sdk" href="../developers/companion-clients.html">SDK</a> clients) can never approve a widget file. The <em>Widget
 gallery</em> marks each widget <em>Local</em> or <em>Local (optional net)</em>.</p>
 <h2 id="how-a-widget-is-made">How a widget is made <a class="heading-link" href="#how-a-widget-is-made" aria-label="Link to: How a widget is made"><span aria-hidden="true">#</span></a></h2>
@@ -427,7 +429,7 @@ show, <code>time</code> measures them, and a name after that keeps to one.</p>
             <a class="prev" rel="prev" href="sing-to-the-door.html"><span>Previous</span>Sing to the door</a>
             <a class="next" rel="next" href="room-widgets.html"><span>Next</span>Room and studio widgets</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwidgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/design/widgets.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Widgets&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdesign%2Fwidgets.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -436,7 +438,7 @@ show, <code>time</code> measures them, and a name after that keeps to one.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

@@ -34,12 +34,11 @@ fn is_here(address: Ipv4Addr) -> bool {
 
 fn bound(to: SocketAddr, from: Ipv4Addr, patience: Duration) -> Result<TcpStream> {
     let until = Instant::now() + patience;
-    let made = rustix::net::socket_with(
-        AddressFamily::INET,
-        SocketType::STREAM,
-        SocketFlags::empty(),
-        None,
-    )?;
+    #[cfg(target_os = "linux")]
+    let flags = SocketFlags::CLOEXEC;
+    #[cfg(not(target_os = "linux"))]
+    let flags = SocketFlags::empty();
+    let made = rustix::net::socket_with(AddressFamily::INET, SocketType::STREAM, flags, None)?;
     // A child process must not inherit the connection: it would hold the camera after lumap has
     // let go. The standard library's copy of a socket is never inherited.
     let stream = TcpStream::from(made).try_clone()?;

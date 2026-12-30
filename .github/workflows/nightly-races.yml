@@ -37,7 +37,7 @@ jobs:
           - os: macos-latest
             threads: 4
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -65,40 +65,54 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_FFMPEG=1"
       - name: Install lavapipe and media libs (Linux)
         if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y --no-install-recommends $LINUX_GPU_PACKAGES
-          echo "LUMAP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
-          echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
-          echo "WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+        uses: ./.github/actions/linux-apt-deps
+        with:
+          packages: ${{ env.LINUX_GPU_PACKAGES }}
+          set-gpu-env: "true"
       - name: Run 5 stress passes (no retries)
         id: run_stress
         continue-on-error: true
         shell: bash
+        env:
+          TEST_THREADS: ${{ matrix.threads }}
         run: |
           set +e
-          ws="$(printf '%s' "$GITHUB_WORKSPACE" | tr '\\' '/')"
-          junit_cfg_a="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit-1.toml"
-          junit_cfg_b="$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')/nextest-junit-2.toml"
-          mkdir -p "$ws/target/nightly"
-          rm -f "$ws/target/nightly/junit-"*.xml "$ws/target/nightly/nextest.log"
-          printf '[profile.ci.junit]\npath = "%s/target/nightly/junit-1.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg_a"
-          printf '[profile.ci.junit]\npath = "%s/target/nightly/junit-2.xml"\nstore-success-output = false\nstore-failure-output = true\n' "$ws" > "$junit_cfg_b"
+          mkdir -p target/nightly
+          rm -f target/nightly/junit-*.xml target/nightly/nextest.log target/nextest/ci/junit.xml
           # First 3 runs at the matrix thread count, then 2 under default parallelism.
-          cargo nextest run --workspace --all-features --no-fail-fast --retries 0 \
-            --stress-count 3 --test-threads "${{ matrix.threads }}" \
-            --tool-config-file "ci-junit:$junit_cfg_a" 2>&1 | tee "$ws/target/nightly/nextest.log"
+          cargo nextest run --workspace --all-features --no-fail-fast --retries 0 --locked \
+            --stress-count 3 --test-threads "$TEST_THREADS" 2>&1 | tee target/nightly/nextest.log
           status_a="${PIPESTATUS[0]}"
-          cargo nextest run --workspace --all-features --no-fail-fast --retries 0 \
-            --stress-count 2 \
-            --tool-config-file "ci-junit:$junit_cfg_b" 2>&1 | tee -a "$ws/target/nightly/nextest.log"
+          if [ -f target/nextest/ci/junit.xml ]; then
+            cp target/nextest/ci/junit.xml target/nightly/junit-1.xml
+          fi
+          rm -f target/nextest/ci/junit.xml
+          cargo nextest run --workspace --all-features --no-fail-fast --retries 0 --locked \
+            --stress-count 2 2>&1 | tee -a target/nightly/nextest.log
           status_b="${PIPESTATUS[0]}"
+          if [ -f target/nextest/ci/junit.xml ]; then
+            cp target/nextest/ci/junit.xml target/nightly/junit-2.xml
+          fi
           if [ "$status_a" -ne 0 ] || [ "$status_b" -ne 0 ]; then
             exit 1
           fi
+      - name: Summarise failing, timed-out, and slowest tests from JUnit
+        if: always()
+        shell: bash
+        env:
+          RUNNER_LABEL: ${{ matrix.os }}
+        run: |
+          py=""
+          for cand in python3 python; do
+            if "$cand" --version >/dev/null 2>&1; then py="$cand"; break; fi
+          done
+          if [ -z "$py" ]; then echo "::warning::Python not found; skipping JUnit summary."; exit 0; fi
+          for pass in 1 2; do
+            junit="target/nightly/junit-${pass}.xml"
+            if [ -f "$junit" ]; then
+              "$py" scripts/summarize_junit.py "$junit" "${RUNNER_LABEL} pass ${pass}" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
       - name: Collect failures and Windows leaky tests
         if: always()
         shell: bash
@@ -149,7 +163,7 @@ jobs:
                   for name in leaks:
                       s.write(f"- `{name}`\n")
           '
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: nightly-races-${{ matrix.os }}
@@ -167,7 +181,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: nightly-races-*
           path: reports

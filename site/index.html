@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Fit films, photos and ready-made moving pictures to a wall, a door or a whole room with the projector you have. Projection mapping for Windows, free for noncommercial use.">
+  <meta name="description" content="Fit films, photos and ready-made looks to a wall, a door or a whole room with one or more projectors. Projection mapping for Windows, free for noncommercial use.">
   <meta name="robots" content="index,follow">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080A09">
   <meta property="og:title" content="lumap: turn a wall, a door or a whole room into a screen">
-  <meta property="og:description" content="Fit films, photos and ready-made moving pictures to a wall, a door or a whole room with the projector you have. Projection mapping for Windows, free for noncommercial use.">
+  <meta property="og:description" content="Fit films, photos and ready-made looks to a wall, a door or a whole room with one or more projectors. Projection mapping for Windows, free for noncommercial use.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://tochi-mba.github.io/lumap/">
   <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/welcome.png">
@@ -18,14 +18,14 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script>document.documentElement.classList.replace("no-js","js");</script>
-  <noscript><style>@media(max-width:920px){.site-nav{display:flex!important;position:static!important;flex-direction:column}.menu-button{display:none!important}}</style></noscript>
   <title>lumap - projection mapping for Windows - REX Technologies</title>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"lumap","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","description":"Fit films, photos and ready-made moving pictures to a wall, a door or a whole room with the projector you have. Projection mapping for Windows, free for noncommercial use.","url":"https://tochi-mba.github.io/lumap/","license":"https://polyformproject.org/licenses/noncommercial/1.0.0","downloadUrl":"https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe","author":{"@type":"Organization","name":"REX Technologies"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"lumap","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","description":"Fit films, photos and ready-made looks to a wall, a door or a whole room with one or more projectors. Projection mapping for Windows, free for noncommercial use.","url":"https://tochi-mba.github.io/lumap/","license":"https://polyformproject.org/licenses/noncommercial/1.0.0","downloadUrl":"https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe","author":{"@type":"Organization","name":"REX Technologies"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="ambient ambient-one" aria-hidden="true"></div>
   <div class="ambient ambient-two" aria-hidden="true"></div>
+  <div class="hero-grid-bg" aria-hidden="true"></div>
 
   <header class="site-header">
     <div class="container nav-wrap">
@@ -51,7 +51,7 @@
       <div class="hero-copy">
         <p class="eyebrow signal">Projection mapping for Windows</p>
         <h1>Turn a wall, a door or a whole room <span>into a screen.</span></h1>
-        <p class="hero-lede">Point a projector at something real. In lumap, drag the corners of a picture until it fits, then choose what plays there: your films and photos, or a ready-made look.</p>
+        <p class="hero-lede">Point one projector, or several, at something real. In lumap, drag the corners of a picture until it fits, blend overlapping beams into one wide wall, and choose what plays there: your films and photos, or a ready-made look.</p>
         <p class="hero-uses">Run a show to your music, leave something calm on the wall all evening, or play games across the room.</p>
         <p class="hero-uses">New here? Install lumap, open it and press Light up my wall. <a href="docs/get-started/first-light.html">Light up your wall, step by step</a> or <a href="docs/get-started/first-show.html">Your first show</a>.</p>
         <div class="hero-actions">
@@ -62,21 +62,124 @@
         <p class="hero-warning">Windows stops the installer with a blue box. Click "More info", then "Run anyway". <a href="#windows-warning">See the box, and why it comes</a></p>
         <p class="unsupported" id="unsupported">lumap runs on Windows today. Versions for Mac and Linux are planned, with no date yet. To hear when there is one, open <a href="https://github.com/tochi-mba/lumap">lumap on GitHub</a>, press Watch, then Custom, and tick Releases.</p>
       </div>
-      <figure class="frame">
-        <div class="wall" role="img" aria-label="A drawing of a dark wall in the light of one projector. The door shows a corridor under the sea, a picture frame shows rock splitting open with gold light, and a round lamp shows Saturn.">
-          <svg viewBox="0 0 100 80" aria-hidden="true"><path class="wall-floor" d="M0 70h100v10H0z"/><path class="wall-light" d="M50 77 6 7M50 77 94 7M6 7h88v63H6z"/><path class="wall-projector" d="M45 74h10v5H45z"/><circle class="wall-lens" cx="50" cy="75" r="1.4"/></svg>
-          <span class="fit fit-door"><img src="images/looks/abyssal-hallway.jpg" width="360" height="640" alt=""></span>
-          <span class="fit fit-frame"><img src="images/looks/monolith-rift.jpg" width="480" height="640" alt=""></span>
-          <span class="fit fit-lamp"><img src="images/looks/floating-saturn.jpg" width="640" height="640" alt=""></span>
+      <figure class="frame stage" data-stage>
+        <div class="wall" data-projectors="2" role="img" aria-label="An interactive dark wall lit by two blended projectors. The door shows a corridor under the sea, a picture frame shows rock splitting open with gold light, and a round lamp shows Saturn.">
+          <svg viewBox="0 0 100 80" aria-hidden="true">
+            <defs>
+              <pattern id="wall-grid" width="8" height="8" patternUnits="userSpaceOnUse">
+                <path d="M8 0H0V8" fill="none" stroke="#D7FF3F" stroke-opacity=".11" stroke-width=".18"/>
+              </pattern>
+              <linearGradient id="cone-left" x1="27" y1="75" x2="34" y2="6" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D7FF3F" stop-opacity=".20"/>
+                <stop offset="55%" stop-color="#D7FF3F" stop-opacity=".06"/>
+                <stop offset="100%" stop-color="#D7FF3F" stop-opacity=".015"/>
+              </linearGradient>
+              <linearGradient id="cone-right" x1="73" y1="75" x2="66" y2="6" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FF774D" stop-opacity=".18"/>
+                <stop offset="55%" stop-color="#FF774D" stop-opacity=".055"/>
+                <stop offset="100%" stop-color="#FF774D" stop-opacity=".015"/>
+              </linearGradient>
+              <linearGradient id="cone-single" x1="50" y1="75" x2="50" y2="6" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D7FF3F" stop-opacity=".20"/>
+                <stop offset="55%" stop-color="#D7FF3F" stop-opacity=".06"/>
+                <stop offset="100%" stop-color="#D7FF3F" stop-opacity=".015"/>
+              </linearGradient>
+              <linearGradient id="blend-zone" x1="36" y1="0" x2="64" y2="0" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D7FF3F" stop-opacity="0"/>
+                <stop offset="28%" stop-color="#D7FF3F" stop-opacity=".09"/>
+                <stop offset="50%" stop-color="#F2D479" stop-opacity=".13"/>
+                <stop offset="72%" stop-color="#FF774D" stop-opacity=".09"/>
+                <stop offset="100%" stop-color="#FF774D" stop-opacity="0"/>
+              </linearGradient>
+              <radialGradient id="lens-left" cx="27" cy="74.5" r="9" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D7FF3F" stop-opacity=".85"/>
+                <stop offset="35%" stop-color="#D7FF3F" stop-opacity=".22"/>
+                <stop offset="100%" stop-color="#D7FF3F" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="lens-right" cx="73" cy="74.5" r="9" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FF774D" stop-opacity=".85"/>
+                <stop offset="35%" stop-color="#FF774D" stop-opacity=".22"/>
+                <stop offset="100%" stop-color="#FF774D" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="lens-single" cx="50" cy="74.5" r="10" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D7FF3F" stop-opacity=".9"/>
+                <stop offset="35%" stop-color="#D7FF3F" stop-opacity=".24"/>
+                <stop offset="100%" stop-color="#D7FF3F" stop-opacity="0"/>
+              </radialGradient>
+              <clipPath id="clip-dual">
+                <rect x="4" y="6" width="92" height="63"/>
+              </clipPath>
+              <clipPath id="clip-single">
+                <rect x="6" y="6" width="88" height="63"/>
+              </clipPath>
+            </defs>
+
+            <path class="wall-panel-line" d="M25 0v69M50 0v69M75 0v69"/>
+            <path class="wall-floor" d="M0 69h100v11H0z"/>
+            <path class="wall-baseboard" d="M0 69h100M0 71h100"/>
+
+            <g class="proj-dual">
+              <rect x="4" y="6" width="92" height="63" fill="url(#wall-grid)" clip-path="url(#clip-dual)"/>
+              <path class="wall-cone" d="M27 74.5 4 6h60v63L27 74.5Z" fill="url(#cone-left)"/>
+              <path class="wall-cone" d="M73 74.5 36 6h60v63L73 74.5Z" fill="url(#cone-right)"/>
+              <rect class="blend-seam" x="36" y="6" width="28" height="63" fill="url(#blend-zone)"/>
+              <path class="blend-guide" d="M36 6v63M64 6v63"/>
+              <path class="wall-edge-left" d="M27 74.5 4 6M27 74.5 64 6"/>
+              <path class="wall-edge-right" d="M73 74.5 36 6M73 74.5 96 6"/>
+              <circle cx="27" cy="74.5" r="9" fill="url(#lens-left)"/>
+              <circle cx="73" cy="74.5" r="9" fill="url(#lens-right)"/>
+              <g transform="translate(27 75) rotate(-6)">
+                <rect class="wall-projector" x="-5.2" y="-1.6" width="10.4" height="4.8" rx=".9"/>
+                <path class="wall-vent" d="M-3.5 1.2h2.2M1.3 1.2h2.2"/>
+                <circle class="wall-lens wall-lens-left" cx="0" cy="-.5" r="1.25"/>
+              </g>
+              <g transform="translate(73 75) rotate(6)">
+                <rect class="wall-projector" x="-5.2" y="-1.6" width="10.4" height="4.8" rx=".9"/>
+                <path class="wall-vent" d="M-3.5 1.2h2.2M1.3 1.2h2.2"/>
+                <circle class="wall-lens wall-lens-right" cx="0" cy="-.5" r="1.25"/>
+              </g>
+            </g>
+
+            <g class="proj-single">
+              <rect x="6" y="6" width="88" height="63" fill="url(#wall-grid)" clip-path="url(#clip-single)"/>
+              <path class="wall-cone" d="M50 74.5 6 6h88v63L50 74.5Z" fill="url(#cone-single)"/>
+              <path class="wall-edge-left" d="M50 74.5 6 6M50 74.5 94 6"/>
+              <circle cx="50" cy="74.5" r="10" fill="url(#lens-single)"/>
+              <rect class="wall-projector" x="44.8" y="73.4" width="10.4" height="4.8" rx=".9"/>
+              <path class="wall-vent" d="M46.5 76.2h2.2M51.3 76.2h2.2"/>
+              <circle class="wall-lens wall-lens-left" cx="50" cy="74.5" r="1.35"/>
+            </g>
+          </svg>
+          <canvas class="stage-canvas" width="640" height="512" aria-hidden="true"></canvas>
+          <video class="stage-video" muted playsinline aria-hidden="true" hidden></video>
+          <span class="wall-scan" aria-hidden="true"></span>
+          <div class="wall-badges" aria-hidden="true">
+            <span class="wall-pill proj-dual">Left</span>
+            <span class="wall-pill wall-pill-blend proj-dual">Edge blend</span>
+            <span class="wall-pill proj-dual">Right</span>
+            <span class="wall-pill proj-single">One projector</span>
+            <span class="wall-pill wall-pill-cam">Camera live</span>
+          </div>
+          <span class="fit fit-door" data-surface="door"><img src="images/looks/abyssal-hallway.jpg" width="360" height="640" alt=""></span>
+          <span class="fit fit-frame" data-surface="frame"><img src="images/looks/monolith-rift.jpg" width="480" height="640" alt=""></span>
+          <span class="fit fit-lamp" data-surface="lamp"><img src="images/looks/floating-saturn.jpg" width="640" height="640" alt=""></span>
         </div>
-        <figcaption>A drawing of the idea: one projector, and a picture of its own for the door, the frame and the lamp. All three pictures come with lumap.</figcaption>
+        <div class="stage-controls" role="group" aria-label="Wall preview controls">
+          <button type="button" class="stage-btn" data-mode="2" aria-pressed="true">Two projectors</button>
+          <button type="button" class="stage-btn" data-mode="1" aria-pressed="false">One projector</button>
+          <button type="button" class="stage-btn" data-action="replay">Replay fit</button>
+          <button type="button" class="stage-btn" data-action="swap">Swap looks</button>
+          <button type="button" class="stage-btn stage-btn-cam" data-action="camera" aria-pressed="false">Try with your camera</button>
+        </div>
+        <p class="stage-status" id="stage-status" aria-live="polite">Optional camera mode runs only in your browser. Nothing is recorded or sent anywhere.</p>
+        <figcaption>Move across the wall to steer the light, or try your camera: fit a picture of its own to the door, the frame and the lamp, with one projector or two blended together. All three pictures come with lumap.</figcaption>
       </figure>
     </section>
 
     <section class="trust-strip" aria-label="What you need">
       <div class="container trust-grid">
+        <div><strong>One or more projectors</strong><span>Start with one, blend several together, or try the demo in a preview window</span></div>
         <div><strong>A Windows PC</strong><span>Windows 10 or 11, 64-bit</span></div>
-        <div><strong>A projector</strong><span>Or none yet: the demo plays in a preview window</span></div>
         <div><strong>A camera, if you like</strong><span>It can find the wall and the doors for you</span></div>
         <div><strong>Nothing to pay</strong><span>Free for noncommercial use, and no account</span></div>
       </div>
@@ -92,12 +195,12 @@
         <article class="step">
           <div class="step-media"><img src="images/workspaces/rig.png" width="274" height="154" alt="The list of projectors in Rig, with one called left and one called right." loading="lazy"></div>
           <h3><span class="step-number">1</span> Rig</h3>
-          <p>Plug in the projector and tell lumap which display it is. With a camera, lumap can scan the room and find the wall, the doors and the boxes your projector lights.</p>
+          <p>Plug in one projector or several and tell lumap which display each is. Overlap two beams for soft edge blending, match their colours, or let a camera scan the room for you.</p>
         </article>
         <article class="step">
           <div class="step-media"><img src="images/workspaces/design.png" width="848" height="477" alt="A slanted four-sided shape in Design, with a round handle on each corner to drag." loading="lazy"></div>
           <h3><span class="step-number">2</span> Design</h3>
-          <p>Drag four corners until the picture fits. Straight lines stay straight, even when the projector stands off to one side. Then choose what plays there.</p>
+          <p>Drag four corners until the picture fits a flat wall or curved shape. Straight lines stay straight, or span one wide picture across the whole room. Then choose what plays there.</p>
         </article>
         <article class="step">
           <div class="step-media"><img src="images/workspaces/ambient.png" width="276" height="155" alt="Two of the moods in Ambient: Warm room, with candlelight and a clock with hands, and Desk focus, with a quiet aurora." loading="lazy"></div>
@@ -133,6 +236,12 @@
         <a class="feature-card link" href="docs/interactive/phone-remote.html"><h4>Run it from your phone</h4><p>Scan a code to start the next step, dim the light or go dark from anywhere in the room. You choose what each phone may do.</p></a>
         <a class="feature-card link" href="docs/perform/when-something-fails.html"><h4>Keep going when something breaks</h4><p>If the graphics card stops answering, lumap starts itself again with the same show. Changes you had not saved come back too.</p></a>
       </div>
+      <h3 class="band">Scale up to the whole room</h3>
+      <div class="feature-grid">
+        <a class="feature-card link" href="docs/rig/edge-blending.html"><h4>Multiple projectors, one seamless wall</h4><p>Overlap two or more beams and fade the join away automatically. Match grey steps and colours so the wall reads as a single picture.</p></a>
+        <a class="feature-card link" href="docs/design/design-on-the-room.html"><h4>Whole-room mapping</h4><p>Lay one picture across every scanned wall and projector at once, with shadows, doors and corners already respected.</p></a>
+        <a class="feature-card link" href="docs/rig/scan.html"><h4>Scan it, and put it back</h4><p>Let a camera map the wall, doors and shelves. If someone bumps a projector, two quick photos move every picture back onto its spot.</p></a>
+      </div>
       <h3 class="band">Leave a room on</h3>
       <div class="feature-grid">
         <a class="feature-card link" href="docs/ambient/room-switch.html"><h4>Something good on the wall</h4><p>A clock, a slow look or a picture of yours can come up by itself whenever no show is running.</p></a>
@@ -155,8 +264,8 @@
         <figure><img src="images/looks/floating-saturn.jpg" width="640" height="640" alt="Saturn and its rings on black." loading="lazy"><figcaption><strong>Floating Saturn</strong> For a lamp or a dome</figcaption></figure>
         <figure><img src="images/looks/orbital-airlock.jpg" width="360" height="640" alt="The Earth seen through the round window of a spacecraft." loading="lazy"><figcaption><strong>Orbital airlock</strong> A window into space</figcaption></figure>
         <figure><img src="images/looks/nocturnal-alley.jpg" width="360" height="640" alt="A wet stone alley at night, with lanterns and the lights of a car far off." loading="lazy"><figcaption><strong>Nocturnal alley</strong> Rain and lanterns</figcaption></figure>
-        <figure><img src="images/looks/hearts.png" width="584" height="192" alt="Soft pink hearts drifting up on black." loading="lazy"><figcaption><strong>Anniversary</strong> For a first dance</figcaption></figure>
-        <figure><img src="images/looks/windows.png" width="584" height="192" alt="Rows of small windows, some lit and some dark." loading="lazy"><figcaption><strong>Night windows</strong> For the front of a building</figcaption></figure>
+        <figure><img class="look-strip" src="images/looks/hearts.png" width="584" height="192" alt="Soft pink hearts drifting up on black." loading="lazy"><figcaption><strong>Anniversary</strong> For a first dance</figcaption></figure>
+        <figure><img class="look-strip" src="images/looks/windows.png" width="584" height="192" alt="Rows of small windows, some lit and some dark." loading="lazy"><figcaption><strong>Night windows</strong> For the front of a building</figcaption></figure>
       </div>
       <p class="after-grid"><a class="button button-secondary" href="docs/design/looks.html">Read about all the looks</a></p>
     </section>
@@ -203,9 +312,9 @@
         <h2>Before you start.</h2>
       </div>
       <div class="faq">
-        <details open><summary>What is projection mapping?</summary><p>Fitting a projector's picture to real things. Instead of one flat rectangle, the door, the shelf and the wall each get a picture in their own shape, so they seem to come alive by themselves.</p></details>
+        <details open><summary>What is projection mapping?</summary><p>Fitting one or more projectors' pictures to real things. Instead of a single flat rectangle, the door, the shelf and the wall each get a picture in their own shape, so they seem to come alive by themselves.</p></details>
         <details><summary>What do I need?</summary><p>A Windows 10 or 11 PC (64-bit) with a graphics card that supports DirectX 12, and a projector. The full list is on the <a href="docs/reference/requirements.html">system requirements</a> page.</p></details>
-        <details><summary>Which projectors work?</summary><p>Any projector your PC sees as a display. You can use more than one: each needs a display output of its own.</p></details>
+        <details><summary>Which projectors work?</summary><p>Any projector your PC sees as a display. You can use one, or blend several into a single wide wall: each projector needs a display output of its own.</p></details>
         <details><summary>Do I need a camera?</summary><p>No. You can fit everything by hand. A webcam, or a phone that shows up as a camera, lets lumap scan the room, record the show and check whether the projector has moved.</p></details>
         <details><summary>What if somebody bumps the projector?</summary><p>If you scanned the room with a camera, press <strong>Put it back</strong>: lumap takes two photos of the wall and moves the pictures back onto their objects. After a big move, scan again. Without a camera, drag the corners again. <a href="docs/rig/alignment.html#when-the-projector-is-bumped">More about a bumped projector</a></p></details>
         <details><summary>Is it free?</summary><p>Yes, for any noncommercial purpose, such as hobby projects, fun at home, schools and charities. Making money with it, such as paid shows or use in a business, needs a commercial licence from REX Technologies. <a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Read the licence</a></p></details>
@@ -232,6 +341,7 @@
         <p class="eyebrow signal">For developers</p>
         <h2>Build on lumap.</h2>
         <p>lumap keeps the picture on the wall. You write the part that plays there, in the tools you know.</p>
+        <p><a class="button button-secondary" href="docs/developers/build-on-lumap.html">Start with Build on lumap</a></p>
       </div>
       <div class="feature-grid">
         <a class="feature-card link" href="docs/developers/game-kit.html"><span class="meta">UNITY · GODOT · SPOUT</span><h3>Make a game for the room</h3><p>Export the mapped surfaces with starter projects, and draw a flat picture. lumap bends it to the walls.</p></a>
@@ -243,7 +353,7 @@
         <div class="command-row"><code>cargo build --release -p lumap-app --features spout,hands</code><button class="copy-button" type="button" data-copy="cargo build --release -p lumap-app --features spout,hands" aria-label="Copy the build command">Copy</button></div>
         <p>Export a room for a Unity game:</p>
         <div class="command-row"><code>lumap export-stage my-show.lumap.toml --out Assets/StreamingAssets</code><button class="copy-button" type="button" data-copy="lumap export-stage my-show.lumap.toml --out Assets/StreamingAssets" aria-label="Copy the export command">Copy</button></div>
-        <p><a href="docs.html#developers">All developer pages</a> · <a href="https://github.com/tochi-mba/lumap/issues">Report a problem or ask for a commercial licence</a></p>
+        <p><a href="docs/developers/build-on-lumap.html">Build on lumap</a> · <a href="docs.html#developers">All developer pages</a> · <a href="https://github.com/tochi-mba/lumap/issues">Report a problem or ask for a commercial licence</a></p>
       </div>
       <p id="copy-status" class="sr-only" aria-live="polite"></p>
     </section>
@@ -257,5 +367,6 @@
     </div>
   </footer>
   <script type="module" src="app.js"></script>
+  <script type="module" src="stage.js"></script>
 </body>
 </html>

@@ -61,7 +61,12 @@ fn a_recording_is_fragmented_flushed_and_described() {
     assert!(has(["-force_key_frames", "expr:gte(t,n_forced*1)"]));
     assert!(has(["-metadata", "title=a show"]) && has(["-f", "mp4"]));
     assert!(args.iter().any(|a| a.contains("frag_keyframe")));
-    assert_eq!(args.last().unwrap(), &out.to_string_lossy());
+    assert_eq!(
+        args.last().unwrap(),
+        &crate::local_path::as_argument(out)
+            .to_string_lossy()
+            .into_owned()
+    );
     // Each encoder is asked for quality its own way, and a bit rate grows with the picture.
     let own = |codec, size| words(&encode_args(codec, size, "t", out)).join(" ");
     assert!(own(Codec::X264, (1280, 720)).contains("-preset veryfast -crf 21"));

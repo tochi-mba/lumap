@@ -5,8 +5,7 @@
 //!    (`to_projector`) and snaps to the nearest detected room face in one undo step.
 //! 3. [`design_from_prompt`]: turns a plain-English mood/theme prompt into built-in looks across
 //!    mapped surfaces plus a 3-cue show (`Intro`, `Peak`, `Calm`).
-//! 4. `<show>.assistant/notes.md` persistent per-show notes helpers (`notes_path`, `load_notes`,
-//!    `append_note`).
+//! 4. `<show>.assistant/notes.md` persistent per-show notes helpers (`notes_path`, `load_notes`).
 
 use super::Editor;
 use lumap_core::cues::{capture, Cue};
@@ -597,28 +596,6 @@ pub fn load_notes(project_path: Option<&Path>) -> String {
     crate::assistant_notes::read_bounded_text(&path).unwrap_or_default()
 }
 
-/// Appends one note line to `<show>.assistant/notes.md` and returns the written file path.
-pub fn append_note(project_path: Option<&Path>, note: &str) -> Result<PathBuf, String> {
-    let trimmed = note.trim();
-    if trimmed.is_empty() {
-        return Err("Note must not be empty.".into());
-    }
-    let path = notes_path(project_path)
-        .ok_or_else(|| "Save the show first so notes can be stored beside it.".to_string())?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create assistant dir: {e}"))?;
-    }
-    let mut existing = std::fs::read_to_string(&path).unwrap_or_default();
-    if !existing.is_empty() && !existing.ends_with('\n') {
-        existing.push('\n');
-    }
-    existing.push_str("- ");
-    existing.push_str(trimmed);
-    existing.push('\n');
-    std::fs::write(&path, existing).map_err(|e| format!("write notes: {e}"))?;
-    Ok(path)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -711,7 +688,8 @@ mod tests {
         assert_eq!(editor.project.cues.len(), 4, "the person's cue is kept");
         assert_eq!(editor.project.cues[0].name, "Mine");
 
-        let note_file = append_note(Some(&show_file), "Doorway wall needs warm tint").unwrap();
+        let note_file = notes_path(Some(&show_file)).unwrap();
+        crate::assistant_notes::append(&note_file, "Doorway wall needs warm tint", None).unwrap();
         assert!(note_file.exists());
         assert!(load_notes(Some(&show_file)).contains("Doorway wall needs warm tint"));
     }

@@ -14,7 +14,7 @@
 
 use super::{RemoteCommand, RemoteState};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::project::{is_date, MAX_TILES};
+use lumap_core::project::{is_date, is_valid_id, MAX_TILES};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -71,6 +71,9 @@ fn widget_id(named: Option<String>, state: &RemoteState, marker: &str) -> Result
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
     {
+        if !is_valid_id(&id) {
+            return Err("invalid widget source id".to_string());
+        }
         return Ok(id);
     }
     state
@@ -145,4 +148,17 @@ pub(super) fn message(body: &str, state: &RemoteState) -> Result<Vec<RemoteComma
     }
     let id = widget_id(b.source, state, "/text")?;
     patch(&format!("/source/{id}/text"), b.text.trim().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_source_id_is_validated() {
+        let state = RemoteState::default();
+        assert!(message(r#"{"source":"../bad","text":"hi"}"#, &state).is_err());
+        assert!(message(r#"{"source":"a/b","text":"hi"}"#, &state).is_err());
+        assert!(message(r#"{"source":"good_1-id","text":"hi"}"#, &state).is_ok());
+    }
 }

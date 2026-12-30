@@ -5,6 +5,7 @@
 //! split-wipe comparison, and virtual controller lightbar wall spill.
 
 use crate::focus::MAX_RADIUS;
+#[cfg(test)]
 use crate::gpu::GpuError;
 use std::collections::HashMap;
 
@@ -113,10 +114,7 @@ pub fn shade_wall_sim_pixel(
         let v = bare[c] + refl * atten;
         sim[c] = v / (1.0 + (v - 0.90).max(0.0) * 0.65);
     }
-    if let (Some(cp), true) = (
-        ctrl_pos,
-        ctrl_pos.is_some_and(|p| p[0] >= 0.0) && ctrl_intensity > 0.0,
-    ) {
+    if let Some(cp) = ctrl_pos.filter(|p| p[0] >= 0.0 && p[1] >= 0.0 && ctrl_intensity > 0.0) {
         let dx = (uv[0] - cp[0]) * view_aspect.max(0.1);
         let dy = uv[1] - cp[1];
         let d2 = dx * dx + dy * dy;
@@ -490,8 +488,16 @@ impl WallSimGpu {
     }
 
     /// Headless smoke helper confirming pipeline creation compiles WGSL on available GPU.
+    #[cfg(test)]
     pub fn smoke_compile(&mut self) -> Result<(), GpuError> {
+        let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let internal = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
         self.ensure_pipeline(wgpu::TextureFormat::Rgba8Unorm);
+        let internal = pollster::block_on(internal.pop());
+        let validation = pollster::block_on(validation.pop());
+        if let Some(err) = validation.or(internal) {
+            return Err(GpuError::Device(err.to_string()));
+        }
         Ok(())
     }
 }
@@ -797,6 +803,38 @@ mod tests {
             1.77,
         );
         assert!(with_ctrl[2] > no_ctrl[2] + 150);
+
+        let hidden_y = shade_wall_sim_pixel(
+            WallSimMode::SimulatedWall,
+            0.5,
+            true,
+            0.0,
+            1.25,
+            [0.5, 0.0],
+            [0.4, 0.4, 0.4],
+            [0.8, 0.05, 1.0],
+            [0.0, 0.0, 0.0],
+            Some([0.5, -1.0]),
+            [0.0, 0.5, 1.0],
+            1.0,
+            1.77,
+        );
+        let hidden_none = shade_wall_sim_pixel(
+            WallSimMode::SimulatedWall,
+            0.5,
+            true,
+            0.0,
+            1.25,
+            [0.5, 0.0],
+            [0.4, 0.4, 0.4],
+            [0.8, 0.05, 1.0],
+            [0.0, 0.0, 0.0],
+            None,
+            [0.0, 0.5, 1.0],
+            1.0,
+            1.77,
+        );
+        assert_eq!(hidden_y, hidden_none);
     }
 
     #[test]

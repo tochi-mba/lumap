@@ -18,11 +18,6 @@ use lumap_render::software;
 use lumap_sources::SourceSet;
 use std::path::{Path, PathBuf};
 
-/// `LUMAP_REQUIRE_GPU` turns a missing adapter into a failure; an empty value counts as unset.
-fn require_gpu() -> bool {
-    std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty())
-}
-
 /// Parses `UPDATE_GOLDENS`: only unset, empty, or `"1"` are accepted so typos fail loudly.
 fn parse_update_goldens(val: Option<&std::ffi::OsStr>) -> Result<bool, String> {
     let Some(val) = val else {
@@ -99,15 +94,7 @@ fn scenes(project: &Project) -> Vec<Scene> {
 }
 
 fn context() -> Option<GpuContext> {
-    match GpuContext::headless() {
-        Ok(ctx) => Some(ctx),
-        Err(e) => {
-            let said = format!("no adapter: parity not proved here ({e})");
-            assert!(!require_gpu(), "LUMAP_REQUIRE_GPU is set but: {said}");
-            eprintln!("{said}");
-            None
-        }
-    }
+    GpuContext::headless_for_test("golden parity")
 }
 
 fn gpu() -> Option<GpuRenderer> {
@@ -639,8 +626,14 @@ fn gpu_renders_into_a_foreign_format_view() {
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let scope = gpu.device().push_error_scope(wgpu::ErrorFilter::Validation);
     gpu.render_to_view(scene, &view, wgpu::TextureFormat::Bgra8UnormSrgb, 64, 32);
     gpu.render_to_view(scene, &view, wgpu::TextureFormat::Bgra8UnormSrgb, 64, 32);
+    let err = pollster::block_on(scope.pop());
+    assert!(
+        err.is_none(),
+        "foreign-format render produced validation error: {err:?}"
+    );
 }
 
 #[test]

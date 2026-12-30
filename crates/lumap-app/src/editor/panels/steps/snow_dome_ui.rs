@@ -2,7 +2,6 @@
 //! one is gone), `Dome size`, `What falls`, `Shake dome`, `Shake with controller`, `Matte
 //! surface` and `Take dome off`.
 
-#![allow(clippy::needless_pass_by_value)]
 use super::super::super::Editor;
 use super::super::midi_learn_button;
 use super::super::param_menu::{moved, param_menu, plain};
@@ -119,7 +118,7 @@ pub(in crate::editor::panels) fn snow_dome_controls(ui: &mut egui::Ui, editor: &
                 .clicked();
         });
         dome_size(ui, editor, &source_id, cfg.dome_scale);
-        dome_choices(ui, editor, &source_id, cfg);
+        dome_choices(ui, editor, &source_id, &cfg);
     });
     if take_off {
         take_off_dome_source(editor, &source_id);
@@ -244,7 +243,7 @@ fn dome_size(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, scale: f32) {
 }
 
 /// What falls, the controller and the table.
-fn dome_choices(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, cfg: SnowDomeSettings) {
+fn dome_choices(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, cfg: &SnowDomeSettings) {
     let mut next = cfg.clone();
     egui::ComboBox::from_label("What falls")
         .selected_text(next.falls.label())
@@ -271,7 +270,7 @@ fn dome_choices(ui: &mut egui::Ui, editor: &mut Editor, dome: &str, cfg: SnowDom
     crate::theme::toggle(ui, &mut next.matte_surface, "Matte surface").on_hover_text(
         "Turn on when the table does not shine: the wooden foot then comes down in front of the ledge. Off, no light falls on the table.",
     );
-    if next != cfg {
+    if next != *cfg {
         editor.edit_named("Edit Dome over Your Mug", |p| {
             write_snow_dome(p, dome, next);
         });

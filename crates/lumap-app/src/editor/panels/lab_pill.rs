@@ -5,13 +5,8 @@ use super::PanelState;
 use eframe::egui::{self, RichText, Stroke};
 use std::time::{Duration, Instant};
 
-/// Computes a stable minimum pill width covering idle, working, and paused labels.
-fn stable_pill_width(ui: &egui::Ui, who: &str) -> f32 {
-    let samples = [
-        who.to_owned(),
-        format!("● {who} working"),
-        format!("{who} paused"),
-    ];
+/// Computes a stable minimum pill width covering `samples`.
+pub(crate) fn stable_pill_width_for(ui: &egui::Ui, samples: &[String]) -> f32 {
     let text_w = samples
         .iter()
         .map(|s| {
@@ -27,6 +22,16 @@ fn stable_pill_width(ui: &egui::Ui, who: &str) -> f32 {
         })
         .fold(0.0_f32, f32::max);
     text_w + 2.0 * ui.spacing().button_padding.x
+}
+
+/// Computes a stable minimum pill width covering idle, working, and paused labels.
+fn stable_pill_width(ui: &egui::Ui, who: &str) -> f32 {
+    let samples = [
+        who.to_owned(),
+        format!("● {who} working"),
+        format!("{who} paused"),
+    ];
+    stable_pill_width_for(ui, &samples)
 }
 
 /// Renders the top-bar Lab pill (using `SIGNAL` tone) and, when clicked open, the activity

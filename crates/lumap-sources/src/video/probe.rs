@@ -4,7 +4,6 @@ use crate::SourceError;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
@@ -630,77 +629,23 @@ fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     a.max(1)
 }
 
-fn read_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut r) = pipe {
-            let _ = r.read_to_end(&mut buf);
-        }
-        buf
-    })
-}
-
 pub(crate) fn run_with_timeout(
     command: &mut std::process::Command,
     timeout: std::time::Duration,
     path: &Path,
     program: &Path,
 ) -> Result<std::process::Output, SourceError> {
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            SourceError::Video(
-                path.to_path_buf(),
-                format!("cannot run {}: {e}", program.display()),
+    crate::live_input::run_with_timeout(command, timeout).map_err(|e| {
+        let msg = if e.kind() == std::io::ErrorKind::TimedOut {
+            format!(
+                "{} timed out after {:.1} s",
+                program.display(),
+                timeout.as_secs_f64()
             )
-        })?;
-    let stdout_thread = read_pipe(child.stdout.take());
-    let stderr_thread = read_pipe(child.stderr.take());
-    let deadline = std::time::Instant::now() + timeout;
-    let mut sleep_ms = 1u64;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                let now = std::time::Instant::now();
-                if now >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = stdout_thread.join();
-                    let _ = stderr_thread.join();
-                    return Err(SourceError::Video(
-                        path.to_path_buf(),
-                        format!(
-                            "{} timed out after {:.1} s",
-                            program.display(),
-                            timeout.as_secs_f64()
-                        ),
-                    ));
-                }
-                let rem = deadline.saturating_duration_since(now);
-                std::thread::sleep(std::time::Duration::from_millis(sleep_ms).min(rem));
-                sleep_ms = (sleep_ms * 2).min(10);
-            }
-            Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = stdout_thread.join();
-                let _ = stderr_thread.join();
-                return Err(SourceError::Video(
-                    path.to_path_buf(),
-                    format!("cannot wait for {}: {e}", program.display()),
-                ));
-            }
-        }
-    };
-    let stdout = stdout_thread.join().unwrap_or_default();
-    let stderr = stderr_thread.join().unwrap_or_default();
-    Ok(std::process::Output {
-        status,
-        stdout,
-        stderr,
+        } else {
+            format!("cannot run {}: {e}", program.display())
+        };
+        SourceError::Video(path.to_path_buf(), msg)
     })
 }
 

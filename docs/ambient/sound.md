@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [pieces.md, ../perform/music.md]
+updated: 2026-12-30
+related: [pieces.md, room-behaviors.md, ../perform/music.md]
 ---
 # Ambient sound
 
@@ -85,8 +85,3 @@ too. lumap does not knock during a show or in the quiet hours.
 - **The first time takes a few seconds:** lumap gets each sound ready once. The picture does not wait for it.
 - **One sound stays silent:** read the line at the bottom. It names a file that is missing or cannot be played.
 - **The speakers were unplugged:** plug them in. The sound comes back by itself.
-
-## Related
-
-- [Clocks that tick and chime](room-behaviors.md#clocks-that-tick-and-chime)
-- [Music for the show](../perform/music.md)

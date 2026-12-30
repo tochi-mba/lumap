@@ -237,15 +237,23 @@ impl Mask {
     }
 }
 
-/// Distance from `p` to segment `ab`.
-pub fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+/// Squared distance from `p` to segment `ab`.
+#[must_use]
+pub fn segment_distance_sq(p: Vec2, a: Vec2, b: Vec2) -> f64 {
     let ab = b - a;
     let len2 = ab.dot(ab);
     if len2 < 1e-18 {
-        return p.distance(a);
+        let d = p - a;
+        return d.dot(d);
     }
     let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
-    p.distance(a + ab.scale(t))
+    let d = p - (a + ab.scale(t));
+    d.dot(d)
+}
+
+/// Distance from `p` to segment `ab`.
+pub fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
+    segment_distance_sq(p, a, b).sqrt()
 }
 
 /// Combined coverage of several masks (product of individual coverages).

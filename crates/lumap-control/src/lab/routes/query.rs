@@ -248,41 +248,17 @@ pub(super) fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
     if !cleaned.len().is_multiple_of(4) {
         return Err("base64 length must be a multiple of 4".into());
     }
-    let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
-    for (idx, chunk) in cleaned.chunks_exact(4).enumerate() {
-        let is_last = (idx + 1) * 4 == cleaned.len();
-        let a = val(chunk[0])?;
-        let b = val(chunk[1])?;
-        let c_pad = chunk[2] == b'=';
-        let d_pad = chunk[3] == b'=';
-        if (c_pad || d_pad) && !is_last {
-            return Err("padding `=` is only allowed at the end".into());
-        }
-        if c_pad && !d_pad {
+    if let Some(pad_at) = cleaned.iter().position(|&b| b == b'=') {
+        if pad_at + 2 < cleaned.len()
+            || (pad_at + 2 == cleaned.len() && cleaned[pad_at + 1] != b'=')
+        {
             return Err("invalid base64 padding".into());
         }
-        let c = if c_pad { 0 } else { val(chunk[2])? };
-        let d = if d_pad { 0 } else { val(chunk[3])? };
-        out.push((a << 2) | (b >> 4));
-        if !c_pad {
-            out.push((b << 4) | (c >> 2));
-        }
-        if !d_pad {
-            out.push((c << 6) | d);
-        }
     }
-    Ok(out)
-}
-
-fn val(b: u8) -> Result<u8, String> {
-    match b {
-        b'A'..=b'Z' => Ok(b - b'A'),
-        b'a'..=b'z' => Ok(b - b'a' + 26),
-        b'0'..=b'9' => Ok(b - b'0' + 52),
-        b'+' => Ok(62),
-        b'/' => Ok(63),
-        _ => Err(format!("unexpected byte `{}`", b as char)),
-    }
+    let clean_str =
+        std::str::from_utf8(&cleaned).map_err(|_| "invalid base64 input".to_string())?;
+    lumap_core::crypto::base64_decode(clean_str)
+        .ok_or_else(|| "invalid base64 character".to_string())
 }
 
 #[derive(Deserialize)]

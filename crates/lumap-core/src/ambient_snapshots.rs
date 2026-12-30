@@ -199,10 +199,7 @@ pub fn apply_custom_atmosphere(project: &mut Project, snapshot: &CustomAtmospher
 /// Reads saved custom Atmospheres from a TOML extra table.
 #[must_use]
 pub fn read_custom_atmospheres_from_table(table: &toml::Table) -> Vec<CustomAtmosphere> {
-    let Some(val) = table.get(CUSTOM_ATMOSPHERES_KEY) else {
-        return Vec::new();
-    };
-    val.clone().try_into().unwrap_or_default()
+    crate::project::read_extra_from_table(table, CUSTOM_ATMOSPHERES_KEY).unwrap_or_default()
 }
 
 /// Writes saved custom Atmospheres into a TOML extra table (removing the key when empty).

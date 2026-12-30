@@ -318,7 +318,7 @@ fn name_problems(root: &Path, made: &Made) -> anyhow::Result<Vec<String>> {
     let ordinary = read(&root.join(ORDINARY)).unwrap_or_default();
     out.extend(names::problems(&found, &ordinary, &made.terms));
     out.extend(names::unused(&made.terms, &pages));
-    out.extend(names::em_dashes_under(root)?);
+    out.extend(crate::em_dashes::em_dash_violations(root)?);
     Ok(out)
 }
 
@@ -412,6 +412,7 @@ fn build(root: &Path) -> anyhow::Result<Made> {
         .context("docs/nav.json does not parse")?;
     let cargo = read(&root.join("Cargo.toml"))?;
     let version = version::of_workspace(&cargo).context("no version in the root Cargo.toml")?;
+    let version = version.as_str();
     let mut problems = nav.problems(&markdown_files(&docs)?);
     problems.extend(version::problems(
         version,

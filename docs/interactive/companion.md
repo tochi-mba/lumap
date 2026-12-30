@@ -1,10 +1,14 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-30
 related: [co-pilot.md, ../developers/companion.md]
 ---
 # AI Companion
 
 Put a talking character on the wall.
+
+**Warning:** messages from guests, phones, outside AIs, and wall notes are untrusted text. lumap
+fences untrusted input, sanitises display names, and enforces the companion rights table so untrusted
+text cannot silently grant permissions, read local files, or run destructive commands.
 
 Two words on the card: **TTS** is text to speech, the computer reading words out loud.
 Speech-to-text is the other way round, a program that writes down what you say.
@@ -175,7 +179,7 @@ the picture it gets:
   pin's wall position when its countdown finishes, hides them when a Cue show runs if ticked, and
   keeps them in `ambient-room.toml` across shows.
 - **One-Box conversation & Companion manners.** Instead of juggling separate buttons, type natural
-  requests in the Companion card or Phone Remote (`put a clock on the wall`, `quiet for an hour`,
+  requests in the Companion card or phone remote (`put a clock on the wall`, `quiet for an hour`,
   `show only clock and companion`, `undo all that`) using `POST /api/companion/tell`. Hold an open
   palm in front of a camera (or tap *Quiet for an hour*) to hush spoken replies; tap *Hide the
   ambient room pieces* or *Wake up* anytime. A hush lasts across a restart until its time passes
@@ -188,7 +192,7 @@ the picture it gets:
 - **Fast small-talk mind, memory, queue & daily budget.** When no outside AI is listening and
   Claude is set up under *Settings... > Companion / AI* (*Claude key*), small talk runs a light,
   fast companion turn (using *Haiku 5.5 (fast, low cost)* at low effort, up to 4 turns and 400
-  tokens, with ambient and companion tools only -- never the show-maker checklist or local file
+  tokens, with ambient and companion tools only - never the show-maker checklist or local file
   paths). It carries up to the last 6 exchanges while the newest is under 10 minutes old so
   follow-ups like "the left one" work naturally, asks to hand over to the full Co-Pilot for real
   show edits, queues messages visibly while another answer is running, falls back after 15 seconds

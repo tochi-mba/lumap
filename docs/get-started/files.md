@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [../reference/project-file.md, ../reference/troubleshooting.md]
 ---
 # Files, settings and updates
@@ -120,7 +120,15 @@ lumap looks in this order:
 3. the PATH, the list of folders where Windows looks for programs.
 
 The licence of the copy that comes with lumap is in `ffmpeg\LICENSE.txt`, and where it is from is in
-`ffmpeg\VERSION.txt`.
+`ffmpeg\VERSION.txt`. lumap's own licence and third-party notices ship alongside the program as
+`LICENSE.md`, `NOTICE.md`, and `THIRD-PARTY-LICENCES.txt`.
+
+## Untrusted shows and consent
+
+A show file someone sends you never enables risky permissions by itself. Camera access for the AI
+Companion, microphone access, weather internet fetch, widget files outside the show folder, and
+external game hand-tracking ports (including loopback addresses) stay off until you approve them
+on this computer. See [Agreed to on this computer](../rig/camera.md#agreed-to-on-this-computer-for-this-show).
 
 ## Updates
 
@@ -141,10 +149,11 @@ why *Install and restart* is greyed out during a show, while a recording runs an
 window is open; rest the pointer on it to see which.
 
 lumap downloads only from its own releases on GitHub, over https, into
-`%LOCALAPPDATA%\lumap\updates`. It checks each installer against the SHA-256 file that comes with the
-release, which proves that the download arrived whole. It does not prove who made it: the installer
-is not signed, so your trust rests on GitHub and on the lumap repository. A version somebody built
-from the source with a number that is not `x.y.z` does not update.
+`%LOCALAPPDATA%\lumap\updates`. It refuses to downgrade to an older version than the one installed
+and checks each installer against the SHA-256 file that comes with the release, which proves that
+the download arrived whole. It does not prove who made it: the installer is not signed, so your trust
+rests on GitHub and on the lumap repository. A version somebody built from the source with a number
+that is not `x.y.z` does not update.
 
 ## One lumap at a time
 

@@ -16,7 +16,6 @@
 //! saving editor's next autosave does not write over it, and offered at the next open.
 
 use lumap_core::project::{Project, ProjectError};
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -52,26 +51,8 @@ pub fn written_by(auto: &Path) -> Option<String> {
 /// a sibling file is written and flushed, then renamed over `auto`.
 pub fn write(project: &Project, auto: &Path, by: &str) -> Result<(), ProjectError> {
     let text = format!("{MARK}{by}\n{}", project.to_toml()?);
-    let dir = auto
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    std::fs::create_dir_all(dir)?;
-    let name = auto
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.tmp-{by}"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-    }
-    if let Err(e) = std::fs::rename(&tmp, auto) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    crate::atomic_write::write_text(auto, &text)
+        .map_err(|e| ProjectError::Io(std::io::Error::other(e)))
 }
 
 /// Writes `project` over `file` keeping the mark the file had: an autosave stays the work of
@@ -227,12 +208,7 @@ fn strip_verbatim_prefix(path_text: &str) -> String {
 /// Deterministic 64-bit FNV-1a key for a show file path (verbatim prefix normalized).
 fn path_key(project: &Path) -> String {
     let text = strip_verbatim_prefix(&project.to_string_lossy());
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in text.as_bytes() {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}")
+    format!("{:016x}", lumap_core::crypto::fnv1a64(text.as_bytes()))
 }
 
 /// Computes the fallback safety-copy path in `dir` for `project`:

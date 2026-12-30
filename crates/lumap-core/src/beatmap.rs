@@ -804,19 +804,15 @@ struct Fnv(u64);
 
 impl Default for Fnv {
     fn default() -> Self {
-        Self(0xcbf2_9ce4_8422_2325)
+        Self(crate::crypto::fnv1a64(&[]))
     }
 }
 
 impl Fnv {
     fn bytes(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 ^= u64::from(*b);
-            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
-        }
+        self.0 = crate::crypto::fnv1a64_update(self.0, bytes);
         // A separator, so "ab" + "c" and "a" + "bc" differ.
-        self.0 ^= 0xff;
-        self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        self.0 = crate::crypto::fnv1a64_update(self.0, &[0xff]);
     }
 
     fn f64(&mut self, v: f64) {

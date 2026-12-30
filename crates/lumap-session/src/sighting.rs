@@ -236,11 +236,8 @@ impl Sightings {
     fn save(&self) {
         let Some(root) = &self.root else { return };
         let written = serde_json::to_vec(&self.kept)
-            .map_err(std::io::Error::other)
-            .and_then(|bytes| {
-                std::fs::create_dir_all(root)?;
-                std::fs::write(root.join(FILE), bytes)
-            });
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| crate::atomic_write::write_bytes(&root.join(FILE), &bytes));
         if let Err(e) = written {
             log::warn!("what the cameras see could not be kept: {e}");
         }

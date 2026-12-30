@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-15
-related: [cli.md, ../get-started/files.md]
+updated: 2026-12-30
+related: [cli.md, ../get-started/files.md, ../rig/edge-blending.md]
 ---
 # The project file
 
@@ -45,4 +45,6 @@ the picture is stretched.
 
 Corners go top left, top right, bottom right, bottom left, as parts of the projector's picture from
 0 to 1. `lumap validate show.lumap.toml` says what is wrong with a file, and `lumap new` writes a
-longer one to start from ([Command line](cli.md)).
+longer one to start from ([Command line](cli.md)). For a full two-projector blended example, see
+[`examples/two-projector-demo.lumap.toml`](../../examples/two-projector-demo.lumap.toml) and
+[Edge blending](../rig/edge-blending.md).

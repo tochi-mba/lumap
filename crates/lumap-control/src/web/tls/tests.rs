@@ -23,6 +23,12 @@ fn a_certificate_names_this_machine_and_lasts_less_than_phones_allow() {
     const { assert!(cert::LIFETIME_DAYS < 398, "Safari refuses longer ones") };
     assert!(made.cert_pem.starts_with("-----BEGIN CERTIFICATE-----"));
     assert!(made.key_pem.contains("PRIVATE KEY"));
+    let dbg = format!("{made:?}");
+    assert!(
+        !dbg.contains("PRIVATE KEY") && !dbg.contains(&made.key_pem),
+        "RemoteCertificate Debug leaked private key: {dbg}"
+    );
+    assert!(dbg.contains("[REDACTED]"));
     assert!(server_config(&made).is_ok());
     // Every one has a key of its own.
     assert_ne!(cert::make(&[], NOW).unwrap().key_pem, made.key_pem);
@@ -184,6 +190,28 @@ fn the_secure_door_serves_the_same_page_and_holds_to_the_same_tokens() {
         .unwrap();
     assert_eq!((again.port(), made), (door.port(), false));
     assert_eq!(https(addr, &client, &get("/", "")).0, 200);
+
+    // Cookies set over HTTPS carry the Secure flag.
+    let pair_body = serde_json::json!({ "pin": server.pin() }).to_string();
+    let pair_req = format!(
+        "POST /api/pair HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{pair_body}",
+        pair_body.len(),
+        port = door.port()
+    );
+    let name = ServerName::from(IpAddr::from([127, 0, 0, 1]));
+    let conn = rustls::ClientConnection::new(Arc::clone(&client), name).unwrap();
+    let tcp = TcpStream::connect(addr).unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut tls = rustls::StreamOwned::new(conn, tcp);
+    tls.write_all(pair_req.as_bytes()).unwrap();
+    let mut raw = Vec::new();
+    let _ = tls.read_to_end(&mut raw);
+    let pair_resp = String::from_utf8_lossy(&raw);
+    assert!(pair_resp.starts_with("HTTP/1.1 200"), "{pair_resp}");
+    assert!(
+        pair_resp.contains("; Secure"),
+        "HTTPS pairing cookie missing Secure attribute: {pair_resp}"
+    );
 }
 
 #[test]

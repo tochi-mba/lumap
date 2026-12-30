@@ -699,6 +699,7 @@ pub const NOTHING: &str = "The scan found no flat places. In Design, Tools, Pick
 
 /// A scan of a 320 by 180 picture that found upright boxes, each a label with its left, top,
 /// width and height in projector pixels: for tests here and in the app.
+#[cfg(any(test, feature = "test-sandbox"))]
 #[doc(hidden)]
 #[must_use]
 pub fn scan_of(projector: &str, things: &[(&str, [f64; 4])]) -> ScanData {

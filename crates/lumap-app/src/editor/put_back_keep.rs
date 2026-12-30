@@ -216,18 +216,39 @@ impl ScanWriter {
             return;
         }
         let shared = Arc::clone(&self.folders);
-        std::thread::spawn(move || loop {
-            let mut folders = lock(&shared);
-            let Some(job) = folders.get_mut(&folder).and_then(|f| f.next.take()) else {
-                // Nothing newer: the folder is free.
-                folders.remove(&folder);
-                return;
-            };
-            drop(folders);
-            if let Err(e) = job.0.save(&job.1) {
-                log::warn!("put it back: the scan was not saved: {e}");
-            }
-        });
+        let folder_for_thread = folder.clone();
+        let spawned = std::thread::Builder::new()
+            .name("lumap-scan-writer".into())
+            .spawn(move || {
+                struct FolderGuard {
+                    shared: Arc<Mutex<HashMap<PathBuf, Folder>>>,
+                    folder: PathBuf,
+                }
+                impl Drop for FolderGuard {
+                    fn drop(&mut self) {
+                        lock(&self.shared).remove(&self.folder);
+                    }
+                }
+                let guard = FolderGuard {
+                    shared: Arc::clone(&shared),
+                    folder: folder_for_thread,
+                };
+                loop {
+                    let mut folders = lock(&shared);
+                    let Some(job) = folders.get_mut(&guard.folder).and_then(|f| f.next.take())
+                    else {
+                        return;
+                    };
+                    drop(folders);
+                    if let Err(e) = job.0.save(&job.1) {
+                        log::warn!("put it back: the scan was not saved: {e}");
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            lock(&self.folders).remove(&folder);
+            log::warn!("put it back: could not start scan writer thread: {e}");
+        }
     }
 
     /// True while nothing is being written or waits to be.

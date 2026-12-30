@@ -107,15 +107,17 @@ namespace LumapKinectBridge
 
         public bool TryOpen()
         {
-            string sdkEnv = Environment.GetEnvironmentVariable("KINECTSDK20_DIR");
-            string envPath = string.IsNullOrEmpty(sdkEnv)
-                ? string.Empty
-                : Path.Combine(sdkEnv, "Assemblies", "Microsoft.Kinect.dll");
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             string[] fallbackPaths = new string[]
             {
                 @"C:\Windows\Microsoft.NET\assembly\GAC_MSIL\Microsoft.Kinect\v4.0_2.0.0.0__31bf3856ad364e35\Microsoft.Kinect.dll",
-                @"C:\Program Files\Microsoft SDKs\Kinect\v2.0_1409\Assemblies\Microsoft.Kinect.dll",
-                envPath,
+                string.IsNullOrEmpty(programFiles)
+                    ? string.Empty
+                    : Path.Combine(programFiles, "Microsoft SDKs", "Kinect", "v2.0_1409", "Assemblies", "Microsoft.Kinect.dll"),
+                string.IsNullOrEmpty(programFilesX86)
+                    ? string.Empty
+                    : Path.Combine(programFilesX86, "Microsoft SDKs", "Kinect", "v2.0_1409", "Assemblies", "Microsoft.Kinect.dll"),
             };
 
             _sdkAssembly = BridgeHelpers.TryLoadKinectAssembly(AssemblyStrongName, fallbackPaths);
@@ -712,8 +714,10 @@ namespace LumapKinectBridge
                         return true;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                    Console.Error.WriteLine("Kinect v2 MapCameraPointToColorSpace failed: " + inner.Message);
                 }
             }
 
@@ -846,8 +850,9 @@ namespace LumapKinectBridge
                 {
                     disp.Dispose();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Console.Error.WriteLine("Kinect v2 Dispose failed: " + ex.Message);
                 }
             }
         }
@@ -866,8 +871,10 @@ namespace LumapKinectBridge
                     closeMethod.Invoke(sensor, null);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+                Console.Error.WriteLine("Kinect v2 Close failed: " + inner.Message);
             }
             SafeDispose(sensor);
         }

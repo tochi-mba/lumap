@@ -283,35 +283,8 @@ fn extract_name_from_scopes(scopes: &str) -> Option<String> {
 }
 
 fn clean_scope_value(raw: &str) -> String {
-    let decoded = percent_decode(raw.trim_matches('/'));
+    let decoded = lumap_core::crypto::percent_decode(raw.trim_matches('/'));
     decoded.replace('_', " ").trim().to_string()
-}
-
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex_nibble(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
 }
 
 /// Resolves an unauthenticated RTSP `stream_url` (or sets `needs_auth = true`) via ONVIF SOAP

@@ -2,17 +2,17 @@
 
 use super::*;
 
-/// What [`check`] says about a tree of `files` (path and text), made in a folder called `name`.
-fn found(name: &str, files: &[(&str, &str)]) -> Vec<String> {
-    let dir = std::env::temp_dir().join(format!("xtask-uncalled-{name}-{}", std::process::id()));
+/// What [`check`] says about a tree of `files` (path and text), made in a temp folder.
+fn found(_name: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
     for (path, text) in files {
         let path = dir.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    let found = check(&dir);
-    let failed = run(&dir).is_err();
-    std::fs::remove_dir_all(&dir).unwrap();
+    let found = check(dir);
+    let failed = run(dir).is_err();
     let found = found.unwrap();
     assert_eq!(failed, !found.is_empty());
     found

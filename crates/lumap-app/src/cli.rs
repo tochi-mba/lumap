@@ -225,13 +225,7 @@ fn files_elsewhere(project: &Project) -> Vec<String> {
         .collect()
 }
 
-/// Whether both paths are one file on the disk.
-fn one_file(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
-    }
-}
+use lumap_session::versions::one_file;
 
 /// Refuses to write `target` when it is the show `from` itself and that file holds what lumap
 /// never writes in a show: nothing else may have it.

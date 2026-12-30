@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="first-show.html" aria-current="page">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -213,7 +215,7 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#before-you-start">Before you start</a></li>
           <li class="level-2"><a href="#part-1-open-the-demo-show">Part 1: Open the demo show</a></li>
-          <li class="level-2"><a href="#part-2-set-up-your-projector-in-rig">Part 2: Set up your projector in Rig</a></li>
+          <li class="level-2"><a href="#part-2-set-up-your-projectors-in-rig">Part 2: Set up your projectors in Rig</a></li>
           <li class="level-2"><a href="#part-3-fit-the-surface-in-design">Part 3: Fit the surface in Design</a></li>
           <li class="level-2"><a href="#part-4-put-a-look-on-the-surface">Part 4: Put a look on the surface</a></li>
           <li class="level-2"><a href="#part-5-build-three-cues-in-perform">Part 5: Build three cues in Perform</a></li>
@@ -237,14 +239,14 @@ screen.</li>
 </ul>
 <h2 id="part-1-open-the-demo-show">Part 1: Open the demo show <a class="heading-link" href="#part-1-open-the-demo-show" aria-label="Link to: Part 1: Open the demo show"><span aria-hidden="true">#</span></a></h2>
 <ol>
-<li>On the welcome screen, click <strong>Start from the demo</strong> (or <strong>One projector only</strong> for a single
-wall).</li>
+<li>On the welcome screen, click <strong>Start from the demo</strong> (which uses two projectors with a blended
+overlap), or tick <strong>One projector only</strong> for a single wall.</li>
 </ol>
 <p><img src="../../images/welcome.png" alt="The welcome screen with Start from the demo and One projector only." width="1400" height="860" loading="lazy"></p>
 <p><strong>You should see:</strong> the editor open with a ready-made show so you have a surface to move right away.</p>
-<p><strong>If you do not:</strong> close any earlier message box and press <code>Menu &gt; Home</code> to return to the welcome
+<p><strong>If you do not:</strong> close any earlier message box and press <strong>Menu &gt; Home</strong> to return to the welcome
 screen. See <a href="../reference/troubleshooting.html">Troubleshooting</a>.</p>
-<h2 id="part-2-set-up-your-projector-in-rig">Part 2: Set up your projector in Rig <a class="heading-link" href="#part-2-set-up-your-projector-in-rig" aria-label="Link to: Part 2: Set up your projector in Rig"><span aria-hidden="true">#</span></a></h2>
+<h2 id="part-2-set-up-your-projectors-in-rig">Part 2: Set up your projectors in Rig <a class="heading-link" href="#part-2-set-up-your-projectors-in-rig" aria-label="Link to: Part 2: Set up your projectors in Rig"><span aria-hidden="true">#</span></a></h2>
 <ol>
 <li>Open the <strong>Rig</strong> <a class="term" data-term="workspace" href="window.html#the-workspaces">workspace</a> along the top.</li>
 <li>If you have more than one display connected, click <strong>Use every display</strong>. With one screen, click
@@ -298,7 +300,7 @@ space there instead of triggering <strong>GO</strong>. See <a href="../perform/c
 <li>Press <kbd>F10</kbd> to open the go-live check.</li>
 <li>Press <kbd>F10</kbd> again to lock the show and open the projector outputs.</li>
 <li>Press <kbd>B</kbd> to test <a class="term" data-term="blackout" href="../perform/cues.html">blackout</a>, then <kbd>B</kbd> again to return to the wall.</li>
-<li>Press <kbd>Escape</kbd> twice to leave live mode.</li>
+<li>Press <kbd>Escape</kbd> twice to leave <a class="term" data-term="show-mode" href="../perform/go-live.html">show mode</a>.</li>
 <li>Press <kbd>Ctrl+S</kbd> to save your show as a <code>.lumap.toml</code> file.</li>
 </ol>
 <p><strong>You should see:</strong> the show locked cleanly during live playback, instant blackout on <kbd>B</kbd>, and your
@@ -313,6 +315,8 @@ See <a href="../perform/go-live.html">Go live</a> and <a href="../reference/trou
 <li>Add songs and build cues to the beat: <a href="../perform/music.html">Music</a>.</li>
 <li>Control the show from a phone: <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">Phone remote</a>.</li>
 <li>Leave a calm scene running between shows: <a href="../ambient/room-switch.html">The ambient scene</a>.</li>
+<li>Blend overlapping projectors: <a class="term" data-term="edge-blending" href="../rig/edge-blending.html">Edge blending</a>.</li>
+<li>Span one picture <a class="term" data-term="across-the-whole-room" href="../design/whole-room.html">across the whole room</a>: <a class="term" data-term="room-view" href="../design/design-on-the-room.html">Design on the room</a>.</li>
 </ul>
         <footer class="docs-foot">
           <h2 id="related-pages">Related</h2>
@@ -321,6 +325,8 @@ See <a href="../perform/go-live.html">Go live</a> and <a href="../reference/trou
             <li><a href="window.html">The window</a><span>The welcome screen, the five workspaces, and what each side of the window is for.</span></li>
             <li><a href="wall-sim.html">Wall Sim</a><span>See the show on a picture of your room, with no projector plugged in.</span></li>
             <li><a href="../rig/projectors.html">Projectors and displays</a><span>Tell lumap which projector is plugged into which display.</span></li>
+            <li><a href="../rig/edge-blending.html">Edge blending</a><span>Hide the seam where two projectors overlap.</span></li>
+            <li><a href="../design/design-on-the-room.html">Design on the room</a><span>Lay one picture over the whole room, across every projector.</span></li>
             <li><a href="../perform/cues.html">Cues and GO</a><span>Keep a look as a cue, and fade from one to the next.</span></li>
             <li><a href="../reference/troubleshooting.html">Troubleshooting</a><span>Find the fix by what you see on the wall or on the screen.</span></li>
           </ul>
@@ -328,7 +334,7 @@ See <a href="../perform/go-live.html">Go live</a> and <a href="../reference/trou
             <a class="prev" rel="prev" href="first-light.html"><span>Previous</span>Light up your wall</a>
             <a class="next" rel="next" href="window.html"><span>Next</span>The window</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/first-show.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Your%20first%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffirst-show.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/first-show.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Your%20first%20show&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Ffirst-show.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -337,7 +343,7 @@ See <a href="../perform/go-live.html">Go live</a> and <a href="../reference/trou
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

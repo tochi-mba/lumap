@@ -423,3 +423,14 @@ fn a_show_with_every_widget_saves_and_opens_again() {
     // A file with nothing to mend is not touched.
     assert_eq!(widget::repair_widget_sources(&saved), saved);
 }
+
+#[test]
+fn a_show_says_yes_to_the_microphone_only_when_it_is_written_in_it() {
+    let mut p = demo_project();
+    assert!(!p.room_ear, "off as it comes");
+    assert!(!toml::to_string(&p).unwrap().contains("room_ear"));
+    p.room_ear = true;
+    let text = toml::to_string(&p).unwrap();
+    let back: Project = toml::from_str(&text).unwrap();
+    assert!(back.room_ear);
+}

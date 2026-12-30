@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../../index.html">Overview</a>
-        <a href="../../../docs.html">Docs</a>
+        <a href="../../../docs.html" aria-current="page">Docs</a>
         <a href="../../../index.html#looks">Looks</a>
         <a href="../../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../../make/index.html">Make your own</a></li>
-            <li><a href="../../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../../make/07-program.html">Bring another program</a></li>
-            <li><a href="../../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../../make/index.html">Make your own</a></li>
+            <li><a href="../../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../../make/07-program.html">Bring another program</a></li>
+            <li><a href="../../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details open><summary>Reference</summary><ul>
             <li><a href="../shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../osc.html">OSC addresses</a></li>
@@ -266,14 +268,12 @@
 <li><strong>Two-scan depth checked against photo edges</strong>: solved faces from both multi-camera and <a class="term" data-term="walkaround" href="../../rig/several-cameras.html#walkaround">walkaround</a> two-scan depth are checked against the photo's straight edges (3 degree rule). Featureless walls stay unchecked instead of falsely failing, and if a wall disagrees lumap keeps shapes flat and explains clearly on the scan sheet to scan again from another spot for depth.</li>
 <li><strong>Phone camera lens learned from right angles and a nudge</strong>: lumap refines its initial lens guess from level right angles in the room (refusing single pairs more than 2 errors away) and from a second scan taken after nudging the phone while the projector stays still, keyed by camera and picture size. The finish sheet confirms when the lens is known, while a moved projector stays quiet and is noted under <strong><a class="term" data-term="room-measurement-details" href="../../rig/scan-details.html">Room measurement details</a></strong>.</li>
 <li><strong>Room FX anchored to real scans</strong>: <code>Peekaboo</code>, <strong><a class="term" data-term="creeping-frost" href="../../design/room-effects.html#ten-room-wonders">Creeping frost</a></strong>, <code>Blueprint</code>, <strong>Corner cobwebs</strong>, and <strong>Hanging lanterns</strong> now orient outward from real occluders, cast shadows, and curtains instead of peeking into them or floating on flat walls.</li>
-<li><strong>Lower-layer Room FX groundwork (for developers, not yet in the app)</strong>: <code>lumap-vision</code> adds smooth bilinear upsampling for 160-wide granular effects (<code>Eyes in the Gaps</code>, <code>Your things go for a walk</code> / <code>ThingsWalk</code>, <code>Coral Edge</code>, <code>Slime Roads</code>, and <code>Wind Tunnel</code>).</li>
 <li><strong>Flat faces counted automatically</strong>: finished scans report flat faces, curved things, and unread places found directly from light readings (including white-on-white objects), list per-face errors in <strong>Scan details</strong>, and fall back clearly to colour patches when under 60 % of readings lie on flat planes.</li>
 <li><strong>Carry the camera in</strong>: during aiming, the projector shows a calm, still black-and-white grid of square tags so lumap learns the room and camera lens as you walk the camera into place, starting automatically after holding still for two seconds (or saying honestly when it only saw one place).</li>
-<li><strong>Fade the Room</strong>: turns a dark scanned room toward black and white and then an even grey mist, using measured <code>wall_return.bin</code> colours when available with a clean scan-photo fallback on older scans, safe <code>20</code> to <code>80 %</code> light levels, slow fades (<code>5</code> to <code>120 s</code>), and plain soft light so people keep their colour.</li>
-<li><strong>Keep a shadow safety hardening</strong>: <em>Keep a shadow</em> caps its closing ring, hot tint, torch, and wall blend below pure white across every phase, and adds WCAG flash-rate, 12-person pose cap, and all-scene <code>room_stage</code> border tests.</li>
+<li><strong>Fade the Room</strong>: turns a dark scanned room toward black and white and then an even grey mist, using measured wall return colours when available with a clean scan-photo fallback on older scans, safe <code>20</code> to <code>80 %</code> light levels, slow fades (<code>5</code> to <code>120 s</code>), and plain soft light so people keep their colour.</li>
+<li><strong>Keep a shadow safety hardening</strong>: <em>Keep a shadow</em> caps its closing ring, hot tint, torch, and wall blend below pure white across every phase, and adds WCAG flash-rate, 12-person pose cap, and all-scene border checks.</li>
 <li><strong>Optional depth picture and room photo in the Complete Game Kit</strong>: export a 16-bit greyscale <code>depth.png</code> (with <code>depth_size</code> in <code>stage.json</code>) and, only after an extra confirmation each time, <code>room.jpg</code>. Both start unticked.</li>
-<li><strong><a class="term" data-term="the-room-comes-apart" href="../../design/room-effects.html#the-room-comes-apart">The room comes apart</a></strong>: wired the <em>Big moment now</em> / <kbd>E</kbd> trigger to break the room apart immediately and return every point to the pixel, added <code>LandingGuard</code> border/white-cap/3 Hz flash protection on every live frame, exposed the post-scan reveal entrypoint, and surfaced the moved-projector warning beside the settings.</li>
-<li><strong>Your things go for a walk cut-outs (developer groundwork, not yet in the app)</strong>: <code>ThingsWalk</code> in <code>lumap-vision</code> adds inset/feathered colour-photo polygon <a class="term" data-term="cut-out" href="../../design/masks-and-pins.html">cut-outs</a> from <code>find::Suggestion</code> outlines, <code>may_walk</code> override rules, nearest-ledge walking, alternating home swaps, and red-square mutual-exclusion tests.
+<li><strong><a class="term" data-term="the-room-comes-apart" href="../../design/room-effects.html#the-room-comes-apart">The room comes apart</a></strong>: wired the <em>Big moment now</em> / <kbd>E</kbd> trigger to break the room apart immediately and return every point to the pixel, added border, white-cap, and 3 Hz flash protection on every live frame, exposed the post-scan reveal entrypoint, and surfaced the moved-projector warning beside the settings.
 <a class="term" data-term="room-effect" href="../../design/room-effects.html">Room effects</a></li>
 </ul>
         <footer class="docs-foot">
@@ -287,7 +287,7 @@
             <a class="prev" rel="prev" href="../troubleshooting.html"><span>Previous</span>Troubleshooting</a>
             <a class="next" rel="next" href="0-16.html"><span>Next</span>What's new in lumap 0.16</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-17.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.17&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-17.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/reference/whats-new/0-17.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20What%27s%20new%20in%20lumap%200.17&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Freference%2Fwhats-new%2F0-17.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -296,7 +296,7 @@
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../../index.html">Product home</a><a href="../../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

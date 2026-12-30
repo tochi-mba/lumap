@@ -97,6 +97,76 @@ fn quiet_command(program: impl AsRef<std::ffi::OsStr>, unhurried: bool) -> std::
     command
 }
 
+/// Spawns `command`, drains stdout and stderr concurrently on reader threads so large output
+/// never deadlocks the pipe buffer, and kills + reaps the child if it exceeds `timeout`.
+pub(crate) fn run_with_timeout(
+    command: &mut std::process::Command,
+    timeout: std::time::Duration,
+) -> std::io::Result<std::process::Output> {
+    use std::io::Read as _;
+    use std::process::Stdio;
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let read_pipe = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut r) = pipe {
+                let _ = r.read_to_end(&mut buf);
+            }
+            buf
+        })
+    };
+    let stdout_pipe = child
+        .stdout
+        .take()
+        .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>);
+    let stderr_pipe = child
+        .stderr
+        .take()
+        .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>);
+    let stdout_thread = read_pipe(stdout_pipe);
+    let stderr_thread = read_pipe(stderr_pipe);
+    let deadline = std::time::Instant::now() + timeout;
+    let mut sleep_ms = 1u64;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                let now = std::time::Instant::now();
+                if now >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = stdout_thread.join();
+                    let _ = stderr_thread.join();
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        format!("command timed out after {:.1} s", timeout.as_secs_f64()),
+                    ));
+                }
+                let rem = deadline.saturating_duration_since(now);
+                std::thread::sleep(std::time::Duration::from_millis(sleep_ms).min(rem));
+                sleep_ms = (sleep_ms * 2).min(10);
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
+                return Err(e);
+            }
+        }
+    };
+    let stdout = stdout_thread.join().unwrap_or_default();
+    let stderr = stderr_thread.join().unwrap_or_default();
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
 use crate::{FrameSource, SourceError};
 
 /// A live-input protocol.

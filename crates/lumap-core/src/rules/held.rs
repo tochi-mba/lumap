@@ -773,11 +773,7 @@ impl HeldRegistry {
 /// Reads persisted [`HeldRegistry`] from `project.extra`, returning empty when absent.
 #[must_use]
 pub fn read_held(project: &Project) -> HeldRegistry {
-    project
-        .extra
-        .get(RULES_HELD_EXTRA_KEY)
-        .and_then(|v| v.clone().try_into().ok())
-        .unwrap_or_default()
+    project.read_extra(RULES_HELD_EXTRA_KEY).unwrap_or_default()
 }
 
 /// Writes `held` into `project.extra` (removing the key cleanly when empty).

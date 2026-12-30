@@ -6,8 +6,8 @@
 //! phone, for looks with no shader yet and for a card that refuses one.
 //! `tests/look_parity.rs` holds the two together.
 //!
-//! `Gpu` owns a [`LookPainter`] via `Gpu::look_painter`; live surfaces are not yet wired to
-//! it (`todo/looks-drawn-by-the-graphics-card.md`).
+//! `GpuRenderer` owns a [`LookPainter`] via `GpuRenderer::look_painter` and paints look
+//! textures directly onto live surfaces during GPU rendering.
 
 use super::{GpuError, COMPOSITE_FORMAT};
 use crate::gpu_read::Reading;
@@ -409,15 +409,8 @@ mod tests {
 
     #[test]
     fn a_shader_the_card_refuses_leaves_the_look_to_the_processor() {
-        let ctx = match GpuContext::headless() {
-            Ok(ctx) => ctx,
-            Err(e) => {
-                let require =
-                    std::env::var("LUMAP_REQUIRE_GPU").is_ok_and(|v| !v.trim().is_empty());
-                assert!(!require, "LUMAP_REQUIRE_GPU is set but: {e}");
-                eprintln!("skipping the refused shader: {e}");
-                return;
-            }
+        let Some(ctx) = GpuContext::headless_for_test("refused look shader") else {
+            return;
         };
         let mut painter = LookPainter::new(ctx.device, ctx.queue);
         assert!(LookPainter::has_shader(GeneratorKind::Plasma));
@@ -474,7 +467,7 @@ mod tests {
         a.time = f64::NAN;
         assert!(a.same_value(&look(f64::NAN)));
         assert!(!a.same_value(&look(1.0)));
-        let Ok(ctx) = GpuContext::headless() else {
+        let Some(ctx) = GpuContext::headless_for_test("look painter smoke") else {
             return;
         };
         let renderer = GpuRenderer::new(ctx.device, ctx.queue);

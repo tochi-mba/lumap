@@ -588,7 +588,7 @@ fn one<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
 
 /// Compares in a time that does not depend on where the inputs differ.
 fn same(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0, |diff, (x, y)| diff | (x ^ y)) == 0
+    lumap_core::crypto::constant_time_eq(a, b)
 }
 
 /// Reads a request body of at most `max` bytes: `413` beyond that, `400` when reading fails.

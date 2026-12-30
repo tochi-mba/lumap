@@ -184,10 +184,15 @@ if ($IncludeVoice -or $VoiceOnly) {
         "  Source:  $($VoiceModels[0].Url)",
         "  SHA-256: $($VoiceModels[0].Sha256)",
         "  Licence: $($VoiceModels[0].Licence)",
+        "  Notice:  https://github.com/snakers4/silero-vad/blob/master/LICENSE (MIT License)",
+        "           Permission is hereby granted, free of charge, to any person obtaining a copy",
+        "           of this software and associated documentation files, subject to copyright notice.",
         "",
         "sherpa-onnx-moonshine-base-en-int8",
         "  Source:  $($VoiceModels[1].Url)",
         "  SHA-256: $($VoiceModels[1].Sha256)",
-        "  Licence: $($VoiceModels[1].Licence)"
+        "  Licence: $($VoiceModels[1].Licence)",
+        "  Notice:  https://github.com/usefulsensors/moonshine/blob/main/LICENSE (MIT License)",
+        "           https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE (Apache License 2.0)"
     ) | Set-Content -Path (Join-Path $voiceDest "NOTICE.txt") -Encoding utf8
 }

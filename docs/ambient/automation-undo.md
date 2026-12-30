@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [automations.md, automation-recipes.md]
+updated: 2026-12-30
+related: [automations.md, automation-recipes.md, ../perform/control.md]
 ---
 # Automations, tries and Undo
 
@@ -28,8 +28,3 @@ and a rule with nothing left to do goes. One undo brings it all back.
 
 Undo puts back what the rule changed and nothing else. A fader you moved from a controller or the phone after the
 rule ran stays where you moved it.
-
-## Related
-
-- [Automations](automations.md)
-- [Undo and what is moved live](../perform/control.md#undo-and-what-is-moved-live)

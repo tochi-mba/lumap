@@ -694,7 +694,7 @@ fn widgets_dodge_unreached_tvs_keep_dark_clutter_and_ledges() {
 
 #[test]
 fn scanned_rooms_attach_aligned_room_fx_layers_while_unscanned_fallback_cleanly() {
-    let mut p = one_surface_room().project;
+    let mut p = one_surface_room().project.clone();
     let proj_id = p.surfaces[0].output.clone();
     p.surfaces[0].warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad {
         corners: [

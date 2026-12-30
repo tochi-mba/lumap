@@ -244,6 +244,88 @@ class LabAndSdkTests(unittest.TestCase):
             if old is not None:
                 os.environ["LUMAP_LAB_CLIENT"] = old
 
+    def test_lab_rejects_credentials_bad_paths_and_redirects(self):
+        lab_mod = load_lab_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            old_local = os.environ.get("LOCALAPPDATA")
+            old_xdg = os.environ.get("XDG_DATA_HOME")
+            try:
+                os.environ["LOCALAPPDATA"] = str(tmp_path)
+                os.environ.pop("XDG_DATA_HOME", None)
+                sess = tmp_path / "lumap" / "lab" / "session.json"
+                sess.parent.mkdir(parents=True, exist_ok=True)
+
+                for bad_url in [
+                    "http://user:pass@127.0.0.1:7414",
+                    "http://@127.0.0.1:7414",
+                ]:
+                    sess.write_text(
+                        json.dumps({"url": bad_url, "token": "secret"}),
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(SystemExit) as ctx:
+                        lab_mod.Lab()
+                    self.assertIn("embedded credentials", str(ctx.exception))
+
+                captured = []
+
+                class RedirectServer:
+                    def __enter__(self_inner):
+                        class RedirectHandler(BaseHTTPRequestHandler):
+                            def do_GET(self_h):
+                                captured.append(self_h.headers.get("X-Lumap-Lab"))
+                                self_h.send_response(302)
+                                self_h.send_header("Location", "http://127.0.0.1:1/leak")
+                                self_h.end_headers()
+
+                            def log_message(self_h, format, *args):
+                                return
+
+                        self_inner.server = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+                        self_inner.thread = threading.Thread(
+                            target=self_inner.server.serve_forever, daemon=True
+                        )
+                        self_inner.thread.start()
+                        h, p = self_inner.server.server_address
+                        self_inner.url = f"http://{h}:{p}"
+                        return self_inner
+
+                    def __exit__(self_inner, *args):
+                        self_inner.server.shutdown()
+                        self_inner.server.server_close()
+
+                with RedirectServer() as srv:
+                    sess.write_text(
+                        json.dumps({"url": srv.url, "token": "secret"}),
+                        encoding="utf-8",
+                    )
+                    lab = lab_mod.Lab()
+                    for bad_path in [
+                        "@evil.com/lab/state",
+                        "//evil.com/lab/state",
+                        "/lab/state\r\nX-Injected: 1",
+                        "/lab/state with space",
+                    ]:
+                        with self.subTest(path=bad_path):
+                            with self.assertRaises(SystemExit) as ctx:
+                                lab.request(bad_path)
+                            self.assertIn("invalid lab path", str(ctx.exception))
+
+                    with self.assertRaises(SystemExit) as ctx:
+                        lab.request("/lab/state")
+                    self.assertIn("302", str(ctx.exception))
+                    self.assertEqual(captured, ["secret"])
+            finally:
+                if old_local is not None:
+                    os.environ["LOCALAPPDATA"] = old_local
+                else:
+                    os.environ.pop("LOCALAPPDATA", None)
+                if old_xdg is not None:
+                    os.environ["XDG_DATA_HOME"] = old_xdg
+                else:
+                    os.environ.pop("XDG_DATA_HOME", None)
+
     def test_generated_python_and_js_companion_sdk(self):
         with MockServer() as srv:
             py_src, js_src = extract_sdk_sources(srv.url)

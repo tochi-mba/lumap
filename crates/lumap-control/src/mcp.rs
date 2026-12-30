@@ -438,11 +438,17 @@ pub(crate) fn handle_http_json_rpc(
     last_view_request: &AtomicU64,
     profile: McpProfile,
 ) -> McpOutcome {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(1, |d| d.as_secs())
-        .max(1);
-    last_view_request.store(now, Ordering::Relaxed);
+    let asks_view = serde_json::from_str::<Value>(body).is_ok_and(|req| {
+        req.get("method").and_then(Value::as_str) == Some("tools/call")
+            && req["params"]["name"].as_str() == Some("companion_view")
+    });
+    if asks_view {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(1, |d| d.as_secs())
+            .max(1);
+        last_view_request.store(now, Ordering::Relaxed);
+    }
     let png_bytes = view_png.lock().ok().and_then(|g| g.clone());
     handle_json_rpc_profile(body, state, png_bytes.as_deref(), profile)
 }
@@ -825,29 +831,7 @@ pub fn bridge_stdio_to_remote_with_profile<R: BufRead, W: Write>(
     Ok(())
 }
 
-fn encode_base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = u32::from(chunk[0]);
-        let b1 = chunk.get(1).copied().map_or(0, u32::from);
-        let b2 = chunk.get(2).copied().map_or(0, u32::from);
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TABLE[((triple >> 6) & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            TABLE[(triple & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
-}
+use lumap_core::crypto::base64_encode as encode_base64;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -991,5 +975,22 @@ mod tests {
             resp["result"]["content"][0]["text"],
             crate::web::NO_RECENT_ASK_REASON
         );
+    }
+
+    #[test]
+    fn last_view_request_updates_only_for_companion_view_calls() {
+        let (state, view, last) = (sample_state(), Mutex::new(None), AtomicU64::new(0));
+        for body in [
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#,
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"companion_state","arguments":{}}}"#,
+        ] {
+            let _ = handle_http_json_rpc(body, &state, &view, &last, McpProfile::Companion);
+            assert_eq!(last.load(Ordering::Relaxed), 0, "updated on {body}");
+        }
+        let call = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"companion_view","arguments":{}}}"#;
+        let _ = handle_http_json_rpc(call, &state, &view, &last, McpProfile::Companion);
+        assert!(last.load(Ordering::Relaxed) > 0);
     }
 }

@@ -24,6 +24,7 @@ use std::time::Duration;
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const THUMB_TIMEOUT: Duration = Duration::from_secs(3);
 const LOG_LINES: usize = 12;
+const MAX_DIM_PIXELS: u64 = 7680 * 4320;
 
 const POWERSHELL_LIST_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop';
@@ -333,6 +334,7 @@ impl WinScreenBackend {
         let stdin = child.stdin.take();
         let Some(stdout) = child.stdout.take() else {
             let _ = child.kill();
+            let _ = child.wait();
             lock(&self.catalog).error = Some(ERR_POWERSHELL_BLOCKED.to_string());
             return;
         };
@@ -443,16 +445,15 @@ impl ScreenBackend for WinScreenBackend {
                 }
             }
         }
-        let ok = super::super::background(&tools.ffmpeg)
-            .args(["-hide_banner", "-filters"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .output()
-            .is_ok_and(|out| {
-                out.status.success()
-                    && filters_have_gfxcapture(&String::from_utf8_lossy(&out.stdout))
-            });
+        let ok = super::super::run_with_timeout(
+            super::super::background(&tools.ffmpeg)
+                .args(["-hide_banner", "-filters"])
+                .stdin(Stdio::null()),
+            Duration::from_secs(10),
+        )
+        .is_ok_and(|out| {
+            out.status.success() && filters_have_gfxcapture(&String::from_utf8_lossy(&out.stdout))
+        });
         *lock(&self.gfxcapture_cache) = Some((tools.ffmpeg, ok));
         if ok {
             Ok(())
@@ -541,11 +542,34 @@ impl WinScreenStream {
         let stdout = child.stdout.take();
         let answer = size_rx.recv_timeout(START_TIMEOUT);
         if let (Ok(size), Some(stdout)) = (answer, stdout) {
+            if size.0 == 0
+                || size.1 == 0
+                || u64::from(size.0).saturating_mul(u64::from(size.1)) > MAX_DIM_PIXELS
+                || (size.0 as usize)
+                    .checked_mul(size.1 as usize)
+                    .and_then(|px| px.checked_mul(4))
+                    .is_none()
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Some(d) = drain {
+                    let _ = d.join();
+                }
+                return Err(format!(
+                    "invalid screen capture dimensions {}x{}",
+                    size.0, size.1
+                ));
+            }
             let slot = Arc::new(StreamSlot::default());
             let reader_slot = Arc::clone(&slot);
-            let _ = std::thread::Builder::new()
+            if let Err(e) = std::thread::Builder::new()
                 .name("lumap-screen-cap".into())
-                .spawn(move || read_frames(stdout, size, &reader_slot, &log, drain));
+                .spawn(move || read_frames(stdout, size, &reader_slot, &log, drain))
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("cannot start screen reader thread: {e}"));
+            }
             Ok(Self {
                 size,
                 slot,
@@ -645,7 +669,13 @@ fn read_frames(
     log: &Mutex<VecDeque<String>>,
     drain: Option<JoinHandle<()>>,
 ) {
-    let bytes = width as usize * height as usize * 4;
+    let Some(bytes) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4))
+    else {
+        slot.fail(format!("frame size {width}x{height} overflows buffer"));
+        return;
+    };
     let mut spare: Option<Arc<Frame>> = None;
     loop {
         let mut rgba = spare

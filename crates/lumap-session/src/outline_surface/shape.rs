@@ -153,20 +153,7 @@ pub(crate) fn make_true(s: &mut Surface, ruler: &Ruler<'_>) {
     apply_shape(s, &shape);
 }
 
-/// Mirrors `scan::store::room_model_io::effective_valid_fraction` (private module seam).
-fn effective_valid_fraction(scan: &ScanData) -> f64 {
-    let recorded = scan.stats.valid_fraction;
-    if recorded.abs() > 0.0 || !recorded.is_finite() || scan.corr.proj.is_empty() {
-        return recorded;
-    }
-    let valid = scan
-        .corr
-        .proj
-        .iter()
-        .filter(|p| p[0].is_finite() && p[1].is_finite())
-        .count();
-    valid as f64 / scan.corr.proj.len() as f64
-}
+use crate::scan::effective_valid_fraction;
 
 /// Applies `shape` to `s`, preserving any existing hole cutouts by carrying them from the old
 /// quad into `shape.quad`.

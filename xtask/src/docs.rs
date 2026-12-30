@@ -828,19 +828,6 @@ fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
     Ok(problems)
 }
 
-fn heading_slug(text: &str) -> String {
-    text.trim()
-        .to_lowercase()
-        .chars()
-        .filter_map(|c| match c {
-            ' ' => Some('-'),
-            '-' | '_' => Some(c),
-            c if c.is_alphanumeric() => Some(c),
-            _ => None,
-        })
-        .collect()
-}
-
 fn troubleshooting_anchors(root: &Path) -> anyhow::Result<Vec<String>> {
     let help = read(root, "crates/lumap-app/src/editor/help_topics.rs")?;
     let md = read(root, "docs/reference/troubleshooting.md")?;
@@ -860,7 +847,8 @@ fn troubleshooting_anchors(root: &Path) -> anyhow::Result<Vec<String>> {
         if !(1..=6).contains(&hashes) {
             continue;
         }
-        let base = heading_slug(t[hashes..].trim().trim_end_matches(" (Studio only)"));
+        let base =
+            crate::site_docs::markdown::slug(t[hashes..].trim().trim_end_matches(" (Studio only)"));
         let n = counts.entry(base.clone()).or_insert(0);
         ids.insert(if *n == 0 { base } else { format!("{base}-{n}") });
         *n += 1;
@@ -933,9 +921,11 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         problems.extend(percent_default_drift(&file, &text, &defaults.power));
         if is_ext(&file, "md") || is_ext(&file, "html") {
             problems.extend(snippet_problems(&file, &text));
-            if file != STYLE_GUIDE {
-                problems.extend(wordlist::banned_words(&file, &text));
-            }
+        }
+        if (is_ext(&file, "md") || is_ext(&file, "html") || file == ".portfolio/project.json")
+            && file != STYLE_GUIDE
+        {
+            problems.extend(wordlist::banned_words(&file, &text));
         }
     }
     problems.extend(platform_counts(

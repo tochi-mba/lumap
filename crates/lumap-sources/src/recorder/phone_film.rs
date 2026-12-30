@@ -115,7 +115,10 @@ impl UploadToken {
             return Err(UploadRefusal::Expired);
         }
         if self.secret.is_empty()
-            || !constant_time_eq(self.secret.as_bytes(), presented_token.as_bytes())
+            || !lumap_core::crypto::constant_time_eq(
+                self.secret.as_bytes(),
+                presented_token.as_bytes(),
+            )
         {
             return Err(UploadRefusal::BadToken);
         }
@@ -126,17 +129,6 @@ impl UploadToken {
     pub fn mark_completed(&mut self) {
         self.completed = true;
     }
-}
-
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    let mut diff = a.len() ^ b.len();
-    let max_len = a.len().max(b.len());
-    for i in 0..max_len {
-        let ba = a.get(i).copied().unwrap_or(0);
-        let bb = b.get(i).copied().unwrap_or(0);
-        diff |= usize::from(ba ^ bb);
-    }
-    diff == 0
 }
 
 /// Checks whether `free_bytes` can hold `file_bytes`, returning a plain message if not.

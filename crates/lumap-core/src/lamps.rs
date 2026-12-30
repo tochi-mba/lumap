@@ -193,8 +193,7 @@ fn candle(t: f64) -> Life {
 }
 
 fn ease(x: f64) -> f64 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
+    crate::color::smoothstep(x)
 }
 
 /// A number in `0..1` that a whole number always gives.
@@ -464,23 +463,13 @@ pub fn evening_tint(warmth: f32) -> [f32; 3] {
 /// Linear light to the picture's encoded value.
 #[must_use]
 pub fn encode(linear: f32) -> f32 {
-    let v = linear.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 {
-        v * 12.92
-    } else {
-        1.055 * v.powf(1.0 / 2.4) - 0.055
-    }
+    crate::color::linear_to_srgb_f32(linear)
 }
 
 /// The picture's encoded value to linear light.
 #[must_use]
 pub fn decode(encoded: f32) -> f32 {
-    let v = encoded.clamp(0.0, 1.0);
-    if v <= 0.040_45 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
+    crate::color::srgb_to_linear_f32(encoded)
 }
 
 /// The colour of `kelvin` (`1800..=6500`) as encoded `[red, green, blue]`, with 6500 K as white.

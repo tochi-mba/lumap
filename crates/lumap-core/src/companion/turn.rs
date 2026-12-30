@@ -200,27 +200,68 @@ impl TurnState {
 
     /// Advances time-driven turn effects strictly from monotonic clock `now`.
     pub fn tick(&mut self, now: f64) -> TurnEffects {
-        if let CompanionTurn::Heard { since } = self.turn {
-            if now - since < HEARD_BEAT_SECS {
-                return TurnEffects {
-                    nod: true,
-                    ..Self::plain(CompanionMood::Listening, self.speaker_pos)
-                };
-            }
-            self.turn = CompanionTurn::Thinking {
-                since,
-                spoke_filler: self.filler_spoken_in_turn,
-                step: None,
-                slow_warned: false,
-            };
-        }
-
         let speaker_pos = self.speaker_pos;
         match &mut self.turn {
             CompanionTurn::Idle => Self::plain(self.base_mood, None),
             CompanionTurn::Listening => Self::plain(CompanionMood::Listening, speaker_pos),
-            CompanionTurn::Heard { .. } => unreachable!("handled above"),
-            CompanionTurn::Thinking { .. } => self.tick_thinking(now),
+            CompanionTurn::Heard { since } => {
+                let since = *since;
+                if now - since < HEARD_BEAT_SECS {
+                    return TurnEffects {
+                        nod: true,
+                        ..Self::plain(CompanionMood::Listening, speaker_pos)
+                    };
+                }
+                self.turn = CompanionTurn::Thinking {
+                    since,
+                    spoke_filler: self.filler_spoken_in_turn,
+                    step: None,
+                    slow_warned: false,
+                };
+                if let CompanionTurn::Thinking {
+                    since,
+                    spoke_filler,
+                    step,
+                    slow_warned,
+                } = &mut self.turn
+                {
+                    let local = self.local;
+                    let muted = self.muted;
+                    Self::advance_thinking(
+                        now,
+                        local,
+                        muted,
+                        &mut self.filler_spoken_in_turn,
+                        &mut self.filler_cursor,
+                        *since,
+                        spoke_filler,
+                        step.as_deref(),
+                        slow_warned,
+                    )
+                } else {
+                    Self::plain(self.base_mood, None)
+                }
+            }
+            CompanionTurn::Thinking {
+                since,
+                spoke_filler,
+                step,
+                slow_warned,
+            } => {
+                let local = self.local;
+                let muted = self.muted;
+                Self::advance_thinking(
+                    now,
+                    local,
+                    muted,
+                    &mut self.filler_spoken_in_turn,
+                    &mut self.filler_cursor,
+                    *since,
+                    spoke_filler,
+                    step.as_deref(),
+                    slow_warned,
+                )
+            }
             CompanionTurn::Doing { target, .. } => Self::plain(CompanionMood::Happy, *target),
             CompanionTurn::Speaking => Self::plain(CompanionMood::Speaking, speaker_pos),
             CompanionTurn::AskedYou { question, until } => {
@@ -253,26 +294,26 @@ impl TurnState {
         }
     }
 
-    fn tick_thinking(&mut self, now: f64) -> TurnEffects {
-        let local = self.local;
-        let muted = self.muted;
-        let CompanionTurn::Thinking {
-            since,
-            spoke_filler,
-            step,
-            slow_warned,
-        } = &mut self.turn
-        else {
-            unreachable!("tick_thinking called outside Thinking")
-        };
-        let elapsed = (now - *since).max(0.0);
+    #[allow(clippy::too_many_arguments)]
+    fn advance_thinking(
+        now: f64,
+        local: bool,
+        muted: bool,
+        filler_spoken_in_turn: &mut bool,
+        filler_cursor: &mut usize,
+        since: f64,
+        spoke_filler: &mut bool,
+        step: Option<&str>,
+        slow_warned: &mut bool,
+    ) -> TurnEffects {
+        let elapsed = (now - since).max(0.0);
         let mut speak_filler = None;
         if elapsed >= FILLER_AFTER_SECS && !*spoke_filler {
             *spoke_filler = true;
-            self.filler_spoken_in_turn = true;
+            *filler_spoken_in_turn = true;
             if !local && !muted {
-                let line = FILLERS[self.filler_cursor % FILLERS.len()];
-                self.filler_cursor = self.filler_cursor.wrapping_add(1);
+                let line = FILLERS[*filler_cursor % FILLERS.len()];
+                *filler_cursor = filler_cursor.wrapping_add(1);
                 speak_filler = Some(line);
             }
         }
@@ -280,8 +321,7 @@ impl TurnState {
             *slow_warned = true;
             Some(SLOW_WARNING.to_string())
         } else if elapsed >= STEP_AFTER_SECS {
-            step.as_deref()
-                .map(str::trim)
+            step.map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(ToOwned::to_owned)
         } else {

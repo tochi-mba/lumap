@@ -4,7 +4,7 @@
 
 use crate::editor::panels::shell::Workspace;
 use crate::editor::Editor;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 
 pub use lumap_core::terms::DOCS_SITE_ROOT;
@@ -851,40 +851,7 @@ pub fn sheet(ctx: &egui::Context) {
 }
 
 fn paint_qr(ui: &mut egui::Ui, url: &str) {
-    let key = ui.make_persistent_id("help-sheet-qr-tex");
-    let cached: Option<(String, egui::TextureHandle, usize)> = ui.ctx().data(|d| d.get_temp(key));
-    let (tex, n) = match cached {
-        Some((prev, tex, n)) if prev == url => (tex, n),
-        _ => {
-            let Some((n, modules)) = lumap_control::web::qr_modules(url) else {
-                return;
-            };
-            let mut rgba = Vec::with_capacity(modules.len() * 4);
-            for dark in modules {
-                let c = if dark { 0u8 } else { 255u8 };
-                rgba.extend_from_slice(&[c, c, c, 255]);
-            }
-            let image = egui::ColorImage::from_rgba_unmultiplied([n, n], &rgba);
-            let tex = ui
-                .ctx()
-                .load_texture("help-sheet-qr", image, egui::TextureOptions::NEAREST);
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(key, (url.to_string(), tex.clone(), n)));
-            (tex, n)
-        }
-    };
-    let cell = 3.0;
-    let quiet = 4.0 * cell;
-    let size = cell * n as f32 + 2.0 * quiet;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 4.0, Color32::WHITE);
-    let inner = rect.shrink(quiet);
-    ui.painter().image(
-        tex.id(),
-        inner,
-        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
-        Color32::WHITE,
-    );
+    crate::theme::paint_qr(ui, "help-sheet-qr-tex", "help-sheet-qr", url);
 }
 
 #[cfg(test)]

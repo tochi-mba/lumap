@@ -289,6 +289,23 @@ impl TempProfileFile {
 #[cfg(any(windows, test))]
 impl Drop for TempProfileFile {
     fn drop(&mut self) {
+        if let Ok(meta) = std::fs::metadata(&self.path) {
+            let len = meta.len() as usize;
+            if len > 0 {
+                if let Ok(mut file) = OpenOptions::new().write(true).open(&self.path) {
+                    let zeroes = vec![0u8; len.min(64 * 1024)];
+                    let mut left = len;
+                    while left > 0 {
+                        let chunk = left.min(zeroes.len());
+                        if file.write_all(&zeroes[..chunk]).is_err() {
+                            break;
+                        }
+                        left -= chunk;
+                    }
+                    let _ = file.flush();
+                }
+            }
+        }
         let _ = std::fs::remove_file(&self.path);
     }
 }

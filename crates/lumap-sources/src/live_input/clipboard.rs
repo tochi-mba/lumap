@@ -236,12 +236,12 @@ if ($picture) { $picture.Save($env:LUMAP_PASTE, [System.Drawing.Imaging.ImageFor
 fn run_script(program: &str, args: &[&str], keep: &Path) -> Result<Copied, String> {
     make(keep)?;
     let saved = free_name(keep);
-    let out = super::background(program)
-        .args(args)
+    let mut cmd = super::background(program);
+    cmd.args(args)
         .env("LUMAP_PASTE", &saved)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| {
+        .stdin(std::process::Stdio::null());
+    let out =
+        super::run_with_timeout(&mut cmd, std::time::Duration::from_secs(10)).map_err(|e| {
             log::warn!("the copied picture could not be read: {e}");
             UNREAD.to_string()
         })?;

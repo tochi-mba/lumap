@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [day-parts.md, sound.md, ../design/clocks.md]
+updated: 2026-12-30
+related: [atmospheres.md, day-parts.md, sound.md, ../design/clocks.md]
 ---
 # Pieces and the room canvas
 
@@ -74,9 +74,3 @@ Two things under **Timing, style & daylight**:
   [room's switch](room-switch.md#the-switch).
 - **A piece disappeared:** its surface or its content was deleted, and it went with it. Undo brings both back.
 - **A clock is wrong:** it shows this computer's local time. Set the time in Windows.
-
-## Related
-
-- [Atmospheres](atmospheres.md)
-- [Clock faces](../design/clocks.md)
-- [Parts of the day](day-parts.md)

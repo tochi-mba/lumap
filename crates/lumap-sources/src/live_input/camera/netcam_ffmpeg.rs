@@ -256,6 +256,9 @@ pub(super) fn start_ffmpeg_process(
         if w == 0 || h == 0 || u64::from(w) * u64::from(h) > MAX_DIM_PIXELS {
             let _ = child.kill();
             let _ = child.wait();
+            if let Some(d) = drain {
+                let _ = d.join();
+            }
             return Err(format!("invalid stream dimensions {w}x{h}"));
         }
         let slot = Arc::new(Slot::default());
@@ -267,7 +270,7 @@ pub(super) fn start_ffmpeg_process(
         let r_meta = Arc::clone(&metadata);
         let r_creds = creds.cloned();
         let r_proxy_error = proxy.as_ref().map(AuthProxy::error_handle);
-        let _ = std::thread::Builder::new()
+        if let Err(e) = std::thread::Builder::new()
             .name("lumap-netcam-ffmpeg".into())
             .spawn(move || {
                 read_ffmpeg_frames(
@@ -281,7 +284,12 @@ pub(super) fn start_ffmpeg_process(
                     r_proxy_error.as_deref(),
                     drain,
                 );
-            });
+            })
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("cannot start network camera reader thread: {e}"));
+        }
 
         Ok(Arc::new(NetCamStream {
             name,

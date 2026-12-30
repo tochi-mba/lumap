@@ -242,6 +242,7 @@ mod tests {
     /// of it finds, the sure edges green, the others yellow, what is better left dark red.
     /// Drawn only when `LUMAP_PICTURES` names a folder.
     #[test]
+    #[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
     fn pictures_of_what_a_scan_finds_in_the_drawn_rooms() {
         let Some(out) = std::env::var_os("LUMAP_PICTURES").map(std::path::PathBuf::from) else {
             return;

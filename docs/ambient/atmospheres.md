@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [first-evening.md, room-switch.md, ../design/style-packs.md, room-lamp.md]
+updated: 2026-12-30
+related: [first-evening.md, room-switch.md, ../design/style-packs.md, room-lamp.md, day-parts.md]
 ---
 # Atmospheres
 
@@ -61,8 +61,3 @@ An atmosphere is only a start. Each part is a piece you can move, swap or turn o
   [map a surface](../design/surfaces.md).
 - **No sound:** press `M`, then see [Ambient sound](sound.md).
 - **Too bright:** lower *Scene brightness* under **Timing, style & daylight**.
-
-## Related
-
-- [Make the room look good when nothing is on](first-evening.md)
-- [Parts of the day](day-parts.md)

@@ -45,25 +45,7 @@ const FRONT_EVERY: (f32, f32) = (12.0, 20.0);
 /// How bright a line is where nothing runs.
 const REST: f32 = 0.13;
 
-/// Hard ceiling on output RGB channel (0..=255) so additive crossings never hit pure white.
-const MAX_OUT: u8 = 236;
-
-/// Caps every visible pixel's RGB channels with uniform scaling so hue stays intact and no
-/// pixel blows out to pure white. Transparent pixels remain strictly black.
-fn cap_out_rgb(out: &mut Rgba) {
-    for px in out.data.chunks_exact_mut(4) {
-        if px[3] == 0 {
-            continue;
-        }
-        let hi = px[0].max(px[1]).max(px[2]);
-        if hi > MAX_OUT {
-            let s = f32::from(MAX_OUT) / f32::from(hi);
-            px[0] = (f32::from(px[0]) * s) as u8;
-            px[1] = (f32::from(px[1]) * s) as u8;
-            px[2] = (f32::from(px[2]) * s) as u8;
-        }
-    }
-}
+use crate::room_fx::fx_kit::cap_out_rgb;
 
 /// A pixel of a resting line.
 #[derive(Debug, Clone, Copy)]

@@ -25,6 +25,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tiny_http::Request;
 
 const RELAY_MAGIC: [u8; 4] = *b"LMP1";
+const RELAY_TLS_MAGIC: [u8; 4] = *b"LMP2";
 const RELAY_HEADER_LEN: usize = 21;
 pub(super) const RELAY_SECRET_LEN: usize = 16;
 pub(super) const RELAY_FRAME_LEN: usize = RELAY_HEADER_LEN + RELAY_SECRET_LEN;
@@ -118,22 +119,32 @@ pub(super) fn encode_relay_header(ip: IpAddr) -> [u8; RELAY_HEADER_LEN] {
     buf
 }
 
-/// Decodes a 21-byte loopback TLS relay prefix header into the real peer IP address.
-pub(super) fn decode_relay_header(buf: &[u8; RELAY_HEADER_LEN]) -> Option<IpAddr> {
-    if buf[..4] != RELAY_MAGIC {
+fn decode_relay_header_inner(buf: &[u8; RELAY_HEADER_LEN]) -> Option<(IpAddr, bool)> {
+    let is_tls = if buf[..4] == RELAY_MAGIC {
+        false
+    } else if buf[..4] == RELAY_TLS_MAGIC {
+        true
+    } else {
         return None;
-    }
-    match buf[4] {
+    };
+    let ip = match buf[4] {
         4 => {
             let v4: [u8; 4] = buf[5..9].try_into().ok()?;
-            Some(IpAddr::V4(Ipv4Addr::from(v4)))
+            IpAddr::V4(Ipv4Addr::from(v4))
         }
         6 => {
             let v6: [u8; 16] = buf[5..21].try_into().ok()?;
-            Some(IpAddr::V6(Ipv6Addr::from(v6)))
+            IpAddr::V6(Ipv6Addr::from(v6))
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    Some((ip, is_tls))
+}
+
+/// Decodes a 21-byte loopback TLS relay prefix header into the real peer IP address.
+#[cfg(test)]
+pub(super) fn decode_relay_header(buf: &[u8; RELAY_HEADER_LEN]) -> Option<IpAddr> {
+    decode_relay_header_inner(buf).map(|(ip, _)| ip)
 }
 
 /// Generates a fresh 16-byte random secret authenticating the loopback TLS relay.
@@ -157,27 +168,37 @@ pub(super) fn relay_secret_for(relay_port: u16) -> Option<[u8; RELAY_SECRET_LEN]
         .copied()
 }
 
-/// Encodes the real peer IP and per-run relay secret for the loopback TLS relay.
+/// Encodes the real peer IP, TLS flag (`LMP2`), and per-run relay secret for the loopback TLS relay.
 pub(super) fn encode_relay_header_with_secret(
     ip: IpAddr,
     secret: &[u8; RELAY_SECRET_LEN],
 ) -> [u8; RELAY_FRAME_LEN] {
     let mut buf = [0u8; RELAY_FRAME_LEN];
     buf[..RELAY_HEADER_LEN].copy_from_slice(&encode_relay_header(ip));
+    buf[..4].copy_from_slice(&RELAY_TLS_MAGIC);
     buf[RELAY_HEADER_LEN..].copy_from_slice(secret);
     buf
 }
 
-/// Verifies the per-run relay secret in constant time and decodes the peer IP.
-pub(super) fn decode_relay_header_with_secret(
+/// Verifies the per-run relay secret in constant time and decodes `(peer_ip, is_tls)`.
+pub(super) fn decode_relay_header_with_secret_tls(
     buf: &[u8; RELAY_FRAME_LEN],
     expected: &[u8; RELAY_SECRET_LEN],
-) -> Option<IpAddr> {
+) -> Option<(IpAddr, bool)> {
     if !super::auth::ct_eq(&buf[RELAY_HEADER_LEN..], expected) {
         return None;
     }
     let head: &[u8; RELAY_HEADER_LEN] = buf[..RELAY_HEADER_LEN].try_into().ok()?;
-    decode_relay_header(head)
+    decode_relay_header_inner(head)
+}
+
+/// Verifies the per-run relay secret in constant time and decodes the peer IP.
+#[cfg(test)]
+pub(super) fn decode_relay_header_with_secret(
+    buf: &[u8; RELAY_FRAME_LEN],
+    expected: &[u8; RELAY_SECRET_LEN],
+) -> Option<IpAddr> {
+    decode_relay_header_with_secret_tls(buf, expected).map(|(ip, _)| ip)
 }
 
 struct TlsSlotGuard(Arc<AtomicUsize>);
@@ -201,6 +222,8 @@ struct Connection {
     last_out: Instant,
     /// The request is an accepted upload ([`Gate::begin_upload`]).
     upload: bool,
+    /// True when the connection arrived through [`super::tls::SecureDoor`].
+    is_tls: bool,
     ip: IpAddr,
 }
 
@@ -323,11 +346,13 @@ impl Gate {
         let mut hdr = [0u8; RELAY_FRAME_LEN];
         stream.read_exact(&mut hdr)?;
         stream.set_read_timeout(None)?;
-        let Some(ip) = decode_relay_header_with_secret(&hdr, relay_secret) else {
+        let Some((ip, is_tls)) = decode_relay_header_with_secret_tls(&hdr, relay_secret) else {
             let _ = stream.shutdown(Shutdown::Both);
             return Ok(());
         };
-        let Some((key, mut server, back)) = self.open_upstream(&mut stream, ip, upstream)? else {
+        let Some((key, mut server, back)) =
+            self.open_upstream(&mut stream, ip, upstream, is_tls)?
+        else {
             return Ok(());
         };
         self.spawn_reply(key, back, stream.try_clone()?)?;
@@ -374,6 +399,7 @@ impl Gate {
         phone: &mut TcpStream,
         ip: IpAddr,
         port: u16,
+        is_tls: bool,
     ) -> std::io::Result<Option<(SocketAddr, TcpStream, TcpStream)>> {
         if !self.has_room(
             &self
@@ -415,6 +441,7 @@ impl Gate {
                 last_byte: Instant::now(),
                 last_out: Instant::now(),
                 upload: false,
+                is_tls,
                 ip,
             },
         );
@@ -497,7 +524,7 @@ impl Gate {
     }
 
     fn connect_with_ip(&self, mut phone: TcpStream, ip: IpAddr, port: u16) -> std::io::Result<()> {
-        let Some((key, mut server, back)) = self.open_upstream(&mut phone, ip, port)? else {
+        let Some((key, mut server, back)) = self.open_upstream(&mut phone, ip, port, false)? else {
             return Ok(());
         };
         self.spawn_reply(key, back, phone.try_clone()?)?;
@@ -539,6 +566,18 @@ impl Gate {
         let ip = self.0.connections.lock().ok()?.get(addr)?.ip;
         self.record_contact(ip);
         Some(ip)
+    }
+
+    pub(super) fn is_tls(&self, request: &Request) -> bool {
+        let Some(addr) = request.remote_addr() else {
+            return false;
+        };
+        self.0
+            .connections
+            .lock()
+            .ok()
+            .and_then(|map| map.get(addr).map(|c| c.is_tls))
+            .unwrap_or(false)
     }
 
     fn record_contact(&self, ip: IpAddr) {
@@ -717,7 +756,8 @@ fn comes_from_the_show(request: &Request, served: &Served<'_>) -> bool {
         })
         .collect();
     let now = super::unix_secs();
-    let role = super::caller::presented_tokens(&headers, url).find_map(|token| {
+    let method = request.method().as_str();
+    let role = super::caller::presented_tokens(&headers, method, url).find_map(|token| {
         served
             .phones
             .verify_token(token, now)
@@ -853,6 +893,16 @@ mod tests {
         let f6 = encode_relay_header_with_secret(v6, &secret);
         assert_eq!(decode_relay_header_with_secret(&f4, &secret), Some(v4));
         assert_eq!(decode_relay_header_with_secret(&f6, &secret), Some(v6));
+        assert_eq!(
+            decode_relay_header_with_secret_tls(&f4, &secret),
+            Some((v4, true))
+        );
+        let mut legacy = f4;
+        legacy[..4].copy_from_slice(&RELAY_MAGIC);
+        assert_eq!(
+            decode_relay_header_with_secret_tls(&legacy, &secret),
+            Some((v4, false))
+        );
         assert_eq!(decode_relay_header_with_secret(&f4, &wrong), None);
         let mut bad_magic = f4;
         bad_magic[0] = b'X';

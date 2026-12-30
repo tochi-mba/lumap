@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 use super::{
     channel, Arc, CameraBackend, CameraHub, CameraInfo, CameraStream, Duration, Instant, Receiver,
 };
@@ -75,7 +74,7 @@ impl CameraBackend for Slow {
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, crate::SourceError> {
         self.entered.fetch_add(1, Ordering::AcqRel);
-        let _ = self.gate.lock().unwrap().recv();
+        let _ = crate::lock_unpoison(&self.gate).recv();
         self.inner.open(device, settings)
     }
 }
@@ -112,7 +111,7 @@ impl SlowList {
 impl CameraBackend for SlowList {
     fn list(&self) -> Vec<CameraInfo> {
         self.entered.fetch_add(1, Ordering::AcqRel);
-        let _ = self.gate.lock().unwrap().recv();
+        let _ = crate::lock_unpoison(&self.gate).recv();
         self.inner.list()
     }
 

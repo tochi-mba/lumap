@@ -557,7 +557,7 @@ impl Net for RealNet {
     }
 
     fn sent_on_to(&self, page: &PageAddress, ip: IpAddr) -> Result<Option<String>, String> {
-        let out = crate::live_input::background(curl())
+        let out = crate::live_input::background("curl")
             .args(hop_args(page, ip))
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -614,14 +614,6 @@ fn next_hop(answer: &str) -> Result<Option<String>, String> {
         .ok_or(ERR_NOT_CHECKED)?
         .trim();
     Ok((!next.is_empty()).then(|| next.to_string()))
-}
-
-/// The curl Windows ships, by its whole path, so one dropped beside lumap never runs.
-fn curl() -> PathBuf {
-    std::env::var_os("SystemRoot")
-        .map(|root| Path::new(&root).join("System32").join("curl.exe"))
-        .filter(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from("curl"))
 }
 
 /// Edge (on every Windows 11), else Chrome.

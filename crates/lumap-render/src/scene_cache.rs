@@ -159,6 +159,7 @@ impl MaskCache {
         self.entries.retain(|id, _| keep(id));
         self.warps.retain(|id, _| keep(id));
         self.source_maps.retain(|id, _| keep(id));
+        self.warp_failed.retain(|id| keep(id));
     }
 
     /// Clears all cached masks, warps, homographies, and overlays.
@@ -167,6 +168,7 @@ impl MaskCache {
         self.warps.clear();
         self.source_maps.clear();
         self.overlays.clear();
+        self.warp_failed.clear();
     }
 
     /// Number of surfaces remembered.
@@ -177,5 +179,22 @@ impl MaskCache {
     /// True when nothing is cached.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retain_and_clear_prune_warp_failed_entries() {
+        let mut cache = MaskCache::default();
+        cache.warp_failed.insert("keep".into());
+        cache.warp_failed.insert("drop".into());
+        cache.retain_surfaces(|id| id == "keep");
+        assert!(cache.warp_failed.contains("keep"));
+        assert!(!cache.warp_failed.contains("drop"));
+        cache.clear();
+        assert!(cache.warp_failed.is_empty());
     }
 }

@@ -1661,7 +1661,6 @@ Record it when it plays
 Record now
 Record on and off (twice to stop)
 Record shows through the camera
-Record the show through the camera
 Record this show
 Recordings folder
 Recover
@@ -2080,7 +2079,6 @@ Start from the demo
 Start hour
 Start listening
 Start now
-Start or stop recording
 Start remote
 Start remote address
 Start the game
@@ -3107,14 +3105,9 @@ Go away
 Hands cannot be followed with this camera
 Lean
 Locked
-Make a game
-Make a look
-Make your own
 Mark the hour
 Moved projector or camera
-Next step
 No camera
-Open at the next step
 Panel, middle
 People and hands
 Photo wall
@@ -3288,7 +3281,6 @@ Same room rules
 Saving never stalls the wall
 Second camera failover and resting
 Surfaces let go of snap lines
-This is the top step
 Time and mood
 True-light edges and cleaner scan photos
 Truthful recording status

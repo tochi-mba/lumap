@@ -1,7 +1,6 @@
 //! What is happening in the room, for its effects: the sound, the room's colour, and every
 //! lamp standing in it with its own trigger.
 
-#![allow(clippy::single_match, clippy::single_match_else)]
 use super::{signals, LiveSignals, Runtime};
 use crate::Editor;
 use lumap_core::game::ControllerLocation;
@@ -31,12 +30,11 @@ impl Shaken {
     /// The pulse at `now` for a lamp whose acceleration is `accel` (`None` for one that does
     /// not say), 1 the moment it is shaken.
     fn feel(&mut self, accel: Option<[f32; 3]>, now: f64) -> f32 {
-        let shaken = match accel {
-            Some(accel) => self.watch.feed(now, accel),
-            None => {
-                self.watch.reset();
-                false
-            }
+        let shaken = if let Some(accel) = accel {
+            self.watch.feed(now, accel)
+        } else {
+            self.watch.reset();
+            false
         };
         self.pulse.feel(if shaken { 1.0 } else { 0.0 }, now);
         self.pulse.now(now).0

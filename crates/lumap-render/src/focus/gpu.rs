@@ -340,6 +340,15 @@ impl FocusBlur {
         scale: f32,
     ) -> Result<RgbaImage, GpuError> {
         let (width, height) = img.dimensions();
+        if width == 0 || height == 0 {
+            return Ok(RgbaImage::new(width, height));
+        }
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        if width > max_dim || height > max_dim {
+            return Err(GpuError::Device(format!(
+                "focus image {width}x{height} exceeds max texture dimension {max_dim}"
+            )));
+        }
         let key = "image";
         self.prepare_optics(key, width, height, optics, scale, FORMAT);
         let target = &self.targets[key];

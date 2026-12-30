@@ -34,6 +34,12 @@ fn phone_stores() -> &'static Mutex<HashMap<u64, Arc<PhoneStore>>> {
     STORES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = phone_stores().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 type KnockCache = Mutex<HashMap<u64, (Option<String>, Option<usize>)>>;
 
 fn last_knock_store() -> &'static KnockCache {

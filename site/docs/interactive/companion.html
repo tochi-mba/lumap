@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -225,6 +227,10 @@
         <nav class="breadcrumbs" aria-label="Where you are"><ol><li><a href="../../docs.html">Docs</a></li><li><a href="../../docs.html#interactive">Interactive</a></li><li aria-current="page">AI Companion</li></ol></nav>
 <h1 id="ai-companion">AI Companion</h1>
 <p>Put a talking character on the wall.</p>
+<div class="callout callout-warning" role="note"><p><strong>Warning:</strong> messages from guests, phones, outside AIs, and wall notes are untrusted text. lumap
+fences untrusted input, sanitises display names, and enforces the companion rights table so untrusted
+text cannot silently grant permissions, read local files, or run destructive commands.</p>
+</div>
 <p>Two words on the card: <strong>TTS</strong> is text to speech, the computer reading words out loud.
 Speech-to-text is the other way round, a program that writes down what you say.</p>
 <p><strong>AI Companion (<code>lumap.companion.v1</code>).</strong> The Interactive workspace's <em>AI Companion</em> card plugs any
@@ -379,7 +385,7 @@ shadows, and clutter, dims or brightens zone-gated pins as you walk past, rings 
 pin's wall position when its countdown finishes, hides them when a <a class="term" data-term="cue" href="../perform/cues.html">Cue</a> show runs if ticked, and
 keeps them in <code>ambient-room.toml</code> across shows.</li>
 <li><strong>One-Box conversation &amp; Companion manners.</strong> Instead of juggling separate buttons, type natural
-requests in the Companion card or Phone Remote (<code>put a clock on the wall</code>, <code>quiet for an hour</code>,
+requests in the Companion card or phone remote (<code>put a clock on the wall</code>, <code>quiet for an hour</code>,
 <code>show only clock and companion</code>, <code>undo all that</code>) using <code>POST /api/companion/tell</code>. Hold an open
 palm in front of a camera (or tap <em>Quiet for an hour</em>) to hush spoken replies; tap <em>Hide the
 ambient room pieces</em> or <em>Wake up</em> anytime. A hush lasts across a restart until its time passes
@@ -392,7 +398,7 @@ horizontally to match the companion's position on the wall across stereo or surr
 <li><strong>Fast small-talk mind, memory, queue &amp; daily budget.</strong> When no outside AI is listening and
 Claude is set up under <em>Settings... &gt; Companion / AI</em> (<em><a class="term" data-term="api-key" href="co-pilot.html">Claude key</a></em>), small talk runs a light,
 fast companion turn (using <em>Haiku 5.5 (fast, low cost)</em> at low effort, up to 4 turns and 400
-<a class="term" data-term="token" href="../developers/lab.html">tokens</a>, with ambient and companion tools only -- never the show-maker checklist or local file
+<a class="term" data-term="token" href="../developers/lab.html">tokens</a>, with ambient and companion tools only - never the show-maker checklist or local file
 paths). It carries up to the last 6 exchanges while the newest is under 10 minutes old so
 follow-ups like &quot;the left one&quot; work naturally, asks to hand over to the full <a class="term" data-term="co-pilot" href="co-pilot.html">Co-Pilot</a> for real
 show edits, queues messages visibly while another answer is running, falls back after 15 seconds
@@ -415,7 +421,7 @@ to connect an assistant.</p>
             <a class="prev" rel="prev" href="own-app.html"><span>Previous</span>Make your own app</a>
             <a class="next" rel="next" href="co-pilot.html"><span>Next</span>Co-Pilot</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-21">21 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/interactive/companion.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20AI%20Companion&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Finteractive%2Fcompanion.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -424,7 +430,7 @@ to connect an assistant.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

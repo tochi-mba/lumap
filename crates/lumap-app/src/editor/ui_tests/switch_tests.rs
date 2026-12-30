@@ -125,6 +125,7 @@ fn tiles_and_rows_have_a_menu_without_a_right_click() {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_the_switches() {
     let Some(dir) = std::env::var_os("LUMAP_PICTURES").map(PathBuf::from) else {
         return;

@@ -48,8 +48,27 @@ def handle_rpc(msg: dict[str, Any], transport: Any) -> dict[str, Any] | None:
         }
 
     if method == "tools/call":
+        if not isinstance(params, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": "Invalid params: expected object"},
+            }
         name = str(params.get("name", ""))
-        args = params.get("arguments") or {}
+        raw_args = params.get("arguments")
+        if raw_args is None:
+            args: dict[str, Any] = {}
+        elif isinstance(raw_args, dict):
+            args = raw_args
+        else:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": "Tool arguments must be an object"}],
+                    "isError": True,
+                },
+            }
         try:
             data = dispatch(name, args, transport)
             return {
@@ -60,7 +79,7 @@ def handle_rpc(msg: dict[str, Any], transport: Any) -> dict[str, Any] | None:
                     "isError": False,
                 },
             }
-        except (ValueError, KeyError, LabTransportError) as exc:
+        except (ValueError, KeyError, TypeError, LabTransportError) as exc:
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -119,9 +138,24 @@ def serve_stdio(
             out_stream.flush()
             continue
         if active_transport is None and msg.get("method") == "tools/call":
-            op_name = (msg.get("params") or {}).get("name", "")
+            params = msg.get("params")
+            op_name = params.get("name", "") if isinstance(params, dict) else ""
             if op_name in OPS and not OPS[op_name].local:
-                active_transport = HttpTransport()
+                try:
+                    active_transport = HttpTransport()
+                except LabTransportError as exc:
+                    out_stream.write(
+                        json.dumps(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": msg.get("id"),
+                                "error": {"code": -32000, "message": str(exc)},
+                            }
+                        )
+                        + "\n"
+                    )
+                    out_stream.flush()
+                    continue
         reply = handle_rpc(msg, active_transport)
         if reply is not None:
             out_stream.write(json.dumps(reply) + "\n")

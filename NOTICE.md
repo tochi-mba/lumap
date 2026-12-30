@@ -21,14 +21,14 @@ These parts are other people's work and keep their own licences:
 - ffmpeg, as separate programs lumap runs (LGPL): pinned build
   `ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-shared-8.1` (tag `autobuild-2026-10-31-12-59`, source
   commit `https://github.com/FFmpeg/FFmpeg/commit/8dca1586f4`). Its licence is `ffmpeg\LICENSE.txt`
-  and its origin and SHA-256 hashes are in `ffmpeg\VERSION.txt`. Owner confirmation of the
-  `github.com/FFmpeg-Builds` organisation move and whether to attach the pinned source archive to
-  lumap's own releases remain open.
+  and its origin and SHA-256 hashes are in `ffmpeg\VERSION.txt`.
 - The hand-tracking models (Apache-2.0): [models/NOTICE.txt](models/NOTICE.txt) and
   [models/LICENSE-APACHE.txt](models/LICENSE-APACHE.txt).
 - The Inter typeface (SIL Open Font License 1.1): [assets/fonts/LICENSE-Inter.txt](assets/fonts/LICENSE-Inter.txt).
+- Built-in library and scene image sources: [assets/library/SOURCES.md](assets/library/SOURCES.md) and [assets/scenes/SOURCES.md](assets/scenes/SOURCES.md).
 - Default UI fallback fonts bundled via `epaint_default_fonts` (Ubuntu Light under the Ubuntu Font Licence 1.0, and Noto Emoji under the SIL Open Font License 1.1): their licence texts are included in `THIRD-PARTY-LICENCES.txt`.
 - Spout2, built into lumap by `spout2-rs` (BSD-2-Clause).
+- Optional Kinect depth bridge helper (Windows, requires user-installed Microsoft Kinect SDK/runtime drivers; no Microsoft SDK binaries are redistributed by lumap).
 - Python, as a separate program that runs the assistant (PSF License). Python's own licence text
   lies beside it as `python\LICENSE.txt`, and where it was downloaded from is in `python\VERSION.txt`.
 - The Rust crates named in `Cargo.lock`, under the licences listed in `deny.toml`. Their

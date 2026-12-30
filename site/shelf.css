@@ -18,15 +18,15 @@
 .shelf-find input,.shelf-find select{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--muted);border-radius:var(--radius-s);background:var(--ink);color:var(--text);font:inherit}
 .shelf-find input::placeholder{color:var(--muted);opacity:1}
 .shelf-chips{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
-.shelf-chip{min-height:44px;padding:0 16px;border:1px solid var(--muted);border-radius:22px;background:var(--panel);color:var(--text);font-size:14px;font-weight:600;cursor:pointer}
+.shelf-chip{min-height:44px;padding:0 16px;border:1px solid var(--muted);border-radius:22px;background:var(--panel);color:var(--text);font-size:14px;font-weight:600;cursor:pointer;transition:border-color .18s ease,background-color .18s ease,color .18s ease}
 .shelf-chip:hover{border-color:var(--text)}
 .shelf-chip[aria-pressed="true"]{border-color:var(--signal);background:var(--signal);color:var(--ink)}
 #shelf-status{flex-basis:100%;color:var(--muted);font-size:14px}
 
 /* The things */
 .shelf-grid{list-style:none;margin:0;padding:0 0 var(--section);display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
-.shelf-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius-l);background:var(--panel);overflow:hidden}
-.shelf-card:hover{border-color:var(--muted)}
+.shelf-card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius-l);background:var(--panel);overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.03);transition:border-color .22s ease,transform .22s ease,box-shadow .22s ease}
+.shelf-card:hover{border-color:rgba(215,255,63,.4);transform:translateY(-2px);box-shadow:0 16px 34px rgba(0,0,0,.4),inset 0 1px 0 var(--signal-wash)}
 .shelf-picture{position:relative;aspect-ratio:16/9;background:#000}
 .shelf-picture img,.shelf-picture video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* The link's own box is laid over the whole card; what else can be pressed stands above it. */

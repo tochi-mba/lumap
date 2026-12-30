@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [room-switch.md, power.md, ../rig/projectors.md]
 ---
 # Keep the room running
@@ -94,8 +94,3 @@ Windows runs this when you sign in, and lists it in Task Manager under Startup a
 
 The installer offers the same without a file, which starts the show you opened last. A show already chosen in
 Settings is kept when lumap is installed again or updated. Other systems are planned.
-
-## Related
-
-- [Power and battery](power.md)
-- [The ambient scene](room-switch.md)

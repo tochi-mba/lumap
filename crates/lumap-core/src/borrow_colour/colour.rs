@@ -25,22 +25,13 @@ pub(super) fn clamp_rgb(rgb: [f32; 3]) -> [f32; 3] {
 /// One sRGB channel as linear light.
 #[must_use]
 pub fn to_linear(c: f32) -> f32 {
-    if c <= 0.040_45 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
+    crate::color::srgb_to_linear_f32(c)
 }
 
 /// One channel of linear light as sRGB.
 #[must_use]
 pub fn to_srgb(c: f32) -> f32 {
-    let c = c.clamp(0.0, 1.0);
-    if c <= 0.003_130_8 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    }
+    crate::color::linear_to_srgb_f32(c)
 }
 
 /// Linear light in `OKLab`.
@@ -194,6 +185,5 @@ pub fn name_colour(rgb: [f32; 3]) -> &'static str {
 /// `0..=1` sRGB as lowercase `#rrggbb`.
 #[must_use]
 pub fn rgb_to_hex(rgb: [f32; 3]) -> String {
-    let [r, g, b] = clamp_rgb(rgb).map(|v| (v * 255.0).round() as u8);
-    format!("#{r:02x}{g:02x}{b:02x}")
+    crate::color::format_hex_rgb(clamp_rgb(rgb).map(|v| (v * 255.0).round() as u8))
 }

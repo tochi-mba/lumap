@@ -169,16 +169,10 @@ const fn role_index(role: RemoteRole) -> usize {
     }
 }
 
-/// Relative privilege rank of a phone remote role (`Full` highest, `Game` lowest).
+/// Relative privilege rank of a phone remote role (delegates to [`RemoteRole::rank`]).
 #[must_use]
 pub const fn role_rank(role: RemoteRole) -> u8 {
-    match role {
-        RemoteRole::Full => 4,
-        RemoteRole::Show => 3,
-        RemoteRole::Room => 2,
-        RemoteRole::Guest => 1,
-        RemoteRole::Game => 0,
-    }
+    role.rank()
 }
 
 struct Pairing {
@@ -502,8 +496,15 @@ impl RemoteAuth {
     /// frame or script still goes without it, and `post_allowed` refuses its origin.
     #[must_use]
     pub fn session_cookie_for(&self, role: RemoteRole) -> String {
+        self.session_cookie_for_tls(role, false)
+    }
+
+    /// `Set-Cookie` header value for a session holding `role`, adding `; Secure` over TLS.
+    #[must_use]
+    pub fn session_cookie_for_tls(&self, role: RemoteRole, secure: bool) -> String {
+        let sec = if secure { "; Secure" } else { "" };
         format!(
-            "{SESSION_COOKIE}={}; Path=/; HttpOnly; SameSite=Lax",
+            "{SESSION_COOKIE}={}; Path=/; HttpOnly; SameSite=Lax{sec}",
             self.token_for(role)
         )
     }
@@ -707,28 +708,27 @@ pub fn query_value<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 /// Constant-time equality check on byte slices.
 #[must_use]
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    let mut diff = a.len() ^ b.len();
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= usize::from(x ^ y);
-    }
-    diff == 0
+    lumap_core::crypto::constant_time_eq(a, b)
 }
 
-fn hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[usize::from(b >> 4)] as char);
-        out.push(HEX[usize::from(b & 0x0f)] as char);
-    }
-    out
-}
+use lumap_core::crypto::hex_lower;
 
+#[cfg(test)]
 pub(super) fn handle_pair(
     phone: std::net::IpAddr,
     auth: &RemoteAuth,
     allowed: bool,
     body: &str,
+) -> (u16, &'static str, String, Option<String>) {
+    handle_pair_tls(phone, auth, allowed, body, false)
+}
+
+pub(super) fn handle_pair_tls(
+    phone: std::net::IpAddr,
+    auth: &RemoteAuth,
+    allowed: bool,
+    body: &str,
+    secure_cookie: bool,
 ) -> (u16, &'static str, String, Option<String>) {
     if !allowed {
         return (403, "text/plain", "forbidden".into(), None);
@@ -764,7 +764,7 @@ pub(super) fn handle_pair(
             200,
             "application/json",
             format!("{{\"ok\":true,\"role\":\"{}\"}}", role.slug()),
-            Some(auth.session_cookie_for(role)),
+            Some(auth.session_cookie_for_tls(role, secure_cookie)),
         )
     } else {
         (

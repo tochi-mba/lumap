@@ -81,6 +81,12 @@ fn store() -> &'static Mutex<HashMap<u64, Slot>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_slot<R>(session_id: u64, f: impl FnOnce(&mut Slot) -> R) -> Option<R> {
     let mut map = store().lock().ok()?;
     Some(f(map.entry(session_id).or_default()))

@@ -57,7 +57,7 @@ pub fn front(nav: &Nav, version: &str) -> String {
         r#"    <section class="docs-hero" id="top">
       <p class="eyebrow signal">lumap docs</p>
       <h1>Documentation</h1>
-      <p class="hero-lede">How to put a picture on a wall with a projector, and what to do next. New here? Start at the top. Stuck? Go to Troubleshooting under Reference.</p>
+      <p class="hero-lede">How to put a picture on a wall with one or more projectors, and what to do next. New here? Start at the top. Stuck? Go to Troubleshooting under Reference.</p>
 "#,
     );
     main.push_str(&search_box(path));
@@ -340,6 +340,8 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="{home}" aria-label="lumap home, by REX Technologies">
@@ -351,7 +353,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="{home}">Overview</a>
-        <a href="{docs}">Docs</a>
+        <a href="{docs}" aria-current="page">Docs</a>
         <a href="{home}#looks">Looks</a>
         <a href="{home}#install">Download</a>
         <a class="nav-github" href="{REPOSITORY}">GitHub</a>
@@ -366,7 +368,7 @@ fn document(path: &str, title: &str, description: &str, main: &str) -> String {
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="{REPOSITORY}/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="{home}">Product home</a><a href="{docs}">All docs</a><a href="{REPOSITORY}/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

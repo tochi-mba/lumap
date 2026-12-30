@@ -189,13 +189,16 @@ fn front_matter_is_read_and_keeps_line_numbers() {
 }
 
 /// A repository with two pages, in a folder of its own.
-struct Repo(std::path::PathBuf);
+struct Repo {
+    _tmp: tempfile::TempDir,
+    dir: std::path::PathBuf,
+}
 
 impl Repo {
-    fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("xtask-docs-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let repo = Self(root);
+    fn new(_name: &str) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let repo = Self { _tmp: tmp, dir };
         repo.write("site/index.html", "<p>v1.2.0</p>\n");
         repo.write("Cargo.toml", "[workspace.package]\nversion = \"1.2.0\"\n");
         repo.write("docs/notes.md", "# Notes\n");
@@ -233,19 +236,13 @@ impl Repo {
     }
 
     fn write(&self, path: &str, text: &str) {
-        let to = self.0.join(path);
+        let to = self.dir.join(path);
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
         std::fs::write(to, text).unwrap();
     }
 
     fn problems(&self) -> String {
-        build(&self.0).unwrap().problems.join("\n")
-    }
-}
-
-impl Drop for Repo {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        build(&self.dir).unwrap().problems.join("\n")
     }
 }
 
@@ -253,10 +250,10 @@ impl Drop for Repo {
 fn a_small_site_is_made_once_and_then_stays_current() {
     let repo = Repo::new("good");
     assert_eq!(repo.problems(), "");
-    assert!(run(&repo.0, false).is_err(), "nothing written yet");
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
-    let a = std::fs::read_to_string(repo.0.join("site/docs/rig/a.html")).unwrap();
+    assert!(run(&repo.dir, false).is_err(), "nothing written yet");
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
+    let a = std::fs::read_to_string(repo.dir.join("site/docs/rig/a.html")).unwrap();
     for want in [
         "<a href=\"b.html#two\">b</a>",
         "<a href=\"#a\">me</a>",
@@ -272,7 +269,7 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         assert!(a.contains(&want), "{want}\n{a}");
     }
     // The list gives the page a link, and the box over a word its text.
-    let terms = std::fs::read_to_string(repo.0.join("site/terms.json")).unwrap();
+    let terms = std::fs::read_to_string(repo.dir.join("site/terms.json")).unwrap();
     assert_eq!(
         terms,
         "{\n\"big-b\":[\"Big B\",\"The second letter, big.\"]\n}\n"
@@ -287,20 +284,20 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         ),
         "{a}"
     );
-    let b = std::fs::read_to_string(repo.0.join("site/docs/rig/b.html")).unwrap();
+    let b = std::fs::read_to_string(repo.dir.join("site/docs/rig/b.html")).unwrap();
     assert!(
         b.contains("<a href=\"#two\">Two</a>") && b.contains("Three \u{2192}"),
         "{b}"
     );
-    let front = std::fs::read_to_string(repo.0.join("site/docs.html")).unwrap();
+    let front = std::fs::read_to_string(repo.dir.join("site/docs.html")).unwrap();
     assert!(
         front.contains("id=\"rig\"") && front.contains("<li id=\"bee\">"),
         "{front}"
     );
-    let map = std::fs::read_to_string(repo.0.join("site/sitemap.xml")).unwrap();
+    let map = std::fs::read_to_string(repo.dir.join("site/sitemap.xml")).unwrap();
     assert!(map.contains("lumap/docs/rig/b.html</loc>"), "{map}");
 
-    let list = std::fs::read_to_string(repo.0.join("site/docs/search.json")).unwrap();
+    let list = std::fs::read_to_string(repo.dir.join("site/docs/search.json")).unwrap();
     assert!(
         list.contains(
             "{\"section\":\"Rig\",\"title\":\"B\",\"url\":\"rig/b.html\",\"parts\":[[\"\",\"\","
@@ -314,23 +311,24 @@ fn a_small_site_is_made_once_and_then_stays_current() {
         ) && !list.contains("Used on"),
         "{list}"
     );
-    let words = std::fs::read_to_string(repo.0.join("site/docs/reference/glossary.html")).unwrap();
+    let words =
+        std::fs::read_to_string(repo.dir.join("site/docs/reference/glossary.html")).unwrap();
     assert!(words.contains("<p class=\"used-on\">Used on: "), "{words}");
     assert!(a.contains("data-index=\"../search.json\""), "{a}");
 
     // Windows line endings are the same page; a changed or left-over one is not.
     repo.write("site/docs/rig/a.html", &a.replace('\n', "\r\n"));
-    run(&repo.0, false).unwrap();
+    run(&repo.dir, false).unwrap();
     repo.write("site/docs/gone.html", "");
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(why.contains("docs/gone.html"), "{why}");
-    run(&repo.0, true).unwrap();
-    assert!(!repo.0.join("site/docs/gone.html").exists());
+    run(&repo.dir, true).unwrap();
+    assert!(!repo.dir.join("site/docs/gone.html").exists());
     repo.write(
         "docs/rig/b.md",
         "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n",
     );
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(
         why.contains("docs/rig/b.html") && why.contains("cargo xtask docs"),
         "{why}"
@@ -345,7 +343,7 @@ fn what_is_wrong_with_a_page_is_named_with_its_file_and_line() {
         "---\nupdated: 2026-12-15\nrelated: [c.md]\n---\n# Other\n\n#### Deep\n\n[x](b.md#nope)\n[y](../old.md)\n[z](gone.md)\n",
     );
     repo.write("docs/stray.md", "# Stray\n");
-    std::fs::remove_file(repo.0.join("docs/rig/b.md")).unwrap();
+    std::fs::remove_file(repo.dir.join("docs/rig/b.md")).unwrap();
     let why = repo.problems();
     for want in [
         "docs/stray.md is not in docs/nav.json",
@@ -359,9 +357,9 @@ fn what_is_wrong_with_a_page_is_named_with_its_file_and_line() {
     ] {
         assert!(why.contains(want), "{want}\n{why}");
     }
-    assert!(run(&repo.0, true).is_err());
+    assert!(run(&repo.dir, true).is_err());
     assert!(
-        !repo.0.join("site/docs").exists(),
+        !repo.dir.join("site/docs").exists(),
         "nothing is written from a broken page"
     );
 }
@@ -369,8 +367,8 @@ fn what_is_wrong_with_a_page_is_named_with_its_file_and_line() {
 #[test]
 fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
     let repo = Repo::new("version");
-    run(&repo.0, true).unwrap();
-    let page = std::fs::read_to_string(repo.0.join("site/docs/rig/a.html")).unwrap();
+    run(&repo.dir, true).unwrap();
+    let page = std::fs::read_to_string(repo.dir.join("site/docs/rig/a.html")).unwrap();
     assert!(
         page.contains("These docs describe lumap 1.2.0")
             && page.contains(
@@ -378,7 +376,7 @@ fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
             ),
         "{page}"
     );
-    let front = std::fs::read_to_string(repo.0.join("site/docs.html")).unwrap();
+    let front = std::fs::read_to_string(repo.dir.join("site/docs.html")).unwrap();
     assert!(
         front.contains("lumap 1.2.0: <a href=\"docs/reference/whats-new/1-2.html\">"),
         "{front}"
@@ -389,7 +387,7 @@ fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
         "site/index.html:1: says v1.2.0, and Cargo.toml says 1.2.1"
     );
     repo.write("site/index.html", "<p>v1.2.1.</p>");
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(
         why.contains("docs/rig/a.html") && why.contains("docs.html"),
         "{why}"
@@ -407,8 +405,8 @@ fn a_new_version_is_not_released_with_the_old_one_on_the_site() {
 #[test]
 fn the_glossary_is_made_and_a_change_to_it_by_hand_is_noticed() {
     let repo = Repo::new("glossary");
-    run(&repo.0, true).unwrap();
-    let path = repo.0.join("docs/reference/glossary.md");
+    run(&repo.dir, true).unwrap();
+    let path = repo.dir.join("docs/reference/glossary.md");
     let page = std::fs::read_to_string(&path).unwrap();
     assert!(
         page.ends_with(
@@ -416,12 +414,12 @@ fn the_glossary_is_made_and_a_change_to_it_by_hand_is_noticed() {
         ),
         "{page}"
     );
-    run(&repo.0, false).unwrap();
+    run(&repo.dir, false).unwrap();
     repo.write("docs/reference/glossary.md", &(page + "\nMore.\n"));
-    let why = run(&repo.0, false).unwrap_err().to_string();
+    let why = run(&repo.dir, false).unwrap_err().to_string();
     assert!(why.contains("docs/terms.json"), "{why}");
-    run(&repo.0, true).unwrap();
-    run(&repo.0, false).unwrap();
+    run(&repo.dir, true).unwrap();
+    run(&repo.dir, false).unwrap();
 }
 
 #[test]
@@ -438,8 +436,8 @@ fn every_page_says_when_it_last_changed() {
             "docs/rig/b.md",
             "---\nupdated: 2026-12-15\n---\n# B\n\n## Two\n",
         );
-        run(&repo.0, true).unwrap();
-        std::fs::read_to_string(repo.0.join("site/docs/rig/b.html")).unwrap()
+        run(&repo.dir, true).unwrap();
+        std::fs::read_to_string(repo.dir.join("site/docs/rig/b.html")).unwrap()
     };
     assert!(page.contains("src=\"../../docs.js\""), "{page}");
 }

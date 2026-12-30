@@ -87,21 +87,7 @@ fn stable_pill_width(ui: &egui::Ui, who: &str) -> f32 {
         format!("● {who} is working here"),
         format!("{who} is paused"),
     ];
-    let text_w = samples
-        .iter()
-        .map(|s| {
-            egui::WidgetText::from(RichText::new(s).small().strong())
-                .into_galley(
-                    ui,
-                    Some(egui::TextWrapMode::Extend),
-                    f32::INFINITY,
-                    egui::TextStyle::Small,
-                )
-                .size()
-                .x
-        })
-        .fold(0.0_f32, f32::max);
-    text_w + 2.0 * ui.spacing().button_padding.x
+    super::super::panels::lab_pill::stable_pill_width_for(ui, &samples)
 }
 
 /// Renders the unified assistant pill and popover (reachable in Show Mode too).

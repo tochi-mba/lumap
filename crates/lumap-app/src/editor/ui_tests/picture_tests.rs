@@ -32,6 +32,7 @@ pub(super) fn picture(h: &mut Harness<'static, LumapApp>, name: &str, hidden: &[
 /// What a projector sends to the wall with somebody standing in its light, with and without
 /// *Beam dimming*: the figure is drawn, not seen.
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_beam_dimming() {
     let Some(dir) = folder() else {
         return;

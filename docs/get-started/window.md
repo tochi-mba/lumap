@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [first-light.md, top-bar.md, ../rig/projectors.md, ../design/surfaces.md, ../perform/console.md]
 ---
 # The window
@@ -36,6 +36,8 @@ with none selected the right rail offers *Add projector*, *Suggest blends* and, 
 projectors are scanned, *Use measured blends*. More: [Projectors and displays](../rig/projectors.md),
 [Edge blending](../rig/edge-blending.md) and [Scan the room](../rig/scan.md).
 
+![The Rig workspace with projector cards and the Camera card.](../images/studio-redesign/rig.png)
+
 ### Design
 
 Surfaces and what they show. The left rail has two tabs:
@@ -47,7 +49,7 @@ Surfaces and what they show. The left rail has two tabs:
   mapping.
 - **Library**: the asset browser. The line at the top says where a click goes (*Apply to: S1*,
   or *Apply to: all 3 surfaces on P1* with no surface selected). Search it, or filter by *All*, *Looks*,
-  *Widgets*, *Room FX*, *Creatures & 3D*, *Project Media*, *Light* and *Set up*. *+ Add* makes
+  *Widgets*, *Room FX*, *Creatures & 3D*, *Wall apps*, *Project Media*, *Light* and *Set up*. *+ Add* makes
   new content; *Add media…* and *Add frame folder…* are under *In this show*. Right-click a tile
   for more ([The content library](../design/library.md)).
 
@@ -56,17 +58,31 @@ The right rail is the inspector. Select a surface and it shows three tabs: **Con
 selected it says *Select a surface* and offers *Add surface* (or, on the Library tab, *Click any
 tile to apply*).
 
+![The Design workspace showing surfaces, the canvas, and the inspector.](../images/studio-redesign/design.png)
+
 ### Ambient
 
 What the room shows between shows. The left rail (*Between shows*) holds the **Ambient scene**
 card; the right rail (*Automations & Room Lamp*) holds **Automations** and **Room Lamp**. See
 [Ambient](../ambient/room-switch.md) and [Automations](../ambient/automations.md).
 
+![The Ambient workspace showing the scene controls, automations, and Room Lamp.](../images/studio-redesign/ambient.png)
+
 ### Interactive
 
 Games and things that answer people. The left rail (*Interactive mode*) holds the **Game Mode**
 card (Room Breaker, and *For game developers* for Spout games); the right rail (*Wall Residents*)
 holds **Creatures** and **AI Companion** ([the Companion guide](../developers/companion.md)).
+
+![The Interactive workspace showing Game Mode, Creatures, and AI Companion.](../images/studio-redesign/interactive.png)
+
+### Perform
+
+Cues, music, live control, and recording. The left rail holds the cues, the middle shows the
+projectors, and the right rail holds music, **Control**, and recording. See
+[The Perform console](../perform/console.md).
+
+![The Perform workspace showing cues, previews, and live controls.](../images/studio-redesign/perform.png)
 
 ### Ambient, Interactive and Perform keep their right rail
 

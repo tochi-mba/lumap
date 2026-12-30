@@ -1,10 +1,16 @@
 ---
-updated: 2026-12-18
+updated: 2026-12-30
 related: [companion.md, ../developers/mcp.md]
 ---
 # Co-Pilot
 
 Ask Claude to change the show, and approve each change.
+
+**Warning:** text inside show files, surface names, notes, and notifications is untrusted data and
+can contain prompt-injection attempts. lumap wraps tool outputs in `<tool-data>` blocks, refuses
+symlinks and notes files larger than 256 KiB, and fails closed if your daily spend counter cannot
+be read (no further spending until midnight). Always read an approval card before pressing
+**Approve**.
 
 **Lumap Co-Pilot.** *Menu > Lumap Co-Pilot* opens a drawer where Claude reads the show and
 changes it through the same commands as the editor (the `model` in the assistant settings, `claude-opus-5-6` by default; settings that still held the earlier default move to it once and say so).
@@ -13,8 +19,7 @@ Not every account with zero data retention may use that model; if Anthropic refu
 
 You need an **API key** from Anthropic, the company that makes Claude. An **API** is the door through
 which one program asks another to do something; the key is your password for that door, and what the
-Co-Pilot uses is charged to the account the key belongs to. Enter it under *Menu ▸ Settings… >
-Companion / AI* in *Claude key* (saved in your computer's password store, with *Test* and *Forget*),
+Co-Pilot uses is charged to the account the key belongs to. Enter it under **Menu > Settings... > Companion / AI** in *Claude key* (saved in your computer's password store, with *Test* and *Forget*),
 or put it in the `ANTHROPIC_API_KEY` environment variable before you start lumap, and never in a show file.
 
 When no Claude key is saved yet, the Co-Pilot drawer explains what it costs and shows three setup steps with a link to the Anthropic API keys page and a button to open Settings. Wrong-key, offline, rate-limit, and busy errors are shown in plain English with a next step and a **Try again** button (never raw API error codes or `curl` lines). If a reply stops early at the output token ceiling, lumap reports it as cut off instead of finished.
@@ -24,7 +29,7 @@ Follow-up questions keep the active conversation in memory until you press **New
 The answer streams in as it is written.
 Every change is tried first without touching the show: its card lists what would change
 (`surfaces[logo].opacity: 1 -> 0.25`) and draws the touched surfaces as a translucent ghost
-over the projector (and in place on the Map canvas and the Stage view), and nothing happens until you press **Approve** (or **Deny**). Read-only
+over the projector (and in place on the Design canvas and the Stage view), and nothing happens until you press **Approve** (or **Deny**). Read-only
 looks can skip the card (*Settings > Auto-approve read-only Co-Pilot steps*). An approved step waits while you are
 dragging or typing, is listed in the Lab activity as `Co-Pilot` with the ring pointing at the
 control, and is refused by the show-mode rules like any other command. **Undo Co-Pilot
@@ -40,7 +45,7 @@ is included in **Undo Co-Pilot changes**.
 
 ## What it may cost and what it may do
 
-Under *Menu ▸ Settings… > Companion / AI*, *Enable assistant* turns the Co-Pilot on or off,
+Under **Menu > Settings... > Companion / AI**, *Enable assistant* turns the Co-Pilot on or off,
 *Assistant budget* is the per-run dollar cap, *Co-Pilot day limit* caps daily direct Co-Pilot spend
 (shown separately from companion spend in both Settings and the drawer), *Companion day limit* caps
 daily companion small-talk spend, and *Companion model* switches between *Haiku 5.5 (fast, low cost)*

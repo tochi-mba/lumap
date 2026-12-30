@@ -46,9 +46,9 @@ To copy the address of something on screen, right-click its slider and choose **
 
 | Address | What it does | Value | Example | In cues |
 |---|---|---|---|---|
-| `/record/start` | Record the show through the camera | nothing, or 1; 0 is ignored | `/record/start 1` | no |
-| `/record/stop` | Stop recording | nothing, or 1; 0 is ignored | `/record/stop 1` | no |
-| `/record/toggle` | Start or stop recording | nothing, or 1; 0 is ignored | `/record/toggle 1` | no |
+| `/record/start` | Record the show through the camera (loopback-only; network OSC refused) | nothing, or 1; 0 is ignored | `/record/start 1` | no |
+| `/record/stop` | Stop recording (loopback-only; network OSC refused) | nothing, or 1; 0 is ignored | `/record/stop 1` | no |
+| `/record/toggle` | Start or stop recording (loopback-only; network OSC refused) | nothing, or 1; 0 is ignored | `/record/toggle 1` | no |
 | `/record/active` | Record or not; sent back when it changes | 0 or 1 | `/record/active 1` | no |
 
 ## /ambient

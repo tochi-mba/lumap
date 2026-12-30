@@ -10,7 +10,7 @@
 
   <!--
     Primary build (zero extra toolchain, used by installer\build.ps1):
-      C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:x64 /optimize+ /out:lumap-kinect-bridge.exe Program.cs WireProtocol.cs KinectV1Backend.cs KinectV2Backend.cs
+      C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:x64 /optimize+ /out:lumap-kinect-bridge.exe DepthForeground.cs KinectV1Backend.cs KinectV2Backend.cs Program.cs WireProtocol.cs
 
     No compile-time Kinect SDK references are required: KinectV1Backend and
     KinectV2Backend load Microsoft.Kinect.dll v1.8 / v2.0 dynamically at runtime

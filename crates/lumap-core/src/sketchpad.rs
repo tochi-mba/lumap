@@ -643,9 +643,7 @@ pub fn accent_color_for_client(client_id: &str, slot: usize) -> [u8; 3] {
 #[must_use]
 pub fn read_sketch_config(project: &Project) -> SketchConfig {
     project
-        .extra
-        .get(SKETCHPAD_EXTRA_KEY)
-        .and_then(|v| v.clone().try_into::<SketchConfig>().ok())
+        .read_extra::<SketchConfig>(SKETCHPAD_EXTRA_KEY)
         .map(|c| c.sanitised())
         .unwrap_or_default()
 }

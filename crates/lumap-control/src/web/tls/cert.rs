@@ -24,7 +24,7 @@ pub const LIFETIME_DAYS: u64 = 397;
 pub const RENEW_DAYS: u64 = 30;
 
 /// A certificate and its key, and what it was made for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RemoteCertificate {
     /// The certificate, PEM.
     pub cert_pem: String,
@@ -32,6 +32,16 @@ pub struct RemoteCertificate {
     pub key_pem: String,
     /// What it was made for: what [`INFO_FILE`] says.
     pub info: CertInfo,
+}
+
+impl std::fmt::Debug for RemoteCertificate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteCertificate")
+            .field("cert_pem", &self.cert_pem)
+            .field("key_pem", &"[REDACTED]")
+            .field("info", &self.info)
+            .finish()
+    }
 }
 
 /// The names a certificate covers and when it runs out.

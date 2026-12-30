@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -237,12 +239,20 @@ it away. It never shows during a show.</p>
 <li>Your pattern has gone: another one replaced it. Only one is up at a time.</li>
 </ul>
 <h2 id="the-four-test-cards">The four test cards <a class="heading-link" href="#the-four-test-cards" aria-label="Link to: The four test cards"><span aria-hidden="true">#</span></a></h2>
-<p>The grid checks alignment, the checker checks focus, the grey ramp checks brightness, and colour
-bars help compare colours across projectors.</p>
-<div class="callout callout-note" role="note"><p><strong>Note:</strong> the patterns under <strong>Set up</strong> in the <a class="term" data-term="library" href="../design/library.html#light-and-set-up">Library</a> are another
-way to put one up for a moment. They are not saved, and <kbd>Esc</kbd> or <strong>Take it off</strong> takes them off
-(from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> too, on <em>Full</em>, <em><a class="term" data-term="show-operator" href="../interactive/phone-remote.html">Show operator</a></em> and <em>Room</em> links). Choosing a
-pattern here takes a Set up pattern off first, and a scan takes one off before it starts.</p>
+<p>The <strong>Set up</strong> shelf in the <a class="term" data-term="library" href="../design/library.html#light-and-set-up">Library</a> offers four quick
+test cards, each named after the question it helps you answer from the wall:</p>
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: The four test cards"><table class="api-table">
+<thead><tr><th scope="col">Card</th><th scope="col">What to look for</th></tr></thead>
+<tbody>
+<tr><td><em>Is it straight?</em></td><td>A grid with clear edges to square and align the projector</td></tr>
+<tr><td><em>Is it sharp?</em></td><td>A fine checker pattern to focus the lens across the wall</td></tr>
+<tr><td><em>Dark and bright?</em></td><td>A grey ramp to check shadow detail and highlight clipping</td></tr>
+<tr><td><em>Are the colours right?</em></td><td>Colour bars to check hue and compare colours across projectors</td></tr>
+</tbody></table></div>
+<div class="callout callout-note" role="note"><p><strong>Note:</strong> the patterns under <strong>Set up</strong> are a quick way to put one up for a moment. They are not
+saved, and <kbd>Esc</kbd> or <strong>Take it off</strong> takes them off (from the <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a> too, on <em>Full</em>, <em><a class="term" data-term="show-operator" href="../interactive/phone-remote.html">Show
+operator</a></em> and <em>Room</em> links). Choosing a pattern here takes a Set up pattern off first, and a scan
+takes one off before it starts.</p>
 </div>
 <p>After a scan, <strong>Fine grid from the scan</strong> under <strong>Set up</strong> draws thin lines every 20 projector pixels through
 the scan's own map of a flat wall, with no numbers or names. Lines should look straight on a flat wall; waves
@@ -258,7 +268,7 @@ why, and it is not offered during a live show.</p>
             <a class="prev" rel="prev" href="edge-blending.html"><span>Previous</span>Edge blending</a>
             <a class="next" rel="next" href="camera.html"><span>Next</span>The camera</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/test-patterns.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Test%20cards%20and%20test%20patterns&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Ftest-patterns.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/test-patterns.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Test%20cards%20and%20test%20patterns&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Ftest-patterns.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -267,7 +277,7 @@ why, and it is not offered during a live show.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

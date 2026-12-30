@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -213,7 +215,6 @@
         <ul id="page-toc">
           <li class="level-2"><a href="#adding-a-camera">Adding a camera</a></li>
           <li class="level-2"><a href="#what-each-camera-is-for">What each camera is for</a></li>
-          <li class="level-3"><a href="#several-cameras-1">Several cameras</a></li>
           <li class="level-2"><a href="#which-camera-does-what">Which camera does what</a></li>
           <li class="level-2"><a href="#scanning-with-several-cameras">Scanning with several cameras</a></li>
           <li class="level-2"><a href="#place-by-light">Place by light</a></li>
@@ -256,8 +257,7 @@ row and press <strong>Re-test stream</strong>. An <code>ActionCam_...</code> cam
 </ul>
 <p><strong>Remove</strong>, last on the row, takes a camera off the list. Undo brings it back.</p>
 <h2 id="what-each-camera-is-for">What each camera is for <a class="heading-link" href="#what-each-camera-is-for" aria-label="Link to: What each camera is for"><span aria-hidden="true">#</span></a></h2>
-<h3 id="several-cameras-1">Several cameras <a class="heading-link" href="#several-cameras-1" aria-label="Link to: Several cameras"><span aria-hidden="true">#</span></a></h3>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Several cameras"><table class="api-table">
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: What each camera is for"><table class="api-table">
 <thead><tr><th scope="col">Purpose</th><th scope="col">What it does</th></tr></thead>
 <tbody>
 <tr><td><strong>Main</strong></td><td>Is the show's camera, in place of the one chosen at the top of the card. There is one: the camera that had the job becomes a <strong>Second view</strong>. Can <a href="beam-dimming.html">turn the light off</a> once scanned (to the side is better)</td></tr>
@@ -309,7 +309,7 @@ its scan position takes over hand tracking softly:</p>
 (or <em>froze</em>, <em>is unplugged</em>, <em>is not proved</em>, or <em>cannot be trusted</em>).</li>
 <li>Once the main camera is steady again for 2 seconds, <strong>Put it back</strong> returns hands to it softly over 1 second.
 Scanning again lights the wall, so it is offered only outside a live show.</li>
-<li>A camera that guards the projector beam is never stolen for hands if doing so would stop it guarding (D1).</li>
+<li>A camera that guards the projector beam is never stolen for hands if doing so would stop it guarding.</li>
 <li>A second camera moved far (for example 40 px while switched off) or not yet confirmed still is not believed for
 hands. In a room too dim to confirm its scan patches, lumap keeps it held back and says so in words instead of
 guessing.</li>
@@ -317,7 +317,7 @@ guessing.</li>
 even after the hub releases its stream, so lumap does not retry every second. A network camera that rejects its
 password rests for <code>60 s</code> to avoid locking the account until you change its credentials or retry. Working backup
 cameras are still chosen immediately, and the handover line is said once per outage.</li>
-<li>If no trustworthy backup camera is available, hands pause and the wall stays dim (D1).</li>
+<li>If no trustworthy backup camera is available, hands pause and the wall stays dim.</li>
 </ul>
 <p><strong>One clock for all cameras.</strong> Every camera picture is dated to when it was taken, by taking the camera's delay off
 the time it arrived. Delays come from the scan, from the check that a camera sees the wall, or from the show itself. A
@@ -332,7 +332,7 @@ of a hand (for example when covered or blocked), another proven camera that stil
 error for more than 1 second, lumap never averages them: it keeps the steering camera and reports the gap on the status
 line. Left and right handedness are read from each camera's scan map instead of assuming a selfie view, and isolated
 mirror patches are flagged. For beam dimming, an unsure (<code>Guessed</code> or <code>Gone</code>) track never turns dimming off early.</p>
-<p>The reasoning behind the design is in <a href="https://github.com/tochi-mba/lumap/blob/main/docs/plans/multi-camera.md">plans/multi-camera.md</a>.</p>
+<p>The reasoning behind the design is kept in the repository history.</p>
 </details>
 <h2 id="place-by-light">Place by light <a class="heading-link" href="#place-by-light" aria-label="Link to: Place by light"><span aria-hidden="true">#</span></a></h2>
 <p>Let the projector show you where the second camera should look.</p>
@@ -395,7 +395,7 @@ See <a href="camera.html#depth-sensors-kinect">Depth sensors (Kinect)</a> for po
           <h2 id="related-pages">Related</h2>
           <ul>
             <li><a href="action-camera.html">Wi-Fi cameras</a><span>Connect Wi-Fi body cameras, action cameras, RTSP/ONVIF IP cameras, and phone IP camera apps.</span></li>
-            <li><a href="beam-dimming.html">When somebody stands in the beam</a><span>Let a second camera turn the projector's light off where a person stands in it.</span></li>
+            <li><a href="beam-dimming.html">When somebody stands in the beam</a><span>Let any scanned camera (Main, Second view, or Audience view) turn the projector's light off where a person stands in it.</span></li>
             <li><a href="scan.html">Scan the room</a><span>Let the camera find the wall, the doors and the boxes your projectors light.</span></li>
             <li><a href="../interactive/audience-view.html">Looks right from the audience's seat</a><span>Make a picture line up from where people sit.</span></li>
           </ul>
@@ -403,7 +403,7 @@ See <a href="camera.html#depth-sensors-kinect">Depth sensors (Kinect)</a> for po
             <a class="prev" rel="prev" href="phone-camera.html"><span>Previous</span>A phone as the camera</a>
             <a class="next" rel="next" href="beam-dimming.html"><span>Next</span>When somebody stands in the beam</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-29">29 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/rig/several-cameras.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20Several%20cameras&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Frig%2Fseveral-cameras.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -412,7 +412,7 @@ See <a href="camera.html#depth-sensors-kinect">Depth sensors (Kinect)</a> for po
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

@@ -15,7 +15,7 @@ pub fn save_setlist(playlist: &Playlist, path: &Path) -> Result<PathBuf, String>
         .relative_to(dir)
         .to_toml()
         .map_err(|e| format!("The setlist could not be written: {e}"))?;
-    std::fs::write(&path, text)
+    lumap_session::atomic_write::write_text(&path, &text)
         .map_err(|e| format!("The setlist could not be saved to {}: {e}", path.display()))?;
     Ok(path)
 }

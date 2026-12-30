@@ -2,15 +2,6 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://tochi-mba.github.io/lumap/</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/01-remix.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/02-describe.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/03-sentence.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/04-picture.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/05-blocks.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/06-write.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/07-program.html</loc></url>
-  <url><loc>https://tochi-mba.github.io/lumap/docs/make/safety.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/first-light.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/first-show.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/get-started/window.html</loc></url>
@@ -108,6 +99,15 @@
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/recording.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/beat-cut.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/perform/when-something-fails.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/01-remix.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/02-describe.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/03-sentence.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/04-picture.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/05-blocks.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/06-write.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/07-program.html</loc></url>
+  <url><loc>https://tochi-mba.github.io/lumap/docs/make/safety.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/shortcuts.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/osc.html</loc></url>
   <url><loc>https://tochi-mba.github.io/lumap/docs/reference/cli.html</loc></url>

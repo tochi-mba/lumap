@@ -114,7 +114,8 @@ pub fn gp_refusal(reason: i16) -> String {
 /// (`GPSOCKET` + type + mode + cmd + size + payload). The camera's acks look like this; a
 /// request does not (see [`build_gpsocket_request`]).
 pub fn build_gpsocket_frame(msg_type: u16, mode: u8, cmd: u8, payload: &[u8]) -> Vec<u8> {
-    let payload_len = payload.len() as u16;
+    let payload_len = u16::try_from(payload.len()).unwrap_or(u16::MAX);
+    let payload = &payload[..usize::from(payload_len)];
     let mut out = Vec::with_capacity(GP_ANSWER_HEADER + payload.len());
     out.extend_from_slice(GPSOCKET_MAGIC);
     out.extend_from_slice(&msg_type.to_le_bytes());
@@ -287,18 +288,33 @@ impl Control {
         }
     }
 
-    /// What the camera has answered since this was last asked. `Err` once the camera has closed the channel or it has failed.
+    /// What the camera has answered since this was last asked. `Err` once the camera has closed the channel, sent malformed framing, exceeded the buffer cap, or it has failed.
     pub(super) fn heard(&mut self) -> Result<Vec<GpReply>, ()> {
+        const MAX_PENDING_BYTES: usize = 128 * 1024;
         let mut chunk = [0u8; 1024];
         let mut replies = Vec::new();
         loop {
-            while let Ok(Some((reply, used))) = parse_gpsocket_reply(&self.pending) {
-                self.pending.drain(..used);
-                replies.push(reply);
+            loop {
+                match parse_gpsocket_reply(&self.pending) {
+                    Ok(Some((reply, used))) => {
+                        self.pending.drain(..used);
+                        replies.push(reply);
+                    }
+                    Ok(None) => break,
+                    Err(_) => return Err(()),
+                }
+            }
+            if self.pending.len() >= MAX_PENDING_BYTES {
+                return Err(());
             }
             match self.stream.read(&mut chunk) {
                 Ok(0) => return Err(()),
-                Ok(n) => self.pending.extend_from_slice(&chunk[..n]),
+                Ok(n) => {
+                    if self.pending.len().saturating_add(n) > MAX_PENDING_BYTES {
+                        return Err(());
+                    }
+                    self.pending.extend_from_slice(&chunk[..n]);
+                }
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                     return Ok(replies)
                 }
@@ -339,6 +355,8 @@ pub fn build_rtsp_request(
 }
 
 /// [`build_rtsp_request`] with any further headers (`Accept`, `Range`, `Transport`).
+/// Rejects embedded `\r`/`\n` in request components by stripping them so callers cannot inject
+/// additional RTSP headers.
 pub fn build_rtsp_request_with(
     method: &str,
     url: &str,
@@ -347,13 +365,17 @@ pub fn build_rtsp_request_with(
     headers: &[(&str, &str)],
 ) -> String {
     use std::fmt::Write as _;
-    let mut out =
-        format!("{method} {url} RTSP/1.0\r\nCSeq: {cseq}\r\nUser-Agent: lumap-actioncam/1.0\r\n");
+    let clean = |s: &str| s.replace(['\r', '\n'], "");
+    let mut out = format!(
+        "{} {} RTSP/1.0\r\nCSeq: {cseq}\r\nUser-Agent: lumap-actioncam/1.0\r\n",
+        clean(method),
+        clean(url)
+    );
     if let Some(sess) = session {
-        let _ = write!(out, "Session: {sess}\r\n");
+        let _ = write!(out, "Session: {}\r\n", clean(sess));
     }
     for (name, value) in headers {
-        let _ = write!(out, "{name}: {value}\r\n");
+        let _ = write!(out, "{}: {}\r\n", clean(name), clean(value));
     }
     out.push_str("\r\n");
     out
@@ -494,5 +516,53 @@ impl RtspConn {
     /// the start of the picture.
     pub(super) fn into_stream(self) -> (TcpStream, Vec<u8>) {
         (self.stream, self.pending)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn control_heard_rejects_malformed_magic_and_rtsp_strips_crlf() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let _ = sock.write_all(b"NOTGPXXX\x02\x00\x00\x01\x00\x00");
+            let _ = sock.flush();
+            std::thread::sleep(Duration::from_millis(200));
+        });
+        let stream = TcpStream::connect(addr).unwrap();
+        let mut ctrl = Control::new(stream);
+        let mut got_err = false;
+        for _ in 0..20 {
+            if ctrl.heard().is_err() {
+                got_err = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = server.join();
+        assert!(got_err, "malformed GPSOCKET magic must return Err");
+
+        let req = build_rtsp_request_with(
+            "DESCRIBE\r\nEvil: 1",
+            "rtsp://cam/s\r\nInjected: 2",
+            1,
+            Some("abc\r\nX-S: 3"),
+            &[("Accept\r\nK", "application/sdp\r\nV: 4")],
+        );
+        assert!(!req.contains("Evil: 1\r\n"));
+        assert!(!req.contains("\r\nInjected: 2"));
+        assert!(!req.contains("\r\nX-S: 3"));
+        assert!(!req.contains("\r\nV: 4"));
+
+        let oversized = vec![0u8; usize::from(u16::MAX) + 10];
+        let frame = build_gpsocket_frame(2, 0, 1, &oversized);
+        assert_eq!(frame.len(), 14 + usize::from(u16::MAX));
+        assert_eq!(u16::from_le_bytes([frame[12], frame[13]]), u16::MAX);
     }
 }

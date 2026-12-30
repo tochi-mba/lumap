@@ -442,7 +442,8 @@ impl RemoteRole {
     /// How much a role's link is worth when a phone that holds one opens another: the owner's
     /// above the show's and the room's, those above a visitor's, and a visitor's (who has the
     /// game pad too) above a player's.
-    const fn rank(self) -> u8 {
+    #[must_use]
+    pub const fn rank(self) -> u8 {
         match self {
             Self::Full => 3,
             Self::Show | Self::Room => 2,

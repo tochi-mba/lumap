@@ -21,7 +21,11 @@ pub(super) fn dither(x: u32, y: u32) -> f64 {
 /// A smooth step from 0 at `e0` to 1 at `e1` (which may be the smaller of the two).
 #[inline]
 pub(super) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    let span = e1 - e0;
+    if span == 0.0 {
+        return f64::from(u8::from(x >= e0));
+    }
+    let t = ((x - e0) / span).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
@@ -30,6 +34,9 @@ pub(super) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
 /// step one pixel wide, so an edge is never a staircase.
 #[inline]
 pub(crate) fn cover(inside: f64, px: f64) -> f64 {
+    if px <= 0.0 {
+        return f64::from(u8::from(inside >= 0.0));
+    }
     let t = (inside / px + 0.5).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

@@ -6,6 +6,22 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Security
+
+- Pinned `curl` lookup for the AI Assistant (`assistant_anthropic.rs`) and updater (`update/worker.rs`) with TLS override env vars scrubbed, `--` before URLs, no shared-temp fallback for executable downloads, and an anti-downgrade check on pending installers restored from disk.
+- Blocked unpaired `Full` link tokens from phone admin routes (`/api/phones/*`), hardened HTTPS `SecureDoor` with handshake/relay write timeouts and per-IP caps, propagated `; Secure` cookies over TLS, redacted `RemoteCertificate` private keys in `Debug`, added `Content-Security-Policy` headers, fixed `<meta name="referrer">` overriding `no-referrer`, and restricted `?token=` query auth to `GET /`.
+- Rate-limited OSC UDP error replies (at most 1 per invalid datagram, 1/s per IP, 4/s globally, local peers only), unauthenticated inbound hooks, and cast uploads (with owner-only creation and a 512 MB disk quota), and returned uniform `403` on unknown shortcut IDs.
+- Hardened AI Assistant and file handling: fenced all tool outputs and errors in `<tool-data>`, stopped leaking full filesystem paths in saved-note responses, scrubbed more local paths, enforced `LocalUi` computer approval for all Co-Pilot runs, checked `uses_photo` on query previews, restricted remote/MCP avatar changes to allowed folders while naming the target basename, fixed symlink checks in `assistant_notes`, `brought_media`, and `pack_show`, and redacted `ClaudeKeyJob` API keys in `Debug`.
+- Hardened OS URL/file launchers, `ffmpeg` argument handling (`-nostdin`, `as_argument`, `ONLY_FILES`, timeouts), action-camera protocol parsing and buffer caps, `scripts/lab/lab.py` and `lumap-assistant` path/proxy/redirect validation, `scripts/todo.py` ID validation, `installer/fetch-python.ps1` isolated mode, and `lumap-kinect-bridge` SDK DLL path loading.
+
+### Changed
+
+- Overhauled the GitHub Pages site (`site/`): multi-projector messaging across hero, trust strip, Rig/Design steps, features, FAQ, and docs front page; an interactive dual/single projector mapped wall with volumetric light beams, soft edge-blend overlap glow, pointer/touch beam steering, look swapping, fit replay, and an opt-in browser-only webcam motion/light-spot mode; CSS lighting polish, `.no-js` mobile navigation across all pages, and upgraded `404.html`.
+- Audited and updated user and developer docs: moved Get started first in `docs/nav.json`, aligned recording-consent and `Make` docs with `0.17.1`, expanded multi-projector and test-card guides, added security warnings, removed 20 duplicate Related sections, embedded Studio screenshots, and rebuilt `docs/adr/README.md` with all 25 ADRs.
+- Consolidated shared helpers (`lumap_core::crypto`, `lumap_core::color`, `lumap_core::serde_util`, `lumap_session::atomic_write`), fixed NaN/overflow/bounds/cache bugs across core, render, sources, and vision, eliminated duplicate CI blocks with `scripts/summarize_junit.py` and composite actions, added `.github/dependabot.yml`, and hardened `xtask` gates (`coverage`, `secrets`, `licences`, `adrs`, `shelf`, platform isolation).
+- Refused OSC feedback targets aimed at lumap's own active OSC port to prevent feedback loops.
+- Added four chained `todo/feature-flags-*.md` tasks for user-toggleable feature flags in Settings, CLI, and Lab.
+
 ## [0.17.1] - 2026-12-30
 
 ### Security

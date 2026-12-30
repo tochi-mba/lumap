@@ -8,8 +8,7 @@ use lumap_vision::depth_input::{BridgeTouch, BridgeViewerPose};
 use lumap_vision::gestures::HandPose;
 #[cfg(test)]
 use lumap_vision::touch::TouchState;
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// Maximum hands emitted over Vision OSC (`/lumap/hand/<n>` and `/lumap/stage/hand/<n>`).
@@ -436,11 +435,6 @@ pub(super) fn merge_depth_clutter(seen: &vision::Seen, clutter: &mut Vec<[f32; 4
     clutter.extend(seen.depth.person_clutter_rects());
 }
 
-fn trackers() -> &'static Mutex<HashMap<usize, OscStreamTracker>> {
-    static TRACKERS: OnceLock<Mutex<HashMap<usize, OscStreamTracker>>> = OnceLock::new();
-    TRACKERS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
 fn hand_is_pinching(hand: &HandPose) -> bool {
     let wrist = hand.landmarks[0];
     let palm = wrist
@@ -636,10 +630,8 @@ impl LumapApp {
         let mut stage_kit = self.editor.stage_kit_for_engines();
         lumap_core::game::recompute_layout_profile(&mut stage_kit);
         let now = seen.at.unwrap_or_else(Instant::now);
-        let key = std::ptr::from_ref(self) as usize;
         let mut osc_packets = {
-            let mut map = trackers().lock().unwrap_or_else(PoisonError::into_inner);
-            let tracker = map.entry(key).or_default();
+            let tracker = &mut self.live.osc_tracker;
             let mut pkts =
                 tracker.build_packets_with_pointers(&hands, &touches, seen.depth.viewer, &pointers);
             tracker.emit_bridge_hands(&bridge_hands, &mut pkts);

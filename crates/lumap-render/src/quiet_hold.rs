@@ -30,7 +30,17 @@ impl Scene {
         cache: &mut MaskCache,
     ) {
         // The night's own dimming comes after: `light` is what reaches the wall.
-        let share = (light.clamp(0.0, 1.0) / self.post.master.clamp(0.05, 1.0)).min(1.0);
+        let safe_light = if light.is_finite() {
+            light.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let safe_master = if self.post.master.is_finite() {
+            self.post.master.clamp(0.05, 1.0)
+        } else {
+            0.05
+        };
+        let share = (safe_light / safe_master).min(1.0);
         let held = rgb.map(|c| (f64::from(c) * share).floor() as u8);
         self.add_flash(project, surface_id, held, strength, mesh_density, cache);
         let id = format!("flash:{surface_id}");
@@ -42,7 +52,11 @@ impl Scene {
     /// Dims every draw `which` picks to `light` (`0.0..=1.0`) of its brightness. What it covers
     /// stays covered, so white words on a black card stay readable.
     pub fn dim_draws(&mut self, light: f64, which: impl Fn(&SurfaceDraw) -> bool) {
-        let light = light.clamp(0.0, 1.0);
+        let light = if light.is_finite() {
+            light.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         for draw in self.draws.iter_mut().filter(|d| which(d)) {
             // A multiplied picture only shades what is under it.
             if draw.blend_mode != BlendMode::Multiply {
@@ -187,5 +201,25 @@ mod tests {
             draw.frame = Arc::new(Frame::solid(2400, 32, [128, 128, 128, 255]));
         }
         assert!((scene.mean_light(|_| false) - small).abs() < 0.02);
+    }
+
+    #[test]
+    fn non_finite_light_or_master_fails_safe_to_dark() {
+        let (p, mut scene) = wall(0.8);
+        scene.dim_draws(f64::NAN, |_| true);
+        assert_eq!(brightest(&scene), 0);
+
+        let (_, mut flash_scene) = wall(0.0);
+        flash_scene.post.master = f64::NAN;
+        flash_scene.add_held_flash(
+            &p,
+            "wall-left",
+            [255; 3],
+            1.0,
+            f64::NAN,
+            4,
+            &mut MaskCache::default(),
+        );
+        assert_eq!(brightest(&flash_scene), 0);
     }
 }

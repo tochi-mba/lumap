@@ -79,6 +79,12 @@ fn store() -> &'static Mutex<HashMap<u64, PhonePointerHub>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_hub<R>(session_id: u64, f: impl FnOnce(&PhonePointerHub) -> R) -> R {
     if let Ok(guard) = store().lock() {
         if let Some(hub) = guard.get(&session_id) {

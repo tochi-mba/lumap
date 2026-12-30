@@ -186,6 +186,7 @@ fn storyboard_tucks_hits_behind_beat_flashes_badge() {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn storyboard_capture_shot_when_requested() {
     let Some(out) = std::env::var_os("LUMAP_STORYBOARD_SHOT") else {
         return;

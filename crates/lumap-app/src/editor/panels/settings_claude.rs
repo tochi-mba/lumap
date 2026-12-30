@@ -7,7 +7,7 @@ use eframe::egui::{self, RichText};
 use std::sync::mpsc::channel;
 
 /// Outcome of an asynchronous OS password store or Claude key test operation.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum ClaudeKeyJob {
     /// Background startup load finished.
     Loaded(Option<String>),
@@ -28,6 +28,34 @@ pub enum ClaudeKeyJob {
     },
 }
 
+impl std::fmt::Debug for ClaudeKeyJob {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Loaded(opt) => f
+                .debug_tuple("loaded")
+                .field(&opt.as_ref().map(|_| "<redacted>"))
+                .finish(),
+            Self::Saved(res) => f
+                .debug_tuple("saved")
+                .field(&res.as_ref().map(|_| "<redacted>"))
+                .finish(),
+            Self::Forgotten(res) => f.debug_tuple("forgotten").field(res).finish(),
+            Self::Tested {
+                saved,
+                save_error,
+                result,
+                ..
+            } => f
+                .debug_struct("tested")
+                .field("key", &"<redacted>")
+                .field("saved", saved)
+                .field("save_error", save_error)
+                .field("result", result)
+                .finish(),
+        }
+    }
+}
+
 /// Formats a USD amount cleanly, showing sub-cent precision for small Haiku totals.
 #[must_use]
 pub fn format_usd(usd: f64) -> String {
@@ -43,38 +71,53 @@ pub fn format_usd(usd: f64) -> String {
 /// Spawns a background load of the stored Claude API key into `state.claude_key_job`.
 pub fn spawn_load_claude_key(state: &mut PanelState) {
     let (tx, rx) = channel();
-    state.claude_key_job = Some(rx);
-    let _ = std::thread::Builder::new()
+    if std::thread::Builder::new()
         .name("lumap-claude-key-load".into())
         .spawn(move || {
             let _ = tx.send(ClaudeKeyJob::Loaded(
                 lumap_control::platform::load_claude_key(),
             ));
-        });
+        })
+        .is_ok()
+    {
+        state.claude_key_job = Some(rx);
+    } else {
+        state.claude_key_status = Some((false, "Could not start key load thread.".into()));
+    }
 }
 
 /// Spawns a background save of `key` into the OS password store.
 pub fn spawn_save_claude_key(state: &mut PanelState, key: String) {
     let (tx, rx) = channel();
-    state.claude_key_job = Some(rx);
-    let _ = std::thread::Builder::new()
+    if std::thread::Builder::new()
         .name("lumap-claude-key-save".into())
         .spawn(move || {
             let res = lumap_control::platform::save_claude_key(&key).map(|()| key);
             let _ = tx.send(ClaudeKeyJob::Saved(res));
-        });
+        })
+        .is_ok()
+    {
+        state.claude_key_job = Some(rx);
+    } else {
+        state.claude_key_status = Some((false, "Could not start key save thread.".into()));
+    }
 }
 
 /// Spawns a background delete of the stored Claude key from the OS password store.
 pub fn spawn_forget_claude_key(state: &mut PanelState) {
     let (tx, rx) = channel();
-    state.claude_key_job = Some(rx);
-    let _ = std::thread::Builder::new()
+    if std::thread::Builder::new()
         .name("lumap-claude-key-forget".into())
         .spawn(move || {
             let res = lumap_control::platform::delete_claude_key();
             let _ = tx.send(ClaudeKeyJob::Forgotten(res));
-        });
+        })
+        .is_ok()
+    {
+        state.claude_key_job = Some(rx);
+    } else {
+        state.claude_key_status = Some((false, "Could not start key removal thread.".into()));
+    }
 }
 
 /// Spawns a background API test for `key` (saving it to the OS store only after a passing test).
@@ -82,8 +125,7 @@ pub fn spawn_test_claude_key(state: &mut PanelState, key: String, save: bool) {
     state.claude_key_testing = true;
     state.claude_key_status = None;
     let (tx, rx) = channel();
-    state.claude_key_job = Some(rx);
-    let _ = std::thread::Builder::new()
+    if std::thread::Builder::new()
         .name("lumap-claude-key-test".into())
         .spawn(move || {
             let result = lumap_session::assistant_anthropic::test_api_key(&key);
@@ -101,7 +143,15 @@ pub fn spawn_test_claude_key(state: &mut PanelState, key: String, save: bool) {
                 save_error,
                 result,
             });
-        });
+        })
+        .is_ok()
+    {
+        state.claude_key_job = Some(rx);
+    } else {
+        state.claude_key_testing = false;
+        state.claude_key_job = None;
+        state.claude_key_status = Some((false, "Could not start key test thread.".into()));
+    }
 }
 
 /// Settings -> Companion / AI section.
@@ -291,5 +341,33 @@ fn claude_key_row(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actio
             crate::theme::LIVE
         };
         ui.label(RichText::new(msg).color(color).small());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ClaudeKeyJob;
+
+    #[test]
+    fn claude_key_job_debug_redacts_api_keys() {
+        let secret_owned = format!("{}-super-secret-value-12345", "sk-ant");
+        let secret = secret_owned.as_str();
+        for job in [
+            ClaudeKeyJob::Loaded(Some(secret.into())),
+            ClaudeKeyJob::Saved(Ok(secret.into())),
+            ClaudeKeyJob::Tested {
+                key: secret.into(),
+                saved: true,
+                save_error: None,
+                result: Ok(()),
+            },
+        ] {
+            let dbg = format!("{job:?}");
+            assert!(!dbg.contains(secret), "leaked secret in Debug: {dbg}");
+            assert!(
+                dbg.contains("<redacted>"),
+                "missing redaction marker: {dbg}"
+            );
+        }
     }
 }

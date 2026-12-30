@@ -286,7 +286,8 @@ mod tests {
 
     #[test]
     fn stray_printing_is_caught_and_tests_and_the_command_line_may_print() {
-        let dir = std::env::temp_dir().join(format!("xtask-prints-{}", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
         let src = dir.join("crates/lumap-app/src");
         std::fs::create_dir_all(src.join("editor/ui_tests")).unwrap();
         std::fs::write(
@@ -302,7 +303,7 @@ mod tests {
             "fn t() { println!(\"x\"); }\n",
         )
         .unwrap();
-        let bad = check(&dir).unwrap();
+        let bad = check(dir).unwrap();
         assert_eq!(bad.len(), 3, "{bad:?}");
         assert!(
             bad[0].starts_with("crates/lumap-app/src/leak.rs:11:"),
@@ -316,9 +317,8 @@ mod tests {
             bad[2].starts_with("crates/lumap-app/src/leak.rs:3:"),
             "{bad:?}"
         );
-        assert!(run(&dir).is_err());
+        assert!(run(dir).is_err());
         assert!(check(&dir.join("nowhere")).unwrap().is_empty());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

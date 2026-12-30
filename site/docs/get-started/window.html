@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details open><summary>Get started</summary><ul>
             <li><a href="first-light.html">Light up your wall</a></li>
             <li><a href="first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -217,6 +219,7 @@
           <li class="level-3"><a href="#design">Design</a></li>
           <li class="level-3"><a href="#ambient">Ambient</a></li>
           <li class="level-3"><a href="#interactive">Interactive</a></li>
+          <li class="level-3"><a href="#perform">Perform</a></li>
           <li class="level-3"><a href="#ambient-interactive-and-perform-keep-their-right-rail">Ambient, Interactive and Perform keep their right rail</a></li>
           <li class="level-2"><a href="#switches-cards-and-messages">Switches, cards and messages</a></li>
           <li class="level-2"><a href="#a-control-that-is-greyed-out">A control that is greyed out</a></li>
@@ -252,6 +255,7 @@ when it will not light up in <a class="term" data-term="show-mode" href="../perf
 with none selected the right rail offers <em>Add projector</em>, <em>Suggest blends</em> and, once two
 projectors are scanned, <em><a class="term" data-term="use-measured-blends" href="../rig/edge-blending.html">Use measured blends</a></em>. More: <a href="../rig/projectors.html">Projectors and displays</a>,
 <a class="term" data-term="edge-blending" href="../rig/edge-blending.html">Edge blending</a> and <a href="../rig/scan.html">Scan the room</a>.</p>
+<p><img src="../../images/studio-redesign/rig.png" alt="The Rig workspace with projector cards and the Camera card." width="1400" height="860" loading="lazy"></p>
 <h3 id="design">Design <a class="heading-link" href="#design" aria-label="Link to: Design"><span aria-hidden="true">#</span></a></h3>
 <p>Surfaces and what they show. The left rail has two tabs:</p>
 <ul>
@@ -262,7 +266,7 @@ has <em>+ surface</em> and <em>+ group</em>; each row has an eye (shown or hidde
 mapping.</li>
 <li><strong><a class="term" data-term="library" href="../design/library.html">Library</a></strong>: the asset browser. The line at the top says where a click goes (<em>Apply to: S1</em>,
 or <em>Apply to: all 3 surfaces on P1</em> with no surface selected). Search it, or filter by <em>All</em>, <em>Looks</em>,
-<em><a class="term" data-term="widget" href="../design/widgets.html">Widgets</a></em>, <em><a class="term" data-term="room-effect" href="../design/room-effects.html">Room FX</a></em>, <em>Creatures &amp; 3D</em>, <em>Project Media</em>, <em>Light</em> and <em>Set up</em>. <em>+ Add</em> makes
+<em><a class="term" data-term="widget" href="../design/widgets.html">Widgets</a></em>, <em><a class="term" data-term="room-effect" href="../design/room-effects.html">Room FX</a></em>, <em>Creatures &amp; 3D</em>, <em>Wall apps</em>, <em>Project Media</em>, <em>Light</em> and <em>Set up</em>. <em>+ Add</em> makes
 new content; <em>Add media…</em> and <em>Add frame folder…</em> are under <em>In this show</em>. Right-click a tile
 for more (<a href="../design/library.html">The content library</a>).</li>
 </ul>
@@ -270,14 +274,22 @@ for more (<a href="../design/library.html">The content library</a>).</li>
 <strong>Transform</strong> and <strong>Masks &amp; Pins</strong>. Select a projector and it shows that projector. With nothing
 selected it says <em>Select a surface</em> and offers <em>Add surface</em> (or, on the Library tab, <em>Click any
 tile to apply</em>).</p>
+<p><img src="../../images/studio-redesign/design.png" alt="The Design workspace showing surfaces, the canvas, and the inspector." width="1400" height="860" loading="lazy"></p>
 <h3 id="ambient">Ambient <a class="heading-link" href="#ambient" aria-label="Link to: Ambient"><span aria-hidden="true">#</span></a></h3>
 <p>What the room shows between shows. The left rail (<em>Between shows</em>) holds the <strong><a class="term" data-term="ambient-scene" href="../ambient/room-switch.html">Ambient scene</a></strong>
 card; the right rail (<em>Automations &amp; Room Lamp</em>) holds <strong>Automations</strong> and <strong>Room Lamp</strong>. See
 <a class="term" data-term="ambient" href="../ambient/room-switch.html">Ambient</a> and <a class="term" data-term="automation" href="../ambient/automations.html">Automations</a>.</p>
+<p><img src="../../images/studio-redesign/ambient.png" alt="The Ambient workspace showing the scene controls, automations, and Room Lamp." width="1400" height="860" loading="lazy"></p>
 <h3 id="interactive">Interactive <a class="heading-link" href="#interactive" aria-label="Link to: Interactive"><span aria-hidden="true">#</span></a></h3>
 <p>Games and things that answer people. The left rail (<em>Interactive mode</em>) holds the <strong><a class="term" data-term="game-mode" href="../interactive/game-mode.html">Game Mode</a></strong>
 card (Room Breaker, and <em>For game developers</em> for Spout games); the right rail (<em>Wall Residents</em>)
 holds <strong>Creatures</strong> and <strong>AI Companion</strong> (<a href="../developers/companion.html">the Companion guide</a>).</p>
+<p><img src="../../images/studio-redesign/interactive.png" alt="The Interactive workspace showing Game Mode, Creatures, and AI Companion." width="1400" height="860" loading="lazy"></p>
+<h3 id="perform">Perform <a class="heading-link" href="#perform" aria-label="Link to: Perform"><span aria-hidden="true">#</span></a></h3>
+<p><a class="term" data-term="cue" href="../perform/cues.html">Cues</a>, music, live control, and recording. The left rail holds the cues, the middle shows the
+projectors, and the right rail holds music, <strong>Control</strong>, and recording. See
+<a href="../perform/console.html">The Perform console</a>.</p>
+<p><img src="../../images/studio-redesign/perform.png" alt="The Perform workspace showing cues, previews, and live controls." width="1400" height="860" loading="lazy"></p>
 <h3 id="ambient-interactive-and-perform-keep-their-right-rail">Ambient, Interactive and Perform keep their right rail <a class="heading-link" href="#ambient-interactive-and-perform-keep-their-right-rail" aria-label="Link to: Ambient, Interactive and Perform keep their right rail"><span aria-hidden="true">#</span></a></h3>
 <p>In these three workspaces a click on the canvas does not swap the right rail for an <a class="term" data-term="inspector" href="#design">inspector</a>. A
 line appears above it instead, <em>Selected: Surface S1</em>, with <em>Edit in Design</em> and <em>Clear</em>. To
@@ -355,7 +367,7 @@ code to scan with your phone. During a live show the links to the guide are grey
             <a class="prev" rel="prev" href="first-show.html"><span>Previous</span>Your first show</a>
             <a class="next" rel="next" href="top-bar.html"><span>Next</span>The top bar and the command palette</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/get-started/window.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20window&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fget-started%2Fwindow.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -364,7 +376,7 @@ code to scan with your phone. During a live show the links to the guide are grey
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

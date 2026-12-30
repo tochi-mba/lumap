@@ -17,7 +17,7 @@ fn number_of(name: &str) -> Option<&str> {
     (number.len() == 4 && number.bytes().all(|b| b.is_ascii_digit()) && named).then_some(number)
 }
 
-/// What is wrong with the records, given each file's name and its first line.
+/// Problems with records in `docs/adr/`, given each file's name and its first line.
 #[must_use]
 pub fn problems(files: &[(String, String)]) -> Vec<String> {
     let mut found = Vec::new();
@@ -48,6 +48,20 @@ pub fn problems(files: &[(String, String)]) -> Vec<String> {
     found
 }
 
+/// Reports every `NNNN-*.md` record file that is not indexed in `docs/adr/README.md`.
+#[must_use]
+pub fn unindexed(files: &[(String, String)], readme: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (name, _) in files {
+        if number_of(name).is_some() && !readme.contains(name.as_str()) {
+            found.push(format!(
+                "docs/adr/{name}: not indexed in docs/adr/README.md"
+            ));
+        }
+    }
+    found
+}
+
 /// What is wrong with the records under `root/docs/adr`.
 pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     let dir = root.join("docs/adr");
@@ -55,6 +69,7 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let mut files = Vec::new();
+    let mut readme = None;
     for entry in std::fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
         if !path.is_file() {
@@ -67,10 +82,17 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
         let first_line = text.lines().next().unwrap_or_default().to_owned();
+        if name == "README.md" {
+            readme = Some(text);
+        }
         files.push((name, first_line));
     }
     files.sort();
-    Ok(problems(&files))
+    let mut found = problems(&files);
+    if let Some(readme) = readme {
+        found.extend(unindexed(&files, &readme));
+    }
+    Ok(found)
 }
 
 #[cfg(test)]
@@ -119,5 +141,21 @@ mod tests {
         assert!(found[2].contains("notes.md") && found[2].contains("NNNN-short-title.md"));
         assert!(found[3].contains("12-short.md"));
         assert!(found[4].contains("0006-.md"));
+    }
+
+    #[test]
+    fn unindexed_record_in_readme_is_reported() {
+        let files = [
+            record("0001-straight-on.md", "# 0001: Straight on"),
+            record("0002-missing.md", "# 0002: Missing"),
+            record("notes.md", "# Notes"),
+            record("README.md", "# Architecture Decision Records"),
+        ];
+        let readme = "- [0001-straight-on.md](0001-straight-on.md): Straight on.\n";
+        let found = unindexed(&files, readme);
+        assert_eq!(
+            found,
+            vec!["docs/adr/0002-missing.md: not indexed in docs/adr/README.md"]
+        );
     }
 }

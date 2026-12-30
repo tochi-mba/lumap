@@ -134,12 +134,8 @@ impl CameraTimes {
 
 /// Written beside the file and put in its place, so it is never found half written.
 fn write(file: &Path, by: &BTreeMap<String, Timing>) -> std::io::Result<()> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let temp = file.with_extension(format!("{}.tmp", std::process::id()));
-    std::fs::write(&temp, serde_json::to_vec_pretty(by)?)?;
-    std::fs::rename(&temp, file)
+    let bytes = serde_json::to_vec_pretty(by)?;
+    crate::atomic_write::write_bytes(file, &bytes).map_err(std::io::Error::other)
 }
 
 #[cfg(test)]

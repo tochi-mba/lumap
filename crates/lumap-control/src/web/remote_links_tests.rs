@@ -77,4 +77,10 @@ fn full_cookie_survives_guest_qr_link_and_notify_token_only_opens_notify() {
         cmd,
         Some(RemoteCommand::InboundHook { secret: None, .. })
     ));
+
+    // ?token= is accepted only on GET / (browser entry), rejected on /api/*.
+    assert_eq!(
+        http(addr, "GET", &format!("/api/state?token={full}"), "", "").0,
+        401
+    );
 }

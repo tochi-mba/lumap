@@ -179,6 +179,7 @@ fn save(h: &mut Harness<'static, LumapApp>, out: &std::path::Path, name: &str) {
 }
 
 #[test]
+#[ignore = "writes inspection PNGs when LUMAP_PICTURES is set"]
 fn pictures_of_the_room_between_shows() {
     let Some(out) = folder() else {
         return;

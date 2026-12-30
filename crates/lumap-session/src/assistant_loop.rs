@@ -163,12 +163,7 @@ impl LoopConfig {
 /// Deterministic 64-bit FNV-1a digest of `bytes`, used by `prompts --check` to detect skill drift.
 #[must_use]
 pub fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in bytes {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
+    lumap_core::crypto::fnv1a64(bytes)
 }
 
 fn extract_section(skill_md: &str, start_heading: &str, stop_marker: &str) -> String {
@@ -245,27 +240,7 @@ pub fn check_prompt_sync(skill_md: &str, prompt: &str) -> Result<(), Vec<String>
 /// Base64 encoder for PNG attachments without pulling extra crate dependencies.
 #[must_use]
 pub fn encode_base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = u32::from(chunk[0]);
-        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
-        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
-        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            TABLE[((triple >> 6) & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            TABLE[(triple & 0x3F) as usize] as char
-        } else {
-            '='
-        });
-    }
-    out
+    lumap_core::crypto::base64_encode(bytes)
 }
 
 /// Encoded image payload forwarded to vision-capable models when `allow_photos` is enabled.
@@ -836,7 +811,13 @@ impl AgentLoop {
         }
         let res = executor.execute(call);
         let mut attachments = Vec::new();
-        let mut content = if call.name == super::assistant_bus::QUERY_TOOL && !res.is_error {
+        let should_fence = matches!(
+            call.name.as_str(),
+            super::assistant_bus::QUERY_TOOL
+                | super::assistant_bus::COMMAND_TOOL
+                | super::assistant_bus::PREFLIGHT_TOOL
+        ) || res.is_error;
+        let mut content = if should_fence {
             super::assistant_errors::fence_tool_data(&res.content)
         } else {
             res.content
@@ -889,12 +870,9 @@ impl AgentLoop {
             ));
         }
         match append(file, &note, self.config.notes_book.as_deref()) {
-            Ok(()) => TurnMessage::tool_result(
-                &call.id,
-                format!("Saved the note to {}", file.display()),
-                false,
-                Vec::new(),
-            ),
+            Ok(()) => {
+                TurnMessage::tool_result(&call.id, "Saved the note.".into(), false, Vec::new())
+            }
             Err(why) => refuse(why),
         }
     }

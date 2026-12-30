@@ -377,3 +377,22 @@ fn bezier_resample_handles_identity_non_multiples_and_invalid_inputs() {
     broken.control_points.pop();
     assert!(broken.resample(2, 2).is_err());
 }
+
+#[test]
+fn well_formed_rejects_out_of_bounds_indices_and_evaluate_guards_bad_inputs() {
+    let mut mesh = Quad::full_frame().tessellate(1).unwrap();
+    assert!(mesh.is_well_formed());
+    mesh.indices[2] = 999;
+    assert!(!mesh.is_well_formed());
+
+    let empty = BezierMesh {
+        cols: 0,
+        rows: 0,
+        control_points: Vec::new(),
+    };
+    assert_eq!(empty.evaluate(0.5, 0.5), Vec2::ZERO);
+
+    let flat = BezierMesh::flat(1, 1).unwrap();
+    assert_eq!(flat.evaluate(f64::NAN, 0.5), Vec2::ZERO);
+    assert_eq!(flat.evaluate(0.5, f64::INFINITY), Vec2::ZERO);
+}

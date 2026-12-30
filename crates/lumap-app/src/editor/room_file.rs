@@ -60,19 +60,7 @@ pub(super) fn settings_dir() -> PathBuf {
     RoomAmbient::settings_dir()
 }
 
-/// For `<settings>/rooms/<id>/ambient-room.toml`, returns `(<settings>, <id>)`.
-fn room_location(path: &Path) -> Option<(PathBuf, String)> {
-    if path.file_name()? != "ambient-room.toml" {
-        return None;
-    }
-    let room_dir = path.parent()?;
-    let id = room_dir.file_name()?.to_str()?.to_string();
-    let rooms_dir = room_dir.parent()?;
-    if rooms_dir.file_name()? != "rooms" {
-        return None;
-    }
-    Some((rooms_dir.parent()?.to_path_buf(), id))
-}
+use lumap_session::state::ambient_room::room_location;
 
 /// Returns the settings directory implied by `path`, whether per-room or legacy.
 fn settings_dir_of(path: &Path) -> Option<PathBuf> {

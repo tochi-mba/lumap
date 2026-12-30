@@ -6,7 +6,6 @@
 //! are bars beside the edge they belong to. Here a step the scan has an edge for is that edge,
 //! and one it has none for is a line one pixel wide.
 
-#![allow(clippy::nonminimal_bool, clippy::needless_range_loop)]
 use super::light_kit::{fits, unit, Drive, Rng};
 use crate::image::Gray;
 use crate::room_fields::{distance, RoomFields};
@@ -108,9 +107,9 @@ fn on_the_rim(mask: &Gray, i: usize, second: bool) -> bool {
     }
     let (up, right, down, left) = (round[0], round[2], round[4], round[6]);
     if second {
-        !(up && right && left) && !(up && down && left)
+        !up || !left || (!right && !down)
     } else {
-        !(up && right && down) && !(right && down && left)
+        !right || !down || (!up && !left)
     }
 }
 
@@ -167,7 +166,7 @@ pub(crate) fn cracks(w: u32, h: u32, rng: &mut Rng) -> Gray {
             }
         }
     }
-    for ring in 0..2 {
+    for ring in [0_usize, 1_usize] {
         for ray in 0..RAYS {
             if rng.unit() < 0.75 {
                 stroke(&mut mask, joints[ray][ring], joints[(ray + 1) % RAYS][ring]);

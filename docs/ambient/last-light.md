@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [day-parts.md, room-behaviors.md, ../interactive/phone-remote.md]
+updated: 2026-12-30
+related: [day-parts.md, room-behaviors.md, room-switch.md, ../reference/osc.md, ../interactive/phone-remote.md]
 ---
 # Last Light and the night
 
@@ -70,9 +70,3 @@ camera sees them. Notifications, automations and the companion do not.
 - **The sunset comes at the wrong time:** without your own place it is guessed from the time zone. Set your
   place: see [Follow the real sun](day-parts.md#follow-the-real-sun).
 - **It is not on the wall:** the card says that it is on no surface. Press its tile again.
-
-## Related
-
-- [Dim the room in the evening](room-behaviors.md#dim-the-room-in-the-evening)
-- [Quiet hours](room-switch.md#quiet-hours)
-- [OSC addresses](../reference/osc.md#ambient), for `/ambient/last_light` and the Path Light

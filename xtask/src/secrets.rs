@@ -106,6 +106,18 @@ const SHAPES: &[Shape] = &[
         body: upper_digit,
     },
     Shape {
+        name: "an AWS temporary access key",
+        prefix: "ASIA",
+        min: 16,
+        body: upper_digit,
+    },
+    Shape {
+        name: "a Hugging Face token",
+        prefix: "hf_",
+        min: 30,
+        body: word,
+    },
+    Shape {
         name: "a Google API key",
         prefix: "AIza",
         min: 35,
@@ -127,15 +139,23 @@ const SHAPES: &[Shape] = &[
 
 /// The two halves of a PEM private key's first line, apart so this file does not hold one.
 const PEM: (&str, &str) = ("-----BEGIN ", "PRIVATE KEY-----");
+/// Ending of an armored PGP private key block, apart from `PEM.0`.
+const PEM_BLOCK: &str = "PRIVATE KEY BLOCK-----";
 
 /// What kind of secret `line` holds, if it holds one.
 #[must_use]
 pub fn secret_in(line: &str) -> Option<&'static str> {
     if let Some(at) = line.find(PEM.0) {
-        // Only a kind of key stands between the halves: "RSA ", "EC ", "OPENSSH " or nothing.
+        // Only a kind of key stands between the halves: "RSA ", "EC ", "PKCS8 ", "OPENSSH " or nothing.
         let rest = &line[at + PEM.0.len()..];
-        let kind = rest.find(PEM.1).map(|end| &rest[..end]);
-        if kind.is_some_and(|k| k.chars().all(|c| c.is_ascii_uppercase() || c == ' ')) {
+        let kind = rest
+            .find(PEM.1)
+            .or_else(|| rest.find(PEM_BLOCK))
+            .map(|end| &rest[..end]);
+        if kind.is_some_and(|k| {
+            k.chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == ' ')
+        }) {
             return Some("a private key");
         }
     }
@@ -150,6 +170,100 @@ pub fn secret_in(line: &str) -> Option<&'static str> {
             let length = rest.chars().take_while(|c| (shape.body)(*c)).count();
             if begins && length >= shape.min {
                 return Some(shape.name);
+            }
+        }
+    }
+    None
+}
+
+fn is_placeholder_credential(user: &str, pass: &str, host: &str) -> bool {
+    const PLACEHOLDER_PASSWORDS: &[&str] = &[
+        "pass",
+        "password",
+        "passwd",
+        "pw",
+        "pwd",
+        "secret",
+        "token",
+        "key",
+        "x",
+        "xxx",
+        "hunter2",
+        "changeme",
+        "placeholder",
+        "your_password",
+        "your-password",
+        "secret-cam",
+        "super_secret_pw",
+        "made-up-plum",
+        "pa@ss",
+    ];
+    let user_l = user.to_ascii_lowercase();
+    let pass_l = pass.to_ascii_lowercase();
+    let host_only = host
+        .split(':')
+        .next()
+        .unwrap_or(host)
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host_only.contains("example")
+        || matches!(host_only.as_str(), "localhost" | "127.0.0.1" | "127.0.0.2")
+        || host_only.starts_with("192.0.2.")
+        || host_only.starts_with("198.51.100.")
+        || host_only.starts_with("203.0.113.")
+    {
+        return true;
+    }
+    if pass_l.is_empty()
+        || pass_l.contains("...")
+        || pass_l.chars().all(|c| c == '*')
+        || (pass_l.starts_with('<') && pass_l.ends_with('>'))
+        || (pass_l.starts_with('{') && pass_l.ends_with('}'))
+    {
+        return true;
+    }
+    if PLACEHOLDER_PASSWORDS.contains(&pass_l.as_str()) {
+        return true;
+    }
+    matches!(
+        (user_l.as_str(), pass_l.as_str()),
+        (
+            "user" | "username" | "name" | "me" | "someone",
+            "pass" | "password" | "pw" | "secret"
+        )
+    )
+}
+
+/// Detects URLs with embedded `user:pass@host` credentials (`rtsp://`, `rtsps://`, `http://`,
+/// `https://`), skipping obvious documentation and RFC 5737 test placeholders.
+#[must_use]
+pub fn credential_url_in(line: &str) -> Option<&'static str> {
+    let lower = line.to_ascii_lowercase();
+    for scheme in ["rtsp://", "rtsps://", "http://", "https://"] {
+        for (at, _) in lower.match_indices(scheme) {
+            let after_scheme = &line[at + scheme.len()..];
+            let authority_end = after_scheme
+                .find(|c: char| {
+                    c.is_whitespace()
+                        || matches!(
+                            c,
+                            '/' | '?' | '#' | '"' | '\'' | ')' | '>' | ']' | ',' | ';' | '`'
+                        )
+                })
+                .unwrap_or(after_scheme.len());
+            let authority = &after_scheme[..authority_end];
+            let Some((userinfo, host)) = authority.rsplit_once('@') else {
+                continue;
+            };
+            let Some((user, pass)) = userinfo.split_once(':') else {
+                continue;
+            };
+            if !user.is_empty()
+                && !pass.is_empty()
+                && !host.is_empty()
+                && !is_placeholder_credential(user, pass, host)
+            {
+                return Some("a URL with embedded credentials");
             }
         }
     }
@@ -316,17 +430,23 @@ fn check_home_user(rest: &str) -> bool {
     !ALLOWED_HOME_USERS.contains(&lower.as_str())
 }
 
-/// Whether `line` contains a personal OS home directory path (`C:\Users\<name>`, `/Users/<name>`,
+/// Whether `line` contains a personal OS home directory path (`X:\Users\<name>`, `/Users/<name>`,
 /// or `/home/<name>`) outside [`ALLOWED_HOME_USERS`].
 #[must_use]
 pub fn home_path_in(line: &str) -> Option<&'static str> {
     let lower = line.to_ascii_lowercase();
     let bytes = lower.as_bytes();
 
-    // Windows: C:\Users\<name>, C:\\Users\\<name>, C:/Users/<name> (case-insensitive).
-    for prefix in [r"c:\users\", r"c:\\users\\", "c:/users/"] {
+    // Windows: <drive>:\Users\<name>, <drive>:\\Users\\<name>, <drive>:/Users/<name> (any ASCII drive letter).
+    for prefix in [r":\users\", r":\\users\\", ":/users/"] {
         for (at, _) in lower.match_indices(prefix) {
-            let begins = !lower[..at]
+            let Some(drive_pos) = at.checked_sub(1) else {
+                continue;
+            };
+            if !bytes[drive_pos].is_ascii_alphabetic() {
+                continue;
+            }
+            let begins = !lower[..drive_pos]
                 .chars()
                 .next_back()
                 .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -361,6 +481,7 @@ pub fn secrets_in(text: &str) -> Vec<(usize, &'static str)> {
         .enumerate()
         .filter_map(|(idx, line)| {
             secret_in(line)
+                .or_else(|| credential_url_in(line))
                 .or_else(|| identity_in(line))
                 .or_else(|| home_path_in(line))
                 .map(|kind| (idx + 1, kind))
@@ -417,11 +538,13 @@ pub fn run(dir: &Path) -> anyhow::Result<()> {
     let bad = check(dir)?;
     if !bad.is_empty() {
         bail!(
-            "something shaped like a real key or a real camera's identity is in the repository. \
-             Take it out, and if a key was ever committed or pushed, cancel it where it was \
+            "something shaped like a real key, a URL with embedded credentials, a real camera's \
+             identity, or a personal home directory path is in the repository. Take it out, and \
+             if a key or credential was ever committed or pushed, cancel or rotate it where it was \
              issued: it is public now. A camera's address becomes a made-up one (locally \
-             administered, such as 02:00:00:00:00:01). A test that needs such a string builds it \
-             at run time (see xtask/src/secrets.rs):\n{}",
+             administered, such as 02:00:00:00:00:01), and example paths use a placeholder user \
+             (such as someone or alice). A test that needs such a string builds it at run time \
+             (see xtask/src/secrets.rs):\n{}",
             bad.join("\n")
         );
     }
@@ -447,6 +570,8 @@ mod tests {
             (made("github_pat_", 'd', 30), "a GitHub token"),
             (made("ghp_", 'e', 36), "a GitHub token"),
             (made("AKIA", 'F', 16), "an AWS access key"),
+            (made("ASIA", 'G', 16), "an AWS temporary access key"),
+            (made("hf_", 'h', 34), "a Hugging Face token"),
             (made("AIza", 'g', 35), "a Google API key"),
             (made("xoxb-", '1', 12), "a Slack token"),
         ];
@@ -461,8 +586,56 @@ mod tests {
         }
         let pem = format!("{}RSA {}", PEM.0, PEM.1);
         assert_eq!(secret_in(&pem), Some("a private key"));
+        let pkcs8 = format!("{}PKCS8 {}", PEM.0, PEM.1);
+        assert_eq!(secret_in(&pkcs8), Some("a private key"));
+        let pgp = format!("{}PGP {}", PEM.0, PEM_BLOCK);
+        assert_eq!(secret_in(&pgp), Some("a private key"));
         let plain = format!("{}{}", PEM.0, PEM.1);
         assert_eq!(secret_in(&plain), Some("a private key"));
+    }
+
+    #[test]
+    fn embedded_credential_urls_are_refused_and_doc_placeholders_are_allowed() {
+        let kind = Some("a URL with embedded credentials");
+        let leaked = [
+            format!(
+                "{}//{}:{}@192.168.1.50:554/stream1",
+                "rtsp:", "admin", "R3alP4ss99"
+            ),
+            format!(
+                "{}//{}:{}@10.0.0.8/snapshot",
+                "http:", "cam", "Sup3rLivePass"
+            ),
+            format!(
+                "{}//{}:{}@api.vendor.invalid/v1",
+                "https:", "service", "tok_9f8e7d6c"
+            ),
+        ];
+        for url in leaked {
+            assert_eq!(credential_url_in(&url), kind, "{url}");
+        }
+        let allowed = [
+            format!(
+                "{}//{}:{}@192.168.1.50:554/stream1",
+                "rtsp:", "user", "pass"
+            ),
+            format!(
+                "{}//{}:{}@192.168.1.50:554/stream1",
+                "http:", "name", "password"
+            ),
+            format!(
+                "{}//{}:{}@example.com/stream",
+                "https:", "alice", "realish99"
+            ),
+            format!(
+                "{}//{}:{}@127.0.0.1:8080/live",
+                "http:", "admin", "realish99"
+            ),
+            "https://example.com/no-creds".to_string(),
+        ];
+        for url in allowed {
+            assert_eq!(credential_url_in(&url), None, "{url}");
+        }
     }
 
     #[test]
@@ -625,7 +798,9 @@ mod tests {
         let kind = Some("a personal home directory path");
         let leaked = [
             format!(r"C:\Users\{}\Documents\show.toml", "realperson"),
+            format!(r"D:\Users\{}\Documents\show.toml", "realperson"),
             format!(r"C:\\Users\\{}\Desktop\a.png", "realperson"),
+            format!("E:/Users/{}/Videos/b.mp4", "realperson"),
             format!("C:/Users/{}/Videos/b.mp4", "realperson"),
             format!("/Users/{}/Movies/c.mov", "realperson"),
             format!("/home/{}/projects/d.toml", "realperson"),

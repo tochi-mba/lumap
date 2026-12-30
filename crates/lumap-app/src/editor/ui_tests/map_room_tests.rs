@@ -20,6 +20,7 @@ const THINGS: [(&str, [f64; 4]); 3] = [
 /// Puts a scan of the left projector that found `things` in the show, as taking one in does.
 fn land(h: &mut Harness<'static, LumapApp>, things: &[(&str, [f64; 4])]) {
     let scan = scan_of("left", things);
+    let _ = scan.trust();
     let folder = scan.folder.to_string_lossy().into_owned();
     let app = h.state_mut();
     app.editor.edit(|p| p.outputs[0].scan = Some(folder));
@@ -47,6 +48,29 @@ fn finished(things: &[(&str, [f64; 4])]) -> Harness<'static, LumapApp> {
     h.run_steps(2);
     land(&mut h, things);
     h.state_mut().scan.as_mut().unwrap().set_done_for_test();
+    settle(&mut h);
+    let key = h
+        .state()
+        .editor
+        .scans
+        .get("left")
+        .map(|s| std::sync::Arc::as_ptr(&s) as usize);
+    if let Some(key) = key {
+        let job = h.ctx.data(|d| {
+            d.get_temp::<std::sync::Arc<std::sync::Mutex<lumap_session::scan::planes_job::Job>>>(
+                egui::Id::unique("scan-done-planes-job"),
+            )
+        });
+        if let Some(job) = job {
+            for _ in 0..400 {
+                if job.lock().unwrap().cached(key).is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                h.run_steps(1);
+            }
+        }
+    }
     settle(&mut h);
     h
 }

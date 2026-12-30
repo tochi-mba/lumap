@@ -956,15 +956,7 @@ fn fresh_secret(_salt: u128) -> Result<String, String> {
         .map_err(|e| format!("OS random source unavailable for phone token: {e}"))?;
     Ok(hex_lower(&b))
 }
-fn hex_lower(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[usize::from(b >> 4)] as char);
-        out.push(HEX[usize::from(b & 15)] as char);
-    }
-    out
-}
+use lumap_core::crypto::hex_lower;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

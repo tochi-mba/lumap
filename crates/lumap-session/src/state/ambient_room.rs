@@ -448,7 +448,7 @@ fn has_any_room_file(settings_dir: &Path) -> bool {
 }
 
 /// For `<settings>/rooms/<id>/ambient-room.toml`, returns `(<settings>, <id>)`.
-fn room_location(path: &Path) -> Option<(PathBuf, String)> {
+pub fn room_location(path: &Path) -> Option<(PathBuf, String)> {
     if path.file_name()? != "ambient-room.toml" {
         return None;
     }

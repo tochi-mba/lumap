@@ -34,6 +34,12 @@ fn store() -> &'static Mutex<HashMap<u64, Slot>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 pub(super) fn note_clock(session_id: u64, now: f64) {
     if !now.is_finite() {
         return;

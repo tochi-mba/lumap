@@ -267,10 +267,19 @@ impl Default for EarsSessionEntry {
     }
 }
 
-fn with_ears<R>(sid: u64, f: impl FnOnce(&mut EarsSessionEntry) -> R) -> R {
+fn ears_store() -> &'static Mutex<HashMap<u64, EarsSessionEntry>> {
     static STORE: OnceLock<Mutex<HashMap<u64, EarsSessionEntry>>> = OnceLock::new();
-    f(STORE
-        .get_or_init(|| Mutex::new(HashMap::new()))
+    STORE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = ears_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
+fn with_ears<R>(sid: u64, f: impl FnOnce(&mut EarsSessionEntry) -> R) -> R {
+    f(ears_store()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(sid)

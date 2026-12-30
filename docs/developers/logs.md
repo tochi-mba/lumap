@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [lab.md, ../reference/troubleshooting.md, ../reference/cli.md]
 ---
 # The logs
@@ -254,9 +254,3 @@ log::warn!(
 - A thread that can wait on something outside lumap says what it is doing:
   `let doing = lumap_core::flight::thread("camera reader", "starting");` and then
   `doing.now("waiting for a picture");`. A hang's `threads` value is made from these.
-
-## Related
-
-- [The lab](lab.md)
-- [Troubleshooting](../reference/troubleshooting.md)
-- [The command line](../reference/cli.md)

@@ -79,22 +79,13 @@ fn to_u8(v: f64) -> u8 {
 /// The light of an sRGB-encoded channel, both `0..=1`.
 #[must_use]
 pub fn to_light(v: f64) -> f64 {
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
+    lumap_core::color::srgb_to_linear(v)
 }
 
 /// An amount of light as an sRGB-encoded channel, held to `0..=1`.
 #[must_use]
 pub fn from_light(v: f64) -> f64 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 {
-        v * 12.92
-    } else {
-        1.055 * v.powf(1.0 / 2.4) - 0.055
-    }
+    lumap_core::color::linear_to_srgb(v)
 }
 
 /// Composites one premultiplied source colour onto a destination.
@@ -117,7 +108,10 @@ fn blend_light(mode: BlendMode, dst: [f64; 3], src_premul: [f64; 3], alpha: f64)
     out
 }
 
-const MIPMAP_MIN_SIDE: u32 = 1920;
+/// Pictures larger than 1080p (`> 1920` on the long side, such as phone photos up to 4096 px)
+/// get full mipmaps so large photos do not shimmer when minified onto a small surface, while
+/// HD frames and calibration patterns keep their crisp 1:1 texels.
+pub(crate) const MIPMAP_MIN_SIDE: u32 = 1920;
 
 struct TriTex {
     t: [[f64; 3]; 3],
@@ -237,6 +231,9 @@ impl MipPyramid {
 
 fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32, linear: bool) {
     let m = &draw.mesh;
+    if !crate::gpu_draw::drawable(m) {
+        return;
+    }
     // Shader-backed looks are drawn by the processor here so the oracle covers them at full size.
     let drawn_look = draw.look.map(|look| look.by_processor());
     let src_frame = drawn_look.as_ref().unwrap_or(&draw.frame);
@@ -845,7 +842,7 @@ mod tests {
             (120..=140).contains(&center),
             "expected averaged mipmap sample near 130, got {center}"
         );
-        if let Ok(ctx) = crate::gpu::GpuContext::headless() {
+        if let Some(ctx) = crate::gpu::GpuContext::headless_for_test("software mipmap parity") {
             let mut gpu = crate::gpu::GpuRenderer::new(ctx.device, ctx.queue);
             let actual = gpu.render_to_image(&scene, 64, 64).unwrap();
             let diff =
@@ -898,5 +895,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn malformed_mesh_is_skipped_without_panicking() {
+        let mut bad = draw(
+            Frame::solid(4, 4, [255, 0, 0, 255]),
+            Quad::full_frame(),
+            BlendMode::Normal,
+            1.0,
+        );
+        let mut mesh = (*bad.mesh).clone();
+        mesh.indices.push(999);
+        bad.mesh = Arc::new(mesh);
+        let scene = scene_with(vec![bad]);
+        let img = render(&scene);
+        assert!(img.pixels().all(|p| p.0 == [0, 0, 0, 255]));
     }
 }

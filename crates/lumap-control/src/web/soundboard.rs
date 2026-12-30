@@ -555,20 +555,7 @@ pub fn extract_shortcut_secret(
     })
 }
 
-fn html_escape(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
-}
+use lumap_core::crypto::escape_html as html_escape;
 
 fn confirmation_html(sc: &RoomShortcut, pin_mode: bool) -> String {
     let title = html_escape(&sc.label);
@@ -684,10 +671,10 @@ pub fn handle_shortcut_public_route(
     }
     let Some(sc) = shortcuts.iter().find(|s| s.id == id) else {
         return shortcut_auth_error(
-            404,
+            403,
             kind,
-            r#"{"error":"shortcut not found"}"#,
-            "Shortcut not found.",
+            r#"{"error":"invalid or revoked shortcut key"}"#,
+            "This shortcut key is invalid or revoked.",
         );
     };
     let secret = extract_shortcut_secret(headers, url, body).unwrap_or_default();

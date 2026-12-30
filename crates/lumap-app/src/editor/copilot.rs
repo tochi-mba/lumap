@@ -67,13 +67,20 @@ impl LumapApp {
 
     fn poll_claude_key_job(&mut self) {
         use super::panels::settings::settings_claude::ClaudeKeyJob;
-        let done = self
-            .panels
-            .claude_key_job
-            .as_ref()
-            .and_then(|rx| rx.try_recv().ok());
-        let Some(job) = done else {
+        use std::sync::mpsc::TryRecvError;
+        let Some(rx) = self.panels.claude_key_job.as_ref() else {
             return;
+        };
+        let job = match rx.try_recv() {
+            Ok(job) => job,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.panels.claude_key_job = None;
+                self.panels.claude_key_testing = false;
+                self.panels.claude_key_status =
+                    Some((false, "Claude key task ended unexpectedly.".into()));
+                return;
+            }
         };
         self.panels.claude_key_job = None;
         self.panels.claude_key_testing = false;

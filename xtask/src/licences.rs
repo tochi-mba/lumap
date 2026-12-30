@@ -609,6 +609,7 @@ fn is_root_licence_file(path: &Path) -> bool {
     ["LICENSE", "LICENCE", "COPYING", "UNLICENSE", "COPYRIGHT"]
         .iter()
         .any(|prefix| upper.starts_with(prefix))
+        || matches!(upper.as_str(), "NOTICE" | "NOTICE.TXT" | "NOTICE.MD")
 }
 
 fn is_nested_licence_file(path: &Path) -> bool {
@@ -629,14 +630,32 @@ fn is_nested_licence_file(path: &Path) -> bool {
         || upper == "UFL.TXT"
 }
 
-/// When a dual-licensed crate (`Apache-2.0 OR GPL-2.0-only`) ships both permissive and GPL files,
-/// omit the GPL file because lumap links under the permissive branch.
+fn mentions_gpl(expr: &SpdxExpr) -> bool {
+    match expr {
+        SpdxExpr::Atom(id) => id.to_ascii_uppercase().contains("GPL"),
+        SpdxExpr::And(l, r) | SpdxExpr::Or(l, r) => mentions_gpl(l) || mentions_gpl(r),
+    }
+}
+
+fn can_avoid_gpl(expr: &SpdxExpr) -> bool {
+    match expr {
+        SpdxExpr::Atom(id) => !id.to_ascii_uppercase().contains("GPL"),
+        SpdxExpr::Or(l, r) => can_avoid_gpl(l) || can_avoid_gpl(r),
+        SpdxExpr::And(l, r) => can_avoid_gpl(l) && can_avoid_gpl(r),
+    }
+}
+
+/// When an SPDX expression allows choosing a non-GPL branch (`Apache-2.0 OR GPL-2.0-only`) and
+/// ships both permissive and GPL files, omit the GPL file. When GPL is mandatory (such as
+/// `(MIT OR Apache-2.0) AND GPL-2.0`), keep every file.
 fn filter_or_gpl(spdx: Option<&str>, files: Vec<PathBuf>) -> Vec<PathBuf> {
     let Some(expr) = spdx else {
         return files;
     };
-    let upper_expr = expr.to_ascii_uppercase();
-    if !upper_expr.contains("OR") || !upper_expr.contains("GPL") {
+    let Ok(parsed) = parse_spdx(expr) else {
+        return files;
+    };
+    if !mentions_gpl(&parsed) || !can_avoid_gpl(&parsed) {
         return files;
     }
     let non_gpl: Vec<PathBuf> = files

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [after-a-restart.md, ../rig/controllers.md]
 ---
 # Power and battery
@@ -41,8 +41,3 @@ You should see the Room Lamp card say that the light is dimmed while power is be
 - **The controller's light is dim and you want it bright:** pick *Off (full performance)*, or untick the box for the
   light. *Power settings* on the Room Lamp card leads here too.
 - **The show stutters:** see [The show stutters](../reference/troubleshooting.md#the-show-stutters).
-
-## Related
-
-- [Keep the room running](after-a-restart.md)
-- [Controllers](../rig/controllers.md)

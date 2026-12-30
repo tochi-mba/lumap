@@ -1,9 +1,9 @@
 //! A thing on the Shelf: what `shelf/<id>/thing.toml` says, and everything that has to be true
 //! before it is listed. The form is described for people in `docs/developers/shelf.md`.
 
-use super::sha256;
 use crate::site_docs::{is_date, picture};
 use anyhow::{bail, Context as _};
+use lumap_core::crypto::sha256_hex;
 use lumap_core::project::Project;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -66,9 +66,10 @@ pub const CLIP: &str = "clip.mp4";
 /// Pixels across and down of every still, so the cards look made by one hand
 /// (todo/shelf-films-made-the-same-way.md).
 const POSTER_SIZE: (u32, u32) = (1280, 720);
-/// The heaviest still and film, from the same to-do: GitHub Pages holds a site to 1 GB.
-const MAX_POSTER: usize = 80 * 1024;
-const MAX_CLIP: usize = 1536 * 1024;
+/// The heaviest still and film, in bytes (80 KB and 1.5 MB). Reused by `shelf_film` so both
+/// checks agree with the film maker (`crates/lumap-session/examples/shelf_film/film.rs`).
+pub const MAX_POSTER: usize = 80_000;
+pub const MAX_CLIP: usize = 1_500_000;
 /// The heaviest download file per thing: 10 MB.
 pub(super) const MAX_FILE: usize = 10 * 1024 * 1024;
 /// The heaviest combined Shelf (posters, clips and download files): 256 MB.
@@ -389,7 +390,7 @@ fn wrong_poster(bytes: &[u8]) -> Option<String> {
         let (wide, high) = POSTER_SIZE;
         return Some(format!("{POSTER} is not a JPEG of {wide} by {high}"));
     }
-    (bytes.len() > MAX_POSTER).then(|| format!("{POSTER} is over {} KB", MAX_POSTER / 1024))
+    (bytes.len() > MAX_POSTER).then(|| format!("{POSTER} is over {} KB", MAX_POSTER / 1000))
 }
 
 /// What is wrong with the film.
@@ -404,14 +405,14 @@ fn wrong_clip(bytes: &[u8]) -> Option<String> {
     {
         return Some(format!("{CLIP} has sound; a film on the Shelf has none"));
     }
-    (bytes.len() > MAX_CLIP).then(|| format!("{CLIP} is over {} KB", MAX_CLIP / 1024))
+    (bytes.len() > MAX_CLIP).then(|| format!("{CLIP} is over {} KB", MAX_CLIP / 1000))
 }
 
 /// What is wrong with the file a person gets. Only a show can be opened from here; what is in a
 /// file of another kind is for `check-thing` (todo/shelf-what-keeps-it-safe-and-honest.md).
 fn wrong_file(thing: &Thing, bytes: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
-    let sum = sha256::hex(bytes);
+    let sum = sha256_hex(bytes);
     if thing.sha256 != sum {
         out.push(format!(
             "sha256 does not fit {}, which has {sum}",
@@ -482,12 +483,17 @@ pub(super) fn total_size_bytes(things: &[Listed]) -> usize {
     })
 }
 
-/// Reads the thing in `folder`. None when something is wrong, which is then in `problems`.
-fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Option<Listed> {
+/// Reads the thing in `folder` from its already-read `thing.toml` text. None when something is
+/// wrong, which is then in `problems`.
+fn read(
+    folder: &Path,
+    id: &str,
+    text: &str,
+    lumap: &str,
+    problems: &mut Vec<String>,
+) -> Option<Listed> {
     let mut wrong = Vec::new();
-    let thing = std::fs::read_to_string(folder.join("thing.toml"))
-        .map_err(|e| format!("cannot be read: {e}"))
-        .and_then(|text| toml::from_str::<Thing>(&text).map_err(|e| e.to_string()));
+    let thing = toml::from_str::<Thing>(text).map_err(|e| e.to_string());
     let listed = match thing {
         Err(why) => {
             wrong.push(why.trim().to_string());
@@ -505,11 +511,11 @@ fn read(folder: &Path, id: &str, lumap: &str, problems: &mut Vec<String>) -> Opt
                     Vec::new()
                 })
             };
-            let poster = get(POSTER, MAX_POSTER, "KB", 1024);
+            let poster = get(POSTER, MAX_POSTER, "KB", 1000);
             let clip = if thing.still {
                 Vec::new()
             } else {
-                get(CLIP, MAX_CLIP, "KB", 1024)
+                get(CLIP, MAX_CLIP, "KB", 1000)
             };
             // A name that is a way out of the folder is never opened; it is reported above.
             let file = if is_file_name(&thing.file) {
@@ -642,11 +648,17 @@ pub fn all(root: &Path, lumap: &str) -> anyhow::Result<Shelf> {
             }
             _ => {}
         }
-        let text = std::fs::read_to_string(&toml_path).unwrap_or_default();
+        let text = match std::fs::read_to_string(&toml_path) {
+            Ok(text) => text,
+            Err(e) => {
+                problems.push(format!("shelf/{id}/thing.toml: cannot be read: {e}"));
+                continue;
+            }
+        };
         if toml::from_str::<toml::Table>(&text).is_ok_and(|t| t.contains_key("removed")) {
             removed.extend(read_removed(&text, id, &mut problems));
         } else {
-            things.extend(read(&folder, id, lumap, &mut problems));
+            things.extend(read(&folder, id, &text, lumap, &mut problems));
         }
     }
     problems.extend(check_total_size(total_size_bytes(&things), MAX_SHELF_TOTAL));

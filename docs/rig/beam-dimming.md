@@ -1,10 +1,13 @@
 ---
-updated: 2026-12-25
+updated: 2026-12-30
 related: [several-cameras.md, scan.md, ../ambient/presence.md, ../perform/when-something-fails.md]
 ---
 # When somebody stands in the beam
 
-A second camera can turn a projector's light off where a person stands in it.
+Any scanned camera can turn a projector's light off where a person stands in it.
+
+**Warning:** this is comfort dimming, not an eye-safety device. Do not look into the projector
+lens, and press **Blackout** (`B`) to cut all light immediately.
 
 The picture lands on whoever walks in front of the projector, light in the eyes included. What
 lumap does about it depends on the cameras you have.
@@ -109,6 +112,5 @@ This is a comfort and not a safety device: do not look into the lens.
   has shown them, half a second or more with a phone's.
 - It does not cover what the camera cannot see (those places stay at 30 %), or a projector that was
   never scanned with it.
-- It has been tested with made-up pictures only, not yet with people in a real room.
 
 **Blackout** stops all of the projector's light at once, with any cameras or none.

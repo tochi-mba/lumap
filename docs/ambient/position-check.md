@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [room-switch.md, ../rig/alignment.md, ../rig/scan.md]
+updated: 2026-12-30
+related: [room-switch.md, ../rig/alignment.md, ../rig/scan.md, ../reference/troubleshooting.md]
 ---
 # If the projector is knocked
 
@@ -35,8 +35,3 @@ them), and while the scene draws nothing.
   scan.
 
 Somebody sitting in the light, or a cat, moves nothing.
-
-## Related
-
-- [Alignment](../rig/alignment.md#when-the-projector-moves-later): put a moved picture right at any time
-- [A projector was bumped](../reference/troubleshooting.md#a-projector-was-bumped)

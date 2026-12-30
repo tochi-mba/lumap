@@ -5,6 +5,7 @@ use super::gpu::{
     Vertex,
 };
 use crate::scene::SurfaceDraw;
+use crate::software::MIPMAP_MIN_SIDE;
 use crate::source_fit::{fit_source, MAX_SOURCE_SIDE};
 use lumap_core::project::BlendMode;
 use std::collections::HashMap;
@@ -35,11 +36,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     return textureSampleLevel(src_tex, src_samp, in.uv, 0.0);
 }
 ";
-
-/// Pictures larger than 1080p (`> 1920` on the long side, such as phone photos up to 4096 px)
-/// get full mipmaps so large photos do not shimmer when minified onto a small surface, while
-/// HD frames and calibration patterns keep their crisp 1:1 texels.
-const MIPMAP_MIN_SIDE: u32 = 1920;
 
 fn mip_levels(width: u32, height: u32) -> u32 {
     let long = width.max(height).max(1);
@@ -246,7 +242,7 @@ impl GpuRenderer {
             if let Some(c) = self.textures.get(source_id) {
                 return (c.view.clone(), c.gen);
             }
-            return (self.white_mask_view.clone(), 0);
+            return (self.transparent_view.clone(), 0);
         }
         if let Some(c) = self.textures.get(source_id) {
             if Arc::ptr_eq(&c.frame, f) {
@@ -275,7 +271,7 @@ impl GpuRenderer {
             }
         }
         self.textures.get(source_id).map_or_else(
-            || (self.white_mask_view.clone(), 0),
+            || (self.transparent_view.clone(), 0),
             |c| (c.view.clone(), c.gen),
         )
     }
@@ -603,7 +599,7 @@ pub(super) fn blend_state(mode: BlendMode) -> wgpu::BlendState {
 /// True when the GPU can draw `mesh` as the oracle does: one texture coordinate per position,
 /// every value finite and every index in range. Winding is not asked about: a mirrored surface
 /// (corners swapped) or a fold is drawn, as [`crate::software`] draws it.
-pub(super) fn drawable(mesh: &lumap_core::warp::WarpMesh) -> bool {
+pub(crate) fn drawable(mesh: &lumap_core::warp::WarpMesh) -> bool {
     let n = mesh.positions.len();
     n == mesh.texcoords.len()
         && mesh.positions.iter().all(|p| p.is_finite())

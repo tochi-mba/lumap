@@ -181,20 +181,16 @@ impl Default for DeviceStatus {
 /// `#rrggbb` for a colour, as the `color` address reads and takes it.
 pub(super) fn hex(c: [f32; 4]) -> String {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
+    crate::color::format_hex_rgb([b(c[0]), b(c[1]), b(c[2])])
 }
 
 /// A colour from `#rrggbb` (the `#` may be left out).
 pub(super) fn from_hex(text: &str) -> Option<[f32; 4]> {
-    let t = text.trim().trim_start_matches('#');
-    if t.len() != 6 || !t.is_ascii() {
-        return None;
-    }
-    let part = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).ok();
+    let [r, g, b] = crate::color::parse_hex_rgb(text)?;
     Some([
-        f32::from(part(0)?) / 255.0,
-        f32::from(part(2)?) / 255.0,
-        f32::from(part(4)?) / 255.0,
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
         1.0,
     ])
 }

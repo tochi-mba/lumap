@@ -5,6 +5,8 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::web::{RemoteAmbient, RemoteCommand, RemoteServer, RemoteTransport};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
+#[path = "control_osc_feedback.rs"]
+mod control_osc_feedback;
 #[path = "control_record.rs"]
 mod control_record;
 #[path = "control_remote.rs"]
@@ -391,12 +393,21 @@ impl Editor {
     }
 
     /// Sets (or clears) the OSC feedback destination, `host:port`.
+    /// Refuses targets pointing back to lumap's own active OSC port (loopback or local host),
+    /// keeping the previous destination unchanged.
     pub fn set_feedback(&mut self, target: &str) -> Result<(), String> {
-        self.feedback = None;
-        if target.trim().is_empty() {
+        let trimmed = target.trim();
+        if trimmed.is_empty() {
+            self.feedback = None;
             return Ok(());
         }
-        let fb = OscFeedback::new(target.trim()).map_err(|e| format!("{target}: {e}"))?;
+        if let Some(osc) = &self.osc {
+            let own = osc.local_addr();
+            if control_osc_feedback::is_self_osc_target(trimmed, own) {
+                return Err(control_osc_feedback::SELF_OSC_FEEDBACK_ERR.into());
+            }
+        }
+        let fb = OscFeedback::new(trimmed).map_err(|e| format!("{target}: {e}"))?;
         self.feedback = Some(fb);
         Ok(())
     }
@@ -460,6 +471,7 @@ impl Editor {
     }
 
     /// Binds an ephemeral `RemoteServer` on `127.0.0.1:0` / `0.0.0.0:0` for E2E tests.
+    #[cfg(any(test, feature = "test-sandbox"))]
     #[doc(hidden)]
     #[allow(clippy::unwrap_used)]
     pub fn start_ephemeral_remote(&mut self) -> u16 {
@@ -472,6 +484,7 @@ impl Editor {
     }
 
     /// Binds an ephemeral UDP `OscServer` on `127.0.0.1:0` for E2E tests.
+    #[cfg(any(test, feature = "test-sandbox"))]
     #[doc(hidden)]
     #[allow(clippy::unwrap_used)]
     pub fn start_ephemeral_osc(&mut self) -> u16 {
@@ -806,7 +819,8 @@ impl Editor {
             RemoteCommand::PhonePointer(input) => self.apply_phone_pointer(&input, now),
             RemoteCommand::WallItemAction(action) => self.apply_wall_item_action(&action, now),
             RemoteCommand::SaveAtmosphere { name } => {
-                let _ = self.save_room_as_atmosphere(&name);
+                let snap = self.save_room_as_atmosphere(&name);
+                log::info!("saved atmosphere {:?} ({})", snap.name, snap.id);
                 self.remote_dirty = true;
                 Ok(true)
             }
@@ -856,8 +870,10 @@ impl Editor {
         };
         let mut n = 0;
         for c in commands {
-            if matches!(self.run_remote_command(c, now), Ok(true)) {
-                n += 1;
+            match self.run_remote_command(c, now) {
+                Ok(true) => n += 1,
+                Ok(false) => {}
+                Err(why) => log::debug!("remote command refused: {why}"),
             }
         }
         n += self.ingest_flick_photos(photos);
@@ -917,7 +933,19 @@ impl Editor {
                 continue;
             };
             let dir = cast_upload_dir();
-            let name = format!("{}-{}", photo.id, photo.filename);
+            let safe_file = lumap_core::cast_rules::sanitize_upload_filename(&photo.filename);
+            let safe_id: String = photo
+                .id
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+                .take(64)
+                .collect();
+            let id_part = if safe_id.is_empty() {
+                "flick"
+            } else {
+                &safe_id
+            };
+            let name = format!("{id_part}-{safe_file}");
             let dest = dir.join(&name);
             let copied =
                 std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(&photo.path, &dest).is_ok();
@@ -946,37 +974,5 @@ impl Editor {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod flick_photo_tests {
-    use super::Editor;
-    use lumap_control::web::photo_upload::{PhotoFormat, PhotoPurpose, UploadedPhoto};
-    use lumap_core::project::demo_project;
-
-    #[test]
-    fn guest_flick_never_lands_and_owner_flick_targets_surface() {
-        const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
-        let dir = tempfile::tempdir().unwrap();
-        let mut ed = Editor::new(demo_project(), None);
-        let wall = ed.project.surfaces[0].id.clone();
-        let make = |name: &str, tag: &str| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, PNG).unwrap();
-            UploadedPhoto {
-                id: format!("p-{name}"),
-                purpose: PhotoPurpose::Flick,
-                tag: Some(tag.into()),
-                seq: Some(1),
-                filename: name.into(),
-                format: PhotoFormat::Png,
-                bytes: PNG.len(),
-                path,
-                received_secs: 1,
-            }
-        };
-        let (guest, owner) = (make("g.png", "guest-phone"), make("o.png", &wall));
-        let (gp, op) = (guest.path.clone(), owner.path.clone());
-        assert_eq!(ed.ingest_flick_photos(vec![guest]), 0);
-        assert!(ed.status.contains("A guest sent a photo."));
-        assert_eq!(ed.ingest_flick_photos(vec![owner]), 1);
-        assert!(!gp.exists() && !op.exists());
-    }
-}
+#[path = "control_flick_tests.rs"]
+mod flick_photo_tests;

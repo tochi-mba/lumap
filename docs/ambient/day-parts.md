@@ -1,6 +1,6 @@
 ---
-updated: 2026-12-22
-related: [pieces.md, last-light.md, automations.md]
+updated: 2026-12-30
+related: [pieces.md, last-light.md, room-behaviors.md, automations.md]
 ---
 # Parts of the day
 
@@ -102,8 +102,3 @@ their own page: [Last Light and the night](last-light.md).
 
 Any hours can be written by hand: `hours = { from = 6.5, until = 9.0 }` on the piece. `until` may be past
 midnight.
-
-## Related
-
-- [Dim the room in the evening](room-behaviors.md#dim-the-room-in-the-evening)
-- [Automations](automations.md)

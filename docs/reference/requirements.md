@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-15
+updated: 2026-12-30
 related: [platforms.md, ../rig/camera.md]
 ---
 # System requirements
@@ -60,9 +60,10 @@ presence and gestures.
   (`--remote-port`).
 - OSC listens on port 9000 by default (`--osc-port`); messages from another computer need the
   firewall to allow them.
-- lumap needs no internet connection. It goes online only to check for updates (which can be
-  turned off in **Settings**), and for a weather widget whose *Allow internet fetch (opt-in)* you
-  ticked. See [Ambient](../ambient/room-switch.md).
+- lumap needs no internet connection. Optional online features are off unless you use them:
+  update checks (turn off in **Settings**), the weather widget (*Allow internet fetch (opt-in)*
+  ticked, querying Open-Meteo), the Claude Co-Pilot (requires your own Anthropic API key), and
+  optional smart-home webhooks you configure yourself. See [Ambient](../ambient/room-switch.md).
 
 ## Disk
 
@@ -72,12 +73,14 @@ presence and gestures.
 
 ## What the installer brings
 
-- lumap itself, the user guides (`docs` folder) and the Unity and Godot game starter packs
-  (`examples` folder).
+- lumap itself, the user guides (`docs` folder), licence files (`LICENSE.md`, `NOTICE.md`,
+  `THIRD-PARTY-LICENCES.txt`), and the Unity and Godot game starter packs (`examples` folder).
 - **ffmpeg** (with ffprobe and ffplay) in an `ffmpeg` folder beside `lumap.exe`: video, songs,
   the camera and recording all need it. lumap finds it there by itself.
+- Optional bundled helpers when built into the release: the hand-tracking models (`models/`),
+  Python runtime for the assistant (`python/`), and Spout2 support on Windows.
 - Not included: projector drivers, a Spout sender (the game or app you show brings its own),
-  DS4Windows for PlayStation controllers.
+  Kinect SDK/drivers, or DS4Windows for PlayStation controllers.
 
 ## Not supported yet
 

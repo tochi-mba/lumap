@@ -16,6 +16,7 @@ pub mod assistant_prices;
 pub mod assistant_request_size;
 pub mod assistant_tools;
 pub mod assistant_undo;
+pub mod atomic_write;
 pub mod autosave;
 pub mod beam;
 pub mod borrow_ring;

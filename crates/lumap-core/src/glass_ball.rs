@@ -195,10 +195,7 @@ impl GlassBallConfig {
 #[must_use]
 pub fn read_glass_ball(project: &Project, source_id: &str) -> Option<GlassBallConfig> {
     let table = project.extra.get(GLASS_BALL_EXTRA_KEY)?.as_table()?;
-    let entry = table.get(source_id)?;
-    let json = serde_json::to_value(entry).ok()?;
-    serde_json::from_value::<GlassBallConfig>(json)
-        .ok()
+    crate::project::read_extra_from_table::<GlassBallConfig>(table, source_id)
         .map(GlassBallConfig::sanitised)
 }
 

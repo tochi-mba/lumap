@@ -495,6 +495,12 @@ fn focus_store() -> &'static Mutex<HashMap<u64, FocusState>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = focus_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 pub(super) fn with_focus<R>(session_id: u64, f: impl FnOnce(&FocusState) -> R) -> R {
     match focus_store().lock() {
         Ok(guard) => match guard.get(&session_id) {

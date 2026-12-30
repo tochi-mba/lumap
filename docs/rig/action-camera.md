@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [several-cameras.md, camera.md]
 ---
 # Wi-Fi cameras
@@ -189,7 +189,7 @@ only yours. Without it, lumap has the password until it closes.
   identity than before. If you did not change it, do not go on."*, with **Use it anyway** and
   **Stop**). `https://` streams with credentials decoded by `ffmpeg` check certificates through
   the loopback TLS proxy; `rtsps://` streams decoded directly by `ffmpeg` do not yet capture
-  certificates, and neither loopback proxy has been verified on real camera hardware yet.
+  certificates.
 - **To take it back:** press **Forget password** on the camera's row. Taking a camera off the list
   keeps its password, so that undo brings back a camera that works; the addresses still
   remembered are under the list of cameras, each with **Forget password**. Undo never brings back
@@ -200,8 +200,7 @@ only yours. Without it, lumap has the password until it closes.
   `rtsps://` picture runs (or an `rtsp://` one is tested), other programs you run can read it while
   the camera is on, because `ffmpeg` takes the password on its command line. Plain `http://` and
   `https://` streams decoded by `ffmpeg` use a local loopback proxy so the password stays off
-  `ffmpeg`'s command line (verified with a fake spawner and loopback proxy; not yet tested on real
-  camera hardware).
+  `ffmpeg`'s command line.
 
 ## Action cameras over Wi-Fi
 
@@ -209,7 +208,7 @@ A Generalplus / Sightline action camera (`ActionCam_*`, `Sightline_*`) makes its
 
 ### What this camera is like
 
-The notes below apply **only** to legacy Generalplus / Sightline action cameras (`ActionCam_*` / `Sightline_*`, firmware `20240708 V1.3`) -- standard RTSP, HTTP MJPEG, ONVIF, and bodycam streams do **not** need battery restarts and reconnect by themselves when power or Wi-Fi returns:
+The notes below apply **only** to legacy Generalplus / Sightline action cameras (`ActionCam_*` / `Sightline_*`, firmware `20240708 V1.3`) - standard RTSP, HTTP MJPEG, ONVIF, and bodycam streams do **not** need battery restarts and reconnect by themselves when power or Wi-Fi returns:
 
 - **One picture each time it is switched on.** A Generalplus action camera's card says so, and the first **Look through it** asks *Use this camera's one picture now?* before anything is sent (**Use it now** or **Not now**). It gives its live picture to the first connection that asks after it starts, and to no other. lumap opens it once, shares it between everything that watches (the card, a scan, a recording) and never closes it, not even when nothing watches.
 - While lumap asks the camera for its picture, which takes a few seconds, the card says so. Nothing offers to ask it again, and a check of its address waits.

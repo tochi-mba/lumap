@@ -585,7 +585,14 @@ def cmd_list(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     return 0
 
 
+def validate_id(task_id: str) -> str:
+    if not ID.match(task_id):
+        raise TodoError("the id is lower-case words joined by -, e.g. lab-preview-route")
+    return task_id
+
+
 def cmd_show(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    validate_id(args.id)
     tasks = all_tasks(root)
     if args.id not in tasks:
         raise TodoError(f"no task {args.id}")
@@ -638,6 +645,7 @@ def cmd_add(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
 
 
 def cmd_claim(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    validate_id(args.id)
     record = take(root, args.id, args.owner or default_owner(root), now)
     print(f"claimed {args.id} for {record['owner']}")
     branch = finishing(root).get(args.id)
@@ -667,12 +675,14 @@ def cmd_next(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
 
 
 def cmd_release(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    validate_id(args.id)
     give_back(root, args.id, args.owner or default_owner(root), args.force)
     print(f"released {args.id}")
     return 0
 
 
 def cmd_done(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    validate_id(args.id)
     path = root / "todo" / f"{args.id}.md"
     if not path.exists():
         raise TodoError(f"todo/{args.id}.md is not in this checkout")
@@ -713,6 +723,7 @@ def write_task(path: Path, task: Task) -> None:
 
 
 def cmd_set(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    validate_id(args.id)
     path, task = task_here(root, args.id)
     changes = {
         k: getattr(args, k) for k in ("priority", "status", "area", "title") if getattr(args, k)
@@ -728,6 +739,7 @@ def cmd_set(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
 
 
 def cmd_note(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    validate_id(args.id)
     path, task = task_here(root, args.id)
     who = args.owner or default_owner(root)
     task.body += f"\n\nNote ({now.date().isoformat()}, {who}): {args.text.strip()}"

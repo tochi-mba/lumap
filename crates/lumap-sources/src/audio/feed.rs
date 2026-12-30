@@ -164,6 +164,7 @@ pub struct FfmpegFeed {
     channels: usize,
     ended: bool,
     stop: Arc<AtomicBool>,
+    child: Arc<std::sync::Mutex<Option<std::process::Child>>>,
     /// The channel count the decoding thread is still choosing ([`FfmpegFeed::open_choosing`]),
     /// until it has said.
     layout: Option<Receiver<usize>>,
@@ -185,10 +186,16 @@ impl FfmpegFeed {
         let channels = channels.max(1);
         let (tx, pieces) = sync_channel(QUEUE);
         let stop = Arc::new(AtomicBool::new(false));
-        let (ffmpeg, path, flag) = (tools.ffmpeg.clone(), path.to_path_buf(), Arc::clone(&stop));
+        let child = Arc::new(std::sync::Mutex::new(None));
+        let (ffmpeg, path, flag, child_slot) = (
+            tools.ffmpeg.clone(),
+            path.to_path_buf(),
+            Arc::clone(&stop),
+            Arc::clone(&child),
+        );
         let _ = std::thread::Builder::new()
             .name("lumap-song-decode".into())
-            .spawn(move || decode(&ffmpeg, &path, from, channels, &tx, &flag));
+            .spawn(move || decode(&ffmpeg, &path, from, channels, &tx, &flag, &child_slot));
         Self {
             pieces,
             piece: Vec::new(),
@@ -196,6 +203,7 @@ impl FfmpegFeed {
             channels,
             ended: false,
             stop,
+            child,
             layout: None,
         }
     }
@@ -208,13 +216,19 @@ impl FfmpegFeed {
         let (tx, pieces) = sync_channel(QUEUE);
         let (said, layout) = sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
-        let (ffmpeg, path, flag) = (tools.ffmpeg.clone(), path.to_path_buf(), Arc::clone(&stop));
+        let child = Arc::new(std::sync::Mutex::new(None));
+        let (ffmpeg, path, flag, child_slot) = (
+            tools.ffmpeg.clone(),
+            path.to_path_buf(),
+            Arc::clone(&stop),
+            Arc::clone(&child),
+        );
         let _ = std::thread::Builder::new()
             .name("lumap-song-decode".into())
             .spawn(move || {
                 let channels = choose().max(1);
                 if said.send(channels).is_ok() {
-                    decode(&ffmpeg, &path, from, channels, &tx, &flag);
+                    decode(&ffmpeg, &path, from, channels, &tx, &flag, &child_slot);
                 }
             });
         Self {
@@ -224,6 +238,7 @@ impl FfmpegFeed {
             channels: CHANNELS,
             ended: false,
             stop,
+            child,
             layout: Some(layout),
         }
     }
@@ -266,7 +281,7 @@ fn arguments_channels(path: &Path, from: f64, channels: usize) -> Vec<OsString> 
     }
     out.extend(crate::local_path::ONLY_FILES.map(OsString::from));
     out.push("-i".into());
-    out.push(path.as_os_str().to_owned());
+    out.push(crate::local_path::as_argument(path).into_os_string());
     out.extend(["-vn", "-sn", "-ac"].map(OsString::from));
     out.push(channels.max(1).to_string().into());
     out.push("-ar".into());
@@ -283,8 +298,9 @@ fn decode(
     channels: usize,
     tx: &SyncSender<Vec<f32>>,
     stop: &AtomicBool,
+    child_slot: &std::sync::Mutex<Option<std::process::Child>>,
 ) {
-    if crate::local_path::check_file(path).is_err() {
+    if crate::local_path::check_file(path).is_err() || stop.load(Ordering::Relaxed) {
         return;
     }
     let child = crate::live_input::background(ffmpeg)
@@ -296,11 +312,22 @@ fn decode(
     let Ok(mut child) = child else {
         return;
     };
-    if let Some(out) = child.stdout.take() {
+    let stdout = child.stdout.take();
+    *crate::lock_unpoison(child_slot) = Some(child);
+    if stop.load(Ordering::Relaxed) {
+        if let Some(mut c) = crate::lock_unpoison(child_slot).take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        return;
+    }
+    if let Some(out) = stdout {
         relay_channels(out, tx, stop, channels);
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    if let Some(mut c) = crate::lock_unpoison(child_slot).take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
 }
 
 /// Reads raw little-endian `f32` stereo from `from` and sends it on in pieces of whole frames.
@@ -387,8 +414,11 @@ impl PcmFeed for FfmpegFeed {
 
 impl Drop for FfmpegFeed {
     fn drop(&mut self) {
-        // The decoder stops at its next piece; a full queue lets go when the receiver goes.
+        // The decoder stops at its next piece; kill any stalled ffmpeg immediately too.
         self.stop.store(true, Ordering::Relaxed);
+        if let Some(child) = crate::lock_unpoison(&self.child).as_mut() {
+            let _ = child.kill();
+        }
     }
 }
 
@@ -466,9 +496,11 @@ mod tests {
                 .join("|")
                 .replace(&crate::local_path::ONLY_FILES.join("|"), "ONLY_FILES")
         };
-        assert_eq!(
-            text(0.0),
-            "-v|error|-nostdin|ONLY_FILES|-i|songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"
+        let got = text(0.0).replace('\\', "/");
+        assert!(got.starts_with("-v|error|-nostdin|ONLY_FILES|-i|"), "{got}");
+        assert!(
+            got.ends_with("songs/a b.flac|-vn|-sn|-ac|2|-ar|48000|-f|f32le|-"),
+            "{got}"
         );
         assert!(
             text(83.4567).starts_with("-v|error|-nostdin|-ss|83.457|ONLY_FILES|-i|"),
@@ -531,6 +563,7 @@ mod tests {
             channels: CHANNELS,
             ended: false,
             stop: Arc::new(AtomicBool::new(false)),
+            child: Arc::new(std::sync::Mutex::new(None)),
             layout: None,
         };
         let mut out = [0.0_f32; 12];

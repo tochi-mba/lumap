@@ -274,10 +274,7 @@ impl SnowDomeSettings {
 #[must_use]
 pub fn read_snow_dome(project: &Project, source_id: &str) -> Option<SnowDomeSettings> {
     let table = project.extra.get(SNOW_DOME_EXTRA_KEY)?.as_table()?;
-    let entry = table.get(source_id)?;
-    let json = serde_json::to_value(entry).ok()?;
-    serde_json::from_value::<SnowDomeSettings>(json)
-        .ok()
+    crate::project::read_extra_from_table::<SnowDomeSettings>(table, source_id)
         .map(SnowDomeSettings::sanitised)
 }
 

@@ -12,7 +12,6 @@
 //! documented honestly in `docs/rig/action-camera.md`.
 
 use super::super::actioncam_connect;
-use super::super::cert_trust::sha256;
 use super::super::lock;
 use super::super::netcam_moves::redirect_refused_message;
 use super::super::netcam_wakeup::{
@@ -20,15 +19,13 @@ use super::super::netcam_wakeup::{
     ParsedHttpUrl,
 };
 use super::CameraCredentials;
-use std::collections::hash_map::RandomState;
 use std::fmt::Write as _;
-use std::hash::{BuildHasher as _, Hasher as _};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 pub(super) const ACCEPT_POLL: Duration = Duration::from_millis(25);
 pub(super) const IO_POLL: Duration = Duration::from_millis(150);
@@ -67,7 +64,7 @@ impl HttpAuthProxy {
             .set_nonblocking(true)
             .map_err(|e| format!("could not configure local camera proxy: {e}"))?;
 
-        let token = fresh_token();
+        let token = fresh_token()?;
         let expected_path = format!("/{token}");
         let local_url = format!("http://127.0.0.1:{port}{expected_path}");
         let stop = Arc::new(AtomicBool::new(false));
@@ -123,40 +120,15 @@ impl Drop for HttpAuthProxy {
     }
 }
 
-pub(super) fn fresh_token() -> String {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let mut raw = [0u8; 16];
-    #[allow(deprecated)]
-    let filled = rustls::crypto::ring::default_provider()
-        .secure_random
-        .fill(&mut raw);
-    let bytes = match filled {
-        Ok(()) => raw,
-        Err(e) => {
-            log::warn!("OS random source unavailable for camera proxy token: {e:?}");
-            let mut seed = Vec::with_capacity(64);
-            seed.extend_from_slice(&SEQ.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-            seed.extend_from_slice(&std::process::id().to_le_bytes());
-            let now = SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default();
-            seed.extend_from_slice(&now.as_nanos().to_le_bytes());
-            for _ in 0..2 {
-                let mut hasher = RandomState::new().build_hasher();
-                hasher.write(&seed);
-                seed.extend_from_slice(&hasher.finish().to_le_bytes());
-            }
-            let digest = sha256(&seed);
-            let mut fallback = [0u8; 16];
-            fallback.copy_from_slice(&digest[..16]);
-            fallback
-        }
-    };
+pub(super) fn fresh_token() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| format!("OS random source unavailable for camera proxy token: {e}"))?;
     let mut out = String::with_capacity(32);
     for b in &bytes {
         let _ = write!(out, "{b:02x}");
     }
-    out
+    Ok(out)
 }
 
 fn serve_loop(
@@ -307,16 +279,7 @@ fn handle_client(
     }
 }
 
-pub(super) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0_u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
-}
+pub(super) use lumap_core::crypto::constant_time_eq;
 
 pub(super) fn write_all_checking_stop<W: Write>(
     stream: &mut W,
@@ -393,7 +356,15 @@ pub(super) fn build_upstream_request(
         let lower = name.trim().to_ascii_lowercase();
         if matches!(
             lower.as_str(),
-            "host" | "authorization" | "proxy-authorization" | "connection" | "proxy-connection"
+            "host"
+                | "authorization"
+                | "proxy-authorization"
+                | "connection"
+                | "proxy-connection"
+                | "transfer-encoding"
+                | "content-length"
+                | "te"
+                | "upgrade"
         ) {
             continue;
         }

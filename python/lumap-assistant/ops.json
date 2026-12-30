@@ -116,7 +116,7 @@
     {
       "name": "glare_check",
       "description": "Measure projector glare/hotspot brightness on camera surfaces.",
-      "transport": "POST /lab/glare-check",
+      "transport": "POST /lab/glare_check",
       "input_schema": {
         "type": "object",
         "properties": {

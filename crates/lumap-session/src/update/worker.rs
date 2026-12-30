@@ -136,6 +136,7 @@ pub fn curl_args(url: &str, limits: Limits) -> Vec<String> {
             concat!("lumap/", env!("CARGO_PKG_VERSION")),
             "--header",
             "Accept: application/vnd.github+json",
+            "--",
             url,
         ]
         .map(String::from),
@@ -153,20 +154,32 @@ impl Curl {
         let root = std::env::var_os("SystemRoot");
         let mut c =
             lumap_sources::live_input::background(curl_program(root.as_deref(), Path::is_file));
+        c.env_remove("CURL_CA_BUNDLE")
+            .env_remove("SSL_CERT_FILE")
+            .env_remove("SSL_CERT_DIR")
+            .env_remove("SSLKEYLOGFILE");
         c.args(curl_args(url, limits));
         c
     }
 }
 
-/// The curl to run: the one Windows ships (`<SystemRoot>\System32\curl.exe`) when it is there,
-/// else `curl` from the path. A bare name is looked for in lumap's own folder first on Windows,
-/// so a `curl.exe` dropped beside a per-user install would otherwise be the one that runs.
+/// The curl to run: `<SystemRoot>\System32\curl.exe` on Windows when it is there, `/usr/bin/curl`
+/// on Unix when it is there, else `curl` from the path. A bare name is looked for in lumap's own
+/// folder first on Windows, so a `curl.exe` dropped beside a per-user install would otherwise be
+/// the one that runs.
 #[must_use]
 pub fn curl_program(system_root: Option<&OsStr>, is_file: impl Fn(&Path) -> bool) -> PathBuf {
-    system_root
+    if let Some(shipped) = system_root
         .map(|root| Path::new(root).join("System32").join("curl.exe"))
         .filter(|path| is_file(path))
-        .unwrap_or_else(|| PathBuf::from("curl"))
+    {
+        return shipped;
+    }
+    let unix_curl = Path::new("/usr/bin/curl");
+    if system_root.is_none() && is_file(unix_curl) {
+        return unix_curl.to_path_buf();
+    }
+    PathBuf::from("curl")
 }
 
 impl Fetcher for Curl {
@@ -684,6 +697,7 @@ mod tests {
                 ua,
                 "--header",
                 "Accept: application/vnd.github+json",
+                "--",
                 url,
             ]
             .map(String::from)
@@ -807,6 +821,28 @@ mod tests {
         let shipped = Path::new("C:/Windows").join("System32").join("curl.exe");
         assert_eq!(curl_program(Some(root), |p| p == shipped), shipped);
         assert_eq!(curl_program(Some(root), |_| false), PathBuf::from("curl"));
-        assert_eq!(curl_program(None, |_| true), PathBuf::from("curl"));
+        assert_eq!(
+            curl_program(None, |p| p == Path::new("/usr/bin/curl")),
+            PathBuf::from("/usr/bin/curl")
+        );
+        assert_eq!(curl_program(None, |_| false), PathBuf::from("curl"));
+    }
+
+    #[test]
+    fn curl_command_strips_tls_override_env_vars() {
+        let c = Curl::command(LATEST_RELEASE_API, TEXT_LIMITS);
+        let envs: Vec<_> = c.get_envs().collect();
+        for key in [
+            "CURL_CA_BUNDLE",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
+            "SSLKEYLOGFILE",
+        ] {
+            assert!(
+                envs.iter()
+                    .any(|(k, v)| *k == OsStr::new(key) && v.is_none()),
+                "missing env_remove({key})"
+            );
+        }
     }
 }

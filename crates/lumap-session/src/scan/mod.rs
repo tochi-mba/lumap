@@ -52,6 +52,7 @@ pub mod walkaround_store;
 pub mod wall_return_io;
 mod whole;
 pub use lumap_vision::walkaround;
+pub(crate) use store::room_model_io::effective_valid_fraction;
 pub use store::room_model_io::{load_room_model, save_room_model};
 
 pub use data::{CloseupNote, Coarse, ScanData, ScanInfo, ScanStore, Trouble};
@@ -76,6 +77,7 @@ pub fn scan_root(project: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// Synthetic leaning-projector scan helper shared by unit and integration tests across crates.
+#[cfg(any(test, feature = "test-sandbox"))]
 #[doc(hidden)]
 #[allow(clippy::unwrap_used)]
 pub fn leaning_scan(projector: &str) -> ScanData {

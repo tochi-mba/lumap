@@ -8,8 +8,7 @@
 //! styles are `site/shelf.js` and `site/shelf.css`.
 
 mod page;
-mod sha256;
-mod thing;
+pub mod thing;
 mod thing_page;
 
 use crate::site_docs::{version, ADDRESS};
@@ -110,7 +109,7 @@ fn build(root: &Path) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
         things,
         removed,
         problems,
-    } = thing::all(root, lumap)?;
+    } = thing::all(root, &lumap)?;
     if !problems.is_empty() {
         bail!("the Shelf cannot be made:\n{}", problems.join("\n"));
     }
@@ -174,6 +173,17 @@ fn files(dir: &Path) -> anyhow::Result<Vec<String>> {
     Ok(out)
 }
 
+/// Whether two Shelf output files match; text files treat `\r\n` and `\n` as equal.
+fn same(path: &str, on_disk: &[u8], made: &[u8]) -> bool {
+    if Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("mp4"))
+    {
+        return on_disk == made;
+    }
+    String::from_utf8_lossy(on_disk).replace("\r\n", "\n") == String::from_utf8_lossy(made)
+}
+
 /// `cargo xtask shelf` (`write`) and `cargo xtask check-shelf`.
 ///
 /// # Errors
@@ -190,7 +200,9 @@ pub fn run(root: &Path, write: bool) -> anyhow::Result<()> {
         .collect();
     let stale: Vec<&String> = made
         .iter()
-        .filter(|(path, bytes)| std::fs::read(site.join(path)).ok().as_ref() != Some(*bytes))
+        .filter(|(path, bytes)| {
+            !std::fs::read(site.join(path)).is_ok_and(|on_disk| same(path, &on_disk, bytes))
+        })
         .map(|(path, _)| path)
         .collect();
     if write {

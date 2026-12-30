@@ -98,7 +98,7 @@ $env:LUMAP_FFMPEG = $null
 # A Windows GUI-subsystem executable does not make PowerShell wait or populate LASTEXITCODE
 # when invoked with &, so explicitly wait for its headless validation process.
 $demo = Join-Path $payload "examples\two-projector-demo.lumap.toml"
-$validate = Start-Process -FilePath (Join-Path $payload "lumap.exe") -ArgumentList "validate `"$demo`"" -Wait -PassThru
+$validate = Start-Process -FilePath (Join-Path $payload "lumap.exe") -ArgumentList @("validate", "`"$demo`"") -Wait -PassThru
 if ($validate.ExitCode -ne 0) { throw "The staged lumap.exe cannot validate the demo project (exit $($validate.ExitCode))." }
 
 $iscc = @(

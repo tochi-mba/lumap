@@ -8,6 +8,9 @@
 //! and never starts a Claude run. Nothing here waits: a refusal or a question is said at once and
 //! the frame goes on. A question nobody answers lapses after [`ASK_LAPSES_AFTER_SECS`].
 
+#[path = "companion_avatar_guard.rs"]
+mod avatar_guard;
+
 use super::companion_tell::{Listener, TellFrom};
 use super::copilot_card::YesFrom;
 use super::Editor;
@@ -174,8 +177,18 @@ pub fn companion_command_says(cmd: &CompanionCommand) -> String {
         CompanionCommand::Say { .. } => "say something".into(),
         CompanionCommand::Card { .. } => "show a card".into(),
         CompanionCommand::SetMood(_) => "change the companion's mood".into(),
-        CompanionCommand::SetAvatar(_) => "change the companion's face".into(),
-        CompanionCommand::SetAvatarRig(_) => "change the companion's animated face".into(),
+        CompanionCommand::SetAvatar(path) => match avatar_guard::sanitized_basename(path) {
+            Some(name) => format!("change the companion's face to {name}"),
+            None => "change the companion's face".into(),
+        },
+        CompanionCommand::SetAvatarRig(rig) => match rig.as_ref().and_then(|r| {
+            avatar_guard::avatar_rig_paths(r)
+                .into_iter()
+                .find_map(avatar_guard::sanitized_basename)
+        }) {
+            Some(name) => format!("change the companion's animated face to {name}"),
+            None => "change the companion's animated face".into(),
+        },
         CompanionCommand::SetEnabled(true) => "turn the companion on".into(),
         CompanionCommand::SetEnabled(false) => "turn the companion off".into(),
         CompanionCommand::AddDeadZone { label, .. } => format!("keep clear of {label}"),
@@ -685,6 +698,19 @@ impl Editor {
         yes: Option<YesFrom>,
     ) -> Result<bool, String> {
         let approved = yes.is_some();
+        if asker == CompanionAsker::OutsideAi {
+            match &cmd {
+                CompanionCommand::SetAvatar(path) => {
+                    avatar_guard::validate_remote_avatar_path(self, path)?;
+                }
+                CompanionCommand::SetAvatarRig(Some(rig)) => {
+                    for p in avatar_guard::avatar_rig_paths(rig) {
+                        avatar_guard::validate_remote_avatar_path(self, p)?;
+                    }
+                }
+                _ => {}
+            }
+        }
         let right = companion_command_right(&cmd);
         let says = companion_command_says(&cmd);
         if right == CompanionRight::AsksFirst && !approved && !asker.is_guest() {

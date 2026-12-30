@@ -1,5 +1,9 @@
 # Written first, proved after
 
+> **Status (2026-12-30):** This temporary proving-lane archive is retired. Remaining files here
+> are historical notes kept only where active `todo/` items still link to them. New work follows
+> the normal build, test, and review flow in `CONTRIBUTING.md`.
+
 The owner's rule of 2026-12-22: write as much code as we can without waiting on builds, keep a
 list of everything that has to be tested, test it afterwards, fix what the tests find, and keep
 going like that. The owner also handed over a research review of AI-written software and said:

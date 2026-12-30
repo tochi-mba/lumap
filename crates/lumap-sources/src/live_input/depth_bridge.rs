@@ -76,6 +76,7 @@ pub struct DepthBridgeReceiver {
     udp_addr: SocketAddr,
     inbox: Arc<Mutex<Inbox>>,
     stop: Arc<AtomicBool>,
+    workers: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl DepthBridgeReceiver {
@@ -92,24 +93,43 @@ impl DepthBridgeReceiver {
 
         let inbox = Arc::new(Mutex::new(Inbox::default()));
         let stop = Arc::new(AtomicBool::new(false));
+        let mut workers = Vec::with_capacity(2);
 
         let tcp_inbox = Arc::clone(&inbox);
         let tcp_stop = Arc::clone(&stop);
-        let _ = std::thread::Builder::new()
+        match std::thread::Builder::new()
             .name("lumap-depth-tcp".into())
-            .spawn(move || run_tcp(&tcp, &tcp_inbox, &tcp_stop));
+            .spawn(move || run_tcp(&tcp, &tcp_inbox, &tcp_stop))
+        {
+            Ok(h) => workers.push(h),
+            Err(e) => {
+                stop.store(true, Ordering::Relaxed);
+                return Err(e);
+            }
+        }
 
         let udp_inbox = Arc::clone(&inbox);
         let udp_stop = Arc::clone(&stop);
-        let _ = std::thread::Builder::new()
+        match std::thread::Builder::new()
             .name("lumap-depth-udp".into())
-            .spawn(move || run_udp(&udp, &udp_inbox, &udp_stop));
+            .spawn(move || run_udp(&udp, &udp_inbox, &udp_stop))
+        {
+            Ok(h) => workers.push(h),
+            Err(e) => {
+                stop.store(true, Ordering::Relaxed);
+                for h in workers {
+                    let _ = h.join();
+                }
+                return Err(e);
+            }
+        }
 
         Ok(Self {
             tcp_addr,
             udp_addr,
             inbox,
             stop,
+            workers,
         })
     }
 
@@ -144,6 +164,9 @@ impl DepthBridgeReceiver {
 impl Drop for DepthBridgeReceiver {
     fn drop(&mut self) {
         self.stop();
+        for worker in self.workers.drain(..) {
+            let _ = worker.join();
+        }
     }
 }
 

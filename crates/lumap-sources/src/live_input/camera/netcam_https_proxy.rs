@@ -68,7 +68,7 @@ impl HttpsAuthProxy {
             .set_nonblocking(true)
             .map_err(|e| format!("could not configure local TLS camera proxy: {e}"))?;
 
-        let token = fresh_token();
+        let token = fresh_token()?;
         let expected_path = format!("/{token}");
         let local_url = format!("http://127.0.0.1:{port}{expected_path}");
         let stop = Arc::new(AtomicBool::new(false));
@@ -131,6 +131,7 @@ fn build_tofu_client_config(
     upstream_url: &str,
     last_error: Arc<Mutex<Option<String>>>,
 ) -> Result<Arc<ClientConfig>, String> {
+    // Workspace intentionally uses `ring` (aws-lc-rs requires CMake/NASM on Windows).
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier = Arc::new(TofuCertVerifier {

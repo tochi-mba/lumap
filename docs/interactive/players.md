@@ -63,7 +63,7 @@ player's phone, are planned: no game deals one yet.
 
 ## The crowd has a say
 
-When all eight player seats are occupied -- or whenever a phone toggles **Watch** in the **Game** tab -- viewers join the **Crowd** without interfering with player controls:
+When all eight player seats are occupied - or whenever a phone toggles **Watch** in the **Game** tab - viewers join the **Crowd** without interfering with player controls:
 
 - **10-second live votes.** Built-in games offer two live modifiers every 10 seconds (for example faster/slower beat lanes, cool-wall surge hints, or speed shifts). Every phone gets one vote per round across two big buttons with the seconds left, and a vote that did not count is taken back with the reason, while the bottom of the wall displays the live split bar and countdown.
 - **Cheer & safe fallback.** Anyone in the Crowd can tap **Cheer** (rate-limited to once per second per phone) to pulse a warm ambient glow around the edges of the wall. Ties or zero-vote rounds always fall back safely so the game keeps playing cleanly.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-30
 related: [unity.md, ../interactive/game-mode.md, film-kit.md]
 ---
 # The game kit
@@ -110,6 +110,12 @@ walls, or multi-projector wrap-around rooms without hardcoding surface IDs:
   - `/lumap/stage/audio/mix`: spatial mix guidance `[pan, gain, lowpass_hz, fl, fr, rl, rr, center, lfe]`.
 - **Room-speaker SFX trigger (`/game/sound/place`):** sends `<cue> <x> <y> <gain>` (or comma-separated)
   through `room_sound::Place` and lumap's spatialized `MixerEngine` across stereo or surround speakers.
+- **Kinect depth & body OSC (Vision OSC port, Windows Kinect v1/v2):**
+  - `/lumap/stage/body/<id>/joint/<idx>`: tracked skeleton joint positions.
+  - `/lumap/stage/viewer/0`: viewer eye position and head aim.
+  - `/lumap/stage/hand/<6..11>`: depth-tracked hand positions.
+  - `/lumap/stage/touch/<id>`: wall-plane hand touches near mapped surfaces.
+  See [Depth sensors (Kinect)](../rig/camera.md#depth-sensors-kinect) for hardware setup.
 
 ## Auto-sync stage.json
 
@@ -154,13 +160,3 @@ controller's light bar while the game runs, above the Room Lamp, at the lamp's b
 never saved into the show and never undone: the Room Lamp settings stay as they were. `off`,
 `release`, `false` or `0` hands the light back to the Room Lamp, and so does switching Game Mode
 off. A blackout still darkens it. The Unity and Godot helpers send `release` when the game stops.
-
-## What only the real rig shows
-
-Built and tested without the engines or a Spout sender here; check on the rig:
-
-- The URP and HDRP shaders compile and warp in Unity 2022.3 / Unity 6 (URP's Full Screen Pass
-  Renderer Feature, HDRP's Fullscreen Custom Pass), and the Godot shader in Godot 4.
-- `LumapSpout`, `LumapInput`, `LumapWarpOutput` and the newer messages in `LumapVisionOsc` and
-  `lumap_osc.gd`: written from the engines' and KlakSpout's documentation, not yet run.
-- *Found Spout senders* listing a running Unity or Godot sender on Windows.

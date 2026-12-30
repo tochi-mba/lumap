@@ -15,6 +15,49 @@ use lumap_core::words::count;
 use std::time::Instant;
 
 impl AssistantState {
+    /// Appends an assistant progress event for `GET /remote/assistant?since=N`.
+    pub fn record_phone_event(&mut self, kind: &str, title: &str, detail: &str) {
+        self.phone_seq += 1;
+        self.phone_events.push(serde_json::json!({
+            "seq": self.phone_seq,
+            "kind": kind,
+            "title": title,
+            "detail": detail,
+        }));
+        if self.phone_events.len() > 64 {
+            let drop_n = self.phone_events.len() - 64;
+            self.phone_events.drain(..drop_n);
+        }
+    }
+
+    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`]. `can_undo`
+    /// is whether the phone's Undo would do anything now (see [`Self::can_undo`]; never while
+    /// a live show has made the assistant read-only).
+    #[must_use]
+    pub fn phone_snapshot(
+        &self,
+        settings: &AssistantSettings,
+        live_read_only: bool,
+        can_undo: bool,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "enabled": settings.enabled,
+            "allow_photos": settings.allow_photos,
+            "can_undo": can_undo && !live_read_only && !self.running,
+            "running": self.running,
+            "read_only": self.read_only || live_read_only,
+            "cost_usd": self.cost_usd,
+            "max_budget_usd": settings.max_budget_usd,
+            "queued_count": self.queued_prompts.len(),
+            "queued": self.queued_prompts.iter().collect::<Vec<_>>(),
+            "latest_seq": self.phone_seq,
+            "events": self.phone_events,
+            "pending_approval": self.pending_approval,
+            "last_summary": self.last_summary,
+            "last_error": self.last_error,
+        })
+    }
+
     /// Records a completed companion exchange in short-term memory (capped at 6).
     pub fn record_companion_exchange_at(&mut self, user: &str, assistant: &str, at: Instant) {
         let u = user.trim();

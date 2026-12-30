@@ -32,6 +32,12 @@ fn life_store() -> &'static Mutex<HashMap<u64, CompanionLife>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = life_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 pub(super) fn life_with<R>(sid: u64, f: impl FnOnce(&CompanionLife) -> R) -> R {
     let guard = life_store().lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(entry) = guard.get(&sid) {

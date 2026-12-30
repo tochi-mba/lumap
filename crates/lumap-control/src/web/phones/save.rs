@@ -183,34 +183,8 @@ impl Shared {
     }
 }
 
-/// Writes `text` to `path` whole (a temporary file renamed over it), readable by the owner
-/// only.
+/// Writes `text` to `path` whole (a unique owner-only temporary file renamed over it without
+/// removing the existing file first), readable by the owner only.
 pub(super) fn write_whole_restricted(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("phones.json");
-    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    // Owner-only from the moment it exists, before the phones' keys are in it.
-    crate::platform::create_owner_only(&tmp)
-        .and_then(|mut f| {
-            use std::io::Write;
-            f.write_all(text.as_bytes())
-        })
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.to_string()
-        })?;
-    if std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(path);
-        std::fs::rename(&tmp, path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.to_string()
-        })?;
-    }
-    crate::platform::restrict_owner_only(path);
-    Ok(())
+    crate::platform::write_owner_only(path, text).map_err(|e| e.to_string())
 }

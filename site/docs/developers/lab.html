@@ -23,6 +23,8 @@
 </head>
 <body class="docs">
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="site-header">
     <div class="container nav-wrap">
       <a class="brand" href="../../index.html" aria-label="lumap home, by REX Technologies">
@@ -34,7 +36,7 @@
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Site">
         <a href="../../index.html">Overview</a>
-        <a href="../../docs.html">Docs</a>
+        <a href="../../docs.html" aria-current="page">Docs</a>
         <a href="../../index.html#looks">Looks</a>
         <a href="../../index.html#install">Download</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
@@ -55,17 +57,6 @@
         </div>
         <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-toc">Browse topics</button>
         <nav id="docs-toc" class="docs-toc" aria-label="Docs pages">
-          <details><summary>Make</summary><ul>
-            <li><a href="../make/index.html">Make your own</a></li>
-            <li><a href="../make/01-remix.html">Change one I like</a></li>
-            <li><a href="../make/02-describe.html">Say what I want</a></li>
-            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
-            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
-            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
-            <li><a href="../make/06-write.html">Write the instructions</a></li>
-            <li><a href="../make/07-program.html">Bring another program</a></li>
-            <li><a href="../make/safety.html">Keeping made things safe</a></li>
-          </ul></details>
           <details><summary>Get started</summary><ul>
             <li><a href="../get-started/first-light.html">Light up your wall</a></li>
             <li><a href="../get-started/first-show.html">Your first show</a></li>
@@ -175,6 +166,17 @@
             <li><a href="../perform/beat-cut.html">Takes and beat cut</a></li>
             <li><a href="../perform/when-something-fails.html">When something fails in a show</a></li>
           </ul></details>
+          <details><summary>Make</summary><ul>
+            <li><a href="../make/index.html">Make your own</a></li>
+            <li><a href="../make/01-remix.html">Change one I like</a></li>
+            <li><a href="../make/02-describe.html">Say what I want</a></li>
+            <li><a href="../make/03-sentence.html">Fill in a sentence</a></li>
+            <li><a href="../make/04-picture.html">Draw or bring a picture</a></li>
+            <li><a href="../make/05-blocks.html">Build from blocks</a></li>
+            <li><a href="../make/06-write.html">Write the instructions</a></li>
+            <li><a href="../make/07-program.html">Bring another program</a></li>
+            <li><a href="../make/safety.html">Keeping made things safe</a></li>
+          </ul></details>
           <details><summary>Reference</summary><ul>
             <li><a href="../reference/shortcuts.html">Keyboard shortcuts</a></li>
             <li><a href="../reference/osc.html">OSC addresses</a></li>
@@ -212,6 +214,11 @@
         <p class="page-toc-title" aria-hidden="true">On this page</p>
         <ul id="page-toc">
           <li class="level-2"><a href="#endpoints">Endpoints</a></li>
+          <li class="level-3"><a href="#state-surfaces-and-ambient">State, surfaces and ambient</a></li>
+          <li class="level-3"><a href="#camera-drift-and-raw-fixture-recording">Camera, drift and raw fixture recording</a></li>
+          <li class="level-3"><a href="#projector-editor-ui-and-scans">Projector, editor UI and scans</a></li>
+          <li class="level-3"><a href="#vision-logs-activity-and-lint">Vision, logs, activity and lint</a></li>
+          <li class="level-3"><a href="#actions-post-labact">Actions (POST /lab/act)</a></li>
           <li class="level-3"><a href="#post-labpreview_clip-motion-preview">POST /lab/preview_clip (motion-preview)</a></li>
           <li class="level-3"><a href="#get-labstatebrief1">GET /lab/state?brief=1</a></li>
           <li class="level-3"><a href="#structured-refusals">Structured refusals</a></li>
@@ -226,7 +233,9 @@
 <strong>JSON</strong>, a plain-text way to write down lists of things and their values.</p>
 <p>Start <code>lumap --lab</code> to open the normal editor with a local <a class="term" data-term="automation" href="../ambient/automations.html">automation</a> service. It listens only
 on <code>127.0.0.1</code>, rejects browser-originated requests, and requires the random token written to
-the platform data folder under <code>lumap/lab/session.json</code>. The token stays on this computer. Camera
+the platform data folder under <code>lumap/lab/session.json</code> (written with loopback-only permissions so
+only your user account can read it on Unix-like systems; keep your user account private on Windows).
+The token stays on this computer. Camera
 images are served only to the local client connected to the lab, which may forward them if it is an
 external AI tool; proof-sheet replies include base64 camera images only when <strong>Allow sending room
 photos to Claude</strong> is ticked in Settings. The lab cannot grant itself live camera access for the <a class="term" data-term="companion" href="../interactive/companion.html">AI
@@ -251,6 +260,7 @@ real objects, content, music, <a class="term" data-term="cue" href="../perform/c
 report ready for observations. This folder is ignored by Git. Use <code>act @actions.json</code> for a long
 action list.</p>
 <h2 id="endpoints">Endpoints <a class="heading-link" href="#endpoints" aria-label="Link to: Endpoints"><span aria-hidden="true">#</span></a></h2>
+<h3 id="state-surfaces-and-ambient">State, surfaces and ambient <a class="heading-link" href="#state-surfaces-and-ambient" aria-label="Link to: State, surfaces and ambient"><span aria-hidden="true">#</span></a></h3>
 <ul>
 <li><code>GET /lab/ping</code> reports whether the server and editor are responsive.</li>
 <li><code>GET /lab/state</code> returns the editor, show, outputs, selections, readiness, scan and frame-rate
@@ -332,6 +342,9 @@ that is up (<code>stage</code>), how exactly pixels are placed so far (<code>pre
 across and down), how clearly each stripe pair read (<code>pairs</code>), and what is being set on the
 camera (<code>camera_setting</code>) and what became of that (<code>camera</code>, <code>null</code> until the photos are
 taken). <code>POST /lab/act</code> runs one or more editor actions.</li>
+</ul>
+<h3 id="camera-drift-and-raw-fixture-recording">Camera, drift and raw fixture recording <a class="heading-link" href="#camera-drift-and-raw-fixture-recording" aria-label="Link to: Camera, drift and raw fixture recording"><span aria-hidden="true">#</span></a></h3>
+<ul>
 <li><code>GET /lab/camera/drift</code> compares a fresh camera picture with each scan's photo of the room
 and answers, per projector, how far the camera has moved since that scan (<code>dx</code>, <code>dy</code>,
 <code>moved</code> in camera pixels; <code>score</code> and <code>sure</code> say how well the pictures matched). The light
@@ -369,7 +382,10 @@ live picture has ended reports <code>needs_restart</code>: only a person can bri
 and in), so waiting or asking again is no use. <code>{&quot;do&quot;: &quot;camera&quot;, &quot;busy&quot;: true}</code> holds the camera off (the phone is taking a call): it closes, and every
 photo, scan, check and recording answers 409 at once that it is busy, until <code>&quot;busy&quot;: false</code>; the state's <code>camera_busy</code> says so. The state's <code>camera_moved</code> is the camera's
 agreed shift since the scans with a plain <code>say</code>: content drawn through the scan is
-unaffected, anything kept in camera pixels from before is off by that much. <code>POST /lab/record</code> accepts <code>{&quot;seconds&quot;: 5}</code>, at most 120.</li>
+unaffected, anything kept in camera pixels from before is off by that much. <code>POST /lab/record</code> captures a raw camera fixture clip (<code>{&quot;seconds&quot;: 5}</code>, at most 120) for debugging or <a class="term" data-term="calibration" href="../rig/calibration-studio.html">calibration</a>; it is separate from show recording, which only a person can start or stop.</li>
+</ul>
+<h3 id="projector-editor-ui-and-scans">Projector, editor UI and scans <a class="heading-link" href="#projector-editor-ui-and-scans" aria-label="Link to: Projector, editor UI and scans"><span aria-hidden="true">#</span></a></h3>
+<ul>
 <li><code>GET /lab/projector/&lt;id&gt;.png</code> and <code>GET /lab/ui.png</code> capture the exact output and editor.
 A projector window that cannot be photographed (the editor is minimised, and then nothing
 paints) is drawn instead by the reference renderer, without the editor's handles or hand
@@ -510,6 +526,9 @@ or <code>cue</code>), <code>{&quot;do&quot;: &quot;lock&quot;, &quot;surface&quo
 <code>{&quot;do&quot;: &quot;curve&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;curved&quot;: true}</code>, <code>{&quot;do&quot;: &quot;mask&quot;, &quot;surface&quot;: &quot;...&quot;, &quot;action&quot;: &quot;add&quot;}</code> (<code>add</code>, <code>clear</code>, <code>invert</code>, with optional <code>points</code>), <code>{&quot;do&quot;: &quot;scan_control&quot;, &quot;verb&quot;: &quot;close&quot;}</code> (<code>start</code>, <code>cancel</code>, <code>close</code>, <code>retry</code>, <code>accept</code>; the last two answer a scan
 that waits, also one a person started, and the lab has it from there on), and
 <code>{&quot;do&quot;: &quot;illusion_viewpoint&quot;, &quot;id&quot;: &quot;sofa&quot;, &quot;pairs&quot;: [...]}</code> for 3D perspective <a class="term" data-term="viewpoint" href="../design/creatures-and-illusions.html#3d-illusions">viewpoints</a>.</li>
+</ul>
+<h3 id="vision-logs-activity-and-lint">Vision, logs, activity and lint <a class="heading-link" href="#vision-logs-activity-and-lint" aria-label="Link to: Vision, logs, activity and lint"><span aria-hidden="true">#</span></a></h3>
+<ul>
 <li><code>GET /lab/vision/&lt;name&gt;.png</code> returns one of the pictures the camera's helpers work from: <code>camera</code>
 (the picture as it is now), <code>edges-&lt;projector&gt;</code> (the edges in that projector's scan),
 <code>shadow-&lt;projector&gt;</code> (while a shadow effect runs) and <code>spot</code> (the camera's picture with a ring
@@ -561,14 +580,14 @@ store or <a class="term" data-term="go" href="../perform/cues.html">GO</a> a <a 
 redo, wait, choose a camera, set the camera's picture upright (<code>{&quot;do&quot;: &quot;camera_rotation&quot;, &quot;degrees&quot;: 90}</code> turns it a quarter clockwise from the picture as the camera sends it, finds and
 cuts off the black bars a phone on its side sends, and takes <code>&quot;mirror&quot;: true</code> to flip it; the
 answer says the turn, the flip and the <a class="term" data-term="crop" href="../design/surfaces.html">crop</a>; refused live, and scans taken another way are not
-used until the projectors are scanned again) and start or stop a recording (<code>{&quot;do&quot;:&quot;recording&quot;,&quot;on&quot;:true}</code>, with <code>&quot;name&quot;: &quot;take one&quot;</code> for its
-file's name in place of the show's; the
-state's <code>recording</code> block says how it stands and how the last one ended: <code>adding_sound</code> while
+used until the projectors are scanned again). Show recording (<code>{&quot;do&quot;:&quot;recording&quot;,&quot;on&quot;:true}</code>) is refused from the lab: a person must start or stop show recording at the computer (or via the <strong>Full</strong> <a class="term" data-term="phone-remote" href="../interactive/phone-remote.html">phone remote</a>, <kbd>R</kbd>, plugged-in <a class="term" data-term="midi" href="../perform/control.html#midi-learn">MIDI</a>/gamepad, or loopback <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>). For raw camera fixture clips instead, see <code>POST /lab/record</code>. The
+state's <code>recording</code> block still says how it stands and how the last one ended: <code>adding_sound</code> while
 the show's music is laid under the film, and in <code>last</code>, <code>sound</code> (true when the saved video has
-the music) and <code>sound_problem</code> (why not, when music played but could not be added)). Run the
+the music) and <code>sound_problem</code> (why not, when music played but could not be added). Run the
 client with <code>--help</code> for its commands.</p>
+<h3 id="actions-post-labact">Actions (<code>POST /lab/act</code>) <a class="heading-link" href="#actions-post-labact" aria-label="Link to: Actions (POST /lab/act)"><span aria-hidden="true">#</span></a></h3>
 <p>Every action, by its <code>do</code>, with the control that does the same in the editor:</p>
-<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Endpoints"><table class="api-table">
+<div class="table-wrap" tabindex="0" role="group" aria-label="Table: Actions (POST /lab/act)"><table class="api-table">
 <thead><tr><th scope="col"><code>do</code></th><th scope="col">In the editor</th></tr></thead>
 <tbody>
 <tr><td><code>open</code>, <code>demo</code>, <code>new</code>, <code>save</code></td><td>Menu: Open, the start page's demo, New show, Save</td></tr>
@@ -585,7 +604,7 @@ client with <code>--help</code> for its commands.</p>
 <tr><td><code>identify</code>, <code>overlay</code>, <code>show_pattern</code>, <code>open_window</code>, <code>close_window</code></td><td>&quot;<a class="term" data-term="flash-the-names" href="../rig/projectors.html">Identify</a>&quot;; a projector's Calibration (&quot;Match the greys&quot;); its &quot;Test pattern&quot; picker; &quot;Turn this projector on&quot; / &quot;Turn this projector off&quot;</td></tr>
 <tr><td><code>go_live</code>, <code>leave_live</code>, <code>undo</code>, <code>redo</code>, <code>wait</code></td><td>&quot;Go live&quot;; Escape twice; Undo; Redo; (pacing only)</td></tr>
 <tr><td><code>pace</code></td><td>how fast the lab works on screen: <code>{&quot;do&quot;: &quot;pace&quot;, &quot;pace&quot;: &quot;instant&quot;}</code>, <code>watch</code> or <code>slow</code></td></tr>
-<tr><td><code>camera</code>, <code>camera_rotation</code>, <code>recording</code></td><td>Rig's camera; turning its picture; Perform's &quot;Record now&quot;</td></tr>
+<tr><td><code>camera</code>, <code>camera_rotation</code>, <code>recording</code> (refused; read-only status)</td><td>Rig's camera; turning its picture; Perform's &quot;Record now&quot; (person only)</td></tr>
 <tr><td><code>add_source</code>, <code>set_content</code></td><td>Design's &quot;+ Add&quot; in the Library; choosing a surface's content</td></tr>
 <tr><td><code>delete</code>, <code>duplicate</code>, <code>lock</code>, <code>align</code>, <code>curve</code>, <code>mask</code>, <code>illusion_viewpoint</code></td><td>the surface, cue and content menus; the surface inspector</td></tr>
 <tr><td><code>scan_control</code></td><td>the scan sheet's own buttons</td></tr>
@@ -597,8 +616,8 @@ client with <code>--help</code> for its commands.</p>
 </tbody></table></div>
 <p>Every action answers <code>ok</code>, or <code>ok: false</code> with an <code>error</code> saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
-what a person at the show-mode screen can (step, select, <code>go</code>, <code>stop_show</code>, <code>param</code> the way <a class="term" data-term="osc" href="../perform/control.html#osc">OSC</a>
-sets it, <code>seek</code>, <code>recording</code>, <code>save</code>, <code>open_window</code>, <code>follow_camera</code>, keeping the camera open or
+what a person at the show-mode screen can (step, select, <code>go</code>, <code>stop_show</code>, <code>param</code> the way OSC
+sets it, <code>seek</code>, <code>save</code>, <code>open_window</code>, <code>follow_camera</code>, keeping the camera open or
 holding it off, the ambient actions and <code>notice</code>, <code>lamp</code>, <code>notify</code>, <code>rule</code>, <code>companion</code>, <code>game</code>, and
 saving, exporting or deleting a mapping) and is refused the rest with the reason, never answered <code>ok</code> for an edit it did
 not make. What a button, a key, the phone or OSC also does is the same command for the lab and
@@ -734,7 +753,7 @@ flashes, and projector wall toasts cleanly while live.</p>
             <a class="prev" rel="prev" href="mcp.html"><span>Previous</span>MCP</a>
             <a class="next" rel="next" href="logs.html"><span>Next</span>The logs</a>
           </nav>
-          <p class="docs-meta"><span>Last updated <time datetime="2026-12-22">22 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
+          <p class="docs-meta"><span>Last updated <time datetime="2026-12-30">30 December 2026</time></span> <a href="https://github.com/tochi-mba/lumap/edit/main/docs/developers/lab.md">Edit this page</a> <a href="https://github.com/tochi-mba/lumap/issues/new?labels=docs&amp;title=Docs%3A%20The%20lab&amp;body=Page%3A%20https%3A%2F%2Ftochi-mba.github.io%2Flumap%2Fdocs%2Fdevelopers%2Flab.html%0A%0AWhat%20is%20wrong%2C%20or%20what%20did%20you%20look%20for%20and%20not%20find%3F%0A%0A">Something wrong on this page?</a> <span>These docs describe lumap 0.17.1</span></p>
         </footer>
       </article>
     </div>
@@ -743,7 +762,7 @@ flashes, and projector wall toasts cleanly while live.</p>
   <footer class="site-footer">
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
-      <span>Free for non-commercial use</span>
+      <span><a href="https://github.com/tochi-mba/lumap/blob/main/LICENSE.md">Free for noncommercial use</a></span>
       <span class="footer-links"><a href="../../index.html">Product home</a><a href="../../docs.html">All docs</a><a href="https://github.com/tochi-mba/lumap/releases">Releases</a><a href="#main">Back to top</a></span>
     </div>
   </footer>

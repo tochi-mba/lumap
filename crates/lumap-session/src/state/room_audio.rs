@@ -256,6 +256,12 @@ fn audio_store() -> &'static Mutex<HashMap<u64, RoomAudioRuntime>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+pub(in crate::state) fn drop_session(session_id: u64) {
+    if let Ok(mut guard) = audio_store().lock() {
+        guard.remove(&session_id);
+    }
+}
+
 fn with_audio_rt<R>(session_id: u64, f: impl FnOnce(&RoomAudioRuntime) -> R) -> R {
     let Ok(guard) = audio_store().lock() else {
         return f(&RoomAudioRuntime::default());

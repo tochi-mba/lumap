@@ -3,13 +3,17 @@
 //! or older than the thing they show. The filming itself is
 //! `crates/lumap-session/examples/shelf_film/`.
 
+use crate::shelf::thing::{MAX_CLIP, MAX_POSTER};
 use anyhow::{bail, Context};
 use std::path::Path;
 use std::process::Command;
 
-/// The most a clip and a poster may weigh, in bytes: `CLIP_MOST` and `POSTER_MOST` of the
-/// example's `film.rs`, checked here too because a file can be put there by hand.
-const HEAVIEST: [(&str, u64); 2] = [("clip.mp4", 1_500_000), ("poster.jpg", 80_000)];
+/// The most a clip and a poster may weigh, in bytes: unified with `xtask/src/shelf/thing.rs`
+/// and checked against `crates/lumap-session/examples/shelf_film/film.rs` by test.
+const HEAVIEST: [(&str, u64); 2] = [
+    ("clip.mp4", MAX_CLIP as u64),
+    ("poster.jpg", MAX_POSTER as u64),
+];
 
 /// The film maker, waiting for its arguments. Folders are read from the repository's root.
 pub fn command() -> Command {
@@ -113,7 +117,8 @@ mod tests {
 
     #[test]
     fn a_film_that_is_missing_heavy_short_or_older_than_its_thing_is_named() {
-        let root = std::env::temp_dir().join(format!("xtask-shelf-film-{}", std::process::id()));
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
         let home = root.join("shelf").join("glow");
         // No Shelf yet: nothing to complain of.
         assert_eq!(stale(&root.join("shelf")).unwrap(), Vec::<String>::new());
@@ -122,29 +127,31 @@ mod tests {
         let said = || stale(&root.join("shelf")).unwrap().join("\n");
         put("thing.toml", b"name = \"Glow\"\nversion = 1\n");
         assert_eq!(said(), "glow: has no clip.mp4");
-        put("clip.mp4", b"film");
+        put("clip.mp4", &vec![0u8; MAX_CLIP + 1]);
+        assert_eq!(said(), "glow: clip.mp4 is over 1500 KB");
+        put("clip.mp4", &vec![0u8; MAX_CLIP]);
         assert_eq!(said(), "glow: has no poster.jpg");
-        put("poster.jpg", "x".repeat(80_001).as_bytes());
+        put("poster.jpg", &vec![0u8; MAX_POSTER + 1]);
         assert_eq!(said(), "glow: poster.jpg is over 80 KB");
-        put("poster.jpg", b"still");
+        put("poster.jpg", &vec![0u8; MAX_POSTER]);
         assert_eq!(said(), "glow: has no film.json");
         put("film.json", br#"{"version": "1", "seconds": 2.0}"#);
         assert_eq!(said(), "glow: its film is not 6 to 12 seconds");
         put("film.json", br#"{"version": "1", "seconds": 8.0}"#);
         assert_eq!(said(), "");
-        assert!(check(&root).is_ok());
+        assert!(check(root).is_ok());
         put("thing.toml", b"name = \"Glow\"\nversion = 2\n");
         assert_eq!(said(), "glow: is version 2, its film is of 1");
-        assert!(check(&root).is_err());
+        assert!(check(root).is_err());
         put("film.json", br#"{"version": "2", "seconds": 8.0}"#);
         assert_eq!(said(), "");
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// The two that `cargo xtask check-shelf` lets have no film.
     #[test]
     fn a_thing_that_does_not_move_or_was_taken_down_needs_no_film() {
-        let root = std::env::temp_dir().join(format!("xtask-shelf-still-{}", std::process::id()));
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
         let home = root.join("shelf").join("glow");
         std::fs::create_dir_all(&home).unwrap();
         let put = |file: &str, bytes: &[u8]| std::fs::write(home.join(file), bytes).unwrap();
@@ -158,6 +165,29 @@ mod tests {
         std::fs::remove_file(home.join("poster.jpg")).unwrap();
         put("thing.toml", b"name = \"Glow\"\nremoved = \"2026-12-22\"\n");
         assert_eq!(said(), "");
-        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn example_film_maker_limits_match_xtask_shelf_limits() {
+        let src = std::fs::read_to_string(
+            crate::root().join("crates/lumap-session/examples/shelf_film/film.rs"),
+        )
+        .unwrap();
+        let parse_const = |name: &str| -> usize {
+            let prefix = format!("const {name}: usize = ");
+            let line = src
+                .lines()
+                .find(|l| l.contains(&prefix))
+                .unwrap_or_else(|| panic!("missing {name} in film.rs"));
+            let raw = line
+                .split(&prefix)
+                .nth(1)
+                .unwrap()
+                .trim_end_matches(';')
+                .replace('_', "");
+            raw.parse().unwrap()
+        };
+        assert_eq!(parse_const("POSTER_MOST"), MAX_POSTER);
+        assert_eq!(parse_const("CLIP_MOST"), MAX_CLIP);
     }
 }

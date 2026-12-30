@@ -262,6 +262,83 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(replies[2]["id"], 7)
         self.assertEqual(replies[2]["result"]["serverInfo"]["name"], "lumap-assistant")
 
+    def test_transport_rejects_invalid_paths_and_glare_route(self):
+        self.assertEqual(OPS["glare_check"].path, "/lab/glare_check")
+        tr = HttpTransport(url="http://127.0.0.1:7414", token="tok")
+        for bad_path in [
+            "@evil.com/lab/state",
+            "//evil.com/lab/state",
+            "/lab/state\r\nX-Evil: 1",
+            "/lab/state bad",
+        ]:
+            with self.subTest(path=bad_path):
+                with self.assertRaises(LabTransportError) as ctx:
+                    tr.request("GET", bad_path)
+                self.assertEqual(ctx.exception.status, 0)
+
+    def test_mcp_validates_arguments_and_missing_session_returns_jsonrpc_error(self):
+        bad_args = handle_rpc(
+            {
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {"name": "fit_polygon", "arguments": ["not-a-dict"]},
+            },
+            None,
+        )
+        self.assertTrue(bad_args["result"]["isError"])
+        self.assertIn("object", bad_args["result"]["content"][0]["text"])
+
+        bad_params = handle_rpc(
+            {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": ["bad"]},
+            None,
+        )
+        self.assertEqual(bad_params["error"]["code"], -32602)
+
+        bad_types = handle_rpc(
+            {
+                "jsonrpc": "2.0",
+                "id": 12,
+                "method": "tools/call",
+                "params": {"name": "fit_polygon", "arguments": {"points": 123}},
+            },
+            None,
+        )
+        self.assertTrue(bad_types["result"]["isError"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_local = os.environ.get("LOCALAPPDATA")
+            old_xdg = os.environ.get("XDG_DATA_HOME")
+            try:
+                os.environ["LOCALAPPDATA"] = tmp
+                os.environ.pop("XDG_DATA_HOME", None)
+                in_buf = io.StringIO(
+                    json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 13,
+                            "method": "tools/call",
+                            "params": {"name": "state", "arguments": {}},
+                        }
+                    )
+                    + "\n"
+                )
+                out_buf = io.StringIO()
+                serve_stdio(None, stdin=in_buf, stdout=out_buf)
+                reply = json.loads(out_buf.getvalue().splitlines()[0])
+                self.assertEqual(reply["id"], 13)
+                self.assertEqual(reply["error"]["code"], -32000)
+                self.assertIn("session.json", reply["error"]["message"])
+            finally:
+                if old_local is not None:
+                    os.environ["LOCALAPPDATA"] = old_local
+                else:
+                    os.environ.pop("LOCALAPPDATA", None)
+                if old_xdg is not None:
+                    os.environ["XDG_DATA_HOME"] = old_xdg
+                else:
+                    os.environ.pop("XDG_DATA_HOME", None)
+
 
 if __name__ == "__main__":
     unittest.main()

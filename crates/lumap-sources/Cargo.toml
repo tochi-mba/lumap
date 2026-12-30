@@ -20,6 +20,7 @@ lumap-core.workspace = true
 image.workspace = true
 ab_glyph = "0.2"
 serde_json.workspace = true
+getrandom.workspace = true
 fs4.workspace = true
 rustix.workspace = true
 rustls.workspace = true

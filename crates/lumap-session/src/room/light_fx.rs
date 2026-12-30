@@ -8,7 +8,6 @@
 //! no scan they draw from empty fields: each has a figure, a land or gates of its own
 //! for that.
 
-#![allow(unused_qualifications)]
 use super::fields::fields_for;
 use super::{solids, Inputs};
 use crate::scan::ScanData;
@@ -403,7 +402,7 @@ mod tests {
     }
 
     /// The leaning scan with an edge along the middle of its picture and a cast shadow.
-    fn scan() -> Arc<crate::scan::ScanData> {
+    fn scan() -> Arc<ScanData> {
         let mut scan = crate::scan::leaning_scan("left");
         let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
         for x in 30..290 {

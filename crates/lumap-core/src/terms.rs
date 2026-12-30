@@ -39,7 +39,13 @@ static TERMS: OnceLock<Vec<Term>> = OnceLock::new();
 #[must_use]
 pub fn all() -> &'static [Term] {
     TERMS
-        .get_or_init(|| serde_json::from_str(TERMS_JSON).unwrap_or_default())
+        .get_or_init(|| match serde_json::from_str(TERMS_JSON) {
+            Ok(terms) => terms,
+            Err(err) => {
+                log::error!("failed to parse embedded docs/terms.json: {err}");
+                Vec::new()
+            }
+        })
         .as_slice()
 }
 

@@ -33,6 +33,32 @@ def client_name(explicit=None):
     return cleaned.strip()[:32] or DEFAULT_CLIENT
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse HTTP redirects so lab tokens never leave the validated loopback host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    _NoRedirectHandler(),
+)
+
+
+def _validate_path(path):
+    if (
+        not isinstance(path, str)
+        or not path.startswith("/")
+        or path.startswith("//")
+        or any(ch.isspace() for ch in path)
+    ):
+        raise SystemExit(
+            f"Refusing invalid lab path {path!r} (must start with a single '/' and contain no whitespace)"
+        )
+    return path
+
+
 class Lab:
     def __init__(self, client=None):
         self.client = client_name(client)
@@ -44,6 +70,8 @@ class Lab:
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             raise SystemExit(f"Cannot read {path}; start lumap --lab first: {error}")
         parsed = urlparse(url)
+        if parsed.username is not None or parsed.password is not None:
+            raise SystemExit(f"Refusing lab URL with embedded credentials in {path}")
         if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
             raise SystemExit(
                 f"Refusing non-loopback lab URL in {path}: {url!r} "
@@ -55,6 +83,7 @@ class Lab:
         self.token = token
 
     def request(self, path, body=None):
+        path = _validate_path(path)
         data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
             self.url + path,
@@ -66,7 +95,7 @@ class Lab:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=920) as response:
+            with _OPENER.open(request, timeout=920) as response:
                 self.framing = response.headers.get("X-Lumap-Framing")
                 return response.read(), response.headers.get_content_type()
         except urllib.error.HTTPError as error:

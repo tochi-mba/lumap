@@ -143,7 +143,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var sim_rgb = bare_wall + reflected * (1.0 - wash * 0.45);
     sim_rgb = sim_rgb / (vec3<f32>(1.0) + max(sim_rgb - vec3<f32>(0.90), vec3<f32>(0.0)) * 0.65);
 
-    if u.ctrl_geom.x >= 0.0 && u.ctrl_geom.z > 0.0 {
+    if u.ctrl_geom.x >= 0.0 && u.ctrl_geom.y >= 0.0 && u.ctrl_geom.z > 0.0 {
         let delta = (in.uv - u.ctrl_geom.xy) * vec2<f32>(max(u.scalars.w, 0.1), 1.0);
         let d2 = dot(delta, delta);
         let spill = exp(-d2 / 0.0009) * 0.95 + exp(-d2 / 0.012) * 0.35;

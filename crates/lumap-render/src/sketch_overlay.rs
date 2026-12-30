@@ -7,14 +7,14 @@
 //! meshes perspective-correctly, flat strokes drawn on a phone stay geometrically flat
 //! and true on angled or curved walls.
 
-use crate::mask_raster::surface_mask_size;
 use crate::scene::{MaskCache, Scene, SurfaceDraw};
+use lumap_core::crypto::fnv1a64;
 use lumap_core::geom::Vec2;
+use lumap_core::mask::segment_distance_sq;
 use lumap_core::project::{BlendMode, Crop, Output, Project, Surface};
 use lumap_core::sketchpad::{
     aspect_for_surface, smooth_catmull_rom, PhysicalSize, SketchBrush, SketchStroke,
 };
-use lumap_core::warp::WarpKind;
 use lumap_sources::Frame;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,28 +43,8 @@ pub fn sketch_canvas_size(
     }
 }
 
-/// Maps a clamped surface-local UV coordinate `[0.0..=1.0]^2` through `warp` into
-/// normalised output space `[0.0..=1.0]^2`.
-#[must_use]
-pub fn sample_uv_through_warp(warp: &WarpKind, uv: Vec2) -> Vec2 {
-    warp.uv_to_output(Vec2::new(uv.x.clamp(0.0, 1.0), uv.y.clamp(0.0, 1.0)))
-}
-
 fn dist_sq_to_segment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
-    let dx = bx - ax;
-    let dy = by - ay;
-    let len_sq = dx * dx + dy * dy;
-    if len_sq <= 1e-9 {
-        let ex = px - ax;
-        let ey = py - ay;
-        return ex * ex + ey * ey;
-    }
-    let t = (((px - ax) * dx + (py - ay) * dy) / len_sq).clamp(0.0, 1.0);
-    let cx = ax + t * dx;
-    let cy = ay + t * dy;
-    let ex = px - cx;
-    let ey = py - cy;
-    ex * ex + ey * ey
+    segment_distance_sq(Vec2::new(px, py), Vec2::new(ax, ay), Vec2::new(bx, by))
 }
 
 struct PaintTarget<'a> {
@@ -212,15 +192,6 @@ pub fn rasterize_surface_sketches(
     })
 }
 
-fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for &b in bytes {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
-}
-
 /// Appends perspective-warped UV sketch overlays onto `scene` for every visible surface on
 /// `scene.output_id`, suppressing overlays cleanly when `project.blackout` or
 /// `night_asleep` is true.
@@ -272,15 +243,8 @@ pub fn append_sketch_overlays_with_sizes<S: std::hash::BuildHasher>(
         else {
             continue;
         };
-        let (mesh, mask) = match scene.draws.iter().find(|d| d.id == surface.id) {
-            Some(d) => (Arc::clone(&d.mesh), Arc::clone(&d.mask)),
-            None => match cache.warp(&surface.id, &surface.warp, mesh_density) {
-                Ok(mesh) => {
-                    let sz = surface_mask_size(&mesh, scene.width, scene.height);
-                    (mesh, cache.get_sized(&surface.id, &surface.masks, sz))
-                }
-                Err(_) => continue,
-            },
+        let Some((mesh, mask)) = scene.surface_mesh_and_mask(surface, mesh_density, cache) else {
+            continue;
         };
         let hash = fnv1a64(&frame.rgba);
         let draw = SurfaceDraw {
@@ -298,12 +262,7 @@ pub fn append_sketch_overlays_with_sizes<S: std::hash::BuildHasher>(
             edge: None,
             mask,
         };
-        let at = scene
-            .draws
-            .iter()
-            .position(|d| d.id.starts_with("overlay:"))
-            .unwrap_or(scene.draws.len());
-        scene.draws.insert(at, draw);
+        scene.insert_below_overlay(draw);
     }
 }
 
@@ -315,7 +274,7 @@ mod tests {
     use crate::software;
     use lumap_core::project::demo_project;
     use lumap_core::sketchpad::{SketchThickness, PROJECTOR_PALETTE};
-    use lumap_core::warp::{BezierMesh, Quad};
+    use lumap_core::warp::{BezierMesh, Quad, WarpKind};
     use lumap_sources::SourceSet;
     use std::path::Path;
 

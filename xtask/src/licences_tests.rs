@@ -1,14 +1,7 @@
 use super::*;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-static NEXT_TMP_ID: AtomicU64 = AtomicU64::new(1);
-
-fn temp_dir(label: &str) -> PathBuf {
-    let id = NEXT_TMP_ID.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("lumap-xtask-{label}-{}-{id}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp_dir(_label: &str) -> tempfile::TempDir {
+    tempfile::tempdir().unwrap()
 }
 
 fn make_pkg(
@@ -79,6 +72,7 @@ fn windows_release_graph_includes_required_crates_and_excludes_dev_and_build() {
 #[test]
 fn synthetic_crate_without_licence_file_or_spdx_fails_with_crate_name() {
     let root = temp_dir("missing-none");
+    let root = root.path();
     let app_dir = root.join("app");
     let bad_dir = root.join("mystery");
     std::fs::create_dir_all(&app_dir).unwrap();
@@ -118,7 +112,6 @@ fn synthetic_crate_without_licence_file_or_spdx_fails_with_crate_name() {
 
     let err = render_from_metadata(&metadata, "APACHE-TEXT").unwrap_err();
     let msg = format!("{err:#}");
-    let _ = std::fs::remove_dir_all(&root);
     assert!(
         msg.contains("mystery-unlicensed-crate"),
         "expected error to name offending crate, got: {msg}"
@@ -128,6 +121,7 @@ fn synthetic_crate_without_licence_file_or_spdx_fails_with_crate_name() {
 #[test]
 fn synthetic_crate_with_unacceptable_spdx_and_no_file_fails_with_crate_name() {
     let root = temp_dir("bad-spdx");
+    let root = root.path();
     let app_dir = root.join("app");
     let bad_dir = root.join("copyleft");
     std::fs::create_dir_all(&app_dir).unwrap();
@@ -163,13 +157,12 @@ fn synthetic_crate_with_unacceptable_spdx_and_no_file_fails_with_crate_name() {
             "expected error for {expr} to name {crate_name}, got: {msg}"
         );
     }
-
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn synthetic_crate_with_missing_declared_license_file_fails_with_crate_name() {
     let root = temp_dir("missing-declared-file");
+    let root = root.path();
     let app_dir = root.join("app");
     let bad_dir = root.join("declared");
     std::fs::create_dir_all(&app_dir).unwrap();
@@ -204,7 +197,6 @@ fn synthetic_crate_with_missing_declared_license_file_fails_with_crate_name() {
 
     let err = render_from_metadata(&metadata, "APACHE-TEXT").unwrap_err();
     let msg = format!("{err:#}");
-    let _ = std::fs::remove_dir_all(&root);
     assert!(
         msg.contains("broken-license-file-crate"),
         "expected error to name offending crate, got: {msg}"
@@ -214,6 +206,7 @@ fn synthetic_crate_with_missing_declared_license_file_fails_with_crate_name() {
 #[test]
 fn synthetic_graph_excludes_dev_and_build_and_filters_gpl_on_or_dual_license() {
     let root = temp_dir("filter-graph");
+    let root = root.path();
     let app_dir = root.join("app");
     let dual_dir = root.join("dual");
     let nested_dir = root.join("nested");
@@ -301,7 +294,6 @@ fn synthetic_graph_excludes_dev_and_build_and_filters_gpl_on_or_dual_license() {
     };
 
     let text = render_from_metadata(&metadata, "APACHE-TEXT").unwrap();
-    let _ = std::fs::remove_dir_all(&root);
 
     assert!(text.contains("Crate: dual-permissive 1.0.0"));
     assert!(text.contains("Permissive Apache notice."));
@@ -332,4 +324,40 @@ fn spdx_fallback_parses_expressions_and_rejects_unknown_branches() {
 
     assert!(choose_spdx_fallback("MIT AND Custom-Unknown", "APACHE-BODY").is_err());
     assert!(choose_spdx_fallback("(", "APACHE-BODY").is_err());
+}
+
+#[test]
+fn notice_files_are_collected_and_filter_or_gpl_uses_ast() {
+    let dir = temp_dir("notice-and-gpl");
+    let root = dir.path();
+    std::fs::write(root.join("LICENSE-APACHE"), "Apache text\n").unwrap();
+    std::fs::write(root.join("NOTICE"), "Apache notice\n").unwrap();
+    std::fs::write(root.join("NOTICE.txt"), "Notice txt\n").unwrap();
+    std::fs::write(root.join("NOTICE.md"), "Notice md\n").unwrap();
+    std::fs::write(root.join("LICENSE-GPL-2.0"), "GPL text\n").unwrap();
+
+    assert!(is_root_licence_file(&root.join("NOTICE")));
+    assert!(is_root_licence_file(&root.join("NOTICE.txt")));
+    assert!(is_root_licence_file(&root.join("NOTICE.md")));
+    assert!(is_nested_licence_file(&root.join("NOTICE.txt")));
+    assert!(!is_root_licence_file(&root.join("NOTICE.rs")));
+
+    let all = vec![
+        root.join("LICENSE-APACHE"),
+        root.join("NOTICE"),
+        root.join("LICENSE-GPL-2.0"),
+    ];
+    // MIT OR GPL-2.0 lets lumap pick the permissive branch, so GPL file is skipped.
+    let or_filtered = filter_or_gpl(Some("MIT OR GPL-2.0"), all.clone());
+    assert_eq!(or_filtered.len(), 2);
+    assert!(!or_filtered
+        .iter()
+        .any(|p| p.file_name().unwrap() == "LICENSE-GPL-2.0"));
+
+    // (MIT OR Apache-2.0) AND GPL-2.0 requires GPL, so the GPL file is kept.
+    let and_kept = filter_or_gpl(Some("(MIT OR Apache-2.0) AND GPL-2.0"), all);
+    assert_eq!(and_kept.len(), 3);
+    assert!(and_kept
+        .iter()
+        .any(|p| p.file_name().unwrap() == "LICENSE-GPL-2.0"));
 }

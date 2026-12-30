@@ -7,6 +7,17 @@ use std::path::Path;
 
 /// The forbidden Unicode em-dash code point, written as an escape so this file stays clean.
 pub const EM_DASH: char = '\u{2014}';
+/// HTML named and numeric em-dash entities, split so this file stays clean.
+const EM_DASH_NAMED: (&str, &str) = ("&m", "dash;");
+const EM_DASH_NUMERIC: (&str, &str) = ("&#82", "12;");
+
+/// Returns `true` when `line` contains a literal em-dash or an HTML em-dash entity.
+#[must_use]
+pub fn line_has_em_dash(line: &str) -> bool {
+    let named = format!("{}{}", EM_DASH_NAMED.0, EM_DASH_NAMED.1);
+    let numeric = format!("{}{}", EM_DASH_NUMERIC.0, EM_DASH_NUMERIC.1);
+    line.contains(EM_DASH) || line.contains(&named) || line.contains(&numeric)
+}
 
 const SKIP_DIRS: &[&str] = &[
     "target",
@@ -81,7 +92,7 @@ pub fn em_dash_violations(dir: &Path) -> anyhow::Result<Vec<String>> {
                 continue;
             };
             for (idx, line) in text.lines().enumerate() {
-                if line.contains(EM_DASH) {
+                if line_has_em_dash(line) {
                     violations.push(format!("{rel}:{}: {}", idx + 1, line.trim()));
                 }
             }
@@ -113,14 +124,16 @@ mod tests {
 
     #[test]
     fn catches_em_dashes_skips_ignored_dirs_and_binaries() {
-        let dir = std::env::temp_dir().join(format!("xtask-emdash-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::create_dir_all(dir.join("target")).unwrap();
         std::fs::create_dir_all(dir.join("assets/fonts")).unwrap();
+        let named = format!("{}{}", EM_DASH_NAMED.0, EM_DASH_NAMED.1);
+        let numeric = format!("{}{}", EM_DASH_NUMERIC.0, EM_DASH_NUMERIC.1);
         std::fs::write(
             dir.join("src/a.rs"),
-            format!("// clean line\nlet s = \"a {EM_DASH} b\";\n"),
+            format!("// clean line\nlet s = \"a {EM_DASH} b\";\n// {named}\n// {numeric}\n"),
         )
         .unwrap();
         std::fs::write(dir.join("target/ignored.rs"), format!("// {EM_DASH}\n")).unwrap();
@@ -131,10 +144,11 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("src/pic.png"), format!("{EM_DASH}\n")).unwrap();
 
-        let found = em_dash_violations(&dir).unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(found.len(), 1, "{found:?}");
+        let found = em_dash_violations(dir).unwrap();
+        assert_eq!(found.len(), 3, "{found:?}");
         assert!(found[0].starts_with("src/a.rs:2:"), "{found:?}");
+        assert!(found[1].starts_with("src/a.rs:3:"), "{found:?}");
+        assert!(found[2].starts_with("src/a.rs:4:"), "{found:?}");
     }
 
     #[test]

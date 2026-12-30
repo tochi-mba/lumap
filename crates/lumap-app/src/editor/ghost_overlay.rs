@@ -78,6 +78,30 @@ impl PreviewRequest {
             ctx.data_mut(|d| d.remove_temp::<(u64, Self)>(egui::Id::unique(PREVIEW_ID)))?;
         (frame == ctx.cumulative_frame_nr()).then_some(value)
     }
+
+    /// Consumes the current-frame preview and lights up the wall glow when not in show mode.
+    #[must_use]
+    pub fn take_and_glow(
+        ctx: &egui::Context,
+        editor: &mut lumap_session::Editor,
+    ) -> Option<PressPreview> {
+        let req = Self::take(ctx)?;
+        if editor.show_mode {
+            return None;
+        }
+        if req.on_wall && req.preview.outline.len() == 4 {
+            editor.glow_at(
+                &req.preview.output,
+                [
+                    req.preview.outline[0],
+                    req.preview.outline[1],
+                    req.preview.outline[2],
+                    req.preview.outline[3],
+                ],
+            );
+        }
+        Some(req.preview)
+    }
 }
 
 impl PressPreview {
@@ -259,6 +283,7 @@ mod tests {
             uses_photo: false,
             diff: Vec::new(),
             ghost,
+            pending_needs_computer: false,
         }
     }
 

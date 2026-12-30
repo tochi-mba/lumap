@@ -58,18 +58,12 @@ to what one change can finish: split a bigger one.
 - `crates/lumap-session/`: the headless editor behind the app: `state/` (the `Editor` and every
   edit), scans, settings, autosave, the updater, the camera's vision worker and the AI assistant.
 - `crates/lumap-app/`: the `lumap` binary. `cli.rs` (render/validate/migrate/new),
-  `crates/lumap-session/src/settings.rs` (preferences file), `theme.rs` (visuals and icon),
-  `crates/lumap-session/src/autosave.rs`, `crates/lumap-session/src/watchdog.rs`,
-  `crates/lumap-session/src/state/` (all edits, headless: `mod.rs` core and params,
-  `objects.rs` outputs/surfaces/sources, `control.rs` OSC/cues/MIDI/remote, `music.rs` the
-  cue transport, the songs and make-the-show, `session.rs` files and show mode),
-  `crates/lumap-sources/src/jukebox.rs`
-  (plays the soundtrack along the cue clock and tells the cues to wait for late sound),
-  `crates/lumap-sources/src/showmaker.rs` (reads and listens to songs on a thread), and
-  `editor/`: `panels/` (egui: `mod.rs` menus/tree/status, `inspectors.rs`,
-  `steps/show.rs` cue panel and `steps/controllers.rs` controller section, `dialogs.rs`), `canvas.rs`, `stage.rs`,
-  `handles.rs`, `outputs.rs` (output windows), `thumbs.rs`, `ui_tests/` (egui_kittest drives
-  the real UI).
+  `theme.rs` (visuals and icon), and `editor/`: `panels/` (egui: `mod.rs` menus/tree/status,
+  `inspectors.rs`, `steps/show.rs` cue panel and `steps/controllers.rs` controller section,
+  `dialogs.rs`), `canvas.rs`, `stage.rs`, `handles.rs`, `outputs.rs` (output windows), `thumbs.rs`,
+  `ui_tests/` (egui_kittest drives the real UI). The headless state (`settings.rs`, `autosave.rs`,
+  `watchdog.rs`, and `state/`) lives in `crates/lumap-session/src/`, and `jukebox.rs` /
+  `showmaker.rs` live in `crates/lumap-sources/src/`.
 - `crates/lumap-sources/src/recorder/`: recording the show through the camera. `mod.rs`
   (`Recorder`: off, waiting, recording, finishing), `writer.rs` (the paced thread: 30 slots a
   second on its own clock, never a backlog), `files.rs` (folders, names, takes, leftovers, free

@@ -370,21 +370,11 @@ impl PackStyle {
 }
 
 fn srgb_to_linear(u: f32) -> f32 {
-    let u = u.clamp(0.0, 1.0);
-    if u <= 0.040_45 {
-        u / 12.92
-    } else {
-        ((u + 0.055) / 1.055).powf(2.4)
-    }
+    crate::color::srgb_to_linear_f32(u)
 }
 
 fn linear_to_srgb(u: f32) -> f32 {
-    let u = u.clamp(0.0, 1.0);
-    if u <= 0.003_130_8 {
-        12.92 * u
-    } else {
-        1.055 * u.powf(1.0 / 2.4) - 0.055
-    }
+    crate::color::linear_to_srgb_f32(u)
 }
 
 /// Converts gamma-encoded sRGB `[0..=1]` to perceptual `OKLab` `[L, a, b]`.
