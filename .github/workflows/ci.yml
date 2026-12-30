@@ -34,6 +34,7 @@ permissions:
 
 # A newer run replaces an older one, except a run that releases: it has a group of its own and
 # nothing cancels it, so a release is never stopped half way.
+# cancel-closed-pr-ci.yml shares the pull_request group to cancel CI when a PR closes.
 concurrency:
   group: lumap-ci-${{ github.event_name }}-${{ github.ref }}${{ inputs.release_version && '-release' || '' }}
   cancel-in-progress: ${{ !inputs.release_version }}

@@ -1,0 +1,20 @@
+name: Cancel CI for closed pull requests
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+# Match Build lumap's pull_request group. A merged PR's close event can
+# point at the base branch, so use the PR number to reconstruct its merge ref.
+concurrency:
+  group: lumap-ci-pull_request-refs/pull/${{ github.event.number }}/merge
+  cancel-in-progress: true
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "The pull request is closed. Superseded CI is canceled by concurrency."
