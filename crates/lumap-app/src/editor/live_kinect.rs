@@ -676,6 +676,7 @@ mod tests {
         );
 
         // Beam dimming merges Kinect silhouette for Kinect-only rigs with beam_dimming enabled.
+        // Owner rule D1 starts RasterRamp completely dark (255) and rises over RISE_SECS (0.5 s).
         app.tick_beams(now);
         let proj_id = app
             .editor
@@ -686,8 +687,19 @@ mod tests {
             .unwrap()
             .id
             .clone();
+        let mid = {
+            let first = app.editor.beams.get(&proj_id).expect("Kinect beam raster");
+            let mid = (first.height as usize / 2) * first.width as usize + first.width as usize / 2;
+            assert_eq!(first.data[mid], 255);
+            assert_eq!(first.data[0], 255);
+            mid
+        };
+        let mut beam_now = now;
+        for _ in 0..12 {
+            beam_now += Duration::from_millis(50);
+            app.tick_beams(beam_now);
+        }
         let raster = app.editor.beams.get(&proj_id).expect("Kinect beam raster");
-        let mid = (raster.height as usize / 2) * raster.width as usize + raster.width as usize / 2;
         assert_eq!(raster.data[mid], 255);
         assert_eq!(raster.data[0], 0);
 

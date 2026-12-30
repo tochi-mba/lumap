@@ -178,11 +178,9 @@ fn active_kinect_v1_without_scan_shows_controls_and_depth_preview() {
         .is_some());
     assert!(h.query_by_label("Show depth view").is_some());
     assert!(h
-        .query_by_role_and_label(egui::accesskit::Role::Slider, "Wall distance")
+        .query_by_role_and_label(Role::Slider, "Wall distance")
         .is_some());
-    assert!(h
-        .query_by_role_and_label(egui::accesskit::Role::Slider, "Tilt")
-        .is_some());
+    assert!(h.query_by_role_and_label(Role::Slider, "Tilt").is_some());
     assert!(h.query_by_label("Level").is_some());
 
     click_card(&mut h, "Show depth view");
@@ -266,10 +264,10 @@ fn hidden_when_not_connected_and_disabled_and_more_row_is_available() {
 
     click_card(&mut h, camera::MORE);
     assert!(h
-        .query_by_role_and_label(egui::accesskit::Role::ComboBox, "Depth sensor mode")
+        .query_by_role_and_label(Role::ComboBox, "Depth sensor mode")
         .is_some());
     assert!(h
-        .query_by_role_and_label(egui::accesskit::Role::ComboBox, "Which Kinect")
+        .query_by_role_and_label(Role::ComboBox, "Which Kinect")
         .is_some());
     assert!(h.query_by_label("Check for Kinect").is_some());
 
@@ -285,9 +283,13 @@ fn needs_xbox_360_sdk_shows_full_sdk_guidance_and_download_button() {
 
     assert!(h.query_by_label("Driver needed").is_some());
     assert!(h
-        .query_by_label_contains("KinectSDK-v1.8-Setup.exe")
+        .query_all_by_label_contains("KinectSDK-v1.8-Setup.exe")
+        .next()
         .is_some());
-    assert!(h.query_by_label_contains("DeviceNotSupported").is_some());
+    assert!(h
+        .query_all_by_label_contains("DeviceNotSupported")
+        .next()
+        .is_some());
     assert!(h.query_by_label("Get Kinect v1.8 driver").is_some());
     assert!(h.query_by_label("Check again").is_some());
 

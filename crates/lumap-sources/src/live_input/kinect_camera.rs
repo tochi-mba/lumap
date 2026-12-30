@@ -1,6 +1,6 @@
 //! Optional RGB camera backend fed by `lumap-kinect-bridge` (`LMCF` v1 frames over TCP).
 //!
-//! Microsoft's Kinect SDKs do not register Kinect v1/v2 RGB sensors as standard DirectShow
+//! Microsoft's Kinect SDKs do not register Kinect v1/v2 RGB sensors as standard `DirectShow`
 //! webcams. The bridge streams `LMCF` v1 RGBA frames alongside `LMDP` depth frames so `lumap`
 //! can list `Kinect v1 Camera` / `Kinect v2 Camera` in the Camera dropdown, open them through
 //! [`super::camera::CompositeCameraBackend`], preview them, aim them, and run room scans.

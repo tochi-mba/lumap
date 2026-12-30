@@ -91,7 +91,7 @@ fn a_scan_the_show_misses_comes_back_and_loads_at_once() {
             }
             Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
                 last_err = Some(err);
-                std::thread::sleep(std::time::Duration::from_millis(25));
+                std::thread::sleep(Duration::from_millis(25));
             }
             Err(err) => panic!("rename failed: {err}"),
         }
