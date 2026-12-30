@@ -9,7 +9,8 @@ use super::assistant_loop::{ToolCall, ToolExecutor, ToolPreview, ToolResult};
 use super::Editor;
 use crate::state::copilot_card::YesFrom;
 use lumap_core::command::{
-    command_schema_json, query_schema_json, schema_variant_tag, Actor, Command, CommandEnvelope, Query, Risk,
+    command_schema_json, query_schema_json, schema_variant_tag, Actor, Command, CommandEnvelope,
+    Query, Risk,
 };
 use lumap_core::companion::rights::{command_right_with, CompanionRight};
 use lumap_core::geom::Vec2;

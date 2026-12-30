@@ -741,11 +741,6 @@ fn poll_until(e: &mut Editor, done: impl Fn(&Editor) -> bool) -> bool {
     false
 }
 
-fn free_port() -> u16 {
-    let l = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
-    l.local_addr().unwrap().port()
-}
-
 #[test]
 fn the_link_is_https_while_the_secure_door_is_open_and_the_plain_one_stands_by() {
     use lumap_control::web::tls::cert;
@@ -753,8 +748,8 @@ fn the_link_is_https_while_the_secure_door_is_open_and_the_plain_one_stands_by()
     let dir = tempfile::tempdir().unwrap();
     let mut e = editor();
     e.remote_host = Some("127.0.0.1".parse().unwrap());
-    let plain = free_port();
-    e.set_remote_port_in(plain, Some(dir.path().to_path_buf()))
+    let plain = e
+        .start_remote_in(0, Some(dir.path().to_path_buf()))
         .unwrap();
     // Nothing is waited for: until the certificate is made the link is the plain one.
     assert_eq!(
@@ -795,25 +790,26 @@ fn a_taken_secure_port_moves_over_and_a_failed_door_leaves_the_plain_link() {
     let secure = |e: &Editor| e.remote.as_ref().and_then(RemoteServer::secure_addr);
 
     // The next port up is taken: a free one is used.
-    let (plain, _blocker) = (0..50)
-        .find_map(|_| {
-            let plain = free_port();
-            let blocker = std::net::TcpListener::bind(("0.0.0.0", plain.checked_add(1)?)).ok()?;
-            Some((plain, blocker))
-        })
-        .unwrap();
     let mut e = editor();
     e.remote_host = Some("127.0.0.1".parse().unwrap());
-    e.set_remote_port_in(plain, Some(dir.path().to_path_buf()))
+    let (blocked_port, _blocker) = (0..50)
+        .find_map(|_| {
+            let blocked_port = e.start_remote_in(0, None).unwrap().checked_add(1)?;
+            let blocker = std::net::TcpListener::bind(("0.0.0.0", blocked_port)).ok()?;
+            Some((blocked_port, blocker))
+        })
         .unwrap();
+    e.remote
+        .as_mut()
+        .unwrap()
+        .keep_secure(dir.path().to_path_buf(), blocked_port);
     assert!(poll_until(&mut e, |e| secure(e).is_some()), "no door");
-    assert_ne!(secure(&e).unwrap().port(), plain + 1);
+    assert_ne!(secure(&e).unwrap().port(), blocked_port);
 
     // The certificate cannot be kept (its folder is a file): no door, and the link still opens.
     let file = dir.path().join("a-file");
     std::fs::write(&file, "x").unwrap();
-    let plain = free_port();
-    e.set_remote_port_in(plain, Some(file)).unwrap();
+    let plain = e.start_remote_in(0, Some(file)).unwrap();
     for _ in 0..30 {
         e.poll_remote(0.0);
         std::thread::sleep(Duration::from_millis(10));

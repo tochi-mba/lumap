@@ -7,8 +7,8 @@
 
 use crate::web::{RemoteCommand, RemoteState};
 use lumap_core::command::{
-    command_examples, command_schema_json, query_schema_json, schema_variant_tag, variant_name, Actor, Command,
-    LivePolicy, Risk,
+    command_examples, command_schema_json, query_schema_json, schema_variant_tag, variant_name,
+    Actor, Command, LivePolicy, Risk,
 };
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicU64, Ordering};

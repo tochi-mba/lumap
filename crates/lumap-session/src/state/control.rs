@@ -431,9 +431,18 @@ impl Editor {
         if port == 0 {
             return Ok(());
         }
+        self.start_remote_in(port, certificates).map(|_| ())
+    }
+
+    pub(super) fn start_remote_in(
+        &mut self,
+        port: u16,
+        certificates: Option<std::path::PathBuf>,
+    ) -> Result<u16, String> {
         let saved_keys = self.saved_remote_keys();
         let mut server =
             RemoteServer::bind_with_phones_and_keys(port, self.phone_store(), saved_keys.as_ref())?;
+        let port = server.addr().port();
         let current_keys = server.persisted_keys();
         if saved_keys.as_ref() != Some(&current_keys) {
             self.save_remote_keys(current_keys);
@@ -444,7 +453,7 @@ impl Editor {
         self.remote = Some(server);
         self.remote_published_port = None;
         self.remote_dirty = true;
-        Ok(())
+        Ok(port)
     }
 
     /// Ends `role`'s current phone remote link, rotating its token, dropping open streams for

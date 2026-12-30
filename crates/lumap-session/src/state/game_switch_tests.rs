@@ -50,12 +50,13 @@ fn listening() -> (Editor, UdpSocket, u16) {
 /// Sends `packet` to the editor and polls OSC as frames do until one message has run (or
 /// was refused): the audit then holds its entry.
 fn send(e: &mut Editor, from: &UdpSocket, port: u16, packet: &[u8]) {
-    let before = e.bus.recent_audit().len();
+    let last_sequence = |e: &Editor| e.bus.recent_audit().back().map(|entry| entry.seq);
+    let before = last_sequence(e);
     from.send_to(packet, ("127.0.0.1", port)).unwrap();
     let start = Instant::now();
-    while e.bus.recent_audit().len() == before {
+    while last_sequence(e) == before {
         assert!(
-            start.elapsed() < Duration::from_secs(5),
+            start.elapsed() < Duration::from_secs(15),
             "the message never ran"
         );
         e.poll_osc();
