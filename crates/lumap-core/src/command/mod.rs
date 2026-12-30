@@ -645,7 +645,7 @@ pub struct CommandEvent {
 mod catalog;
 mod meta;
 pub use catalog::{command_examples, query_examples, query_name, variant_name};
-pub use meta::{command_schema_json, query_schema_json};
+pub use meta::{command_schema_json, query_schema_json, schema_variant_tag};
 
 #[cfg(test)]
 mod tests;

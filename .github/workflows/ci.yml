@@ -517,7 +517,8 @@ jobs:
         target: [aarch64-apple-darwin, x86_64-apple-darwin]
     if: ${{ !startsWith(github.ref, 'refs/heads/todos/') }}
     runs-on: ${{ matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'macos-latest' }}
-    timeout-minutes: 45
+    # Leave room for a cold release build with full LTO on the Intel runner.
+    timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
