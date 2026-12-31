@@ -21,7 +21,14 @@ fn tools(dir: &Path, probe: &str) -> Tools {
     let ffmpeg = dir.join("ffmpeg");
     std::fs::write(
         &ffmpeg,
-        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then echo fake; exit 0; fi\ni=0\nwhile [ $i -lt 50 ]; do\n  printf \"\\\\$(printf '%03o' $i)\\\\000\\\\000\\\\377\" > /tmp/px.$$\n  for p in 1 2 3 4 5 6 7 8; do cat /tmp/px.$$; done\n  i=$((i+1))\ndone\nrm -f /tmp/px.$$\n",
+        r#"#!/bin/sh
+if [ "$1" = "-version" ]; then echo fake; exit 0; fi
+i=0
+while [ "$i" -lt 50 ]; do
+  printf '\000\000\000\377%.0s' 1 2 3 4 5 6 7 8
+  i=$((i+1))
+done
+"#,
     )
     .unwrap();
     for p in [&ffprobe, &ffmpeg] {
@@ -154,7 +161,9 @@ fn a_show_opened_ahead_is_ready_once_its_film_has_its_first_picture() {
     assert!(e.arriving.ids().is_empty(), "{:?}", e.arriving.ids());
     assert!(
         e.sources.frame("film").is_some(),
-        "its first picture is there"
+        "its first picture is there (status: {}, error: {:?})",
+        e.status,
+        e.sources.buffer_error("film")
     );
     assert_eq!(e.status, "ready");
 }

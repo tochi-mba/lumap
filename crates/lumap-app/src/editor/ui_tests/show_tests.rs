@@ -825,12 +825,12 @@ fn crop_preview_drags_and_resets() {
     settle(&mut h);
     let preview = h.get_by_label("Crop preview").rect();
     let br = preview.max;
-    // Inward by a quarter of the preview each way: the preview has the shape its content is
-    // drawn at (a grid across two projectors is long and low), so pixels would not do.
+    // Leave the box at full height so its centre stays clear of the top and bottom handles.
+    let bottom = br.y - 2.0;
     drag(
         &mut h,
-        br - egui::Vec2::new(2.0, 2.0),
-        br - preview.size() * 0.25,
+        egui::pos2(br.x - 2.0, bottom),
+        egui::pos2(br.x - preview.width() * 0.25, bottom),
     );
     let initial = demo_project().surface("wall-right").unwrap().crop;
     let crop = h.state().editor.project.surface("wall-right").unwrap().crop;
@@ -840,7 +840,8 @@ fn crop_preview_drags_and_resets() {
         1,
         "one drag, one undo step"
     );
-    // Move the box: take it by its own middle, clear of its edges.
+    // Re-read the preview bounds after the resize before aiming for the middle.
+    let preview = h.get_by_label("Crop preview").rect();
     let centre = preview.min
         + egui::Vec2::new(
             preview.width() * (crop.x + crop.w / 2.0) as f32,
