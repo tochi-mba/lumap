@@ -218,13 +218,15 @@ jobs:
           command: check
 
   test:
-    name: Tests (${{ matrix.os }})
+    name: Tests (${{ matrix.os }}, shard ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((startsWith(github.ref, 'refs/heads/todos/') && !startsWith(github.ref, 'refs/heads/todos/all/') && !(github.event_name == 'workflow_dispatch' && inputs.systems == 'all')) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        # Keep lightweight todo runs on one runner. Full runs split each OS suite in two.
+        shard: ${{ fromJSON((startsWith(github.ref, 'refs/heads/todos/') && !startsWith(github.ref, 'refs/heads/todos/all/') && !(github.event_name == 'workflow_dispatch' && inputs.systems == 'all')) && '["1/1"]' || '["1/2", "2/2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,14 +302,16 @@ jobs:
         run: echo "LUMAP_PICTURES=$RUNNER_TEMP/pictures" >> "$GITHUB_ENV"
       - name: Unit, integration and golden tests
         shell: bash
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
         run: |
           rm -f target/nextest/ci/junit.xml
-          cargo nextest run --workspace --all-features --no-fail-fast --locked
+          cargo nextest run --workspace --all-features --no-fail-fast --locked --partition "hash:$TEST_SHARD"
       - name: Summarise failing, timed-out, and slowest tests from JUnit
         if: ${{ !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         shell: bash
         env:
-          JUNIT_LABEL: ${{ matrix.os }}
+          JUNIT_LABEL: ${{ matrix.os }} shard ${{ matrix.shard }}
         run: |
           py=""
           for cand in python3 python; do
@@ -319,24 +323,25 @@ jobs:
         if: ${{ !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: junit-${{ matrix.os }}
+          name: junit-${{ matrix.os }}-shard-${{ startsWith(matrix.shard, '1/') && '1' || '2' }}
           path: target/nextest/ci/junit.xml
           retention-days: 7
       - name: Upload the pictures
         if: ${{ !cancelled() && runner.os == 'Linux' && startsWith(github.ref, 'refs/heads/todos/') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pictures
+          name: pictures-shard-${{ startsWith(matrix.shard, '1/') && '1' || '2' }}
           if-no-files-found: ignore
           retention-days: 7
           path: ${{ runner.temp }}/pictures/*.png
       - name: Doc tests
+        if: startsWith(matrix.shard, '1/')
         run: cargo test --workspace --all-features --doc --locked
       - name: Upload golden diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: golden-diffs-${{ matrix.os }}
+          name: golden-diffs-${{ matrix.os }}-shard-${{ startsWith(matrix.shard, '1/') && '1' || '2' }}
           if-no-files-found: ignore
           retention-days: 7
           path: |
