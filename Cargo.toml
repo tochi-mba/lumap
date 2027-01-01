@@ -25,7 +25,7 @@ lumap-session = { path = "crates/lumap-session" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 schemars = "1.2"
-toml = "0.9"
+toml = "1.1"
 
 # Errors and logging
 thiserror = "2.0"
