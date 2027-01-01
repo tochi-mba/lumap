@@ -36,7 +36,7 @@ log = { version = "0.4", features = ["kv_std"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 # Graphics
-wgpu = "30.0"
+wgpu = "31.0"
 bytemuck = { version = "1.25", features = ["derive"] }
 pollster = "1.0"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "ico"] }
